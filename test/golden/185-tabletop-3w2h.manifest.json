@@ -38,7 +38,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777823-gen2-185-foot-rails",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328",
-    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails"
+    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-foot-rails"
    },
    "img": "img/parts/FR-U_185-1W.png"
   },
@@ -50,7 +51,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777823-gen2-185-foot-rails",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328",
-    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails"
+    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-foot-rails"
    },
    "img": "img/parts/FR-U_185-2W.png"
   },
@@ -62,7 +64,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777823-gen2-185-foot-rails",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328",
-    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails"
+    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-foot-rails"
    },
    "img": "img/parts/FR-L_185-2W.png"
   },
@@ -73,7 +76,8 @@
    "qty": 8,
    "links": {
     "p": "https://www.printables.com/model/1118906-gen2-185-tabletop-starter-kit",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Tabletop%20Starter%20Kit-1231757"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Tabletop%20Starter%20Kit-1231757",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-standard"
    },
    "img": "img/parts/TPU Foot.png"
   },
@@ -85,7 +89,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777823-gen2-185-foot-rails",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328",
-    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails"
+    "m": "https://makerworld.com/en/models/3093787-gen2-185-foot-rails",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-foot-rails"
    },
    "img": "img/parts/FR-L_185-1W.png"
   },
@@ -97,7 +102,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658700-gen2-185-cases-all",
     "t": "https://than.gs/m/1535455",
-    "m": "https://makerworld.com/en/models/3092219-gen2-185-cases-all"
+    "m": "https://makerworld.com/en/models/3092219-gen2-185-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-cases-all"
    },
    "img": "img/parts/Case 185-1W-1H.png",
    "requirement": {
@@ -212,7 +218,8 @@
    "qty": 4,
    "links": {
     "p": "https://www.printables.com/model/1872115-modulith-185-side-covers",
-    "t": "https://than.gs/m/1619982"
+    "t": "https://than.gs/m/1619982",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-side-covers"
    },
    "img": "img/parts/SideCover_185-1H.png",
    "requirement": {
@@ -228,7 +235,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658700-gen2-185-cases-all",
     "t": "https://than.gs/m/1535455",
-    "m": "https://makerworld.com/en/models/3092219-gen2-185-cases-all"
+    "m": "https://makerworld.com/en/models/3092219-gen2-185-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-cases-all"
    },
    "img": "img/parts/Case 185-2W-1H.png",
    "requirement": {
@@ -275,7 +283,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777844-gen2-185-cover",
     "t": "https://than.gs/m/1574319",
-    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers"
+    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-covers"
    },
    "img": "img/parts/CL-185-2W.png",
    "requirement": {
@@ -313,7 +322,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777844-gen2-185-cover",
     "t": "https://than.gs/m/1574319",
-    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers"
+    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-covers"
    },
    "img": "img/parts/CL-185-1W.png",
    "requirement": {
@@ -351,7 +361,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777844-gen2-185-cover",
     "t": "https://than.gs/m/1574319",
-    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers"
+    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-covers"
    },
    "img": "img/parts/CU-185-1W.png",
    "requirement": {
@@ -368,7 +379,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777844-gen2-185-cover",
     "t": "https://than.gs/m/1574319",
-    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers"
+    "m": "https://makerworld.com/en/models/3093827-gen2-185-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-covers"
    },
    "img": "img/parts/CU-185-2W.png",
    "requirement": {
@@ -385,7 +397,8 @@
    "links": {
     "p": "https://www.printables.com/model/964551-gen2-185-decor-drawers-all",
     "t": "https://than.gs/m/1116945",
-    "m": "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/home/gen2-decor-drawers-standard"
    },
    "img": "img/parts/Decor Drawer 185-1W-1H.png"
   },
@@ -396,7 +409,8 @@
    "qty": 4,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_1W-1H.png"
   },
@@ -408,7 +422,8 @@
    "links": {
     "p": "https://www.printables.com/model/964551-gen2-185-decor-drawers-all",
     "t": "https://than.gs/m/1116945",
-    "m": "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/home/gen2-decor-drawers-standard"
    },
    "img": "img/parts/Decor Drawer 185-2W-1H.png"
   },
@@ -419,7 +434,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_2W-1H.png"
   }

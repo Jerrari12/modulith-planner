@@ -8456,26 +8456,38 @@ test('Colors step 6 on the phone: Simplify is a sheet of its own; Apply closes i
 });
 
 /* Joey, 2026-10-18: "lets just hide makerworld and cults for now until eventually i upload more models there". Few parts
-   have a page on either, and choosing one in the Parts list turned most rows into a site search. */
-test('Parts and the viewer offer and link only Printables and Thangs (MakerWorld and Cults 3D are hidden)', async () => {
+   had a page on either, and choosing one in the Parts list turned most rows into a site search. Cults 3D came back on
+   2026-11-27 (Joey: "we should have another session start adding the cults links to the planner and catalog") once its
+   MODULITH pages were up, on one condition: a Cults link goes to a real Cults page, never a search. MakerWorld stays hidden. */
+test('Parts and the viewer: MakerWorld stays hidden; Cults 3D is offered and links only real Cults pages', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  // saved choices of the two hidden stores, from before: each must read as Printables
-  await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-link-store', 'makerworld'); localStorage.setItem('gen2-store', 'cults'); } catch {} });
+  // a saved MakerWorld choice from before reads as Printables; the viewer's saved Cults choice is honoured
+  await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); if (!sessionStorage.getItem('e2e-seeded')) { localStorage.setItem('gen2-link-store', 'makerworld'); localStorage.setItem('gen2-store', 'cults'); sessionStorage.setItem('e2e-seeded', '1'); } } catch {} });
   const { ctx, page, errors } = await open('parts', { context });
   await page.waitForSelector('#ws-parts .prow', { timeout: 30_000 });
-  const parts = await page.evaluate(() => ({
+  const read = () => page.evaluate(() => ({
     sites: [...document.querySelectorAll('#ws-parts .track.sites .seg')].map((b) => b.textContent.trim()),
     on: document.querySelector('#ws-parts .track.sites .seg.on')?.textContent.trim() || null,
-    printables: [...document.querySelectorAll('#ws-parts a[href]')].filter((a) => /printables\.com/.test(a.href)).length,
-    hidden: [...document.querySelectorAll('#ws-parts a[href]')].map((a) => a.href).filter((h) => /makerworld\.com|cults3d\.com/.test(h)),
-    labels: [...document.querySelectorAll('#ws-parts a.link')].map((a) => a.textContent).filter((t) => /MakerWorld|Cults/.test(t)),
+    labels: [...document.querySelectorAll('#ws-parts a.link')].map((a) => a.textContent.trim()),
+    hrefs: [...document.querySelectorAll('#ws-parts a[href]')].map((a) => a.href),
   }));
-  assert.deepEqual(parts.sites, ['Printables', 'Thangs'], 'the download-site choice offers only Printables and Thangs');
-  assert.equal(parts.on, 'Printables', 'a saved MakerWorld choice reads as Printables');
-  assert.ok(parts.printables > 0, 'the control: the rows link to Printables');
-  assert.deepEqual(parts.hidden, [], 'no row links to MakerWorld or Cults 3D');
-  assert.deepEqual(parts.labels, [], 'no row is labelled with either');
-  // the viewer's own panels, which the bare address shows until the cutover: its store picker and its parts' links
+  const before = await read();
+  assert.deepEqual(before.sites, ['Printables', 'Thangs', 'Cults 3D'], 'the download-site choice offers Printables, Thangs and Cults 3D');
+  assert.equal(before.on, 'Printables', 'a saved MakerWorld choice reads as Printables');
+  assert.ok(before.hrefs.some((h) => /printables\.com/.test(h)), 'the control: the rows link to Printables');
+  assert.deepEqual(before.hrefs.filter((h) => /makerworld\.com/.test(h)), [], 'no row links to MakerWorld');
+  // choose Cults 3D: rows with a Cults page link it, the rest name the store they fall back to; never a Cults search
+  await page.locator('#ws-parts .track.sites .seg', { hasText: 'Cults 3D' }).click();
+  await page.waitForFunction(() => document.querySelector('#ws-parts .track.sites .seg.on')?.textContent.trim() === 'Cults 3D', null, { timeout: 10_000 });
+  const after = await read();
+  const cults = after.hrefs.filter((h) => /cults3d\.com/.test(h));
+  assert.ok(cults.length > 0, 'rows with a Cults page link it');
+  for (const h of cults) assert.match(h, /^https:\/\/cults3d\.com\/en\/3d-model\/[a-z-]+\/[a-z0-9-]+$/, `${h} is a Cults model page, not a search`);
+  assert.ok(after.labels.includes('Cults 3D ↗'), 'a Cults row is labelled Cults 3D');
+  assert.ok(after.labels.some((t) => /^Printables/.test(t)), 'a row with no Cults page (the QuickLocks) falls back to Printables, and says so');
+  assert.deepEqual(after.labels.filter((t) => /Cults 3D search/.test(t)), [], 'no row offers a Cults search');
+  assert.equal(await page.evaluate(() => localStorage.getItem('gen2-link-store')), 'cults', 'the choice is kept');
+  // the viewer's own panels, which the bare address shows: its store picker and its parts' links, with the saved Cults choice
   const viewer = await context.newPage();
   const verrors = []; viewer.on('pageerror', (e) => verrors.push(e.message));
   await viewer.goto(`${base}/index.html?debug=1`, { waitUntil: 'load', timeout: 90_000 });
@@ -8484,13 +8496,15 @@ test('Parts and the viewer offer and link only Printables and Thangs (MakerWorld
   const v = await viewer.evaluate(() => ({
     options: [...document.querySelectorAll('#store-select option')].map((o) => o.textContent.trim()),
     value: document.querySelector('#store-select').value,
-    printables: [...document.querySelectorAll('a[href]')].filter((a) => /printables\.com/.test(a.href)).length,
-    hidden: [...document.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => /makerworld\.com|cults3d\.com/.test(h)),
+    hrefs: [...document.querySelectorAll('a[href]')].map((a) => a.href),
   }));
-  assert.deepEqual(v.options, ['Printables', 'Thangs'], 'the viewer\'s store picker offers only Printables and Thangs');
-  assert.equal(v.value, 'printables', 'a saved Cults 3D choice shows as Printables');
-  assert.ok(v.printables > 0, 'the control: the viewer\'s parts list links to Printables');
-  assert.deepEqual(v.hidden, [], 'no MakerWorld or Cults 3D link in the viewer\'s panels');
+  assert.deepEqual(v.options, ['Printables', 'Thangs', 'Cults 3D'], 'the viewer\'s store picker offers Printables, Thangs and Cults 3D');
+  assert.equal(v.value, 'cults', 'a saved Cults 3D choice is kept');
+  const vc = v.hrefs.filter((h) => /cults3d\.com/.test(h));
+  assert.ok(vc.length > 0, 'the viewer\'s parts list links Cults pages');
+  for (const h of vc) assert.match(h, /^https:\/\/cults3d\.com\/en\/3d-model\/[a-z-]+\/[a-z0-9-]+$/, `${h} is a Cults model page`);
+  assert.ok(v.hrefs.some((h) => /printables\.com/.test(h)), 'a part with no Cults page falls back to Printables in the viewer too');
+  assert.deepEqual(v.hrefs.filter((h) => /makerworld\.com/.test(h)), [], 'no MakerWorld link in the viewer\'s panels');
   assert.deepEqual(clean([...errors, ...verrors]), []);
   await ctx.close();
 });

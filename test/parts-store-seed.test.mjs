@@ -3,7 +3,9 @@
  * the Parts list read only its own `gen2-link-store` (js/workspaces/parts.js readStore), so the visitor got Printables links.
  * The browser-free half: readStore()'s order - the planner's own key, then the viewer's key, then the address - under a fake
  * localStorage and location, and the id it returns is the id renderRow matches against a row's links.stores, so the rows link
- * to that store's pages. The e2e suite (e2e/workspaces.mjs) proves the switch and the hidden stores in the page. */
+ * to that store's pages. The e2e suite (e2e/workspaces.mjs) proves the switch and the hidden store in the page.
+ * Cults 3D is a shown store again since 2026-11-27 (Joey: "we should have another session start adding the cults links to
+ * the planner and catalog"); MakerWorld stays hidden (2026-10-18). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -46,11 +48,10 @@ test('an explicit planner choice always wins: over the viewer\'s key and over th
   assert.equal(store({ saved: { 'gen2-link-store': 'printables' }, search: '?from=thangs' }), 'printables');
 });
 
-test('a hidden store (MakerWorld, Cults 3D) reads as Printables under either key; a saved hidden planner choice does not defer to the viewer', () => {
+test('the hidden store (MakerWorld) reads as Printables under either key; a saved hidden planner choice does not defer to the viewer', () => {
   assert.equal(store({ saved: { 'gen2-store': 'makerworld' } }), 'printables');
-  assert.equal(store({ saved: { 'gen2-store': 'cults' } }), 'printables');
   assert.equal(store({ saved: { 'gen2-link-store': 'makerworld', 'gen2-store': 'thangs' } }), 'printables', 'the e2e case\'s saved choices, with a Thangs viewer');
-  assert.equal(store({ saved: { 'gen2-link-store': 'cults' }, search: '?from=thangs' }), 'printables');
+  assert.equal(store({ saved: { 'gen2-link-store': 'makerworld' }, search: '?from=thangs' }), 'printables');
   assert.equal(store({ saved: { 'gen2-link-store': 'nonsense' } }), 'printables');
   assert.equal(store({ saved: { 'gen2-store': 'nonsense' } }), 'printables');
 });
@@ -60,7 +61,8 @@ test('nothing saved: the address\'s ?from= names the store (a listing\'s attribu
   assert.equal(store({ search: '?from=thangs' }), 'thangs');
   assert.equal(store({ search: '?ws=parts&from=Thangs' }), 'thangs', 'lower-cased, as the viewer does; the shell keeps the rider through ?ws= rewrites');
   assert.equal(store({ search: '?from=printables' }), 'printables');
-  assert.equal(store({ search: '?from=cults' }), 'printables', 'a hidden store\'s listing is counted, not linked');
+  assert.equal(store({ search: '?from=makerworld' }), 'printables', 'the hidden store\'s listing is counted, not linked');
+  assert.equal(store({ search: '?from=cults' }), 'cults', 'a Cults listing\'s visitor gets Cults (2026-11-27)');
   assert.equal(store({ search: '?from=' }), 'printables');
   assert.equal(store({ saved: { 'gen2-store': 'makerworld' }, search: '?from=thangs' }), 'thangs', 'a hidden viewer value falls through to the address, as main.js storePref does');
   // private mode, and node with no browser globals at all
@@ -83,5 +85,8 @@ test('the id readStore returns is the id a row\'s links carry, so the rows link 
   linksTo(store({ search: '?from=thangs' }), THANGS, 'a Thangs arrival: every row links to Thangs');
   linksTo(store({ saved: { 'gen2-link-store': 'printables', 'gen2-store': 'thangs' } }), PRINTABLES, 'the planner\'s own choice: Printables');
   linksTo(store({ saved: { 'gen2-store': 'makerworld' } }), PRINTABLES, 'a hidden store: Printables');
+  // a saved Cults choice and a ?from=cults arrival both read as Cults; which rows then link Cults is test/cults-links.test.mjs's
+  assert.equal(store({ saved: { 'gen2-store': 'cults' } }), 'cults');
+  assert.equal(store({ saved: { 'gen2-link-store': 'cults' }, search: '?from=thangs' }), 'cults', 'the planner\'s own Cults choice wins over the address');
   linksTo(store({}), PRINTABLES, 'the default: Printables');
 });

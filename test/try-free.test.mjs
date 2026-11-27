@@ -18,12 +18,13 @@ const partLinks = vm.runInContext('partLinks', ctx);
 const TRY_FREE = vm.runInContext('TRY_FREE', ctx);
 const INTRO = 'GEN2 EdgeLabel Decor Faceplate - 1W-1H';
 
-test('the EdgeLabel 1W-1H links its free Intro Edition on Printables and Thangs, beside the paid series page', () => {
+test('the EdgeLabel 1W-1H links its free Intro Edition on Printables, Thangs and Cults 3D, beside the paid series page', () => {
   const l = partLinks(INTRO);
   // round-tripped through JSON: the catalog runs in its own vm realm, whose arrays fail a strict deepEqual on prototype
   assert.deepEqual(JSON.parse(JSON.stringify(l.tryFree.map((s) => [s.id, s.url, s.name]))), [
     ['printables', 'https://www.printables.com/model/1231302', 'Intro Edition'],
     ['thangs', 'https://than.gs/m/1292349', 'Intro Edition'],
+    ['cults', 'https://cults3d.com/en/3d-model/tool/gen2-decor-faceplate-edgelabel-intro-edition', 'Intro Edition'],   // Cults 2839247 (2026-11-27)
   ]);
   // the row's own link is still the paid series page, never the free listing
   const p = l.stores.find((s) => s.id === 'printables');
@@ -58,5 +59,5 @@ test('a build with an EdgeLabel 1W-1H drawer: its row stays CLUB and carries the
   const row = rows.find((r) => r.name === INTRO);
   assert.ok(row, 'the 1W-1H EdgeLabel faceplate is on the list');
   assert.equal(row.club, true, 'still a Club part');
-  assert.equal(row.links.tryFree.length, 2);
+  assert.equal(row.links.tryFree.length, 3);
 });

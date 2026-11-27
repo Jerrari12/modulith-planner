@@ -93,7 +93,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658608-gen2-240-cases-all",
     "t": "https://than.gs/m/1535459",
-    "m": "https://makerworld.com/en/models/3091292-gen2-240-cases-all"
+    "m": "https://makerworld.com/en/models/3091292-gen2-240-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-cases-all"
    },
    "img": "img/parts/Case 240-2W-1H.png",
    "requirement": {
@@ -208,7 +209,8 @@
    "qty": 4,
    "links": {
     "p": "https://www.printables.com/model/1872120-modulith-240-side-covers",
-    "t": "https://than.gs/m/1619980"
+    "t": "https://than.gs/m/1619980",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-side-covers"
    },
    "img": "img/parts/SideCover_240-1H.png",
    "requirement": {
@@ -224,7 +226,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658608-gen2-240-cases-all",
     "t": "https://than.gs/m/1535459",
-    "m": "https://makerworld.com/en/models/3091292-gen2-240-cases-all"
+    "m": "https://makerworld.com/en/models/3091292-gen2-240-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-cases-all"
    },
    "img": "img/parts/Case 240-1W-1H.png",
    "requirement": {
@@ -241,7 +244,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777846-gen2-240-cover",
     "t": "https://than.gs/m/1574326",
-    "m": "https://makerworld.com/en/models/3094065-gen2-240-covers"
+    "m": "https://makerworld.com/en/models/3094065-gen2-240-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-covers"
    },
    "img": "img/parts/CL-240-1W.png",
    "requirement": {
@@ -259,7 +263,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777846-gen2-240-cover",
     "t": "https://than.gs/m/1574326",
-    "m": "https://makerworld.com/en/models/3094065-gen2-240-covers"
+    "m": "https://makerworld.com/en/models/3094065-gen2-240-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-covers"
    },
    "img": "img/parts/CU-240-1W.png",
    "requirement": {
@@ -306,7 +311,8 @@
    "links": {
     "p": "https://www.printables.com/model/1322479-gen2-240-decor-drawers-all",
     "t": "https://than.gs/m/1360074",
-    "m": "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-decor-drawers-all"
    },
    "img": "img/parts/Decor Drawer 240-2W-1H.png"
   },
@@ -317,7 +323,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_2W-1H.png"
   },
@@ -329,7 +336,8 @@
    "links": {
     "p": "https://www.printables.com/model/1322479-gen2-240-decor-drawers-all",
     "t": "https://than.gs/m/1360074",
-    "m": "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-decor-drawers-all"
    },
    "img": "img/parts/Decor Drawer 240-1W-1H.png"
   },
@@ -340,7 +348,8 @@
    "qty": 2,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_1W-1H.png"
   }

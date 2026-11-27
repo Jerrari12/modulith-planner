@@ -6143,10 +6143,14 @@ const STORES = [
   { id: 'makerworld', key: 'm', label: 'MakerWorld', host: 'makerworld.com' },
   { id: 'cults',      key: 'c', label: 'Cults 3D',   host: 'cults3d.com' },
 ];
-/* MakerWorld and Cults 3D are HIDDEN for now (Joey, 2026-10-18: "lets just hide makerworld and cults for now until
-   eventually i upload more models there"): few parts have a page on either. They stay in STORES so a visitor who
-   arrives from one (?from=, the referrer) is still counted, but no link, ▾ entry or picker option shows them. */
-const SHOWN_STORES = new Set(['printables', 'thangs']);
+/* MakerWorld is HIDDEN for now (Joey, 2026-10-18: "lets just hide makerworld and cults for now until eventually i
+   upload more models there"): few parts have a page there. It stays in STORES so a visitor who arrives from it
+   (?from=, the referrer) is still counted, but no link, ▾ entry or picker option shows it.
+   Cults 3D is SHOWN again (Joey, 2026-11-27: "we should have another session start adding the cults links to the
+   planner and catalog"), once its MODULITH pages were up. A part links Cults only through a real `c:` page in
+   generate.js LINKS / LINKS_BY_LEN, never a search; a part without one leaves Cults out of its links, so a Cults
+   preference falls through to the next store that has the part (storesFor), and the button names that store. */
+const SHOWN_STORES = new Set(['printables', 'thangs', 'cults']);
 const STORE_BY_ID = Object.fromEntries(STORES.map(s => [s.id, s]));
 const STORE_STORE_KEY = 'gen2-store'; // preference is a VIEWER-wide pref, not per-kit
 // Which platform's listing did they arrive from? `?from=` is OUR param, so
@@ -6736,6 +6740,7 @@ function bomRows() {
     note: p.note || '',   // an alternative or condition the label can't carry
     printables: p.links?.p || '',
     thangs: p.links?.t || '',
+    cults: p.links?.c || '',   // a real Cults page or blank: generate.js carries no Cults search
   }));
 }
 function copyBom() {
@@ -6745,14 +6750,15 @@ function copyBom() {
     if (r.note) txt += `    ${r.note}\n`;
     if (r.printables) txt += `    Printables: ${r.printables}\n`;
     if (r.thangs) txt += `    Thangs:     ${r.thangs}\n`;
+    if (r.cults) txt += `    Cults 3D:   ${r.cults}\n`;
   }
   navigator.clipboard.writeText(txt).then(() => { track('bom:copy'); flashBtn('bom-copy', '✓ Copied!'); });
 }
 function downloadCsv() {
   track('bom:csv');
   const esc = s => `"${String(s).replace(/"/g, '""')}"`;
-  let csv = 'Qty,Part,Note,Printables,Thangs\n';
-  for (const r of bomRows()) csv += [r.qty, esc(r.name), esc(r.note), esc(r.printables), esc(r.thangs)].join(',') + '\n';
+  let csv = 'Qty,Part,Note,Printables,Thangs,Cults 3D\n';
+  for (const r of bomRows()) csv += [r.qty, esc(r.name), esc(r.note), esc(r.printables), esc(r.thangs), esc(r.cults)].join(',') + '\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = `gen2-${manifest.collection || 'build'}-parts.csv`;

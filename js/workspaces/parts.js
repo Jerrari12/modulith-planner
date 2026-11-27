@@ -31,12 +31,23 @@ const G = typeof GEN2 !== 'undefined' ? GEN2 : null;
 const LINKS = typeof partLinks === 'function' ? partLinks : null;
 // eslint-disable-next-line no-undef
 const BUY = typeof HARDWARE_BUY !== 'undefined' ? HARDWARE_BUY : {};
-/* MakerWorld and Cults 3D are hidden for now (Joey, 2026-10-18: "lets just hide makerworld and cults for now until
-   eventually i upload more models there"): few parts have a page on either, and choosing one turned most rows into a
-   site search. The vendored catalog (js/catalog/data.js) still carries both; this list offers and links neither, and a
-   saved choice of either reads as Printables (readStore). */
-const STORES = [['printables', 'Printables'], ['thangs', 'Thangs']];
+/* MakerWorld is hidden for now (Joey, 2026-10-18: "lets just hide makerworld and cults for now until eventually i upload
+   more models there"): few parts have a page there, and choosing it turned most rows into a site search. The catalog
+   (js/catalog/data.js) still carries it; this list neither offers nor links it, and a saved choice of it reads as
+   Printables (readStore).
+   Cults 3D is offered again (Joey, 2026-11-27: "we should have another session start adding the cults links to the
+   planner and catalog"). The catalog gives Cults no search builder, so a row's links carry a Cults entry only when the
+   part has a real Cults page; a row without one shows the first store in this order that has the part (rowLink),
+   named for the store it opens. */
+const STORES = [['printables', 'Printables'], ['thangs', 'Thangs'], ['cults', 'Cults 3D']];
 const SHOWN = new Set(STORES.map(([id]) => id));
+/* the link a part row shows: its page on the chosen download site, else the first shown store that has the part (a Cults
+   choice on a part with no Cults page). The label names the store either way (storeLink), so a fallback is never a
+   surprise. Exported for the tests. */
+export function rowLink(links, site) {
+  const stores = links?.stores || [];
+  return stores.find((s) => s.id === site) || STORES.map(([id]) => stores.find((s) => s.id === id)).find(Boolean) || null;
+}
 /* the hover hint on Track my build (js/ui/hint.js): a bubble beside the panel with a clip of the counters in use,
    img/hints/parts-track.mp4 from tools/hint-clips.mjs (Joey 2026-10-23). The button's own title is the touch screen's answer. */
 const TRACK_HINT = { title: 'Track my build', text: 'Had and Printed counters on every row and a progress bar in the dock. The counts stay with this build in this browser.', video: 'img/hints/parts-track.mp4' };
@@ -197,19 +208,21 @@ const rowKey = (r) => `${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}
 /* SIDE COVERS ARE RELEASED (v2609, 2026-10-10: Printables and Thangs pages live, one per collection; the site ticket
    TICKET-side-covers-2026-10-10.md carries the ids). Since 2026-10-29 the catalog says so too (`sideCover` left
    GEN2.unreleased in js/catalog/data.js), so the row is released on its own; this override now only supplies the
-   exact store pages, which the catalog's LINK_OVERRIDES does not carry (without it a row would link a search). */
+   exact store pages, which the catalog's LINK_OVERRIDES does not carry (without it a row would link a search). The
+   Cults 3D pages went up 2026-11-27 (the vault's uploads ledger, Cults 5317478-5317503); generate.js sideCover mirrors them. */
 const SIDE_COVER_PAGES = {
-  59: { printables: 'https://www.printables.com/model/1872093-modulith-59-side-covers', thangs: 'https://than.gs/m/1619983' },
-  115: { printables: 'https://www.printables.com/model/1872105-modulith-115-side-covers', thangs: 'https://than.gs/m/1619981' },
-  165: { printables: 'https://www.printables.com/model/1872112-modulith-165-side-covers', thangs: 'https://than.gs/m/1619978' },
-  185: { printables: 'https://www.printables.com/model/1872115-modulith-185-side-covers', thangs: 'https://than.gs/m/1619982' },
-  240: { printables: 'https://www.printables.com/model/1872120-modulith-240-side-covers', thangs: 'https://than.gs/m/1619980' },
-  270: { printables: 'https://www.printables.com/model/1872123-modulith-270-side-covers', thangs: 'https://than.gs/m/1619979' },
+  59: { printables: 'https://www.printables.com/model/1872093-modulith-59-side-covers', thangs: 'https://than.gs/m/1619983', cults: 'https://cults3d.com/en/3d-model/tool/modulith-59-side-covers' },
+  115: { printables: 'https://www.printables.com/model/1872105-modulith-115-side-covers', thangs: 'https://than.gs/m/1619981', cults: 'https://cults3d.com/en/3d-model/tool/modulith-115-side-covers' },
+  165: { printables: 'https://www.printables.com/model/1872112-modulith-165-side-covers', thangs: 'https://than.gs/m/1619978', cults: 'https://cults3d.com/en/3d-model/tool/modulith-165-side-covers' },
+  185: { printables: 'https://www.printables.com/model/1872115-modulith-185-side-covers', thangs: 'https://than.gs/m/1619982', cults: 'https://cults3d.com/en/3d-model/tool/modulith-185-side-covers' },
+  240: { printables: 'https://www.printables.com/model/1872120-modulith-240-side-covers', thangs: 'https://than.gs/m/1619980', cults: 'https://cults3d.com/en/3d-model/tool/modulith-240-side-covers' },
+  270: { printables: 'https://www.printables.com/model/1872123-modulith-270-side-covers', thangs: 'https://than.gs/m/1619979', cults: 'https://cults3d.com/en/3d-model/tool/modulith-270-side-covers' },
 };
 function releasedOverride(r, length) {
   const m = /^GEN2 (\d+) Side Cover - /.exec(r.name); if (!m) return r;
   const pages = SIDE_COVER_PAGES[+m[1]] || SIDE_COVER_PAGES[length]; if (!pages) return r;
-  const stores = [{ id: 'printables', label: 'Printables', url: pages.printables, exact: true }, { id: 'thangs', label: 'Thangs', url: pages.thangs, exact: true }];
+  const stores = [{ id: 'printables', label: 'Printables', url: pages.printables, exact: true }, { id: 'thangs', label: 'Thangs', url: pages.thangs, exact: true },
+    ...(pages.cults ? [{ id: 'cults', label: 'Cults 3D', url: pages.cults, exact: true }] : [])];
   return { ...r, unreleased: false, links: { stores, printables: pages.printables, thangs: pages.thangs } };
 }
 const remaining = (r, p) => Math.max(0, r.qty - (p?.had || 0) - (p?.made || 0));
@@ -474,7 +487,7 @@ export function mountParts(stage, ctx) {
       };
       row.appendChild(el('div.progress', {}, [counter('had', 'had'), counter('made', r.hardware ? 'bought' : 'printed'), el('span.left.mono', { text: left ? `${left} to go` : '✓' })]));
     }
-    const link = r.hardware ? (BUY[r.name] || [])[0] : r.links?.stores?.find((s) => s.id === st.site);
+    const link = r.hardware ? (BUY[r.name] || [])[0] : rowLink(r.links, st.site);
     if (r.partsDrawer) row.appendChild(partsDownload(r));
     else if (link) row.appendChild(storeLink(r, link));
     else if (r.unreleased) row.appendChild(el('span.link.dim', { text: 'Not released' }));
@@ -526,7 +539,7 @@ export function mountParts(stage, ctx) {
         el('button', { text: '+', 'aria-label': `${label}: one more`, disabled: (p.had || 0) + (p.made || 0) >= r.qty, onclick: () => bump(r, field, 1) }),
       ]);
     };
-    const link = r.hardware ? (BUY[r.name] || [])[0] : r.links?.stores?.find((s) => s.id === st.site) || r.links?.stores?.find((s) => SHOWN.has(s.id));
+    const link = r.hardware ? (BUY[r.name] || [])[0] : rowLink(r.links, st.site);
     row.append(chip, thumbEl(r), mid, el('span.mono.need', { text: String(r.qty) }), counter('had', 'Already have'), counter('made', r.hardware ? 'Bought' : 'Printed'),
       el('span.mono.left' + (left ? '' : '.ok'), { text: left ? String(left) : '✓ done' }),
       link ? storeLink(r, link) : r.unreleased ? el('span.link.dim', { text: 'Not released' }) : el('span'));
@@ -545,6 +558,8 @@ export function mountParts(stage, ctx) {
     const s = stage.buildSize?.();
     return { date: new Date().toISOString().slice(0, 10), mount: m?.label || build?.mount || '', dims: s ? `${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)} mm` : '', faceplate: f?.label || '', link: location.href };
   };
+  /* a row's Cults 3D page for the exports: a real page or blank, never a search (the catalog gives Cults none) */
+  const cultsPage = (r) => r.links?.stores?.find((s) => s.id === 'cults' && s.exact)?.url || '';
   async function copyText() {
     const m = meta();
     let txt = `MODULITH ${length} · ${m.mount} setup · ${m.date}\nPlanned with the MODULITH Planner (formerly GEN2)\n`;
@@ -559,7 +574,7 @@ export function mountParts(stage, ctx) {
       txt += `${r.qty}x ${rowName(r)}${r.optional ? ' (optional)' : ''}${r.unreleased ? ' (coming soon)' : ''}\n`;
       const regions = printLook(r);   // the filament it prints in, as the list shows it (a list without it is the same confusion on paper)
       if (regions) txt += `    Print in:   ${printText(regions)}\n`;
-      if (r.links) { txt += `    Printables: ${r.links.printables}\n    Thangs:     ${r.links.thangs}\n`; }
+      if (r.links) { txt += `    Printables: ${r.links.printables}\n    Thangs:     ${r.links.thangs}\n`; if (cultsPage(r)) txt += `    Cults 3D:   ${cultsPage(r)}\n`; }
       if (r.links?.tryFree) txt += `    Free to try (${r.links.tryFree[0].name}): ${r.links.tryFree.map((s) => `${s.label} ${s.url}`).join(' · ')}\n`;
     }
     try { await navigator.clipboard.writeText(txt); say('Parts list copied.'); } catch { say('Could not reach the clipboard.'); }
@@ -567,8 +582,8 @@ export function mountParts(stage, ctx) {
   function downloadCsv() {
     const esc = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
     const m = meta();
-    const lines = [['MODULITH build', `${length} mm`, m.mount, m.date].map(esc).join(','), ['Reopen', m.link].map(esc).join(','), '', ['Section', 'Qty', 'Part', 'Print in', 'Printables', 'Thangs', 'Free to try'].map(esc).join(',')];
-    for (const r of rows()) { const regions = printLook(r); lines.push([r.section, r.qty, rowName(r) + (r.optional ? ' (optional)' : '') + (r.unreleased ? ' (coming soon)' : ''), regions ? printText(regions) : '', r.links?.printables || '', r.links?.thangs || '', (r.links?.tryFree || []).map((s) => s.url).join(' ')].map(esc).join(',')); }
+    const lines = [['MODULITH build', `${length} mm`, m.mount, m.date].map(esc).join(','), ['Reopen', m.link].map(esc).join(','), '', ['Section', 'Qty', 'Part', 'Print in', 'Printables', 'Thangs', 'Cults 3D', 'Free to try'].map(esc).join(',')];
+    for (const r of rows()) { const regions = printLook(r); lines.push([r.section, r.qty, rowName(r) + (r.optional ? ' (optional)' : '') + (r.unreleased ? ' (coming soon)' : ''), regions ? printText(regions) : '', r.links?.printables || '', r.links?.thangs || '', cultsPage(r), (r.links?.tryFree || []).map((s) => s.url).join(' ')].map(esc).join(',')); }
     lines.push('', ['Filament', 'Estimated weight', '1 kg spools', 'Recommended'].map(esc).join(','));
     for (const l of filamentNow(rows()).lines) lines.push([lineName(l), lineWeight(l), l.spools, l.recommended].map(esc).join(','));
     const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' });

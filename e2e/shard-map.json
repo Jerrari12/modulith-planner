@@ -134,7 +134,7 @@
   "Colors step 5 on the phone: Surprise me is a sheet of its own; the owned list is ticked in it and \"only filaments I own\" keeps every candidate inside it; closing returns to the Colors sheet": 10,
   "Colors step 6: the summary line matches the Dock for every preset; Simplify previews the change, Cancel leaves nothing, Apply is one undo step and the Dock drops; the camera stays": 9,
   "Colors step 6 on the phone: Simplify is a sheet of its own; Apply closes it back to the Colors sheet with the count dropped": 5,
-  "Parts and the viewer offer and link only Printables and Thangs (MakerWorld and Cults 3D are hidden)": 1,
+  "Parts and the viewer: MakerWorld stays hidden; Cults 3D is offered and links only real Cults pages": 1,
   "Build: a product preview matches the model on a tone-mapped tier and on Fast (an ordinary render target is the control), and a new tier repaints the tiles": 2,
   "Parts: with chosen colours on, a row shows and names the filament it prints in; off, the identification colour; the CSV carries the name": 3,
   "Parts: the inspector's \"This unit · parts\" rows show the filament each part prints in for that unit - its own pick first, the build's for another unit; colours off, the identification colour": 9,

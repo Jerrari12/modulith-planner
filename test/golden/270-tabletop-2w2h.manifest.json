@@ -37,7 +37,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1777830-gen2-270-foot-rails",
-    "t": "https://than.gs/m/1574327"
+    "t": "https://than.gs/m/1574327",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-foot-rails"
    },
    "img": "img/parts/FR-U_270-2W.png"
   },
@@ -48,7 +49,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1777830-gen2-270-foot-rails",
-    "t": "https://than.gs/m/1574327"
+    "t": "https://than.gs/m/1574327",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-foot-rails"
    },
    "img": "img/parts/FR-L_270-2W.png"
   },
@@ -59,7 +61,8 @@
    "qty": 6,
    "links": {
     "p": "https://www.printables.com/model/1163955-gen2-270-tabletop-starter-kit",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20270%20Tabletop%20Starter%20Kit-1253780"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20270%20Tabletop%20Starter%20Kit-1253780",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-large"
    },
    "img": "img/parts/TPU Foot.png"
   },
@@ -71,7 +74,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658688-gen2-270-cases-all",
     "t": "https://than.gs/m/1535458",
-    "m": "https://makerworld.com/en/models/3092111-gen2-270-cases-all"
+    "m": "https://makerworld.com/en/models/3092111-gen2-270-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-cases-all"
    },
    "img": "img/parts/Case 270-1W-1H.png",
    "requirement": {
@@ -186,7 +190,8 @@
    "qty": 4,
    "links": {
     "p": "https://www.printables.com/model/1872123-modulith-270-side-covers",
-    "t": "https://than.gs/m/1619979"
+    "t": "https://than.gs/m/1619979",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-side-covers"
    },
    "img": "img/parts/SideCover_270-1H.png",
    "requirement": {
@@ -202,7 +207,8 @@
    "links": {
     "p": "https://www.printables.com/model/1658688-gen2-270-cases-all",
     "t": "https://than.gs/m/1535458",
-    "m": "https://makerworld.com/en/models/3092111-gen2-270-cases-all"
+    "m": "https://makerworld.com/en/models/3092111-gen2-270-cases-all",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-cases-all"
    },
    "img": "img/parts/Case 270-2W-1H.png",
    "requirement": {
@@ -249,7 +255,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777849-gen2-270-cover",
     "t": "https://than.gs/m/1574325",
-    "m": "https://makerworld.com/en/models/3094095-gen2-270-covers"
+    "m": "https://makerworld.com/en/models/3094095-gen2-270-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-covers"
    },
    "img": "img/parts/CL-270-2W.png",
    "requirement": {
@@ -267,7 +274,8 @@
    "links": {
     "p": "https://www.printables.com/model/1777849-gen2-270-cover",
     "t": "https://than.gs/m/1574325",
-    "m": "https://makerworld.com/en/models/3094095-gen2-270-covers"
+    "m": "https://makerworld.com/en/models/3094095-gen2-270-covers",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-270-covers"
    },
    "img": "img/parts/CU-270-2W.png",
    "requirement": {
@@ -284,7 +292,8 @@
    "links": {
     "p": "https://www.printables.com/model/1062961-gen2-270-decor-drawers-all",
     "t": "https://than.gs/m/1171387",
-    "m": "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-drawers-large"
    },
    "img": "img/parts/Decor Drawer 270-1W-1H.png"
   },
@@ -295,7 +304,8 @@
    "qty": 2,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_1W-1H.png"
   },
@@ -307,7 +317,8 @@
    "links": {
     "p": "https://www.printables.com/model/1062961-gen2-270-decor-drawers-all",
     "t": "https://than.gs/m/1171387",
-    "m": "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all"
+    "m": "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-drawers-large"
    },
    "img": "img/parts/Decor Drawer 270-2W-1H.png"
   },
@@ -318,7 +329,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series",
-    "t": "https://than.gs/m/1334047"
+    "t": "https://than.gs/m/1334047",
+    "c": "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series"
    },
    "img": "img/parts/ClassicDecor_2W-1H.png"
   }

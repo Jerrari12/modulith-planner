@@ -8,7 +8,8 @@
 
    Link resolution for any part works in two steps:
      1. If LINK_OVERRIDES has the part name (keyed exactly), use those URLs.
-     2. Otherwise fall back to a Printables / Thangs search for the name.
+     2. Otherwise fall back to a Printables / Thangs search for the name
+        (never a Cults 3D search: a part without a Cults page has no Cults link).
    Parts flagged `unreleased` show a "coming soon" tag instead of links.
    ========================================================================= */
 
@@ -865,9 +866,14 @@ function buildGlassTopItems(len, widths) {
    Download links. Keyed by the generated part name OR by a shared "collection"
    key that many sizes resolve to (see partLinks / COLLECTION_RULES below —
    e.g. every 185 case size points at "GEN2 185 Cases - All").
-   Values: { p: printablesURL, t: thangsURL } — either may be omitted.
-   Resolution order per platform: exact name → collection page → platform search.
-   URLs sourced from the verified GEN2 Printables/Thangs link inventory.
+   Values: { p: printablesURL, t: thangsURL, m: makerworldURL, c: cultsURL } — any may be omitted.
+   Resolution order per platform: exact name → collection page → platform search
+   (Cults 3D has no search: a part without a `c:` page gets no Cults link).
+   URLs sourced from the verified GEN2 Printables/Thangs link inventory; the `c:`
+   urls (2026-11-27) are the live MODULITH Cults pages in the vault's uploads
+   ledger (docs/marketplace/pages.csv, platform cults, its `planner keys`). The
+   115 and 270 Classic Drawers pages on Cults are still the old GEN2 pages, not
+   updated, so those two keys have no `c:` yet.
    --------------------------------------------------------------------------- */
 const LINK_OVERRIDES = {
   // ---- Under-table rails (Printables pages for every length, 2026-07-12).
@@ -884,106 +890,106 @@ const LINK_OVERRIDES = {
   "GEN2 Under Table Rails - 270": { p: "https://www.printables.com/model/1053793-gen2-rails-270-large", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20270-1165816", m: "https://makerworld.com/en/models/1938132-gen2-under-table-rails-270" },
 
   // ---- Cases — one "{len} Cases - All" collection page per length ----
-  "GEN2 59 Cases - All":  { p: "https://www.printables.com/model/1658749-gen2-59-cases-all", t: "https://than.gs/m/1535454", m: "https://makerworld.com/en/models/3092550-gen2-59-cases-all" },
-  "GEN2 115 Cases - All": { p: "https://www.printables.com/model/1658744-gen2-115-cases-all", t: "https://than.gs/m/1535435", m: "https://makerworld.com/en/models/3092499-gen2-115-cases-all" },
-  "GEN2 165 Cases - All": { p: "https://www.printables.com/model/1658722-gen2-165-cases-all", t: "https://than.gs/m/1535457", m: "https://makerworld.com/en/models/3092414-gen2-165-cases-all" },
-  "GEN2 185 Cases - All": { p: "https://www.printables.com/model/1658700-gen2-185-cases-all", t: "https://than.gs/m/1535455", m: "https://makerworld.com/en/models/3092219-gen2-185-cases-all" },
-  "GEN2 240 Cases - All": { p: "https://www.printables.com/model/1658608-gen2-240-cases-all", t: "https://than.gs/m/1535459", m: "https://makerworld.com/en/models/3091292-gen2-240-cases-all" },
-  "GEN2 270 Cases - All": { p: "https://www.printables.com/model/1658688-gen2-270-cases-all", t: "https://than.gs/m/1535458", m: "https://makerworld.com/en/models/3092111-gen2-270-cases-all" },
+  "GEN2 59 Cases - All":  { p: "https://www.printables.com/model/1658749-gen2-59-cases-all", t: "https://than.gs/m/1535454", m: "https://makerworld.com/en/models/3092550-gen2-59-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-59-cases-all" },
+  "GEN2 115 Cases - All": { p: "https://www.printables.com/model/1658744-gen2-115-cases-all", t: "https://than.gs/m/1535435", m: "https://makerworld.com/en/models/3092499-gen2-115-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-115-cases-all" },
+  "GEN2 165 Cases - All": { p: "https://www.printables.com/model/1658722-gen2-165-cases-all", t: "https://than.gs/m/1535457", m: "https://makerworld.com/en/models/3092414-gen2-165-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-165-cases-all" },
+  "GEN2 185 Cases - All": { p: "https://www.printables.com/model/1658700-gen2-185-cases-all", t: "https://than.gs/m/1535455", m: "https://makerworld.com/en/models/3092219-gen2-185-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-185-cases-all" },
+  "GEN2 240 Cases - All": { p: "https://www.printables.com/model/1658608-gen2-240-cases-all", t: "https://than.gs/m/1535459", m: "https://makerworld.com/en/models/3091292-gen2-240-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-240-cases-all" },
+  "GEN2 270 Cases - All": { p: "https://www.printables.com/model/1658688-gen2-270-cases-all", t: "https://than.gs/m/1535458", m: "https://makerworld.com/en/models/3092111-gen2-270-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-270-cases-all" },
 
   // ---- Case extenders ----
   "GEN2 59 Case Extenders":  { p: "https://www.printables.com/model/1563420-gen2-59-case-extenders" },
-  "GEN2 115 Case Extenders": { p: "https://www.printables.com/model/1563509-gen2-115-case-extenders" },
-  "GEN2 165 Case Extenders": { p: "https://www.printables.com/model/1710717-gen2-165-case-extenders" },
-  "GEN2 185 Case Extenders": { p: "https://www.printables.com/model/1706520-gen2-185-case-extenders" },
+  "GEN2 115 Case Extenders": { p: "https://www.printables.com/model/1563509-gen2-115-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders" },
+  "GEN2 165 Case Extenders": { p: "https://www.printables.com/model/1710717-gen2-165-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders" },
+  "GEN2 185 Case Extenders": { p: "https://www.printables.com/model/1706520-gen2-185-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders" },
   "GEN2 240 Case Extenders": { p: "https://www.printables.com/model/1702093-gen2-240-case-extenders" },
-  "GEN2 270 Case Extenders": { p: "https://www.printables.com/model/1706499-gen2-270-case-extenders" },
+  "GEN2 270 Case Extenders": { p: "https://www.printables.com/model/1706499-gen2-270-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-270-case-extenders" },
 
   /* ---- Shelf inserts ----
      ONE page per length carries that length's inserts AND the universal
      1W-4W shelf lips, so BOTH row families linkAs this key (see the shelf
      branch of computeBom). Printables-only for now, like the extenders
      above; adding Thangs later is a `t:` on each row. */
-  "GEN2 59 Shelf Inserts":  { p: "https://www.printables.com/model/1828405-gen2-59-shelf-inserts", t: "https://than.gs/m/1595944" },
-  "GEN2 115 Shelf Inserts": { p: "https://www.printables.com/model/1828408-gen2-115-shelf-inserts", t: "https://than.gs/m/1595952" },
-  "GEN2 165 Shelf Inserts": { p: "https://www.printables.com/model/1828409-gen2-165-shelf-inserts", t: "https://than.gs/m/1595957" },
-  "GEN2 185 Shelf Inserts": { p: "https://www.printables.com/model/1828395-gen2-185-shelf-inserts", t: "https://than.gs/m/1595956" },
-  "GEN2 240 Shelf Inserts": { p: "https://www.printables.com/model/1828410-gen2-240-shelf-inserts", t: "https://than.gs/m/1595955" },
-  "GEN2 270 Shelf Inserts": { p: "https://www.printables.com/model/1828411-gen2-270-shelf-inserts", t: "https://than.gs/m/1595953" },
+  "GEN2 59 Shelf Inserts":  { p: "https://www.printables.com/model/1828405-gen2-59-shelf-inserts", t: "https://than.gs/m/1595944", c: "https://cults3d.com/en/3d-model/tool/modulith-59-shelf-inserts" },
+  "GEN2 115 Shelf Inserts": { p: "https://www.printables.com/model/1828408-gen2-115-shelf-inserts", t: "https://than.gs/m/1595952", c: "https://cults3d.com/en/3d-model/tool/modulith-115-shelf-inserts" },
+  "GEN2 165 Shelf Inserts": { p: "https://www.printables.com/model/1828409-gen2-165-shelf-inserts", t: "https://than.gs/m/1595957", c: "https://cults3d.com/en/3d-model/tool/modulith-165-shelf-inserts" },
+  "GEN2 185 Shelf Inserts": { p: "https://www.printables.com/model/1828395-gen2-185-shelf-inserts", t: "https://than.gs/m/1595956", c: "https://cults3d.com/en/3d-model/tool/modulith-185-shelf-inserts" },
+  "GEN2 240 Shelf Inserts": { p: "https://www.printables.com/model/1828410-gen2-240-shelf-inserts", t: "https://than.gs/m/1595955", c: "https://cults3d.com/en/3d-model/tool/modulith-240-shelf-inserts" },
+  "GEN2 270 Shelf Inserts": { p: "https://www.printables.com/model/1828411-gen2-270-shelf-inserts", t: "https://than.gs/m/1595953", c: "https://cults3d.com/en/3d-model/tool/modulith-270-shelf-inserts" },
 
   // ---- Classic drawers — per-length "…Classic Drawers - All" collection ----
   // 59: Thangs had only single-drawer pages until 2026-11-18, when "MODULITH 59 Classic Drawers - All" (1661209) went up.
-  "GEN2 59 Classic Drawers - All":  { p: "https://www.printables.com/model/234780-gen2-59-classic-drawers-all", t: "https://than.gs/m/1661209", m: "https://makerworld.com/en/models/2364890-gen2-59-classic-drawers-all" },
+  "GEN2 59 Classic Drawers - All":  { p: "https://www.printables.com/model/234780-gen2-59-classic-drawers-all", t: "https://than.gs/m/1661209", m: "https://makerworld.com/en/models/2364890-gen2-59-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-59-classic-drawers-all" },
   "GEN2 115 Classic Drawers - All": { p: "https://www.printables.com/model/1143243-gen2-115-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Classic%20Drawers-1069181", m: "https://makerworld.com/en/models/755424-gen2-115-classic-drawers-all" },
-  "GEN2 165 Classic Drawers - All": { p: "https://www.printables.com/model/625776-gen2-165-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Classic%20Drawers-1044262", m: "https://makerworld.com/en/models/922620-gen2-165-classic-drawers-all" },
+  "GEN2 165 Classic Drawers - All": { p: "https://www.printables.com/model/625776-gen2-165-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Classic%20Drawers-1044262", m: "https://makerworld.com/en/models/922620-gen2-165-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-165-classic-drawers-all" },
   // no MakerWorld url — the 185 classic-drawers page was withdrawn 2026-07-25
   // (Joey); the row falls back to Printables and MakerWorld drops out of its ▾
-  "GEN2 185 Classic Drawers - All": { p: "https://www.printables.com/model/278293-gen2-185-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20-%20Classic%20Drawers-1042322" },
-  "GEN2 240 Classic Drawers - All": { p: "https://www.printables.com/model/1324538-gen2-240-classic-drawers-all", t: "https://than.gs/m/1360091", m: "https://makerworld.com/en/models/1516621-gen2-240-classic-drawers-all" },
+  "GEN2 185 Classic Drawers - All": { p: "https://www.printables.com/model/278293-gen2-185-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20-%20Classic%20Drawers-1042322", c: "https://cults3d.com/en/3d-model/tool/gen2-modular-drawers-standard" },
+  "GEN2 240 Classic Drawers - All": { p: "https://www.printables.com/model/1324538-gen2-240-classic-drawers-all", t: "https://than.gs/m/1360091", m: "https://makerworld.com/en/models/1516621-gen2-240-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-240-classic-drawers-all" },
   "GEN2 270 Classic Drawers - All": { p: "https://www.printables.com/model/1164306-gen2-270-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Drawers%20-%20Large-1093398", m: "https://makerworld.com/en/models/1938234-gen2-270-classic-drawers-all" },
 
   // ---- Decor drawers — per-length "…Decor Drawers - All" collection ----
-  "GEN2 59 Decor Drawers - All":  { p: "https://www.printables.com/model/1070454-gen2-59-decor-drawers-all", t: "https://than.gs/m/1481534", m: "https://makerworld.com/en/models/2364145-gen2-59-decor-drawers-all" },
-  "GEN2 115 Decor Drawers - All": { p: "https://www.printables.com/model/1307794-gen2-115-decor-drawers-all", t: "https://than.gs/m/1158598", m: "https://makerworld.com/en/models/755457-gen2-115-decor-drawers-all" },
-  "GEN2 165 Decor Drawers - All": { p: "https://www.printables.com/model/1100978-gen2-165-decor-drawers-all", t: "https://than.gs/m/1493950", m: "https://makerworld.com/en/models/861753-gen2-165-decor-drawers-all" },
-  "GEN2 185 Decor Drawers - All": { p: "https://www.printables.com/model/964551-gen2-185-decor-drawers-all", t: "https://than.gs/m/1116945", m: "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all" },
-  "GEN2 240 Decor Drawers - All": { p: "https://www.printables.com/model/1322479-gen2-240-decor-drawers-all", t: "https://than.gs/m/1360074", m: "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all" },
-  "GEN2 270 Decor Drawers - All": { p: "https://www.printables.com/model/1062961-gen2-270-decor-drawers-all", t: "https://than.gs/m/1171387", m: "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all" },
+  "GEN2 59 Decor Drawers - All":  { p: "https://www.printables.com/model/1070454-gen2-59-decor-drawers-all", t: "https://than.gs/m/1481534", m: "https://makerworld.com/en/models/2364145-gen2-59-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-59-decor-drawers-all" },
+  "GEN2 115 Decor Drawers - All": { p: "https://www.printables.com/model/1307794-gen2-115-decor-drawers-all", t: "https://than.gs/m/1158598", m: "https://makerworld.com/en/models/755457-gen2-115-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-115-decor-drawers-all" },
+  "GEN2 165 Decor Drawers - All": { p: "https://www.printables.com/model/1100978-gen2-165-decor-drawers-all", t: "https://than.gs/m/1493950", m: "https://makerworld.com/en/models/861753-gen2-165-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/gen2-165-1w-0-5h-decor-drawer" },
+  "GEN2 185 Decor Drawers - All": { p: "https://www.printables.com/model/964551-gen2-185-decor-drawers-all", t: "https://than.gs/m/1116945", m: "https://makerworld.com/en/models/1253173-gen2-185-decor-drawers-all", c: "https://cults3d.com/en/3d-model/home/gen2-decor-drawers-standard" },
+  "GEN2 240 Decor Drawers - All": { p: "https://www.printables.com/model/1322479-gen2-240-decor-drawers-all", t: "https://than.gs/m/1360074", m: "https://makerworld.com/en/models/1516607-gen2-240-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-240-decor-drawers-all" },
+  "GEN2 270 Decor Drawers - All": { p: "https://www.printables.com/model/1062961-gen2-270-decor-drawers-all", t: "https://than.gs/m/1171387", m: "https://makerworld.com/en/models/1938424-gen2-270-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-drawers-large" },
 
   // ---- Gridfinity Decor drawers — one MODULITH page per length (all live 2026-09-24;
   //      Printables ids from its API, Thangs ids from TICKET-listing-images-2026-09-23.md) ----
-  "MODULITH 115 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852804-modulith-115-gridfinity-decor-drawers", t: "https://than.gs/m/1609256" },
-  "MODULITH 165 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852834-modulith-165-gridfinity-decor-drawers", t: "https://than.gs/m/1609255" },
-  "MODULITH 185 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852597-modulith-185-gridfinity-decor-drawers", t: "https://than.gs/m/1609253" },
-  "MODULITH 240 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852867-modulith-240-gridfinity-decor-drawers", t: "https://than.gs/m/1609254" },
-  "MODULITH 270 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852873-modulith-270-gridfinity-decor-drawers", t: "https://than.gs/m/1609252" },
+  "MODULITH 115 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852804-modulith-115-gridfinity-decor-drawers", t: "https://than.gs/m/1609256", c: "https://cults3d.com/en/3d-model/tool/modulith-115-gridfinity-decor-drawers" },
+  "MODULITH 165 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852834-modulith-165-gridfinity-decor-drawers", t: "https://than.gs/m/1609255", c: "https://cults3d.com/en/3d-model/tool/gen2-2x1-decor-gridfinity-magnet-double-drawer-mini" },
+  "MODULITH 185 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852597-modulith-185-gridfinity-decor-drawers", t: "https://than.gs/m/1609253", c: "https://cults3d.com/en/3d-model/tool/gen2-2x1-decor-gridfinity-magnet-double-drawer-standard" },
+  "MODULITH 240 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852867-modulith-240-gridfinity-decor-drawers", t: "https://than.gs/m/1609254", c: "https://cults3d.com/en/3d-model/tool/modulith-240-gridfinity-decor-drawers" },
+  "MODULITH 270 Gridfinity Decor Drawers": { p: "https://www.printables.com/model/1852873-modulith-270-gridfinity-decor-drawers", t: "https://than.gs/m/1609252", c: "https://cults3d.com/en/3d-model/tool/modulith-270-gridfinity-decor-drawers" },
 
   // ---- Filament Sample Chip Drawers (v2611) - a MODULITH page per style per
   //      length, all live 2026-11-09 (Printables slugs from its API, Thangs
   //      short links checked in a browser). The chip and title piece rows link
   //      these too, through linkAs. 185/240 are the repurposed GEN2 pages. ----
-  "MODULITH 59 Classic Filament Sample Chip Drawers":  { p: "https://www.printables.com/model/1907113-modulith-59-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654495" },
-  "MODULITH 59 Decor Filament Sample Chip Drawers":    { p: "https://www.printables.com/model/1907114-modulith-59-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654499" },
-  "MODULITH 115 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907116-modulith-115-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654501" },
-  "MODULITH 115 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907118-modulith-115-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654502" },
-  "MODULITH 165 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907120-modulith-165-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654504" },
-  "MODULITH 165 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907121-modulith-165-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654505" },
-  "MODULITH 185 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/270907-modulith-185-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1269482" },
-  "MODULITH 185 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1189655-modulith-185-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1268614" },
+  "MODULITH 59 Classic Filament Sample Chip Drawers":  { p: "https://www.printables.com/model/1907113-modulith-59-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654495", c: "https://cults3d.com/en/3d-model/tool/modulith-59-classic-filament-sample-chip-drawers" },
+  "MODULITH 59 Decor Filament Sample Chip Drawers":    { p: "https://www.printables.com/model/1907114-modulith-59-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654499", c: "https://cults3d.com/en/3d-model/tool/modulith-59-decor-filament-sample-chip-drawers" },
+  "MODULITH 115 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907116-modulith-115-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654501", c: "https://cults3d.com/en/3d-model/tool/modulith-115-classic-filament-sample-chip-drawers" },
+  "MODULITH 115 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907118-modulith-115-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654502", c: "https://cults3d.com/en/3d-model/tool/modulith-115-decor-filament-sample-chip-drawers" },
+  "MODULITH 165 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907120-modulith-165-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654504", c: "https://cults3d.com/en/3d-model/tool/modulith-165-classic-filament-sample-chip-drawers" },
+  "MODULITH 165 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907121-modulith-165-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654505", c: "https://cults3d.com/en/3d-model/tool/modulith-165-decor-filament-sample-chip-drawers" },
+  "MODULITH 185 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/270907-modulith-185-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1269482", c: "https://cults3d.com/en/3d-model/tool/gen2-filament-drawer-standard" },
+  "MODULITH 185 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1189655-modulith-185-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1268614", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-filament-drawer-standard" },
   "MODULITH 240 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1347965-modulith-240-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1378551" },
   "MODULITH 240 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1347927-modulith-240-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1378535" },
-  "MODULITH 270 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907129-modulith-270-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654510" },
-  "MODULITH 270 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907133-modulith-270-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654511" },
+  "MODULITH 270 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907129-modulith-270-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654510", c: "https://cults3d.com/en/3d-model/tool/modulith-270-classic-filament-sample-chip-drawers" },
+  "MODULITH 270 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907133-modulith-270-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654511", c: "https://cults3d.com/en/3d-model/tool/modulith-270-decor-filament-sample-chip-drawers" },
 
   // ---- The Glass Top Coffee Station Kit: its Glass Top Cover and K-cup Insert rows funnel here ----
   "MODULITH Glass Top Coffee Station Kit 240": { p: "https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240" },
 
   // ---- Covers — dedicated per-length pages (Thangs added 2026-07-12; CL/CU rows funnel here) ----
-  "GEN2 59 Covers":  { p: "https://www.printables.com/model/1777881-gen2-59-cover", t: "https://than.gs/m/1574324", m: "https://makerworld.com/en/models/3094116-gen2-59-covers" },
-  "GEN2 115 Covers": { p: "https://www.printables.com/model/1777837-gen2-115-cover", t: "https://than.gs/m/1574330", m: "https://makerworld.com/en/models/3093900-gen2-115-covers" },
-  "GEN2 165 Covers": { p: "https://www.printables.com/model/1774498-gen2-165-covers", t: "https://than.gs/m/1574320", m: "https://makerworld.com/en/models/3094016-gen2-165-covers" },
-  "GEN2 185 Covers": { p: "https://www.printables.com/model/1777844-gen2-185-cover", t: "https://than.gs/m/1574319", m: "https://makerworld.com/en/models/3093827-gen2-185-covers" },
-  "GEN2 240 Covers": { p: "https://www.printables.com/model/1777846-gen2-240-cover", t: "https://than.gs/m/1574326", m: "https://makerworld.com/en/models/3094065-gen2-240-covers" },
-  "GEN2 270 Covers": { p: "https://www.printables.com/model/1777849-gen2-270-cover", t: "https://than.gs/m/1574325", m: "https://makerworld.com/en/models/3094095-gen2-270-covers" },
+  "GEN2 59 Covers":  { p: "https://www.printables.com/model/1777881-gen2-59-cover", t: "https://than.gs/m/1574324", m: "https://makerworld.com/en/models/3094116-gen2-59-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-59-covers" },
+  "GEN2 115 Covers": { p: "https://www.printables.com/model/1777837-gen2-115-cover", t: "https://than.gs/m/1574330", m: "https://makerworld.com/en/models/3093900-gen2-115-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-115-covers" },
+  "GEN2 165 Covers": { p: "https://www.printables.com/model/1774498-gen2-165-covers", t: "https://than.gs/m/1574320", m: "https://makerworld.com/en/models/3094016-gen2-165-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-165-covers" },
+  "GEN2 185 Covers": { p: "https://www.printables.com/model/1777844-gen2-185-cover", t: "https://than.gs/m/1574319", m: "https://makerworld.com/en/models/3093827-gen2-185-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-185-covers" },
+  "GEN2 240 Covers": { p: "https://www.printables.com/model/1777846-gen2-240-cover", t: "https://than.gs/m/1574326", m: "https://makerworld.com/en/models/3094065-gen2-240-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-240-covers" },
+  "GEN2 270 Covers": { p: "https://www.printables.com/model/1777849-gen2-270-cover", t: "https://than.gs/m/1574325", m: "https://makerworld.com/en/models/3094095-gen2-270-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-270-covers" },
 
   // ---- Foot Rails — dedicated per-length pages (Thangs added 2026-07-12; FR rows
   //      funnel here; no 59 — that collection has no foot rails) ----
-  "GEN2 115 Foot Rails": { p: "https://www.printables.com/model/1777819-gen2-115-foot-rails", t: "https://than.gs/m/1574331", m: "https://makerworld.com/en/models/3093882-gen2-115-foot-rails" },
-  "GEN2 165 Foot Rails": { p: "https://www.printables.com/model/1775386-gen2-165-foot-rails", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Foot%20Rails-1574329", m: "https://makerworld.com/en/models/3093999-gen2-165-foot-rails" },
-  "GEN2 185 Foot Rails": { p: "https://www.printables.com/model/1777823-gen2-185-foot-rails", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328", m: "https://makerworld.com/en/models/3093787-gen2-185-foot-rails" },
-  "GEN2 240 Foot Rails": { p: "https://www.printables.com/model/1777826-gen2-240-foot-rails", t: "https://than.gs/m/1574322", m: "https://makerworld.com/en/models/3094051-gen2-240-foot-rails" },
-  "GEN2 270 Foot Rails": { p: "https://www.printables.com/model/1777830-gen2-270-foot-rails", t: "https://than.gs/m/1574327" },
+  "GEN2 115 Foot Rails": { p: "https://www.printables.com/model/1777819-gen2-115-foot-rails", t: "https://than.gs/m/1574331", m: "https://makerworld.com/en/models/3093882-gen2-115-foot-rails", c: "https://cults3d.com/en/3d-model/tool/modulith-115-foot-rails" },
+  "GEN2 165 Foot Rails": { p: "https://www.printables.com/model/1775386-gen2-165-foot-rails", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Foot%20Rails-1574329", m: "https://makerworld.com/en/models/3093999-gen2-165-foot-rails", c: "https://cults3d.com/en/3d-model/tool/modulith-165-foot-rails" },
+  "GEN2 185 Foot Rails": { p: "https://www.printables.com/model/1777823-gen2-185-foot-rails", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Foot%20Rails-1574328", m: "https://makerworld.com/en/models/3093787-gen2-185-foot-rails", c: "https://cults3d.com/en/3d-model/tool/modulith-185-foot-rails" },
+  "GEN2 240 Foot Rails": { p: "https://www.printables.com/model/1777826-gen2-240-foot-rails", t: "https://than.gs/m/1574322", m: "https://makerworld.com/en/models/3094051-gen2-240-foot-rails", c: "https://cults3d.com/en/3d-model/tool/modulith-240-foot-rails" },
+  "GEN2 270 Foot Rails": { p: "https://www.printables.com/model/1777830-gen2-270-foot-rails", t: "https://than.gs/m/1574327", c: "https://cults3d.com/en/3d-model/tool/modulith-270-foot-rails" },
 
   // ---- Table Top Kit V2 (feet still funnel here via linkAs).
   //      The PAGES were renamed to "GEN2 <L> Tabletop Starter Kit" on BOTH
   //      platforms 2026-07-29; ids unchanged (Printables 301s the old slug,
   //      Thangs resolves by trailing id). The KEY stays the generated BOM row
   //      name — rename that and these entries must move with it. ----
-  "GEN2 Table Top Kit V2 - 115": { p: "https://www.printables.com/model/1146353-gen2-115-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Tabletop%20Starter%20Kit-1245167" },
-  "GEN2 Table Top Kit V2 - 165": { p: "https://www.printables.com/model/1124278-gen2-165-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Tabletop%20Starter%20Kit-1233752" },
-  "GEN2 Table Top Kit V2 - 185": { p: "https://www.printables.com/model/1118906-gen2-185-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Tabletop%20Starter%20Kit-1231757" },
-  "GEN2 Table Top Kit V2 - 240": { p: "https://www.printables.com/model/1324501-gen2-240-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20240%20Tabletop%20Starter%20Kit-1360073" },
-  "GEN2 Table Top Kit V2 - 270": { p: "https://www.printables.com/model/1163955-gen2-270-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20270%20Tabletop%20Starter%20Kit-1253780" },
+  "GEN2 Table Top Kit V2 - 115": { p: "https://www.printables.com/model/1146353-gen2-115-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Tabletop%20Starter%20Kit-1245167", c: "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-medium" },
+  "GEN2 Table Top Kit V2 - 165": { p: "https://www.printables.com/model/1124278-gen2-165-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Tabletop%20Starter%20Kit-1233752", c: "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-mini" },
+  "GEN2 Table Top Kit V2 - 185": { p: "https://www.printables.com/model/1118906-gen2-185-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Tabletop%20Starter%20Kit-1231757", c: "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-standard" },
+  "GEN2 Table Top Kit V2 - 240": { p: "https://www.printables.com/model/1324501-gen2-240-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20240%20Tabletop%20Starter%20Kit-1360073", c: "https://cults3d.com/en/3d-model/tool/modulith-240-tabletop-starter-kit" },
+  "GEN2 Table Top Kit V2 - 270": { p: "https://www.printables.com/model/1163955-gen2-270-tabletop-starter-kit", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20270%20Tabletop%20Starter%20Kit-1253780", c: "https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-large" },
 
   // ---- Wall Mount Kit – Lite — ONE universal brackets page for every length
   //      (2026-07-12, Joey: the 1W/2W/3W sections are shared hardware, so the
@@ -999,13 +1005,13 @@ const LINK_OVERRIDES = {
   "GEN2 Hardware": { p: "https://www.printables.com/model/1012796-gen2-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439" },
 
   // ---- Decor faceplate series — one page per style ----
-  "GEN2 Decor - Faceplates - EdgeLabel Series":   { p: "https://www.printables.com/model/1093933-gen2-decor-faceplates-edgelabel-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplate%20-%20EdgeLabel-1215609" },
-  "GEN2 Decor - Faceplates - Classic Pro Series": { p: "https://www.printables.com/model/1291210-gen2-decor-faceplates-classic-pro-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Classic%20Pro%20Series-1332444" },
-  "GEN2 Decor - Faceplates - Essential Series":   { p: "https://www.printables.com/model/964559-gen2-decor-faceplates-essential-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Essential%20Series-1116946" },
+  "GEN2 Decor - Faceplates - EdgeLabel Series":   { p: "https://www.printables.com/model/1093933-gen2-decor-faceplates-edgelabel-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplate%20-%20EdgeLabel-1215609", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplate-edgelabel-series-jerrari-2" },
+  "GEN2 Decor - Faceplates - Classic Pro Series": { p: "https://www.printables.com/model/1291210-gen2-decor-faceplates-classic-pro-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Classic%20Pro%20Series-1332444", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-pro-series" },
+  "GEN2 Decor - Faceplates - Essential Series":   { p: "https://www.printables.com/model/964559-gen2-decor-faceplates-essential-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Essential%20Series-1116946", c: "https://cults3d.com/en/3d-model/home/gen2-decor-faceplates-essential-series" },
   // the FREE Classic series (2026-07-25). COLLECTION_RULES derives this key
   // from the style label, and the BACK COVER rows linkAs it too — so this one
   // entry keeps both row types off the fallback search URLs.
-  "GEN2 Decor - Faceplates - Classic Series":     { p: "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series", t: "https://than.gs/m/1334047" },
+  "GEN2 Decor - Faceplates - Classic Series":     { p: "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series", t: "https://than.gs/m/1334047", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series" },
   "GEN2 Decor - Faceplates - Chevron Series":     { p: "https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series", t: "https://than.gs/m/1116950" },
 
   // ---- The Essential cabinet doors (2026-11-21): ONE page per store holds all 48 doors (left- and right-hinged), the
@@ -1021,7 +1027,7 @@ const LINK_OVERRIDES = {
   "MODULITH Chevron Cabinet Doors": { p: "https://www.printables.com/model/1925578-modulith-chevron-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Chevron%20Cabinet%20Doors-1664247" },
   // ---- Decor handle series (parts-list handle row links the chosen style) ----
   "GEN2 Decor Handles - BlockBar Series": { p: "https://www.printables.com/model/965604-gen2-decor-handles-blockbar-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20BlockBar-1116949" },
-  "GEN2 Decor Handles - Deco Series":     { p: "https://www.printables.com/model/1044972-gen2-decor-handles-deco-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20Handles%20-%20Deco%20Series-1159960" },
+  "GEN2 Decor Handles - Deco Series":     { p: "https://www.printables.com/model/1044972-gen2-decor-handles-deco-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20Handles%20-%20Deco%20Series-1159960", c: "https://cults3d.com/en/3d-model/home/gen2-decor-handles-deco-series" },
   "GEN2 Decor Handles - Crystal Series":  { p: "https://www.printables.com/model/1001155-gen2-decor-handles-crystal", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20Crystal-1134382" },
 
   // ---- Individual drawer SKUs with a more specific page than their collection ----
@@ -1041,9 +1047,10 @@ const LINK_OVERRIDES = {
    the paid series page; this adds a second, plainly labelled link to the free listing. The EdgeLabel Intro Edition
    is the 1W-1H with its accent, back cover, label and clip: Printables 1231302 (CC BY-NC-ND) and Thangs 1292349
    (vault marketplace-index.md). Both ids come from that index, not from a fetch: Printables answers automated
-   checks with a bot challenge, so these links are checked by hand. */
+   checks with a bot challenge, so these links are checked by hand. Cults 2839247 is its Cults page (2026-11-27,
+   the uploads ledger; Cloudflare answers automated checks there too). */
 const TRY_FREE = {
-  "GEN2 EdgeLabel Decor Faceplate - 1W-1H": { label: "Intro Edition", p: "https://www.printables.com/model/1231302", t: "https://than.gs/m/1292349" },
+  "GEN2 EdgeLabel Decor Faceplate - 1W-1H": { label: "Intro Edition", p: "https://www.printables.com/model/1231302", t: "https://than.gs/m/1292349", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplate-edgelabel-intro-edition" },
 };
 
 /* Amazon affiliate links for the hardware-store items (Joey's, 2026-07-12).
@@ -1158,15 +1165,18 @@ const STORES = [
   { id: "printables", key: "p", label: "Printables", host: "printables.com", search: (q) => "https://www.printables.com/search/models?q=" + q },
   { id: "thangs",     key: "t", label: "Thangs",     host: "thangs.com",     search: (q) => "https://thangs.com/search/" + q },
   { id: "makerworld", key: "m", label: "MakerWorld", host: "makerworld.com", search: (q) => "https://makerworld.com/en/search/models?keyword=" + q },
-  { id: "cults",      key: "c", label: "Cults 3D",   host: "cults3d.com",    search: (q) => "https://cults3d.com/en/search?q=" + q },
+  /* NO search builder (Joey, 2026-10-18: "if it doesn't exist on their site it instead does a standard search"). A
+     Cults link goes to a real Cults page or is not offered: the `c:` urls above are the live MODULITH pages on Cults
+     (2026-11-27, vault docs/marketplace/pages.csv, platform cults), and a part without one has no Cults entry. */
+  { id: "cults",      key: "c", label: "Cults 3D",   host: "cults3d.com",    search: null },
 ];
 
 /* Resolve links for a part name. Per platform: an exact name override wins,
    else the part's collection page, else a search on that platform. Returns one
    entry per store that the part could be shown on, each {id,label,url,exact} —
    `exact` false means it fell through to a search and the button stays `ghost`.
-   Stores with NO real url are omitted entirely (a menu of dead entries is
-   noise); `printables`/`thangs`/`exactP`/`exactT` stay for older callers. */
+   A store with no search builder (Cults 3D) and no real url for this part is
+   omitted; `printables`/`thangs`/`exactP`/`exactT` stay for older callers. */
 function partLinks(name) {
   const exact = LINK_OVERRIDES[name] || {};
   const ck = collectionKeyFor(name);
@@ -1174,8 +1184,9 @@ function partLinks(name) {
   const q = encodeURIComponent(name);
   const stores = STORES.map((s) => {
     const url = exact[s.key] || coll[s.key];
+    if (!url && !s.search) return null;   // a real page or nothing: never a search
     return { id: s.id, label: s.label, url: url || s.search(q), exact: !!url };
-  });
+  }).filter(Boolean);
   const byId = Object.fromEntries(stores.map((s) => [s.id, s]));
   // a free size of a paid series (TRY_FREE): present only on those rows, so every other row's shape is unchanged
   const free = TRY_FREE[name];
