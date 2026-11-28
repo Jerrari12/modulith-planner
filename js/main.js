@@ -2325,6 +2325,41 @@ function hideOverlays() {
   for (const o of accOverlays) for (const m of o.objects) { was.push([m, m.visible]); m.visible = false; }
   return was;
 }
+/* THE GLASS IS A REST OVERLAY TOO (2026-11-28). A settled sample is drawn into a LINEAR target and the mean is tone-mapped
+   afterwards, so a see-through part is blended over what is behind it in linear light; an ordinary frame tone-maps and
+   encodes the pane in its material and the canvas blends THAT, on the screen's curve. Over a dark part the linear blend is
+   far lighter: the glass board went milky on the guide's dark stage the moment the picture settled (found on the live
+   planner 2026-11-27, with the glass pane and without it; Joey: "Yes, fix it"). No value the pane could write into the
+   target reproduces the screen's blend for every background (tried and refused: Terra 01a222a6, it darkened the pane over
+   bright parts), so the pane is not in the samples at all: it is left out like the steam and drawn over the blitted mean
+   by the same material an ordinary frame uses, depth-tested against sample 0. That is the ordinary frame's blend, exactly.
+   ⚠ It is LIT, where the steam is not: it is drawn by rendering the SCENE with the camera on GLASS_LAYER, which the pane
+   and every light are on, so three finds the lights and the environment (renderer.render(mesh) would find neither). The
+   shadow maps are the last sample's; they are not drawn again.
+   ⚠ Its edge is the canvas's own anti-aliasing against an unjittered depth, not the mean's. And it is blended after the
+   mean and in the overlays' order, not depth-sorted against the steam as an ordinary frame sorts them (Terra 01a222b0);
+   the two do not overlap in the Done room as it is laid out. Under a lens the overlays are
+   off (accOverlayLive) and the pane stays in the samples, as before. */
+const GLASS_LAYER = 3;   // 1 is the selection mask's (SEL_LAYER), see-into.js has its own
+const glassRest = { objects: [], lit: true, shown: () => glassRest.objects.length > 0 };
+function glassRestRefresh() {
+  const list = glassRest.objects; list.length = 0;
+  scene.traverse((o) => {
+    if (o.isLight) o.layers.enable(GLASS_LAYER);
+    else if (o.isMesh && o.material && o.material.userData && o.material.userData.glassPane) { o.layers.enable(GLASS_LAYER); list.push(o); }
+  });
+  if (list.length && !accOverlays.has(glassRest)) addAccOverlay(glassRest);
+  else if (!list.length && accOverlays.has(glassRest)) removeAccOverlay(glassRest);
+}
+function drawLitOverlay() {
+  const prevBg = scene.background, prevMask = camera.layers.mask, prevShadow = renderer.shadowMap.autoUpdate;
+  try {
+    scene.background = null; camera.layers.set(GLASS_LAYER); renderer.shadowMap.autoUpdate = false;
+    renderer.render(scene, camera);
+  } finally {
+    scene.background = prevBg; camera.layers.mask = prevMask; renderer.shadowMap.autoUpdate = prevShadow;
+  }
+}
 /* ⚠ Float64Array, NOT Float32. Matrix4.elements are doubles; a Float32 copy
    rounds, and the comparison then reports a moved camera on EVERY frame. That
    exact mistake silently disabled the AO composite in production for two weeks
@@ -2523,8 +2558,15 @@ function accumFrame() {
   ensureAcc(); accResize();
   if (!acc.ok || !acc.rtScene) return false;
   camera.updateMatrixWorld();
-  const key = instances.size + '|' + cur + '|' + ao.rev + '|' + accRev + '|' + quality;
-  if (acc.blocked || key !== acc.key || accCamMoved()) {
+  const accKey = () => instances.size + '|' + cur + '|' + ao.rev + '|' + accRev + '|' + quality;
+  let key = accKey();
+  const restart = acc.blocked || key !== acc.key || accCamMoved();
+  /* the glass's rest overlay follows the scene: its panes (and the lights) are looked for again on EVERY restart of the
+     mean, so a pane whose GLB arrived late, one that left, or one whose material changed is never a stale entry: whatever
+     changes the picture restarts the mean, and nothing else can change the list (Terra 01a222b0). Only where a glass
+     material has ever been made. Adding or removing the overlay moves accRev, so the key is read again. */
+  if (restart && (materials.GlassTop || glassRest.objects.length)) { glassRestRefresh(); key = accKey(); }
+  if (restart) {
     acc.blocked = false; acc.n = 0; acc.key = key; accCamStore(); acc.depthReady = false;
     acc.lensError = 0; acc.lensSpread = 0; acc.lightSums.fill(0);
   }
@@ -2667,7 +2709,7 @@ function accumFrame() {
       acc.depthMat.uniforms.tDepth.value = acc.rtDepth.depthTexture;
       acc.quad.material = acc.depthMat;
       renderer.render(acc.qScene, acc.qCam);
-      for (const o of accOverlays) if (o.shown()) for (const m of o.objects) renderer.render(m, camera);
+      for (const o of accOverlays) if (o.shown()) { if (o.lit) drawLitOverlay(); else for (const m of o.objects) renderer.render(m, camera); }
       acc.overlayDraws++;
     }
   } finally {

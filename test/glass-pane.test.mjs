@@ -89,3 +89,19 @@ test('main.js patches the glass board only, at its rest opacity, and the deploy 
   const yml = readFileSync(join(root, '.github', 'workflows', 'pages.yml'), 'utf8');
   assert.ok(yml.includes(`sed -i "s|'./glass-pane.js'|'./glass-pane.js?v=$V'|" js/main.js`), 'no pages.yml stamping line for js/glass-pane.js');
 });
+
+test('at rest on Very High the pane is a lit overlay: out of the samples, drawn over the mean by the scene on its own layer', () => {
+  const main = readFileSync(join(root, 'js', 'main.js'), 'utf8');
+  assert.match(main, /const GLASS_LAYER = (\d+);/);
+  const layer = Number(main.match(/const GLASS_LAYER = (\d+);/)[1]);
+  assert.ok(layer !== Number(main.match(/const SEL_LAYER = (\d+);/)[1]) && layer > 0 && layer < 29, 'a layer of its own: not the default, the selection mask, or see-into.js');
+  assert.ok(main.includes('const glassRest = { objects: [], lit: true, shown: () => glassRest.objects.length > 0 };'));
+  // the lights go on the layer with the pane, or the overlay draw is unlit
+  assert.match(main, /function glassRestRefresh\(\) \{[\s\S]*?if \(o\.isLight\) o\.layers\.enable\(GLASS_LAYER\);[\s\S]*?userData\.glassPane\) \{ o\.layers\.enable\(GLASS_LAYER\); list\.push\(o\); \}[\s\S]*?addAccOverlay\(glassRest\);[\s\S]*?removeAccOverlay\(glassRest\);\s*\}/);
+  // the draw restores the background, the camera's layers and the shadow pass whatever happens
+  assert.match(main, /function drawLitOverlay\(\) \{[\s\S]*?try \{\s*scene\.background = null; camera\.layers\.set\(GLASS_LAYER\); renderer\.shadowMap\.autoUpdate = false;\s*renderer\.render\(scene, camera\);\s*\} finally \{\s*scene\.background = prevBg; camera\.layers\.mask = prevMask; renderer\.shadowMap\.autoUpdate = prevShadow;\s*\}/);
+  assert.equal(count(main, 'if (o.lit) drawLitOverlay(); else for (const m of o.objects) renderer.render(m, camera);'), 1);
+  // looked for again on every restart of the mean (never a stale list), and the key read again: adding the overlay moves accRev
+  assert.ok(main.includes("if (restart && (materials.GlassTop || glassRest.objects.length)) { glassRestRefresh(); key = accKey(); }"));
+  assert.ok(main.includes("const restart = acc.blocked || key !== acc.key || accCamMoved();") && main.includes("  if (restart) {"));
+});
