@@ -3812,23 +3812,40 @@ export function doorPoseKey(node) {
  * past the knob would have handed the knob the Deco handle's axis instead, and no knob has a confirmed print pose. So a
  * knob draws a material of its own, 'Knob', with no pose (plateRotForType knows no 'Knob'): plain, coloured as a handle.
  *
+ * THE HINGE AND LATCH PIECES (2026-11-27; Joey: "add print beads for the hinges, latches and knobs"). A cabinet hinge is
+ * a 'CabinetHinge' row with two pieces, body and claws, and a latch a 'CabinetLatch' row with two, the side clip and the
+ * door clip; each prints in a pose of its own (HARDWARE_PLATE_JOBS, the release STLs' layout). The pieces do not grow
+ * along one axis: the body and the side clip stand on their mounting plate, so the left hand's grows along -X and the
+ * right hand's along +X, while the claws and the door clip grow along +Z. One shared material per type could carry none
+ * of those, so each piece draws a material NAMED FOR ITS NODE ('CabinetHinge_Body_L'), whose pose is that piece's own
+ * (PIECE_PLATE_ROT, read in plateRotForType): it then wears the build plate's finish on its bed face, layer lines along
+ * its axis, and its baked print beads (parts/skin). Until then all eight drew plain.
+ *
  * ⚠ ONLY THE MATERIAL. typeByNode, the parts list, the palette, the per-unit colours, the per-part plate finishes and
- * the Colors regions all keep the row's 'Faceplate' or 'Handle'; paletteKeyOf maps a material key back to the palette's
- * key, and every colour or finish read of a material key goes through it.
+ * the Colors regions all keep the row's 'Faceplate', 'Handle', 'CabinetHinge' or 'CabinetLatch'; paletteKeyOf maps a
+ * material key back to the palette's key, and every colour or finish read of a material key goes through it.
  */
 const KNOB_NODES = new Set(Object.values(CABINET.knobs).map((k) => k.node));
+/* each hinge and latch piece's plate rotation, by node, from the one table the plate view draws (HARDWARE_PLATE_JOBS), so
+   the stage's layer lines and the part page's print view cannot disagree about a piece */
+const PIECE_PLATE_ROT = Object.freeze(Object.fromEntries(
+  Object.values(HARDWARE_PLATE_JOBS).flatMap((job) => Object.entries(job).map(([node, p]) => [node, p.rot]))));
 export function materialTypeOf(type, node) {
   if (type === 'Faceplate' && doorPoseKey(node)) return 'Door';
   if (type === 'Handle' && KNOB_NODES.has(node)) return 'Knob';
+  if ((type === 'CabinetHinge' || type === 'CabinetLatch') && Object.hasOwn(PIECE_PLATE_ROT, node)) return node;
   return type;
 }
 
 /** The palette key a material key is coloured by: 'Door' -> 'Faceplate', 'Door:FACE' -> 'Faceplate:FACE', 'Knob' ->
-    'Handle', 'Knob:FACE' -> 'Handle:FACE', else itself. */
+    'Handle', 'Knob:FACE' -> 'Handle:FACE', a hinge or latch piece's ('CabinetHinge_Claws_R') -> its row's
+    ('CabinetHinge'), else itself. */
 export function paletteKeyOf(key) {
   const s = String(key);
   if (s === 'Door' || s.startsWith('Door:')) return 'Faceplate' + s.slice(4);
   if (s === 'Knob' || s.startsWith('Knob:')) return 'Handle' + s.slice(4);
+  const i = s.indexOf(':'), head = i < 0 ? s : s.slice(0, i);
+  if (Object.hasOwn(PIECE_PLATE_ROT, head)) return head.split('_')[0] + s.slice(head.length);
   return s;
 }
 
@@ -3858,6 +3875,7 @@ export function paletteParentOf(key) {
  */
 export function plateRotForType(type, faceStyle, handleStyle, doorStyle) {
   if (HW_BY_TYPE[type]) return HW_BY_TYPE[type].plateRot;
+  if (Object.hasOwn(PIECE_PLATE_ROT, type)) return PIECE_PLATE_ROT[type];   // a hinge or latch piece's own material (materialTypeOf)
   const k = type === 'Case' ? 'case'
     : type === 'Drawer' ? 'drawer'
     : type === 'Faceplate' ? 'faceplate:' + faceStyle

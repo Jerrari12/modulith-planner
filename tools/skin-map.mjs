@@ -110,6 +110,14 @@ const RULES = [
      every STL point lies on the GLB within 0.017 mm (vault decisions.md, "The side covers get their print beads"). The
      release files: `Side Covers Upload/<L>/STL/<L>-<H> Side Cover.stl` */
   [/^SideCover_(\d+)-(\d+H)$/, (m) => ({ type: 'SideCover', names: [`${m[1]} ${m[2]} side cover`], prefer: `Side Covers Upload/${m[1]}/STL/` })],
+  /* the cabinet hinges and door latches (2026-11-27; Joey: "add print beads for the hinges, latches and knobs"). Each release
+     STL is two bodies printed as supplied (`GEN2/Hardware/Cabinet Door Hardware/`): the hinge's body and claws, the latch's side
+     clip and door clip. A piece's material is named for its node and posed as its print job (generate.js materialTypeOf,
+     PIECE_PLATE_ROT), so the node is the type the axis is asked for. `split`: the piece is matched to one body of the STL and
+     that body alone is sliced (plan writes it beside the plan; push copies it to node0 outside ~/models, so the farm's part
+     finder never offers it). A left-hinged door's latch is the R pair (generate.js, the cabinet's `mark`). */
+  [/^CabinetHinge_(Body|Claws)_([LR])$/, (m) => ({ type: m[0], names: [`cabinet hinge 1h ${m[2] === 'L' ? 'left' : 'right'} hinged door`], prefer: 'Cabinet Door Hardware/', split: true })],
+  [/^CabinetLatch_(Side|Door)_([LR])$/, (m) => ({ type: m[0], names: [`door latch 1h ${m[2] === 'R' ? 'left' : 'right'} hinged door`], prefer: 'Cabinet Door Hardware/', split: true })],
   [/^WallMount_Lite_(\dW)$/, (m) => ({ type: 'Bracket', names: [`wall mount lite ${m[1]} v2602`, `wall mount lite ${m[1]}`] })],
   [/^Handle_Deco$/, () => ({ type: 'Handle', handle: 'deco', names: ['deco handle self tapping'] })],
 ];
@@ -149,6 +157,47 @@ function resolveStl(spec, paths) {
   return { error: `${uniq.length} different STLs match: ${uniq.join(' ; ')}` };
 }
 
+/* The connected bodies of an STL (a print-in-place set ships as one file of several): triangles joined through a shared
+   vertex, welded at 0.1 micron. Each body keeps the STL's own coordinates, largest first. */
+function splitBodies(tri) {
+  const P = tri.positions, nT = P.length / 9;
+  const key = (i) => `${Math.round(P[i] * 1e4)},${Math.round(P[i + 1] * 1e4)},${Math.round(P[i + 2] * 1e4)}`;
+  const parent = Int32Array.from({ length: nT }, (_, i) => i);
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const owner = new Map();
+  for (let t = 0; t < nT; t++) for (let v = 0; v < 3; v++) {
+    const k = key(9 * t + 3 * v), o = owner.get(k);
+    if (o === undefined) owner.set(k, t); else { const a = find(o), b = find(t); if (a !== b) parent[a] = b; }
+  }
+  const groups = new Map();
+  for (let t = 0; t < nT; t++) { const r = find(t); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); }
+  return [...groups.values()].sort((a, b) => b.length - a.length).map((ts) => {
+    const positions = new Float64Array(ts.length * 9);
+    ts.forEach((t, j) => positions.set(P.subarray(9 * t, 9 * t + 9), 9 * j));
+    const indices = new Uint32Array(ts.length * 3);
+    for (let i = 0; i < indices.length; i++) indices[i] = i;
+    return { positions, indices };
+  });
+}
+/* a binary STL of a body: its float32 coordinates written back unchanged (the release STL's own), normals from the winding */
+function writeStl(file, tri) {
+  const P = tri.positions, n = P.length / 9, buf = Buffer.alloc(84 + 50 * n);
+  buf.write('skin-map body', 0, 'ascii');   // not "solid": readStlTriangles reads that as ASCII
+  buf.writeUInt32LE(n, 80);
+  for (let t = 0; t < n; t++) {
+    const o = 84 + 50 * t, p = P.subarray(9 * t, 9 * t + 9);
+    const u = [p[3] - p[0], p[4] - p[1], p[5] - p[2]], w = [p[6] - p[0], p[7] - p[1], p[8] - p[2]];
+    const nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0], L = Math.hypot(nx, ny, nz) || 1;
+    buf.writeFloatLE(nx / L, o); buf.writeFloatLE(ny / L, o + 4); buf.writeFloatLE(nz / L, o + 8);
+    for (let k = 0; k < 9; k++) buf.writeFloatLE(p[k], o + 12 + 4 * k);
+  }
+  writeFileSync(file, buf);
+}
+/* a split piece's body must fit the GLB this many times better than any other body of its STL */
+const BODY_RATIO = 3, BODY_TIE_MIN = 0.01;
+/* where node0 keeps a split body: beside ~/models, not in it (the farm's findpart walks ~/models) */
+const NODE0_BODIES = '../skinbake/bodies';
+
 function poolsOf() {
   const by = new Map();
   for (const coll of POOLS) {
@@ -187,14 +236,31 @@ async function plan() {
     const stl = resolveStl(spec, paths);
     if (stl.error) { row.skip = stl.error; continue; }
     row.stl = stl.path;
-    const stlBytes = readFileSync(join(CORPUS, stl.path));
+    let stlBytes = readFileSync(join(CORPUS, stl.path));
     row.sha256 = sha256(stlBytes);
     /* the GLB: the same bytes in every pool that ships it, or the map would be right in one collection only */
     const glbShas = new Set(row.pools.map((c) => sha256(readFileSync(join(root, 'parts', c, node + '.lib.glb')))));
     if (glbShas.size > 1) { row.skip = `the GLB differs between pools ${row.pools.join(',')}`; continue; }
     const glb = await readGlbTriangles(join(root, 'parts', row.pools[0], node + '.lib.glb'));
-    const stlTri = readStlTriangles(join(CORPUS, stl.path));
-    const m = matchRotation(glb, stlTri, axis);
+    let stlTri = readStlTriangles(join(CORPUS, stl.path));
+    let m, split = null;
+    if (spec.split) {
+      /* the piece's own body: every body of the STL tried against the GLB, the best kept only when no other comes near */
+      const bodies = splitBodies(stlTri);
+      const fits = bodies.map((b, k) => ({ k, b, m: matchRotation(glb, b, axis) })).filter((f) => !f.m.error).sort((a, b) => a.m.score - b.m.score);
+      row.bodies = bodies.length;
+      if (!fits.length) { row.skip = `no body of the ${bodies.length} in the STL matches the GLB's extents`; continue; }
+      /* the floor keeps a tie at a perfect 0 from passing the ratio (0 < 0 * 3 is false; Sol 01a21f84) */
+      if (fits[1] && fits[1].m.score < Math.max(fits[0].m.score * BODY_RATIO, BODY_TIE_MIN)) { row.skip = `two bodies fit: ${fits[0].m.score.toFixed(4)} and ${fits[1].m.score.toFixed(4)}`; continue; }
+      const file = join(OUT, 'bodies', node + '.stl');
+      mkdirSync(dirname(file), { recursive: true });
+      writeStl(file, fits[0].b);
+      stlBytes = readFileSync(file);
+      split = { stlAbs: file, stl: `${NODE0_BODIES}/${node}.stl`, from: { stl: stl.path, sha256: row.sha256, body: fits[0].k, of: bodies.length, runnerUp: fits[1] ? +fits[1].m.score.toFixed(4) : null } };
+      row.split = split.from; row.stl = split.stl; row.sha256 = sha256(stlBytes);
+      stlTri = readStlTriangles(file);
+      m = matchRotation(glb, stlTri, axis);
+    } else m = matchRotation(glb, stlTri, axis);
     if (m.error) { row.skip = m.error; continue; }
     row.R = m.R; row.t = m.t.map((v) => +v.toFixed(3)); row.score = +m.score.toFixed(4); row.extentDiff = +m.extentDiff.toFixed(3);
     row.runnerUp = m.runnerUp ? { score: +m.runnerUp.score.toFixed(4) } : null;
@@ -212,7 +278,8 @@ async function plan() {
     const printer = fits(CORE_ONE.bed) ? CORE_ONE : fits(XL.bed) ? XL : null;
     if (!printer) { row.skip = `footprint ${row.footprint[0]} x ${row.footprint[1]} fits no bed`; continue; }
     row.profile = printer.profile;
-    jobs.push({ node, stl: stl.path, sha256: row.sha256, rotate_x: row.rotate_x, profile: printer.profile, type: spec.type, family: spec.family || null, axis, R: m.R });
+    jobs.push({ node, stl: row.stl, sha256: row.sha256, rotate_x: row.rotate_x, profile: printer.profile, type: spec.type, family: spec.family || null, axis, R: m.R,
+      ...(split ? { stlAbs: split.stlAbs, from: split.from } : {}) });
     console.log(`  ${node.padEnd(36)} ${stl.path.split('/').pop().padEnd(44)} rx${row.rotate_x} ${printer === XL ? 'XL     ' : 'CoreOne'} score ${m.score.toFixed(3)}${m.runnerUp ? ' / ' + m.runnerUp.score.toFixed(3) : ''}`);
     } catch (e) { row.skip = 'error: ' + (e && e.message || e); }
   }
@@ -228,8 +295,8 @@ async function plan() {
 /* ---- push: the STLs node0 lacks ---- */
 async function push() {
   const plan = JSON.parse(readFileSync(join(OUT, 'jobs.json'), 'utf8'));
-  const want = new Map();
-  for (const j of plan.jobs) want.set(j.stl, j.sha256);
+  const want = new Map(), src = new Map();
+  for (const j of plan.jobs) { want.set(j.stl, j.sha256); src.set(j.stl, j.stlAbs || join(CORPUS, j.stl)); }   // stlAbs: a split piece's body, written by plan
   /* the list goes over stdin: 555 quoted paths overflow a Windows command line (the first run died there, and a
      `| tail` hid its exit code - the grep-gate hole, again) */
   const have = new Map();
@@ -242,7 +309,7 @@ async function push() {
   const q = (t) => "'" + t.replace(/'/g, "'\\''") + "'";
   for (const [p, sha] of missing) {
     const dir = p.split('/').slice(0, -1).join('/');
-    execFileSync('ssh', ['-o', 'BatchMode=yes', 'node0', `cd ~/models && mkdir -p ${q(dir)} && cat > ${q(p)}`], { input: readFileSync(join(CORPUS, p)), maxBuffer: 1 << 28 });
+    execFileSync('ssh', ['-o', 'BatchMode=yes', 'node0', `cd ~/models && mkdir -p ${q(dir)} && cat > ${q(p)}`], { input: readFileSync(src.get(p)), maxBuffer: 1 << 28 });
     const back = execFileSync('ssh', ['-o', 'BatchMode=yes', 'node0', `cd ~/models && sha256sum ${q(p)}`], { encoding: 'utf8' }).slice(0, 64);
     if (back !== sha) throw new Error(`${p}: node0 reads ${back.slice(0, 12)} after the copy, the job wants ${sha.slice(0, 12)}`);
     console.log('  copied', p, sha.slice(0, 12));
@@ -362,7 +429,8 @@ async function ship() {
       file: job.node + '.png', size: [shipW, shipH], q0: [+q0[0].toFixed(4), +q0[1].toFixed(4)], pxPerMm: +shipPx.toFixed(5), axis: job.axis,
       skinLayersZ: raw.skin_layers_z, topAngleDeg: raw.top_infill_angle_deg, crownMm: raw.crown_mm,
       rgBits: RG_BITS,
-      bake: { stl: job.stl, stlSha256: job.sha256, rotateX: job.rotate_x, profile: raw.profile, slicer: raw.slicer, bakeVersion: raw.bake_version, key },
+      bake: { stl: job.stl, stlSha256: job.sha256, rotateX: job.rotate_x, profile: raw.profile, slicer: raw.slicer, bakeVersion: raw.bake_version, key,
+        ...(job.from ? { from: job.from } : {}) },   // a split piece: the release STL its body was cut from
       pngSha256: sha256(png), bytes: png.length,
     };
     row.size = [shipW, shipH]; row.bakedSize = [OW, OH]; row.pxPerMm = +shipPx.toFixed(3); row.bytes = png.length; row.q0 = index.nodes[job.node].q0;

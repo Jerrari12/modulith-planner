@@ -617,7 +617,8 @@ test('a door row stays a Faceplate row with no colour of its own; only its MATER
         assert.deepEqual(buildAxisForType(materialTypeOf(p.type, p.node), faceStyle, null, doorPoseKey(p.node)), [0, 0, -1],
           `the ${p.node} material grows face first under ${faceStyle} faceplates`);
       }
-      for (const p of gen.manifest.parts) if (!doorPoseKey(p.node)) assert.equal(materialTypeOf(p.type, p.node), p.type, `${p.node} draws its own type`);
+      // (a hinge or latch piece draws a material named for its node: section 8c)
+      for (const p of gen.manifest.parts) if (!doorPoseKey(p.node) && !/^Cabinet(Hinge|Latch)_/.test(p.node)) assert.equal(materialTypeOf(p.type, p.node), p.type, `${p.node} draws its own type`);
       assert.equal('Door' in gen.manifest.colors, false, 'the palette has no door key: the door follows the faceplate');
     }
   }
@@ -663,6 +664,55 @@ test("a cabinet knob draws its own plain material, coloured as a handle, and no 
   const main = readFileSync(join(root, 'js', 'main.js'), 'utf8');
   assert.match(main, /const handlePoseNow = \(\) => handlePoseKey\(manifest\?\.parts\?\.find\(\(p\) => p\.type === 'Handle' && materialTypeOf\(p\.type, p\.node\) === 'Handle'\)/);
   assert.match(main, /if \(drop\.has\('Handle'\)\) drop\.add\('Knob'\);/);
+});
+
+/* ── 8c. the cabinet hinge and latch pieces' own materials (2026-11-27) ───────────────────── */
+
+/* Each piece prints in its own pose (generate.js HARDWARE_PLATE_JOBS, the release STLs' layout), and the poses do not share
+   an axis - the body and the side clip grow off their mounting plate, -X for the left hand and +X for the right, the claws
+   and the door clip along +Z - so each piece draws a material named for its node, coloured as its row. */
+const PIECE_AXES = {
+  CabinetHinge_Body_L: [-1, 0, 0], CabinetHinge_Body_R: [1, 0, 0], CabinetHinge_Claws_L: [0, 0, 1], CabinetHinge_Claws_R: [0, 0, 1],
+  CabinetLatch_Side_L: [-1, 0, 0], CabinetLatch_Side_R: [1, 0, 0], CabinetLatch_Door_L: [0, 0, 1], CabinetLatch_Door_R: [0, 0, 1],
+};
+test('each cabinet hinge and latch piece draws a material of its own, posed as its print job, coloured as its row', async () => {
+  for (const [node, axis] of Object.entries(PIECE_AXES)) {
+    const row = node.split('_')[0];
+    assert.equal(materialTypeOf(row, node), node, `${node} draws its own material`);
+    assert.equal(materialTypeOf('QuickLock', node), 'QuickLock', 'only its own row type becomes a piece material');
+    assert.deepEqual(buildAxisForType(node, 'essential', 'deco', 'essential'), axis, `${node} grows along ${axis}`);
+    for (const z of ['', ':FACE']) assert.equal(paletteKeyOf(node + z), row + z, `${node}${z} is coloured as ${row}${z}`);
+    /* the axis against the piece's own geometry: it grows off its bed face, so the lowest plane along the axis carries
+       the most flat area facing down it - more than the highest plane carries facing up it */
+    const g = await readGlbTriangles(join(root, 'parts', '185', node + '.lib.glb'));
+    const P = g.positions, I = g.indices, h = (v) => P[3 * v] * axis[0] + P[3 * v + 1] * axis[1] + P[3 * v + 2] * axis[2];
+    let lo = Infinity, hi = -Infinity;
+    for (let v = 0; v < P.length / 3; v++) { lo = Math.min(lo, h(v)); hi = Math.max(hi, h(v)); }
+    let down = 0, up = 0;
+    for (let t = 0; t < I.length / 3; t++) {
+      const [a, b, c] = [I[3 * t], I[3 * t + 1], I[3 * t + 2]].map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const area = Math.hypot(...n) / 2, along = (n[0] * axis[0] + n[1] * axis[1] + n[2] * axis[2]) / (2 * area || 1);
+      const ht = Math.max(...[I[3 * t], I[3 * t + 1], I[3 * t + 2]].map(h)), hb = Math.min(...[I[3 * t], I[3 * t + 1], I[3 * t + 2]].map(h));
+      if (along < -0.99 && ht < lo + 0.05) down += area;
+      if (along > 0.99 && hb > hi - 0.05) up += area;
+    }
+    assert.ok(down > up && down > 20, `${node}: ${down.toFixed(1)} mm2 flat on its bed plane against ${up.toFixed(1)} on its top`);
+  }
+  assert.equal(paletteKeyOf('CabinetHinge'), 'CabinetHinge', 'the row keys map to themselves');
+  assert.equal(paletteKeyOf('CabinetHinge_Pin_L'), 'CabinetHinge_Pin_L', 'only a piece the print jobs name maps');
+  assert.equal(materialTypeOf('CabinetHinge', 'CabinetHinge_Pin_L'), 'CabinetHinge');
+  /* a build with both hands: every hinge and latch instance draws a piece material, and the palette has no piece keys */
+  const gen = generateManifest({ mount: 'tabletop', length: 185, faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco',
+    feet: 'tpu', removedStoppers: [], gridW: 2, gridH: 1, nextId: 3,
+    placed: [{ id: 'u1', x: 0, y: 0, w: 1, hh: 2, fill: 'cabinet' }, { id: 'u2', x: 1, y: 0, w: 1, hh: 2, fill: 'cabinet', hinge: 'right' }] });
+  assert.ok(gen.manifest, (gen.errors || []).join('; '));
+  const typeOf = (i) => gen.manifest.parts.find((p) => p.node === i.node)?.type || i.type;
+  const pieces = gen.manifest.instances.filter((i) => ['CabinetHinge', 'CabinetLatch'].includes(typeOf(i)));
+  assert.deepEqual([...new Set(pieces.map((i) => i.node))].sort(), Object.keys(PIECE_AXES).sort(), 'both hands place all eight pieces');
+  for (const i of pieces) assert.equal(materialTypeOf(typeOf(i), i.node), i.node);
+  for (const n of Object.keys(PIECE_AXES)) assert.equal(n in gen.manifest.colors, false, `the palette has no ${n} key`);
 });
 
 /* The real triangles, through bed-finish.js's own rule: a face takes the finish when its geometric normal points down the
