@@ -4824,8 +4824,9 @@ function stampSeams(root) {
    a static-kit swap loads the new family's nodes before it shows them.
    ⚠ `type` IS THE MATERIAL TYPE (materialTypeOf): a cabinet door is stamped as a 'Door', with its own face-down pose,
    because that is the material it draws - stamped as a 'Faceplate' it would take the faceplate FAMILY's axis, and under
-   Classic, Classic Pro and EdgeLabel its back would wear the finish (2026-11-21). A cabinet knob is a 'Knob', which has
-   no pose, so it is not stamped: as a 'Handle' its node has no handle key, and handlePoseNow would have answered for it. */
+   Classic, Classic Pro and EdgeLabel its back would wear the finish (2026-11-21). A cabinet knob is a 'Knob', stamped
+   with the knobs' own pose (generate.js PLATE_POSE 'knob', 2026-11-27): as a 'Handle' its node has no handle key, and
+   handlePoseNow would have answered for it. */
 const faceFamilyOfNode = node => (node && FACEPLATE_STYLES.find(s => node.startsWith(s.node('')))?.key) || null;
 function stampBedFaces(root, type, node) {
   const axis = type

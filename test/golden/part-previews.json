@@ -6443,7 +6443,7 @@
     "collection": "185",
     "type": "Handle",
     "label": "Deco Knob",
-    "platePreview": false,
+    "platePreview": true,
     "instances": [
       {
         "id": "p0",
@@ -6470,7 +6470,7 @@
     "collection": "185",
     "type": "Handle",
     "label": "BlockBar Knob",
-    "platePreview": false,
+    "platePreview": true,
     "instances": [
       {
         "id": "p0",

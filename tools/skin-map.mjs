@@ -120,6 +120,10 @@ const RULES = [
   [/^CabinetLatch_(Side|Door)_([LR])$/, (m) => ({ type: m[0], names: [`door latch 1h ${m[2] === 'R' ? 'left' : 'right'} hinged door`], prefer: 'Cabinet Door Hardware/', split: true })],
   [/^WallMount_Lite_(\dW)$/, (m) => ({ type: 'Bracket', names: [`wall mount lite ${m[1]} v2602`, `wall mount lite ${m[1]}`] })],
   [/^Handle_Deco$/, () => ({ type: 'Handle', handle: 'deco', names: ['deco handle self tapping'] })],
+  /* the cabinet knobs (2026-11-27; Joey, "Yes, bake them", to baking both lying on their side as their release files lay
+     them): one STL each in `GEN2/Decor Handles/`, `Deco/Deco Knob - Self-Tapping.stl` and `BlockBar/BlockBar Knob.stl`. Both
+     draw the 'Knob' material, whose pose is the knobs' (generate.js PLATE_POSE 'knob'). */
+  [/^Knob_(Deco|BlockBar)$/, (m) => ({ type: 'Knob', names: [m[1] === 'Deco' ? 'deco knob self tapping' : 'blockbar knob'], prefer: 'Decor Handles/' })],
 ];
 export function classify(node) {
   for (const [re, fn] of RULES) { const m = node.match(re); if (m) return { node, ...fn(m) }; }

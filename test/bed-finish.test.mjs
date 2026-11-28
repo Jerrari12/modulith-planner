@@ -635,16 +635,46 @@ test('a door row stays a Faceplate row with no colour of its own; only its MATER
 /* A 1H door's knob is billed as a 'Handle' row, and drew the shared 'Handle' material, whose axis main.js's handlePoseNow
    read off the FIRST Handle row. The knob row comes first, so in any build with a 1H cabinet the Deco handles lost their
    confirmed finish (seen on screen 2026-11-25, High: the handle material carried no axis beside a 1H cabinet, [0, -1, 0]
-   without one). The knob now draws 'Knob', which has no pose, and handlePoseNow reads past it. */
-test("a cabinet knob draws its own plain material, coloured as a handle, and no longer decides the handles' pose", () => {
+   without one). The knob now draws 'Knob', and handlePoseNow reads past it. It drew plain until Joey confirmed the knobs'
+   pose (2026-11-27): both lie on their side as their release STLs lie, growing along -X (generate.js PLATE_POSE 'knob'). */
+test("a cabinet knob draws its own material, posed as the knobs print, coloured as a handle, and no longer decides the handles' pose", async () => {
   for (const node of ['Knob_Deco', 'Knob_BlockBar']) {
     assert.equal(materialTypeOf('Handle', node), 'Knob', `${node} draws the knob material`);
     assert.equal(materialTypeOf('Faceplate', node), 'Faceplate', 'only a Handle row becomes a knob material');
   }
   for (const node of ['Handle_Deco', 'Handle_BlockBar_B', 'Handle_Crystal_A']) assert.equal(materialTypeOf('Handle', node), 'Handle', `${node} stays a handle`);
-  /* no knob has a confirmed print pose, so its material carries no axis whatever the build's handle style */
-  for (const h of ['deco', 'blockbar_b', null]) assert.equal(buildAxisForType('Knob', 'essential', h), null, `a knob under ${h} handles`);
+  /* the knobs' own pose, whatever the build's handle style: the handles' cannot reach it */
+  for (const h of ['deco', 'blockbar_b', null]) assert.deepEqual(buildAxisForType('Knob', 'essential', h), [-1, 0, 0], `a knob under ${h} handles`);
   assert.deepEqual(buildAxisForType('Handle', 'essential', 'deco'), [0, -1, 0], 'and the Deco handle keeps its own');
+  /* the material is shared, so the pose reaches every knob the generator places: these two are the ones Joey confirmed. A new
+     knob joins this list only with its own words (and its GLB check below). */
+  const knobs = new Set();
+  for (const coll of readdirSync(join(root, 'parts'))) {
+    if (!/^\d+$/.test(coll)) continue;
+    for (const f of readdirSync(join(root, 'parts', coll))) {
+      const n = f.endsWith('.lib.glb') ? f.slice(0, -'.lib.glb'.length) : null;
+      if (n && materialTypeOf('Handle', n) === 'Knob') knobs.add(n);
+    }
+  }
+  assert.deepEqual([...knobs].sort(), ['Knob_BlockBar', 'Knob_Deco'], 'the knobs that draw the knob material');
+  /* against each GLB: lying on its side means a full flat side face on the bed plane along the axis. MEASURED 2026-11-27:
+     360 mm2 on the Deco knob, 198 on the BlockBar, and the same on the top - either side down is a flat side (the release
+     file's is taken) */
+  for (const [node, flat] of [['Knob_Deco', 360], ['Knob_BlockBar', 198]]) {
+    const axis = [-1, 0, 0], g = await readGlbTriangles(join(root, 'parts', '185', node + '.lib.glb'));
+    const P = g.positions, I = g.indices, h = (v) => P[3 * v] * axis[0] + P[3 * v + 1] * axis[1] + P[3 * v + 2] * axis[2];
+    let lo = Infinity;
+    for (let v = 0; v < P.length / 3; v++) lo = Math.min(lo, h(v));
+    let down = 0;
+    for (let t = 0; t < I.length / 3; t++) {
+      const [a, b, c] = [I[3 * t], I[3 * t + 1], I[3 * t + 2]].map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const area = Math.hypot(...n) / 2, along = (n[0] * axis[0] + n[1] * axis[1] + n[2] * axis[2]) / (2 * area || 1);
+      if (along < -0.99 && Math.max(...[I[3 * t], I[3 * t + 1], I[3 * t + 2]].map(h)) < lo + 0.05) down += area;
+    }
+    assert.ok(Math.abs(down - flat) < 1, `${node}: ${down.toFixed(1)} mm2 flat on its bed plane`);
+  }
   for (const z of ['', ':FACE']) assert.equal(paletteKeyOf('Knob' + z), 'Handle' + z);
   assert.equal(paletteKeyOf('Knobbly'), 'Knobbly', 'only the knob key and its zones map');
   /* the premise of the fault, pinned: a build with a 1H cabinet and Deco-handle drawers lists the knob row first, whichever
