@@ -7865,10 +7865,12 @@ test('Build: a cabinet door prints face down whatever the faceplates are - its f
    comes before the drawers' handle rows. The shared 'Handle' material took its build axis from the FIRST Handle row - the
    knob, which has no print pose - so beside a 1H cabinet every Deco handle lost its confirmed finish (Joey 2026-09-14: the
    Deco handle prints top-down): stamped [0, -1, 0], shaded along nothing. The knob now draws a material of its own
-   ('Knob', generate.js materialTypeOf), plain and coloured as a handle, and the build's handle style is read past it.
-   Read off the live meshes: the Deco handle's stamp and material agree on [0, -1, 0] with the finish on, the knob carries
-   neither, both wear the handle's colour, and the finish check finds no mismatch. */
-test('Build: a 1H cabinet\'s knob leaves the Deco handles their print finish, and wears none itself, in the handle colour', async () => {
+   ('Knob', generate.js materialTypeOf), coloured as a handle, and the build's handle style is read past it. It drew plain
+   until Joey confirmed the knobs' pose (2026-11-27: they print on their side, PLATE_POSE 'knob', axis [-1, 0, 0]); since
+   then it wears its own finish along its own axis.
+   Read off the live meshes: the Deco handle's stamp and material agree on [0, -1, 0] with the finish on, the knob's agree
+   on [-1, 0, 0] with the finish on, both wear the handle's colour, and the finish check finds no mismatch. */
+test('Build: a 1H cabinet\'s knob leaves the Deco handles their print finish and wears its own, in the handle colour', async () => {
   const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
     removedStoppers: [], gridW: 3, gridH: 1, sideCovers: false, plateParts: {}, nextId: 3, labelStyle: null, buildId: 'e2eknobfinish1',
     placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 0, w: 1, hh: 2, fill: 'cabinet', shelves: 0 }] };
@@ -7877,9 +7879,8 @@ test('Build: a 1H cabinet\'s knob leaves the Deco handles their print finish, an
     const v = window.__GEN2_VIEWER__;
     if (v.regenBusy) return false;
     const all = [...v.instances.values()];
-    let stamped = false;
-    all.find((i) => i.cfg.node === 'Handle_Deco')?.group.traverse((o) => { if (o.isMesh && o.geometry.userData.bedAxis) stamped = true; });
-    return stamped && all.some((i) => i.cfg.node === 'Knob_Deco');
+    const stamped = (node) => { let s = false; all.find((i) => i.cfg.node === node)?.group.traverse((o) => { if (o.isMesh && o.geometry.userData.bedAxis) s = true; }); return s; };
+    return stamped('Handle_Deco') && stamped('Knob_Deco');
   }, null, { timeout: 90_000 });
   const s = await page.evaluate(() => {
     const v = window.__GEN2_VIEWER__, out = { rows: v.manifest.parts.filter((p) => p.type === 'Handle').map((p) => p.node), parts: {}, check: v.bedFinish.check() };
@@ -7904,9 +7905,9 @@ test('Build: a 1H cabinet\'s knob leaves the Deco handles their print finish, an
   }
   assert.ok(s.parts.Knob_Deco?.length, 'the knob is on the stage');
   for (const k of s.parts.Knob_Deco) {
-    assert.equal(k.stamp, null, `the knob has no print pose, so no plate face: ${JSON.stringify(k)}`);
-    assert.equal(k.mat, 'null', `and its material grows along nothing: ${JSON.stringify(k)}`);
-    assert.equal(k.finish, null, 'and carries no plate finish');
+    assert.deepEqual(k.stamp, [-1, 0, 0], `the knob is stamped on its side, as it prints: ${JSON.stringify(k)}`);
+    assert.equal(k.mat, '[-1,0,0]', `and its material tests the same axis, beside the handles: ${JSON.stringify(k)}`);
+    assert.equal(k.finish, 'profile', 'and carries the plate finish');
     assert.equal(k.hex, s.handle, 'and it still wears the handle colour');
   }
   assert.deepEqual(s.check.axisMismatch, [], `no part is stamped along one axis and shaded along another: ${JSON.stringify(s.check)}`);
