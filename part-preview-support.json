@@ -2912,11 +2912,11 @@
     },
     "deco-knob": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     },
     "blockbar-knob": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     }
   }
 }

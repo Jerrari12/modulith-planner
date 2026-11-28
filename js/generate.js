@@ -3532,8 +3532,9 @@ function previewProbe(slug) {
        taller door takes a handle instead). It previews mounted on that door, as a handle page shows its handle on a
        faceplate (`context` in resolvePartPreview).
      The magnets, the optional filament pin and the knob's screw are bought or optional, not in the download, and stay
-     out. The hinges and latches print as their release STLs lay them out (HARDWARE_PLATE_JOBS, `pick.plate`); the knobs
-     have no print pose and fail closed on ?plate=. */
+     out. The hinges and latches print as their release STLs lay them out (HARDWARE_PLATE_JOBS, `pick.plate`); a knob
+     prints alone, on its side as its release STL lies (PLATE_POSE 'knob', 2026-11-27; until then it failed closed on
+     ?plate=), reached through its 'Knob' material type in platePoseFor. */
   if ((m = s.match(/^(cabinet-hinge|door-latch)-(left|right)-hinged-door$/)) || (m = s.match(/^(deco|blockbar)-knob$/))) {
     const right = m[2] === 'right';
     const build = { mount: 'wall', length: 185, gridH: 1, doorStyle: 'essential',
@@ -3767,6 +3768,17 @@ const PLATE_POSE = {
      renderer's build axis. */
   'door:essential': [90, 0, 0],
   'door:chevron': [90, 0, 0],
+  /* The cabinet knobs (Joey, 2026-11-27, "Yes, bake them", to "Bake both knobs lying on their side, as their release files
+     lay them?"): each prints lying on its side, 9 mm tall, as its release STL lies (model library `GEN2/Decor Handles/`:
+     `Deco/Deco Knob - Self-Tapping.stl`, whose PrusaSlicer 3MF lays it the same way, and `BlockBar/BlockBar Knob.stl`).
+     MEASURED, not chosen: each knob GLB registered onto its STL over the 24 axis-aligned rotations (skin-geometry
+     matchRotation) lands with the STL's +Z, its growth, on the GLB's -X, and the STL turned Y-up (x, z, -y) is then Rz(-90)
+     for BOTH knobs, so one entry serves the 'Knob' material they share (materialTypeOf). Each grows from its +X side to its
+     -X side; a half turn about its depth axis maps either side onto the other within 0.33 mm (0.39 on the BlockBar), so
+     either side down prints nearly the same, and the file's side is the one taken. A knob added to CABINET.knobs would
+     take this pose with the material, so test/bed-finish.test.mjs pins the knob list to these two until the next one's
+     words arrive. */
+  knob: [0, 0, -90],
 };
 /* Every hardware entry, reachable by the TYPE it poses. Built once from the same table
    platePoseFor reads, so the two cannot name different entries for one type. */
@@ -3809,26 +3821,44 @@ export function doorPoseKey(node) {
  * drawers' handle rows, so in any build with a 1H cabinet that read found the knob, which has no pose, and every Deco
  * handle in the build lost its confirmed print finish (seen 2026-11-25: a Decor drawer beside a 1H cabinet, Deco
  * handles, High: the handle material carried no axis and no finish; without the cabinet it carries [0, -1, 0]). Reading
- * past the knob would have handed the knob the Deco handle's axis instead, and no knob has a confirmed print pose. So a
- * knob draws a material of its own, 'Knob', with no pose (plateRotForType knows no 'Knob'): plain, coloured as a handle.
+ * past the knob would have handed the knob the Deco handle's axis instead, and no knob had a confirmed print pose. So a
+ * knob draws a material of its own, 'Knob', coloured as a handle. It drew plain until Joey confirmed the knobs' pose
+ * (2026-11-27, PLATE_POSE 'knob'): both knobs share it, so the one material carries it.
+ *
+ * THE HINGE AND LATCH PIECES (2026-11-27; Joey: "add print beads for the hinges, latches and knobs"). A cabinet hinge is
+ * a 'CabinetHinge' row with two pieces, body and claws, and a latch a 'CabinetLatch' row with two, the side clip and the
+ * door clip; each prints in a pose of its own (HARDWARE_PLATE_JOBS, the release STLs' layout). The pieces do not grow
+ * along one axis: the body and the side clip stand on their mounting plate, so the left hand's grows along -X and the
+ * right hand's along +X, while the claws and the door clip grow along +Z. One shared material per type could carry none
+ * of those, so each piece draws a material NAMED FOR ITS NODE ('CabinetHinge_Body_L'), whose pose is that piece's own
+ * (PIECE_PLATE_ROT, read in plateRotForType): it then wears the build plate's finish on its bed face, layer lines along
+ * its axis, and its baked print beads (parts/skin). Until then all eight drew plain.
  *
  * ⚠ ONLY THE MATERIAL. typeByNode, the parts list, the palette, the per-unit colours, the per-part plate finishes and
- * the Colors regions all keep the row's 'Faceplate' or 'Handle'; paletteKeyOf maps a material key back to the palette's
- * key, and every colour or finish read of a material key goes through it.
+ * the Colors regions all keep the row's 'Faceplate', 'Handle', 'CabinetHinge' or 'CabinetLatch'; paletteKeyOf maps a
+ * material key back to the palette's key, and every colour or finish read of a material key goes through it.
  */
 const KNOB_NODES = new Set(Object.values(CABINET.knobs).map((k) => k.node));
+/* each hinge and latch piece's plate rotation, by node, from the one table the plate view draws (HARDWARE_PLATE_JOBS), so
+   the stage's layer lines and the part page's print view cannot disagree about a piece */
+const PIECE_PLATE_ROT = Object.freeze(Object.fromEntries(
+  Object.values(HARDWARE_PLATE_JOBS).flatMap((job) => Object.entries(job).map(([node, p]) => [node, p.rot]))));
 export function materialTypeOf(type, node) {
   if (type === 'Faceplate' && doorPoseKey(node)) return 'Door';
   if (type === 'Handle' && KNOB_NODES.has(node)) return 'Knob';
+  if ((type === 'CabinetHinge' || type === 'CabinetLatch') && Object.hasOwn(PIECE_PLATE_ROT, node)) return node;
   return type;
 }
 
 /** The palette key a material key is coloured by: 'Door' -> 'Faceplate', 'Door:FACE' -> 'Faceplate:FACE', 'Knob' ->
-    'Handle', 'Knob:FACE' -> 'Handle:FACE', else itself. */
+    'Handle', 'Knob:FACE' -> 'Handle:FACE', a hinge or latch piece's ('CabinetHinge_Claws_R') -> its row's
+    ('CabinetHinge'), else itself. */
 export function paletteKeyOf(key) {
   const s = String(key);
   if (s === 'Door' || s.startsWith('Door:')) return 'Faceplate' + s.slice(4);
   if (s === 'Knob' || s.startsWith('Knob:')) return 'Handle' + s.slice(4);
+  const i = s.indexOf(':'), head = i < 0 ? s : s.slice(0, i);
+  if (Object.hasOwn(PIECE_PLATE_ROT, head)) return head.split('_')[0] + s.slice(head.length);
   return s;
 }
 
@@ -3858,11 +3888,13 @@ export function paletteParentOf(key) {
  */
 export function plateRotForType(type, faceStyle, handleStyle, doorStyle) {
   if (HW_BY_TYPE[type]) return HW_BY_TYPE[type].plateRot;
+  if (Object.hasOwn(PIECE_PLATE_ROT, type)) return PIECE_PLATE_ROT[type];   // a hinge or latch piece's own material (materialTypeOf)
   const k = type === 'Case' ? 'case'
     : type === 'Drawer' ? 'drawer'
     : type === 'Faceplate' ? 'faceplate:' + faceStyle
     : type === 'Door' ? 'door:' + doorStyle
     : type === 'Handle' ? 'handle:' + handleStyle
+    : type === 'Knob' ? 'knob'
     : type === 'CoverU' ? 'coverUpper'
     : type === 'CoverL' ? 'coverLower'
     : type === 'FootrailU' ? 'footrailUpper'
@@ -3961,7 +3993,7 @@ function platePoseFor(probe) {
   // type is 'Door' (materialTypeOf, from the picked node), filed by the build's door style
   // a pick that names its node is posed by THAT node: a cabinet knob is a 'Handle' row probed in the 'deco' or
   // 'blockbar' handle style, and the build's style would hand the Deco knob the Deco handle's pose; handlePoseKey of
-  // a knob is null, so a knob has none
+  // a knob is null, and the knob is posed by its 'Knob' material type instead (PLATE_POSE 'knob')
   const handleKey = probe.pick.node ? handlePoseKey(probe.pick.node)
     : handlePoseKey(probe.build.handleVariant) || probe.build.handleStyle;
   return plateRotForType(materialTypeOf(probe.pick.type, probe.pick.node), probe.build.faceStyle,

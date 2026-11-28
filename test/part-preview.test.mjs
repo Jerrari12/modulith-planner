@@ -115,8 +115,8 @@ test('a cabinet door page previews that door: its style, size and hand, and noth
 /* The cabinet door hardware (2026-11-24): each page previews its whole product as installed, the door shut, and nothing
    else. A hinge is its body and the claws billed on it, a latch its side clip and door clip (a left-hinged door takes
    the R pair), a knob is mounted on the 1H door it rides. Each offset is checked against a real 1W-1H cabinet of that
-   hand, so the preview cannot drift from the build; the golden pins the numbers. The knobs have no confirmed print pose,
-   so no print view; the hinges and latches print as their release STLs lay them out (2026-11-25, the next test). */
+   hand, so the preview cannot drift from the build; the golden pins the numbers. A knob prints alone, on its side
+   (2026-11-27); the hinges and latches print as their release STLs lay them out (2026-11-25, the next test). */
 test('a cabinet hardware page previews that product as installed: its pieces, in its hand, and nothing else', () => {
   const hw = [...resolved].filter(([s]) => /^((cabinet-hinge|door-latch)-(left|right)-hinged-door|(deco|blockbar)-knob)$/.test(s));
   assert.equal(hw.length, 6, 'the site lists 2 hinges, 2 latches and 2 knobs');
@@ -135,10 +135,15 @@ test('a cabinet hardware page previews that product as installed: its pieces, in
   for (const [s, r] of hw) {
     assert.ok(!r.fail, `${s}: ${r.fail?.message}`);
     const ins = r.manifest.instances, m = /^(cabinet-hinge|door-latch)-(left|right)/.exec(s);
-    if (m) assert.equal(r.part.platePreview, true, s + ': prints as its release STL lays it out');
-    else {
-      assert.equal(r.part.platePreview, false, s + ': no confirmed print pose');
-      assert.equal(resolvePartPreview(s, { plate: true }).fail?.reason, 'unsupported', s + ': the print view fails closed');
+    assert.equal(r.part.platePreview, true, s + ': prints as its release STL lays it out');
+    if (!m) {
+      /* a knob prints alone, on its side (Joey 2026-11-27; generate.js PLATE_POSE 'knob'): the bare knob, no door, turned
+         Rz(-90) - the turn that registers each GLB onto its release STL (measured 2026-11-27; the plate spans golden holds
+         the boxes) */
+      const p = resolvePartPreview(s, { plate: true });
+      assert.ok(!p.fail, `${s}: ${p.fail?.message}`);
+      assert.deepEqual(p.manifest.instances.map(i => [i.node, i.rot]), [[s.startsWith('deco') ? 'Knob_Deco' : 'Knob_BlockBar', [0, 0, -90]]],
+        s + ': the knob alone, on its side');
     }
     if (m) {
       const R = m[2] === 'right';
@@ -445,14 +450,15 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // pages ship turntable-only - the mechanism working on live slugs, not a spare part. Named one by one
   // rather than counted, because which slugs are plate-less is the claim.
   // The cabinet knobs joined them on 2026-11-24 (3D only): the knowledge pack has no print pose for them. The hinges
-  // and latches joined them the same day and left on 2026-11-25, printed as their release STLs lay them out.
+  // and latches joined them the same day and left on 2026-11-25, printed as their release STLs lay them out; the knobs
+  // left on 2026-11-27, on their side as their release STLs lie (Joey).
   const caps = [...resolved.values()].filter(r => !r.fail);
   assert.deepEqual(
     [...resolved].filter(([, r]) => !r.fail && !r.part.platePreview).map(([s]) => s).sort(),
     ['blockbar-handle-a', 'blockbar-handle-c', 'blockbar-handle-d',
-     'blockbar-handle-e', 'blockbar-handle-f', 'blockbar-knob',
-     'crystal-handle-a', 'crystal-handle-b-wide', 'deco-knob'],
-    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles, and the cabinet knobs');
+     'blockbar-handle-e', 'blockbar-handle-f',
+     'crystal-handle-a', 'crystal-handle-b-wide'],
+    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles');
   // full census: 94 cases + 94 classic + 94 decor + 60 Gridfinity decor + 90
   // faceplates + 4 hardware + 24 covers + 20 foot rails + 24 under-table rails
   // + 22 case extenders + 22 shelf inserts + 4 shelf lips + 18 back covers + 3
@@ -460,7 +466,8 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // + 12 chip drawers (floor-down as exported, the standard drawer's pose)
   // + 96 cabinet doors (face down, the door's own pose; 2026-11-23)
   // + 2 hinges and 2 latches (their release STLs' layout; 2026-11-25)
-  assert.equal(caps.filter(r => r.part.platePreview).length, 714, 'plate-capable slug count');
+  // + 2 knobs (on their side, as their release STLs lie; 2026-11-27)
+  assert.equal(caps.filter(r => r.part.platePreview).length, 716, 'plate-capable slug count');
 
   // sweep EVERY plate-capable slug's plate boot (not just samples): the bare
   // print JOB (one body, or every member of a handed set), rotations matching
@@ -479,6 +486,7 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
       : s === 'blockbar-handle-b' ? [90, 0, 0]
       : /-side-cover-/.test(s) ? [0, 0, 90]
       : /-cabinet-door-/.test(s) ? [90, 0, 0]
+      : /^(deco|blockbar)-knob$/.test(s) ? [0, 0, -90]
       // the hinges and latches: each piece its own pose in the release STL (generate.js HARDWARE_PLATE_JOBS)
       : ({ CabinetHinge_Body_L: [0, 0, -90], CabinetHinge_Claws_L: [-90, 0, -90], CabinetHinge_Body_R: [0, 0, 90],
            CabinetHinge_Claws_R: [-90, 0, 90], CabinetLatch_Side_R: [0, 0, 90], CabinetLatch_Side_L: [0, 0, -90],
