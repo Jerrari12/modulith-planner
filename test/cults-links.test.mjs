@@ -59,31 +59,27 @@ test('the catalog has no Cults search builder, and every Cults url in either tab
     assert.doesNotMatch(read(f), /cults3d\.com\/en\/search/, `${f} has no Cults search url`);
 });
 
-/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-11-27: the pages the Cults plan still has to create, the five
+/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-11-30: the pages the Cults plan still has to create, the five
    single-size drawer pages (their sizes are on the length's Drawers - All page on Cults, which a row reaches through its
    collection), and the 115 and 270 Classic Drawers pages, which on Cults are still the old GEN2 pages, not updated */
 const NO_CULTS_PAGE = [
-  'GEN2 Under Table Rails - 59', 'GEN2 Under Table Rails - 115', 'GEN2 Under Table Rails - 165', 'GEN2 Under Table Rails - 185',
-  'GEN2 Under Table Rails - 240', 'GEN2 Under Table Rails - 270',
-  'GEN2 59 Case Extenders', 'GEN2 240 Case Extenders',
+  'GEN2 Under Table Rails - 59', 'GEN2 Under Table Rails - 165', 'GEN2 Under Table Rails - 185', 'GEN2 Under Table Rails - 270',
+  'GEN2 59 Case Extenders',
   'GEN2 115 Classic Drawers - All', 'GEN2 270 Classic Drawers - All',
   'MODULITH 240 Classic Filament Sample Chip Drawers', 'MODULITH 240 Decor Filament Sample Chip Drawers',
   'MODULITH Glass Top Coffee Station Kit 240',
-  'GEN2 Wall Mount Kit - Lite - 59', 'GEN2 Wall Mount Kit - Lite - 115', 'GEN2 Wall Mount Kit - Lite - 165',
-  'GEN2 Wall Mount Kit - Lite - 185', 'GEN2 Wall Mount Kit - Lite - 240', 'GEN2 Wall Mount Kit - Lite - 270',
-  'GEN2 Hardware', 'GEN2 Decor - Faceplates - Chevron Series',
-  'MODULITH Essential Cabinet Doors', 'MODULITH Cabinet Hardware', 'MODULITH Chevron Cabinet Doors',
+  'GEN2 Hardware', 'GEN2 Decor - Faceplates - Chevron Series', 'MODULITH Chevron Cabinet Doors',
   'GEN2 Decor Handles - BlockBar Series', 'GEN2 Decor Handles - Crystal Series',
   'GEN2 185-1W-3H Classic Drawer', 'GEN2 185-2W-1H Decor Drawer', 'GEN2 185-4W-0.5H Decor Drawer', 'GEN2 240-2W-2H Decor Drawer',
   'GEN2 240-2W-0.5H Classic Drawer',
-  'GEN2 Under Table Starter Kit - 185', 'GEN2 Under Table Starter Kit - 270',
+  'GEN2 Under Table Starter Kit - 185',
 ];
 
-test('which entries link Cults: 62 do, and the rest are exactly the known gaps', () => {
+test('which entries link Cults: 74 do, and the rest are exactly the known gaps', () => {
   const keys = Object.keys(cat.LINK_OVERRIDES);
   const without = keys.filter((k) => !cat.LINK_OVERRIDES[k].c);
   assert.deepEqual([...without].sort(), [...NO_CULTS_PAGE].sort());
-  assert.equal(keys.length - without.length, 62);
+  assert.equal(keys.length - without.length, 74);
   assert.deepEqual(Object.keys(cat.TRY_FREE).filter((k) => cat.TRY_FREE[k].c), ['GEN2 EdgeLabel Decor Faceplate - 1W-1H']);
 });
 
@@ -91,6 +87,10 @@ test('partLinks: a part with a Cults page carries it exactly; a part without one
   const c = (name) => links(name).stores.find((s) => s.id === 'cults');
   assert.deepEqual(c('GEN2 185 Case - 2W-1H'), { id: 'cults', label: 'Cults 3D', url: 'https://cults3d.com/en/3d-model/tool/modulith-185-cases-all', exact: true });
   assert.equal(c('GEN2 Under Table Rails - 185'), undefined, 'no Cults page: no Cults entry, not a search');
+  assert.equal(c('GEN2 Under Table Rails - 240').url, 'https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails');
+  assert.equal(c('GEN2 Cabinet Hinge (1H) - Left-Hinged Door').url, 'https://cults3d.com/en/3d-model/tool/modulith-cabinet-hardware');
+  assert.equal(c('GEN2 Essential Door - 2W-2H').url, 'https://cults3d.com/en/3d-model/tool/modulith-essential-cabinet-doors');
+  assert.equal(c('GEN2 Chevron Door - 2W-2H'), undefined, 'the Chevron doors are not on Cults');
   assert.equal(c('GEN2 115-2W-1H Classic Drawer'), undefined, 'the 115 Classic page on Cults is still the old GEN2 page');
   assert.equal(c('GEN2 QuickLock - Left'), undefined, 'a part with no link entry at all');
   // a single-size page's size reaches its length's Drawers - All page on Cults through the collection; that page holds it

@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDORED = join(root, 'js', 'catalog', 'data.js');
-const PINNED_SHA256 = '87912ce0741b5cd12d6c3d9b74ac6dc660fde25455b5fa3acf946adfbf46775e';
-const SOURCE = 'this repo, 2026-11-27: Cults 3D pages (`c:`) on the 62 link entries and the one free-to-try entry that have a live MODULITH page on Cults, and no Cults search (STORES cults search: null)';
+const PINNED_SHA256 = '62c6b8a7ec548393ae61dcdffb9a3ccf94ccee12b2c08d914627f4edc7576b01';
+const SOURCE = 'this repo, 2026-11-30: Cults 3D pages (`c:`) on the 74 link entries and the one free-to-try entry that have a live MODULITH page on Cults, and no Cults search (STORES cults search: null)';
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 test(`the vendored catalog matches its pin (${SOURCE})`, () => {

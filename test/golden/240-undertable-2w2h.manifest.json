@@ -38,7 +38,8 @@
    "links": {
     "p": "https://www.printables.com/model/1322484-gen2-rails-240",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077",
-    "m": "https://makerworld.com/en/models/1516579-gen2-under-table-rails-240"
+    "m": "https://makerworld.com/en/models/1516579-gen2-under-table-rails-240",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails"
    },
    "img": "img/parts/Rails 240-2W.png",
    "requirement": {
@@ -61,6 +62,7 @@
     "p": "https://www.printables.com/model/1322484-gen2-rails-240",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077",
     "m": "https://makerworld.com/en/models/1516579-gen2-under-table-rails-240",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails",
     "buy": [
      {
       "id": "woodscrew-6",

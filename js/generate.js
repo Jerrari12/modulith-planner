@@ -299,7 +299,7 @@ const LINKS = {
   hc:    { p: 'https://www.printables.com/model/1001155-gen2-decor-handles-crystal', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20Crystal-1134382' },
   // fallbacks when a length has no page of its own yet
   kit:   { p: 'https://www.printables.com/model/1118906-gen2-185-tabletop-starter-kit', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20Tabletop%20Starter%20Kit-1231757', c: 'https://cults3d.com/en/3d-model/tool/gen2-table-top-kit-v2-standard' },
-  wall:  { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' }, // universal brackets page (2026-07-12 — replaced the old -59 placeholder)
+  wall:  { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' }, // universal brackets page (2026-07-12 — replaced the old -59 placeholder)
   rail:  { p: 'https://www.printables.com/model/1052357-gen2-rails-185-standard', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830', m: 'https://makerworld.com/en/models/2199580-gen2-under-table-rails-185' },
 };
 
@@ -593,14 +593,14 @@ const LINKS_BY_LEN = {
      ⚠ NO THANGS, deliberately — the planner's LINK_OVERRIDES has no `t`
      for any of the six, so inventing one here would mint a dead Thangs URL. The
      store split-button omits stores that don't carry a part, so a row honestly
-     offers only the stores that have it. Cults 3D carries four (2026-11-27); the
-     59 and 240 pages are not on Cults yet. */
+     offers only the stores that have it. Cults 3D carries five (2026-11-29); the
+     59 page is not on Cults yet. */
   extender: {
     59:  { p: 'https://www.printables.com/model/1563420-gen2-59-case-extenders' },
     115: { p: 'https://www.printables.com/model/1563509-gen2-115-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders' },
     165: { p: 'https://www.printables.com/model/1710717-gen2-165-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders' },
     185: { p: 'https://www.printables.com/model/1706520-gen2-185-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders' },
-    240: { p: 'https://www.printables.com/model/1702093-gen2-240-case-extenders' },
+    240: { p: 'https://www.printables.com/model/1702093-gen2-240-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-240-case-extenders' },
     270: { p: 'https://www.printables.com/model/1706499-gen2-270-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-270-case-extenders' },
   },
   decor: {
@@ -689,12 +689,12 @@ const LINKS_BY_LEN = {
   // Joey — the 1W/2W/3W sections are shared hardware; per-length pages retired).
   // Kept per-length for shape consistency; LINKS.wall carries the same page.
   wall: {
-    59:  { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
-    115: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
-    165: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
-    185: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
-    240: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
-    270: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321' },
+    59:  { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
+    115: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
+    165: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
+    185: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
+    240: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
+    270: { p: 'https://www.printables.com/model/1777719-gen2-wall-mount-brackets', t: 'https://than.gs/m/1574321', c: 'https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets' },
   },
   rail: { // all six lengths have real pages (2026-07-12) AND real GLBs — UT
           // GENERATES for every collection (2026-07-19 batches).
@@ -703,10 +703,10 @@ const LINKS_BY_LEN = {
           // — Thangs resolves by the trailing id, so this is canonicalisation.
           // Printables rails pages were NOT renamed in that cycle.
     59:  { p: 'https://www.printables.com/model/1053797-gen2-rails-59-small', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%2059-1165763', m: 'https://makerworld.com/en/models/3093597-gen2-under-table-rails-59' },
-    115: { p: 'https://www.printables.com/model/1053795-gen2-rails-115-medium', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720', m: 'https://makerworld.com/en/models/755511-gen2-under-table-rails-115' },
+    115: { p: 'https://www.printables.com/model/1053795-gen2-rails-115-medium', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720', m: 'https://makerworld.com/en/models/755511-gen2-under-table-rails-115', c: 'https://cults3d.com/en/3d-model/tool/modulith-115-under-table-rails' },
     165: { p: 'https://www.printables.com/model/1053557-gen2-rails-165-mini', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20165-1165793', m: 'https://makerworld.com/en/models/939507-gen2-under-table-rails-165' },
     185: { p: 'https://www.printables.com/model/1052357-gen2-rails-185-standard', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830', m: 'https://makerworld.com/en/models/2199580-gen2-under-table-rails-185' },
-    240: { p: 'https://www.printables.com/model/1322484-gen2-rails-240', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077', m: 'https://makerworld.com/en/models/1516579-gen2-under-table-rails-240' },
+    240: { p: 'https://www.printables.com/model/1322484-gen2-rails-240', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077', m: 'https://makerworld.com/en/models/1516579-gen2-under-table-rails-240', c: 'https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails' },
     270: { p: 'https://www.printables.com/model/1053793-gen2-rails-270-large', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20270-1165816', m: 'https://makerworld.com/en/models/1938132-gen2-under-table-rails-270' },
   },
 };

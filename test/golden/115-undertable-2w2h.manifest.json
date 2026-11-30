@@ -38,7 +38,8 @@
    "links": {
     "p": "https://www.printables.com/model/1053795-gen2-rails-115-medium",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720",
-    "m": "https://makerworld.com/en/models/755511-gen2-under-table-rails-115"
+    "m": "https://makerworld.com/en/models/755511-gen2-under-table-rails-115",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-115-under-table-rails"
    },
    "img": "img/parts/Rails 115-2W.png",
    "requirement": {
@@ -61,6 +62,7 @@
     "p": "https://www.printables.com/model/1053795-gen2-rails-115-medium",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720",
     "m": "https://makerworld.com/en/models/755511-gen2-under-table-rails-115",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-115-under-table-rails",
     "buy": [
      {
       "id": "woodscrew-6",

@@ -870,7 +870,8 @@ function buildGlassTopItems(len, widths) {
    Resolution order per platform: exact name → collection page → platform search
    (Cults 3D has no search: a part without a `c:` page gets no Cults link).
    URLs sourced from the verified GEN2 Printables/Thangs link inventory; the `c:`
-   urls (2026-11-27) are the live MODULITH Cults pages in the vault's uploads
+   urls (2026-11-27, the rails, wall brackets, cabinet pages, 270 Under-Table kit
+   and 240 extenders 2026-11-30) are the live MODULITH Cults pages in the vault's uploads
    ledger (docs/marketplace/pages.csv, platform cults, its `planner keys`). The
    115 and 270 Classic Drawers pages on Cults are still the old GEN2 pages, not
    updated, so those two keys have no `c:` yet.
@@ -883,10 +884,10 @@ const LINK_OVERRIDES = {
   //      old urls still land — these are the canonical forms. Printables rails
   //      pages were NOT renamed in that cycle. ----
   "GEN2 Under Table Rails - 59":  { p: "https://www.printables.com/model/1053797-gen2-rails-59-small", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%2059-1165763", m: "https://makerworld.com/en/models/3093597-gen2-under-table-rails-59" },
-  "GEN2 Under Table Rails - 115": { p: "https://www.printables.com/model/1053795-gen2-rails-115-medium", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720", m: "https://makerworld.com/en/models/755511-gen2-under-table-rails-115" },
+  "GEN2 Under Table Rails - 115": { p: "https://www.printables.com/model/1053795-gen2-rails-115-medium", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20115-1165720", m: "https://makerworld.com/en/models/755511-gen2-under-table-rails-115", c: "https://cults3d.com/en/3d-model/tool/modulith-115-under-table-rails" },
   "GEN2 Under Table Rails - 165": { p: "https://www.printables.com/model/1053557-gen2-rails-165-mini", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20165-1165793", m: "https://makerworld.com/en/models/939507-gen2-under-table-rails-165" },
   "GEN2 Under Table Rails - 185": { p: "https://www.printables.com/model/1052357-gen2-rails-185-standard", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830", m: "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185" },
-  "GEN2 Under Table Rails - 240": { p: "https://www.printables.com/model/1322484-gen2-rails-240", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077", m: "https://makerworld.com/en/models/1516579-gen2-under-table-rails-240" },
+  "GEN2 Under Table Rails - 240": { p: "https://www.printables.com/model/1322484-gen2-rails-240", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20240-1360077", m: "https://makerworld.com/en/models/1516579-gen2-under-table-rails-240", c: "https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails" },
   "GEN2 Under Table Rails - 270": { p: "https://www.printables.com/model/1053793-gen2-rails-270-large", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20270-1165816", m: "https://makerworld.com/en/models/1938132-gen2-under-table-rails-270" },
 
   // ---- Cases — one "{len} Cases - All" collection page per length ----
@@ -902,7 +903,7 @@ const LINK_OVERRIDES = {
   "GEN2 115 Case Extenders": { p: "https://www.printables.com/model/1563509-gen2-115-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders" },
   "GEN2 165 Case Extenders": { p: "https://www.printables.com/model/1710717-gen2-165-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders" },
   "GEN2 185 Case Extenders": { p: "https://www.printables.com/model/1706520-gen2-185-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders" },
-  "GEN2 240 Case Extenders": { p: "https://www.printables.com/model/1702093-gen2-240-case-extenders" },
+  "GEN2 240 Case Extenders": { p: "https://www.printables.com/model/1702093-gen2-240-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-240-case-extenders" },
   "GEN2 270 Case Extenders": { p: "https://www.printables.com/model/1706499-gen2-270-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-270-case-extenders" },
 
   /* ---- Shelf inserts ----
@@ -994,12 +995,12 @@ const LINK_OVERRIDES = {
   // ---- Wall Mount Kit – Lite — ONE universal brackets page for every length
   //      (2026-07-12, Joey: the 1W/2W/3W sections are shared hardware, so the
   //      per-length pages were retired in favor of the single brackets page) ----
-  "GEN2 Wall Mount Kit - Lite - 59":  { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
-  "GEN2 Wall Mount Kit - Lite - 115": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
-  "GEN2 Wall Mount Kit - Lite - 165": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
-  "GEN2 Wall Mount Kit - Lite - 185": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
-  "GEN2 Wall Mount Kit - Lite - 240": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
-  "GEN2 Wall Mount Kit - Lite - 270": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321" },
+  "GEN2 Wall Mount Kit - Lite - 59":  { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
+  "GEN2 Wall Mount Kit - Lite - 115": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
+  "GEN2 Wall Mount Kit - Lite - 165": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
+  "GEN2 Wall Mount Kit - Lite - 185": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
+  "GEN2 Wall Mount Kit - Lite - 240": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
+  "GEN2 Wall Mount Kit - Lite - 270": { p: "https://www.printables.com/model/1777719-gen2-wall-mount-brackets", t: "https://than.gs/m/1574321", c: "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets" },
 
   // ---- Universal hardware (QuickLocks funnel here via linkAs) ----
   "GEN2 Hardware": { p: "https://www.printables.com/model/1012796-gen2-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439" },
@@ -1017,11 +1018,11 @@ const LINK_OVERRIDES = {
   // ---- The Essential cabinet doors (2026-11-21): ONE page per store holds all 48 doors (left- and right-hinged), the
   //      handed hinges and latches and both knobs. The doors and knobs resolve here through COLLECTION_RULES.
   //      Both went live 2026-11-21: Printables 1672641 (Joey's link) and Thangs 1537267 (the converted Cabinet Preview page).
-  "MODULITH Essential Cabinet Doors": { p: "https://www.printables.com/model/1672641-modulith-essential-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Essential%20Cabinet%20Doors-1537267" },
+  "MODULITH Essential Cabinet Doors": { p: "https://www.printables.com/model/1672641-modulith-essential-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Essential%20Cabinet%20Doors-1537267", c: "https://cults3d.com/en/3d-model/tool/modulith-essential-cabinet-doors" },
   // ---- The cabinet hardware on its own free page per store (2026-11-23): the handed hinges and latches, the same files
   //      as on the Essential page. They link here, whatever the door style: a Chevron door's hardware is not on its page.
   //      Both went live 2026-11-23: Printables 1925529 and Thangs 1664246.
-  "MODULITH Cabinet Hardware": { p: "https://www.printables.com/model/1925529-modulith-cabinet-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Cabinet%20Hardware-1664246" },
+  "MODULITH Cabinet Hardware": { p: "https://www.printables.com/model/1925529-modulith-cabinet-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Cabinet%20Hardware-1664246", c: "https://cults3d.com/en/3d-model/tool/modulith-cabinet-hardware" },
   // ---- The Chevron cabinet doors: ONE paid page per store holds all 48 doors, left- and right-hinged (the hinges, latches,
   //      knobs and handles stay on the free pages). Every Chevron door name resolves here through COLLECTION_RULES.
   "MODULITH Chevron Cabinet Doors": { p: "https://www.printables.com/model/1925578-modulith-chevron-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Chevron%20Cabinet%20Doors-1664247" },
@@ -1039,7 +1040,7 @@ const LINK_OVERRIDES = {
 
   // ---- Starter kits (shown as a tip) ----
   "GEN2 Under Table Starter Kit - 185": { p: "https://www.printables.com/model/231288-gen2-under-table-starter-kit-185" },
-  "GEN2 Under Table Starter Kit - 270": { p: "https://www.printables.com/model/312837-gen2-under-table-starter-kit-270" },
+  "GEN2 Under Table Starter Kit - 270": { p: "https://www.printables.com/model/312837-gen2-under-table-starter-kit-270", c: "https://cults3d.com/en/3d-model/tool/modulith-270-under-table-starter-kit" },
 };
 
 /* A free size of a paid series, to try before buying (Joey, 2026-11-20: "something for the 1W-1H to try for free

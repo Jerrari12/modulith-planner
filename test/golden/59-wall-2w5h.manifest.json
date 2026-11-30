@@ -40,7 +40,8 @@
    "qty": 1,
    "links": {
     "p": "https://www.printables.com/model/1777719-gen2-wall-mount-brackets",
-    "t": "https://than.gs/m/1574321"
+    "t": "https://than.gs/m/1574321",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets"
    },
    "img": "img/parts/WallMount_Lite_2W.png",
    "requirement": {
@@ -62,6 +63,7 @@
    "links": {
     "p": "https://www.printables.com/model/1777719-gen2-wall-mount-brackets",
     "t": "https://than.gs/m/1574321",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-wall-mount-brackets",
     "buy": [
      {
       "id": "woodscrew-6",
