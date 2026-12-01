@@ -23,6 +23,7 @@ import { cleanLook, buildTooNew } from './rules/schema.js';   // a shared build'
 import { partsDrawerOn, PARTS_DRAWER_PARAM } from './parts-drawer/flag.js';   // the parts drawer prototype (M2, 2026-11-05): ?partsdrawer=1
 import { keepDropped, droppedNote } from './state/dropped-copies.js';
 import { generateManifest } from './generate.js';   // the stage redrawn on the cleaned record when the load left units off   // a load that left units off the board: told, counted, the record kept (2026-11-21)
+import { packAddress } from './build-link.js';   // the address packed after every write of it (2026-11-30: links past a chat's 2,000 characters)
 import { copyOf as labelCopyOf, remember as rememberLabels, held as heldLabels, drop as dropLabels, markRestored as markRestoredLabels, safeStorage } from './state/label-copies.js';
 
 // eslint-disable-next-line no-undef
@@ -148,7 +149,7 @@ export async function boot() {
      planner's own share-link form, so a reload or a shared link reopens the edited build (the viewer decodes it). */
   const store = createStore(G, { extra: { get: () => { const p = stage.palette(); return { colors: p.colors, on: stage.look().on, user: p.user, over: p.over }; }, set: (v) => stage.setPalette(v) } /* the hand-built palette and the per-unit layer ride along too (Sol 01a13330); `on` is the CHOSEN one, never Assemble's temporary Part colors (Sol 01a183be) */,
     look: () => stage.look(),   // the record carries the build's colours as chosen (SHARE-LOOK.md): every serialisation stamps them
-    onSave: (snap) => { try { history.replaceState(history.state, '', `${location.pathname}${location.search}#build=${btoa(unescape(encodeURIComponent(snap)))}`); stage.setColorStoreKey(buildKey(store.state.buildId)); } catch { /* a very old browser */ } saveBuild(snap); } });
+    onSave: (snap) => { try { history.replaceState(history.state, '', `${location.pathname}${location.search}#build=${btoa(unescape(encodeURIComponent(snap)))}`); packAddress(); stage.setColorStoreKey(buildKey(store.state.buildId)); } catch { /* a very old browser */ } saveBuild(snap); } });
   /* the plate is the one record field the generator never reads, so no workspace's regenerate puts it back: an Undo or a
      Redo that moves it hands it to the stage here (the Colors plan's step 1, 2026-10-18; before, the stage kept the newer
      plate while the store and the address went back) */
@@ -475,7 +476,7 @@ export async function boot() {
       const m = store.state.mount;
       note = note || `As saved, this build didn’t reach its ${m === 'tabletop' ? 'table' : m === 'wall' ? 'brackets' : 'rails'} · it now does.`;
       const snap = JSON.stringify(store.serialize());
-      if (!/(^#|&)labels-/.test(location.hash)) { try { history.replaceState(history.state, '', `${location.pathname}${location.search}#build=${btoa(unescape(encodeURIComponent(snap)))}`); } catch { /* a very old browser */ } }
+      if (!/(^#|&)labels-/.test(location.hash)) { try { history.replaceState(history.state, '', `${location.pathname}${location.search}#build=${btoa(unescape(encodeURIComponent(snap)))}`); packAddress(); } catch { /* a very old browser */ } }
       if (!LINKED) saveBuild(snap);
     }
     if (note) setTimeout(() => toast(note), 600);

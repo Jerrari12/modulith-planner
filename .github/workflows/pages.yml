@@ -124,6 +124,12 @@ jobs:
           # imports the build-id rule (the first deploy of 68d25fa failed the guard below on these three)
           sed -i "s|'./state/dropped-copies.js'|'./state/dropped-copies.js?v=$V'|; s|'./generate.js'|'./generate.js?v=$V'|" js/app.js
           sed -i "s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/state/dropped-copies.js
+          # packed build links (2026-11-30): boot.js imports link-boot.js (the synchronous unpack) before app.js, app.js packs the
+          # address after each write, build-link.js decodes with inflate-raw.js, the Done scene seeds its mugs on the plain form
+          sed -i "s|'./build-link.js'|'./build-link.js?v=$V'|; s|'./link-boot.js'|'./link-boot.js?v=$V'|" js/boot.js
+          sed -i "s|'./build-link.js'|'./build-link.js?v=$V'|" js/app.js js/link-boot.js
+          sed -i "s|'./inflate-raw.js'|'./inflate-raw.js?v=$V'|" js/build-link.js
+          sed -i "s|'../build-link.js'|'../build-link.js?v=$V'|" js/scenes/done.js
           sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|; s|'../rules/layout.js'|'../rules/layout.js?v=$V'|; s|'../rules/stand.js'|'../rules/stand.js?v=$V'|; s|'../rules/schema.js'|'../rules/schema.js?v=$V'|; s|'../generate.js'|'../generate.js?v=$V'|; s|'./names.js'|'./names.js?v=$V'|" js/ui/setup.js
           sed -i "s|'./layout.js'|'./layout.js?v=$V'|" js/rules/stand.js   # the hand-written structure helpers (2026-10-20)
           sed -i "s|'../rules/settle.js'|'../rules/settle.js?v=$V'|" js/workspaces/build.js js/ui/setup.js   # the settle rule (2026-10-25)

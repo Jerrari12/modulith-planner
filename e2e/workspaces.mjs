@@ -413,7 +413,7 @@ test('the front door: the bare address opens Build; a kit link and a part previe
   assert.equal(u.searchParams.get('build'), '185-tabletop-2w2h', 'the kit rides along');
   const m = /^#build=([^&]+)/.exec(u.hash);
   assert.ok(m, 'the build rides in the hash');
-  assert.equal(units(JSON.parse(Buffer.from(decodeURIComponent(m[1]), 'base64').toString('utf8'))), want, 'the build handed over is the one shown');
+  assert.equal(units(await tab.evaluate((h) => window.__GEN2_LINK__.record(h), u.hash)), want, 'the build handed over is the one shown');   // packed or plain (js/build-link.js)
   await tab.close();
   // the site's part preview keeps the old viewer
   await page.goto(`${base}/index.html?part=185-case-2w-1h&mode=preview`, { waitUntil: 'load', timeout: 90_000 });
@@ -1911,7 +1911,7 @@ test('Labels: the label palette - a stripe prints in its meaning\'s spool, a swa
   await page.evaluate(() => window.__GEN2_STORE__.redo());
   await waitBandHex(page, 1, '5cc6e0', 'redo did not repaint the stripe');
   // the address carries it: a reload opens the swapped palette
-  await page.waitForFunction(() => { const m = /#build=([^&]+)/.exec(location.hash); if (!m) return false; try { return JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))).labelPalette?.spools?.['sky-blue']?.name === 'Panchroma Aqua Blue'; } catch { return false; } }, null, { timeout: 15_000 })
+  await page.waitForFunction(() => { return window.__GEN2_LINK__.record(location.hash)?.labelPalette?.spools?.['sky-blue']?.name === 'Panchroma Aqua Blue'; }, null, { timeout: 15_000 })
     .catch(() => assert.fail('the address does not carry the palette'));
   await page.reload({ waitUntil: 'load' });
   await waitBoot(page);
@@ -1987,7 +1987,7 @@ test('Labels: a new build starts on the v2 suggestions and keeps them; an older 
     .catch(async () => assert.fail(`not back to v2 (${JSON.stringify((await S(page)).labelPalette)})`));
   assert.equal((await S(page)).labelPalette.set, 2);
   // the address keeps the set: a reload (a record in the address, so not born again) is still v2
-  await page.waitForFunction(() => { const m = /#build=([^&]+)/.exec(location.hash); if (!m) return false; try { return JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))).labelPalette?.set === 2; } catch { return false; } }, null, { timeout: 15_000 })
+  await page.waitForFunction(() => { return window.__GEN2_LINK__.record(location.hash)?.labelPalette?.set === 2; }, null, { timeout: 15_000 })
     .catch(() => assert.fail('the address does not carry the set'));
   await page.reload({ waitUntil: 'load' });
   await waitBoot(page);
@@ -2039,7 +2039,7 @@ test('Share: a build\'s colours ride in its link - body, text, a part, a unit\'s
     st.flush(); st.commit((s) => { s.labelPalette = { v: 1, spools: { 'sky-blue': { name: 'Panchroma Blue', hex: '#2f6fbe' } } }; }, 'label-palette'); st.flush();
   });
   const link = await page.evaluate(() => location.href);
-  const sent = JSON.parse(Buffer.from(/#build=([^&]+)/.exec(link)[1], 'base64').toString('utf8'));
+  const sent = await page.evaluate((h) => window.__GEN2_LINK__.record(h), new URL(link).hash);   // packed or plain (js/build-link.js)
   assert.equal(sent.look && sent.look.colors.Label.name, 'Panchroma Cream', 'the address carries the look');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -2088,7 +2088,7 @@ test('Share: while Assemble shows Part colors, the build\'s chosen colours are w
   const { ctx, page, errors } = await open('assemble', { query: `&done=off#build=${b64rec(lookRec('e2esharelook06', { look }))}` });
   await page.waitForFunction(() => window.__GEN2_VIEWER__.useCustom === false, null, { timeout: 30_000 }).catch(() => assert.fail('Assemble did not switch to Part colors'));
   const r = await page.evaluate(() => { const st = window.__GEN2_STORE__; st.flush(); st.commit((s) => { s.labelStyle = { ...(s.labelStyle || {}), bold: !(s.labelStyle && s.labelStyle.bold) }; }, 'label-style'); st.flush();
-    const sent = JSON.parse(decodeURIComponent(escape(atob(/#build=([^&]+)/.exec(location.hash)[1]))));
+    const sent = window.__GEN2_LINK__.record(location.hash);
     st.undo(); return { addressOn: sent.look && sent.look.on, viewOn: window.__GEN2_VIEWER__.useCustom, lookOn: window.__GEN2_VIEWER__.look().on }; });
   assert.equal(r.addressOn, true, 'the address carries the chosen colours, not the temporary Part colors');
   assert.equal(r.lookOn, true, 'and after Undo the build\'s choice is still on');
@@ -2490,7 +2490,7 @@ test('the stale-tab guard: the Studio’s second planner tab saves its labels, t
     assert.equal(await A.page.evaluate(() => localStorage.getItem('gen2-current-build')), 'e2esentinel1', 'nor the current build');
     assert.equal(await A.page.evaluate(() => window.__GEN2_CTX__().builds.capPending), null, 'and it is no cap notice');
   }
-  assert.ok(await A.page.evaluate(() => JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(7))))).buildPlate === window.__GEN2_STORE__.state.buildPlate), 'the address still follows the edits');
+  assert.ok(await A.page.evaluate(() => window.__GEN2_LINK__.record(location.hash).buildPlate === window.__GEN2_STORE__.state.buildPlate), 'the address still follows the edits');
   // the notice is the page's, not a workspace's: it stays across a switch and the phone breakpoint, and fits a phone
   await A.page.evaluate(() => window.__GEN2_CTX__().switchTo('build'));
   assert.ok(await A.page.locator('#ws-stale').isVisible(), 'kept across a workspace switch');
@@ -4877,7 +4877,7 @@ test('Assemble: the Done scene\'s strip rests until a pointer or key, a drawer\'
   const again = await page.evaluate(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.name === 'done-mug-more') n++; }); return { n, count: window.__GEN2_DONE__.mugs.count, plan: window.__GEN2_DONE__.mugs.plan }; });
   assert.equal(again.n, 2 * (again.count - 1), 'a second visit stands its further mugs once: none left from the first visit');
   // the plan is the build link's own (the words above changed the link between the visits, so it is read again, not compared)
-  const linked = await page.evaluate(async () => { const f = await import('/js/scenes/done-fit.js'); return f.mugPlan(f.rngFrom(f.hashSeed(location.hash || new URLSearchParams(location.search).get('build') || 'room')), { count: 3, extra: f.unlockedSayings(window.__GEN2_DONE__.mugs.facts) }); });   // the build's milestones with it
+  const linked = await page.evaluate(async () => { const f = await import('/js/scenes/done-fit.js'); return f.mugPlan(f.rngFrom(f.hashSeed(window.__GEN2_LINK__.plain(location.hash) || new URLSearchParams(location.search).get('build') || 'room')), { count: 3, extra: f.unlockedSayings(window.__GEN2_DONE__.mugs.facts) }); });   // the build's milestones with it
   assert.deepEqual(again.plan, linked, 'the mugs follow the build\'s link');
   assert.deepEqual(clean(errors), [], 'no errors');
   await ctx.close();
@@ -7336,9 +7336,63 @@ test('a build link with empty slots opens as it is: ghosts in the slots, nothing
   assert.deepEqual(m, { voids: 4, ghosts: 4 }, 'a ghost in each empty slot');
   await settle(page, 1500);
   assert.doesNotMatch(await page.evaluate(() => document.getElementById('ws-toast')?.textContent || ''), /added/, 'no note about cases added');
-  const inAddress = await page.evaluate(() => JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(location.hash.replace(/^#build=/, '')))))).placed.length);
+  const inAddress = await page.evaluate(() => window.__GEN2_LINK__.record(location.hash).placed.length);
   assert.equal(inAddress, 11, 'the address still carries the record as linked');
   assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* PACKED BUILD LINKS (js/build-link.js, 2026-11-30): a 50-unit build's plain link was about 6,000 characters and a visitor's
+   arrived cut at Discord's 2,000. The address is now packed after the boot and after every save; a plain link still opens,
+   the packed one opens the same build in another browser profile, an edit packs again, a cut packed link says the link is
+   damaged, and the room's mugs seed on the plain form, so packing changes no build's mugs. */
+test('packed build links: an old link opens and packs, the packed link opens the same build elsewhere, a cut one is refused', async () => {
+  const { ctx, page: first } = await open('build');
+  const kit = await first.evaluate(() => window.__GEN2_STORE__.serialize());
+  await first.close();
+  const placed = []; let id = 40;
+  for (let y = 0; y < 24; y += 2) for (let x = 0; x < 8; x += 2) placed.push({ id: id++, x, y, w: 2, hh: 2, fill: 'decor', shelves: 0, ...(id % 7 ? {} : { label: `Tristan’s Box Stock ${id} é` }) });
+  const rec = { ...kit, mount: 'tabletop', gridW: 8, gridH: 12, nextId: id, buildId: 'e2epacked001', labelList: null, labelAssign: null, placed };
+  const plainHref = `${base}/index.html?ws=build&debug=1#build=${encodeURIComponent(Buffer.from(JSON.stringify(rec), 'utf8').toString('base64'))}`;
+  const errors = [];
+  const watch = (p) => p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  // 1. the old, plain link: opens as always, then the address packs
+  const a = await ctx.newPage(); watch(a);
+  await a.goto(plainHref, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(a);
+  assert.equal((await S(a)).placed.length, placed.length, `all ${placed.length} units on the board`);
+  await a.waitForFunction(() => /^#build=z1\./.test(location.hash), null, { timeout: 15_000 });
+  const packedHref = await a.evaluate(() => location.href);
+  assert.ok(plainHref.length > 2000 && packedHref.length < plainHref.length / 2, `plain ${plainHref.length}, packed ${packedHref.length}`);
+  const ids = (st) => st.placed.map((u) => [u.id, u.x, u.y, u.w, u.hh, u.label || null].join(':')).sort();
+  const onA = await S(a);
+  assert.equal(await a.evaluate(() => window.__GEN2_LINK__.record(location.hash).placed.length), placed.length, 'the packed address holds the build');
+  // 2. the packed link in another browser profile, nothing stored: the same build
+  const other = await freshContext();
+  const b = await other.newPage(); watch(b);
+  await b.goto(packedHref, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(b);
+  assert.equal(await b.locator('#loading-text:has-text("Can’t show")').count(), 0, 'the packed link shows its build');
+  const onB = await S(b);
+  assert.deepEqual(ids(onB), ids(onA), 'every unit, where it was, with its label');
+  assert.equal(onB.buildId, 'e2epacked001');
+  await b.waitForFunction(() => /^#build=z1\./.test(location.hash), null, { timeout: 15_000 });   // packed again after the boot
+  // 3. an edit there: the save writes the address and packs it, holding the edit
+  await b.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed = s.placed.slice(1); }, 'edit'));
+  await b.evaluate(() => window.__GEN2_STORE__.flush());
+  await b.waitForFunction((n) => /^#build=z1\./.test(location.hash) && window.__GEN2_LINK__.record(location.hash)?.placed.length === n, placed.length - 1, { timeout: 15_000 });
+  // 4. the room's mugs seed on the plain form: the same plan as the plain link of the same record
+  const seeds = await b.evaluate(async () => { const f = await import('/js/scenes/done-fit.js'); const plain = window.__GEN2_LINK__.plain(location.hash); return { plain: /^#build=eyJ/.test(plain), same: f.hashSeed(plain) === f.hashSeed('#build=' + btoa(unescape(encodeURIComponent(JSON.stringify(window.__GEN2_LINK__.record(location.hash)))))) }; });
+  assert.deepEqual(seeds, { plain: true, same: true }, 'the seed reads the plain link');
+  // 5. the packed link cut short, as a chat app would: the page says the link is damaged
+  const c = await other.newPage(); watch(c);
+  const cut = packedHref.slice(0, Math.floor(packedHref.length * 0.6));
+  await c.goto(cut, { waitUntil: 'load', timeout: 90_000 });
+  await c.waitForSelector('#loading-text:has-text("Can’t show")', { timeout: 60_000 });
+  assert.match(await c.locator('#loading-text').textContent(), /damaged or truncated/);
+  assert.equal(await c.evaluate(() => location.hash), cut.slice(cut.indexOf('#')), 'the address left as it came');
+  assert.deepEqual(clean(errors.filter((e) => !/build link|atob|not correctly encoded|JSON/i.test(e))), [], 'no errors but the damaged link\'s own');
+  await other.close(); contexts.delete(other);
   await ctx.close();
 });
 
@@ -9514,7 +9568,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   const MARK = { name: 'Saved Teal (custom)', hex: '#1a9e8f' };
   const before = await page.evaluate(({ MARK }) => {
     const st = window.__GEN2_STORE__;
-    const dec = (h) => { const m = /#build=([^&]+)/.exec(h || ''); if (!m) return null; try { const rec = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))); return { buildId: rec.buildId, lookFoot: rec.look ? (rec.look.colors?.Foot?.name ?? null) : 'no look' }; } catch (e) { return { bad: String(e) }; } };
+    const dec = (h) => { const m = /#build=([^&]+)/.exec(h || ''); if (!m) return null; try { const rec = window.__GEN2_LINK__.record(h); if (!rec) throw new Error('unreadable build link'); return { buildId: rec.buildId, lookFoot: rec.look ? (rec.look.colors?.Foot?.name ?? null) : 'no look' }; } catch (e) { return { bad: String(e) }; } };
     const pending = dec(location.hash);   // the address as the case found it: its colours lag the reset while the save waits
     st.flush();   // the waiting save written now, and nothing edits after it (a save firing during the reload would put the colours back)
     const rec = st.serialize(); delete rec.look;
