@@ -7367,6 +7367,9 @@ test('packed build links: an old link opens and packs, the packed link opens the
   const ids = (st) => st.placed.map((u) => [u.id, u.x, u.y, u.w, u.hh, u.label || null].join(':')).sort();
   const onA = await S(a);
   assert.equal(await a.evaluate(() => window.__GEN2_LINK__.record(location.hash).placed.length), placed.length, 'the packed address holds the build');
+  /* one stage at a time: on the runner's software rasteriser three live stages made the third boot miss 120 s (shard 7 of
+     the z2 deploy, run 46575729627), so each page closes once it has been read */
+  await a.close();
   // 2. the packed link in another browser profile, nothing stored: the same build
   const other = await freshContext();
   const b = await other.newPage(); watch(b);
@@ -7384,22 +7387,25 @@ test('packed build links: an old link opens and packs, the packed link opens the
   // 4. the room's mugs seed on the plain form: the same plan as the plain link of the same record
   const seeds = await b.evaluate(async () => { const f = await import('/js/scenes/done-fit.js'); const plain = window.__GEN2_LINK__.plain(location.hash); return { plain: /^#build=eyJ/.test(plain), same: f.hashSeed(plain) === f.hashSeed('#build=' + btoa(unescape(encodeURIComponent(JSON.stringify(window.__GEN2_LINK__.record(location.hash)))))) }; });
   assert.deepEqual(seeds, { plain: true, same: true }, 'the seed reads the plain link');
-  // 5. a z1 link, as the first release of packed links wrote them: still opens, the same build
+  await b.close(); await other.close(); contexts.delete(other);
+  // 5. a z1 link, as the first release of packed links wrote them: still opens, the same build (a profile of its own: the
+  //    one above holds this build's edited copy in Recent)
+  const third = await freshContext();
   const z1Href = `${base}/index.html?ws=build&debug=1#build=z1.${(await import('node:zlib')).deflateRawSync(Buffer.from(JSON.stringify(rec), 'utf8')).toString('base64url')}`;
-  const d = await other.newPage(); watch(d);
+  const d = await third.newPage(); watch(d);
   await d.goto(z1Href, { waitUntil: 'load', timeout: 90_000 });
   await waitBoot(d);
   assert.deepEqual(ids(await S(d)), ids(onA), 'a z1 link opens the same build');
   await d.close();
   // 6. the packed link cut short, as a chat app would: the page says the link is damaged
-  const c = await other.newPage(); watch(c);
+  const c = await third.newPage(); watch(c);
   const cut = packedHref.slice(0, Math.floor(packedHref.length * 0.6));
   await c.goto(cut, { waitUntil: 'load', timeout: 90_000 });
   await c.waitForSelector('#loading-text:has-text("Can’t show")', { timeout: 60_000 });
   assert.match(await c.locator('#loading-text').textContent(), /damaged or truncated/);
   assert.equal(await c.evaluate(() => location.hash), cut.slice(cut.indexOf('#')), 'the address left as it came');
   assert.deepEqual(clean(errors.filter((e) => !/build link|atob|not correctly encoded|JSON/i.test(e))), [], 'no errors but the damaged link\'s own');
-  await other.close(); contexts.delete(other);
+  await third.close(); contexts.delete(third);
   await ctx.close();
 });
 
