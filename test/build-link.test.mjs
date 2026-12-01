@@ -41,7 +41,7 @@ test('every official kit packs shorter and unpacks, in another copy of the modul
     const v = await A.packJson(json);
     assert.ok(A.isPacked(v), `${f} packs`);
     assert.ok(v.length < oldEncode(json).length, `${f} is shorter packed (${v.length} vs ${oldEncode(json).length})`);
-    assert.match(v, /^z1\.[A-Za-z0-9_-]+$/, `${f}: URL-safe`);
+    assert.match(v, /^z[12]\.[A-Za-z0-9_-]+$/, `${f}: URL-safe`);
     assert.equal(B.unpackValue(v), json, `${f} unpacks byte for byte`);
   }
 });
@@ -124,7 +124,7 @@ test('packAddress packs a plain address, keeps the other parameters, and never o
   const L = await fresh(), json = JSON.stringify(bigBuild());
   const p = page(`#build=${oldEncode(json)}&labels-open`);
   assert.equal(await L.packAddress(p.loc, p.hist), true);
-  const m = /^#build=(z1\.[A-Za-z0-9_-]+)&labels-open$/.exec(p.loc.hash);
+  const m = /^#build=(z[12]\.[A-Za-z0-9_-]+)&labels-open$/.exec(p.loc.hash);
   assert.ok(m, p.loc.hash.slice(0, 40));
   assert.equal((await fresh()).unpackValue(m[1]), json, 'what it wrote opens to the same record');
   assert.deepEqual(L.recordOf(p.loc.hash), JSON.parse(json), 'and the synchronous reader reads it at once');
@@ -200,6 +200,113 @@ test('inflateRaw on damaged input: throws or returns, never hangs, never passes 
   }
   assert.ok(threw > 4000, `most damaged inputs are refused (${threw} of 5000)`);
   assert.ok(Date.now() - t0 < 20000, 'and quickly');
+});
+
+/* z2, the compact layout (2026-11-30): what the planner itself saves packs as z2 and comes back character for character;
+   a z1 link made before it still opens; a record z2 cannot lay out exactly falls back to z1; crafted z2 is refused */
+const z1Of = (json) => 'z1.' + deflateRawSync(Buffer.from(json)).toString('base64url');   // a link as the first release wrote it
+async function storeRecords() {
+  const vm = await import('node:vm');
+  const ctx = vm.createContext({ console });
+  const read = (q) => readFileSync(join(root, q), 'utf8');
+  vm.runInContext(read('js/vendor/requirement-scope.js'), ctx);
+  vm.runInContext(read('js/vendor/tabletop-completion.js'), ctx);
+  const { GEN2, GEN2_TABLETOP } = vm.runInContext(read('js/catalog/data.js') + '\n;({ GEN2, GEN2_TABLETOP })', ctx);
+  const { createStore } = await import('../js/state/store.js');
+  return kits.map(({ f, rec }) => { const st = createStore(GEN2, { tabletop: GEN2_TABLETOP }); const r = st.load(JSON.parse(JSON.stringify(rec))); return r.ok ? { f, json: JSON.stringify(st.serialize()) } : null; }).filter(Boolean);
+}
+
+test('z2: every kit as the planner saves it packs as z2, shorter than z1, and comes back character for character', async () => {
+  const recs = await storeRecords();
+  assert.ok(recs.length >= 30, `the store saved the kits (${recs.length})`);
+  const A = await fresh(), B = await fresh();
+  for (const { f, json } of recs) {
+    const v = await A.packJson(json);
+    assert.ok(v.startsWith('z2.'), `${f}: z2 (${v.slice(0, 4)})`);
+    assert.ok(v.length < z1Of(json).length, `${f}: shorter than z1 (${v.length} vs ${z1Of(json).length})`);
+    assert.equal(B.unpackValue(v), json, `${f}: byte for byte`);
+    assert.equal(B.plainHash('#build=' + v), '#build=' + oldEncode(json), `${f}: the plain form is the one the planner wrote`);
+  }
+  // the big build: about half of z1
+  const big = JSON.stringify(bigBuild()), v = await A.packJson(big);
+  assert.ok(v.startsWith('z2.') && v.length < z1Of(big).length * 0.7, `56 units: z2 ${v.length}, z1 ${z1Of(big).length}`);
+  assert.equal(B.unpackValue(v), big);
+});
+
+test('z2: links from before it keep opening, plain and z1 alike', async () => {
+  const L = await fresh();
+  for (const { f, rec } of kits.slice(0, 15)) {
+    const json = JSON.stringify(rec);
+    assert.equal(L.unpackValue(z1Of(json)), json, `${f}: z1`);
+    assert.equal(L.unpackValue(oldEncode(json)), json, `${f}: plain`);
+    const p = page('#build=' + z1Of(json));
+    assert.equal(L.unpackAddress(p.loc, p.hist), true);
+    assert.equal(p.loc.hash, '#build=' + oldEncode(json), `${f}: a z1 address unpacks to the plain form`);
+  }
+});
+
+test('z2: a record it cannot lay out exactly falls back to z1, and a new field rides along in z2', async () => {
+  const L = await fresh(), base = bigBuild();
+  const variants = {
+    'a unit without shelves': { ...base, placed: base.placed.map((u, i) => { if (i !== 3) return u; const { shelves, ...rest } = u; return rest; }) },
+    'unit keys in another order': { ...base, placed: base.placed.map((u, i) => (i === 2 ? { x: u.x, id: u.id, y: u.y, w: u.w, hh: u.hh, fill: u.fill, shelves: u.shelves } : u)) },
+    'record keys in another order': Object.fromEntries(Object.entries(base).reverse()),
+    'an unknown key between known ones': Object.fromEntries(Object.entries(base).flatMap(([k, v]) => (k === 'gridW' ? [['zzNew', 1], [k, v]] : [[k, v]]))),
+  };
+  for (const [name, rec] of Object.entries(variants)) {
+    const json = JSON.stringify(rec), v = await L.packJson(json);
+    assert.ok(v.startsWith('z1.'), `${name}: z1 (${v.slice(0, 3)})`);
+    assert.equal((await fresh()).unpackValue(v), json, `${name}: and opens exactly`);
+  }
+  // stopper keys it cannot number-encode are carried as they are, still in z2 and still exact
+  for (const keys of [['32:0', '33:9'], ['032:0'], ['32:0', 'junk']]) {
+    const json = JSON.stringify({ ...base, removedStoppers: keys }), v = await L.packJson(json);
+    assert.ok(v.startsWith('z2.'), JSON.stringify(keys));
+    assert.equal((await fresh()).unpackValue(v), json, JSON.stringify(keys));
+  }
+  // a field the planner adds later, appended after the known ones as BUILD_FIELDS always has been: still z2, kept exactly
+  const later = JSON.stringify({ ...base, someFutureField: { a: [1, 2], b: 'x' }, __proto__x: 1 });
+  const v = await L.packJson(later);
+  assert.ok(v.startsWith('z2.'), 'a new trailing field stays z2');
+  assert.equal((await fresh()).unpackValue(v), later);
+  // a record over the cap whose layout fits under it (Sol 01a22fce): never a z2 the reader would refuse
+  const over = JSON.stringify({ placed: Array.from({ length: 20000 }, (_, i) => ({ id: i + 1, x: 0, y: 0, w: 1, hh: 1, fill: 'decor', shelves: [], label: 'a'.repeat(40) })) });
+  assert.ok(over.length > L.MAX_JSON, `the record is over the cap (${over.length})`);
+  const ov = await L.packJson(over);
+  assert.ok(!ov.startsWith('z2.') && !ov.startsWith('z1.'), `written plain (${ov.slice(0, 3)})`);
+  assert.equal(L.unpackValue(ov), over, 'and it opens');
+  // unit fields beyond the seven (label, name, closure, variant, a parts layout) and unknown fills ride exactly
+  const rich = JSON.stringify({ ...base, placed: [
+    { id: 5, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0, label: 'M3 ’screws’ ✓', labelBadge: { icon: 'screw' }, closure: 'magnet', variant: 'parts', partsLayout: { v: 2, comps: [{ x0: 0, x1: 10 }] } },
+    { id: 9, x: 2, y: 0, w: 1, hh: 3, fill: 'shelf', shelves: 2, lip: 'both' },
+    { id: 7, x: 3, y: 0, w: 1, hh: 2, fill: 'something-new', shelves: 0, name: 'Bin' }] });
+  const r = await L.packJson(rich);
+  assert.ok(r.startsWith('z2.'));
+  assert.equal((await fresh()).unpackValue(r), rich);
+});
+
+test('z2: crafted or damaged layouts are refused as damaged links, and build nothing on the prototype', async () => {
+  const L = await fresh();
+  const z2 = (payload) => 'z2.' + deflateRawSync(Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload))).toString('base64url');
+  for (const [name, bad] of Object.entries({
+    'not JSON': 'not json', 'not an array': { a: 1 }, 'another version': [3, 1, 'wall'], 'a negative mask': [2, -1],
+    'values missing': [2, 7, 'wall'], 'units not in sevens': [2, 2 ** 16, [[1, 0, 0, 1, 2, 0], {}]],
+    'a unit field named like a core one': [2, 2 ** 16, [[1, 0, 0, 1, 2, 0, 0], { 0: [['id', 99]] }]],
+    'too many units': [2, 2 ** 16, [new Array(7 * 20001).fill(0), {}]],
+    'a bad stopper': [2, 2 ** 13, [-5]], 'extras not last': [2, 1, 'wall', [['a', 1]], 'more'],
+    'an extra that repeats a key': [2, 1, 'wall', [['mount', 'rail']]],
+  })) {
+    assert.throws(() => L.unpackValue(z2(bad)), name);
+    const p = page('#build=' + z2(bad));
+    assert.equal(L.unpackAddress(p.loc, p.hist), false, `${name}: the address left as it came`);
+    assert.equal(L.recordOf('#build=' + z2(bad)), null);
+  }
+  const v = await L.packJson(JSON.stringify(bigBuild()));
+  for (const cut of [5, 30, Math.floor(v.length / 2), v.length - 2]) assert.throws(() => L.unpackValue(v.slice(0, cut)), `z2 cut at ${cut}`);
+  // a key named __proto__ arrives as an own field, never as the record's prototype
+  const rec = JSON.parse((await fresh()).unpackValue(z2([2, 1, 'wall', [['__proto__', { polluted: true }]]])));
+  assert.equal(Object.getPrototypeOf(rec), Object.prototype);
+  assert.equal(({}).polluted, undefined);
 });
 
 test('the page unpacks before app.js loads, packs after each address write, and the mugs seed on the plain form', () => {

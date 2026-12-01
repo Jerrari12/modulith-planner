@@ -7361,7 +7361,7 @@ test('packed build links: an old link opens and packs, the packed link opens the
   await a.goto(plainHref, { waitUntil: 'load', timeout: 90_000 });
   await waitBoot(a);
   assert.equal((await S(a)).placed.length, placed.length, `all ${placed.length} units on the board`);
-  await a.waitForFunction(() => /^#build=z1\./.test(location.hash), null, { timeout: 15_000 });
+  await a.waitForFunction(() => /^#build=z2\./.test(location.hash), null, { timeout: 15_000 });   // the compact layout: what the planner saves always lays out
   const packedHref = await a.evaluate(() => location.href);
   assert.ok(plainHref.length > 2000 && packedHref.length < plainHref.length / 2, `plain ${plainHref.length}, packed ${packedHref.length}`);
   const ids = (st) => st.placed.map((u) => [u.id, u.x, u.y, u.w, u.hh, u.label || null].join(':')).sort();
@@ -7376,15 +7376,22 @@ test('packed build links: an old link opens and packs, the packed link opens the
   const onB = await S(b);
   assert.deepEqual(ids(onB), ids(onA), 'every unit, where it was, with its label');
   assert.equal(onB.buildId, 'e2epacked001');
-  await b.waitForFunction(() => /^#build=z1\./.test(location.hash), null, { timeout: 15_000 });   // packed again after the boot
+  await b.waitForFunction(() => /^#build=z2\./.test(location.hash), null, { timeout: 15_000 });   // packed again after the boot
   // 3. an edit there: the save writes the address and packs it, holding the edit
   await b.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed = s.placed.slice(1); }, 'edit'));
   await b.evaluate(() => window.__GEN2_STORE__.flush());
-  await b.waitForFunction((n) => /^#build=z1\./.test(location.hash) && window.__GEN2_LINK__.record(location.hash)?.placed.length === n, placed.length - 1, { timeout: 15_000 });
+  await b.waitForFunction((n) => /^#build=z2\./.test(location.hash) && window.__GEN2_LINK__.record(location.hash)?.placed.length === n, placed.length - 1, { timeout: 15_000 });
   // 4. the room's mugs seed on the plain form: the same plan as the plain link of the same record
   const seeds = await b.evaluate(async () => { const f = await import('/js/scenes/done-fit.js'); const plain = window.__GEN2_LINK__.plain(location.hash); return { plain: /^#build=eyJ/.test(plain), same: f.hashSeed(plain) === f.hashSeed('#build=' + btoa(unescape(encodeURIComponent(JSON.stringify(window.__GEN2_LINK__.record(location.hash)))))) }; });
   assert.deepEqual(seeds, { plain: true, same: true }, 'the seed reads the plain link');
-  // 5. the packed link cut short, as a chat app would: the page says the link is damaged
+  // 5. a z1 link, as the first release of packed links wrote them: still opens, the same build
+  const z1Href = `${base}/index.html?ws=build&debug=1#build=z1.${(await import('node:zlib')).deflateRawSync(Buffer.from(JSON.stringify(rec), 'utf8')).toString('base64url')}`;
+  const d = await other.newPage(); watch(d);
+  await d.goto(z1Href, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(d);
+  assert.deepEqual(ids(await S(d)), ids(onA), 'a z1 link opens the same build');
+  await d.close();
+  // 6. the packed link cut short, as a chat app would: the page says the link is damaged
   const c = await other.newPage(); watch(c);
   const cut = packedHref.slice(0, Math.floor(packedHref.length * 0.6));
   await c.goto(cut, { waitUntil: 'load', timeout: 90_000 });

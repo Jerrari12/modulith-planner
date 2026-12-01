@@ -22,11 +22,93 @@
    node. */
 import { inflateRaw } from './inflate-raw.js';
 
-export const PACKED = 'z1.';
+export const PACKED = 'z1.';    // the record's JSON, deflated
+export const PACKED2 = 'z2.';   // the record laid out compactly (below), then deflated: about half of z1 on a large build
 export const MAX_JSON = 2 * 1024 * 1024;
 
 const BUILD_RE = /(^#|&)build=([^&]*)/;   // the build parameter of a hash, first in it or after another parameter
-export const isPacked = (v) => typeof v === 'string' && v.startsWith(PACKED);
+export const isPacked = (v) => typeof v === 'string' && (v.startsWith(PACKED) || v.startsWith(PACKED2));
+
+/* THE z2 LAYOUT (2026-11-30). Every key of the record spelled out on every unit is what z1 still carries after deflate
+   (two thirds of a 56-unit link was its units). z2 writes the same record as one JSON array:
+     [2, mask, ...the values of the KEYS present, in KEYS order, extras?]
+   mask has bit i set when KEYS[i] is present; extras, when present, is [[key, value], ...] for keys after them that
+   KEYS does not know (a field the planner adds later). Two values are laid out further:
+     placed           -> [flat, more]: flat holds 7 numbers a unit, [id - previous id, x, y, w, hh, fill, shelves], with
+                         fill an index into FILLS (or the fill's own string); more is { unitIndex: [[key, value], ...] }
+                         for each unit's further keys (label, name, closure, variant, partsLayout, ...), in order
+     removedStoppers  -> "<id>:<col>" keys as numbers id * 8 + col, each less the one before
+   ⚠ BOTH LISTS ARE FROZEN. A z2 link already shared reads by them forever: never reorder, rename or remove an entry.
+   A new field needs no change here (it rides in extras); a new layout would be z3, with z1 and z2 still read.
+
+   z2 is only ever written when the reader gives back the record's JSON character for character (packJson checks), so
+   a record it cannot lay out exactly (keys in another order, a unit without shelves, an odd stopper key) falls back to
+   z1 and costs length, never correctness. */
+const KEYS = ['mount', 'length', 'printer', 'customBed', 'spaceW', 'spaceH', 'faceStyle', 'doorStyle', 'handleStyle',
+  'wallStagger', 'backCover', 'feet', 'buildPlate', 'removedStoppers', 'gridW', 'gridH', 'placed', 'nextId', 'labelStyle',
+  'buildId', 'labelList', 'labelAssign', 'sideCovers', 'topCover', 'plateParts', 'labelPalette', 'look', 'railMaxW', 'stripSeed'];
+const FILLS = ['decor', 'classic', 'shelf', 'cabinet'];
+const UNIT = ['id', 'x', 'y', 'w', 'hh', 'fill', 'shelves'];
+const STOPPER_RE = /^(0|[1-9]\d*):([0-7])$/;
+const UNITS_MAX = 20000;
+
+function layout(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  let mask = 0; const vals = [], extras = [];
+  for (const k of Object.keys(rec)) {
+    const i = KEYS.indexOf(k);
+    if (i < 0) { extras.push([k, rec[k]]); continue; }
+    let v = rec[k];
+    if (k === 'placed' && Array.isArray(v)) {
+      const flat = [], more = {}; let prev = 0;
+      v.forEach((u, n) => {
+        if (!u || typeof u !== 'object') throw new Error('z2: a unit that is not an object');
+        flat.push(u.id - prev, u.x, u.y, u.w, u.hh, FILLS.includes(u.fill) ? FILLS.indexOf(u.fill) : u.fill, u.shelves); prev = u.id;
+        const rest = Object.keys(u).filter((key) => !UNIT.includes(key)).map((key) => [key, u[key]]);
+        if (rest.length) more[n] = rest;
+      });
+      v = [flat, more];
+    } else if (k === 'removedStoppers' && Array.isArray(v) && v.length && v.every((s) => typeof s === 'string' && STOPPER_RE.test(s))) {
+      let prev = 0; v = v.map((s) => { const [, id, col] = STOPPER_RE.exec(s); const n = +id * 8 + +col, d = n - prev; prev = n; return d; });
+    }
+    mask += 2 ** i; vals.push(v);
+  }
+  return [2, mask, ...vals, ...(extras.length ? [extras] : [])];
+}
+
+function unlayout(a) {
+  if (!Array.isArray(a) || a[0] !== 2 || !Number.isSafeInteger(a[1]) || a[1] < 0) throw new Error('z2: not a layout');
+  const rec = {}; let at = 2;
+  for (let i = 0; i < KEYS.length; i++) {
+    if (!(Math.floor(a[1] / 2 ** i) % 2)) continue;
+    if (at >= a.length) throw new Error('z2: values missing');
+    let v = a[at++]; const k = KEYS[i];
+    if (k === 'placed' && Array.isArray(v) && v.length === 2 && Array.isArray(v[0]) && v[1] && typeof v[1] === 'object') {
+      const [flat, more] = v;
+      if (flat.length % 7 || flat.length / 7 > UNITS_MAX) throw new Error('z2: bad units');
+      const units = []; let prev = 0;
+      for (let n = 0; n < flat.length / 7; n++) {
+        const f = flat.slice(n * 7, n * 7 + 7);
+        if (typeof f[0] !== 'number') throw new Error('z2: bad unit id');
+        prev += f[0];
+        const u = { id: prev, x: f[1], y: f[2], w: f[3], hh: f[4], fill: typeof f[5] === 'number' ? FILLS[f[5]] : f[5], shelves: f[6] };
+        const rest = more[n];
+        if (rest !== undefined) { if (!Array.isArray(rest)) throw new Error('z2: bad unit fields'); for (const p of rest) { if (!Array.isArray(p) || typeof p[0] !== 'string' || UNIT.includes(p[0])) throw new Error('z2: bad unit field'); Object.defineProperty(u, p[0], { value: p[1], enumerable: true, writable: true, configurable: true }); } }
+        units.push(u);
+      }
+      v = units;
+    } else if (k === 'removedStoppers' && Array.isArray(v) && v.length && v.every((d) => typeof d === 'number')) {
+      let prev = 0; v = v.map((d) => { prev += d; if (!Number.isSafeInteger(prev) || prev < 0) throw new Error('z2: bad stopper'); return `${Math.floor(prev / 8)}:${prev % 8}`; });
+    }
+    rec[k] = v;
+  }
+  if (at < a.length) {
+    const extras = a[at++];
+    if (!Array.isArray(extras) || at !== a.length) throw new Error('z2: bad extras');
+    for (const p of extras) { if (!Array.isArray(p) || typeof p[0] !== 'string' || Object.hasOwn(rec, p[0])) throw new Error('z2: bad extra'); Object.defineProperty(rec, p[0], { value: p[1], enumerable: true, writable: true, configurable: true }); }
+  }
+  return rec;
+}
 
 /* the plain form, exactly as the planner has always written and read it */
 export const plainOf = (json) => btoa(unescape(encodeURIComponent(json)));
@@ -40,21 +122,35 @@ const unb64url = (s) => { if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('not 
 export async function packJson(json) {
   const plain = plainOf(json);
   if (typeof CompressionStream !== 'function') return plain;
+  const deflate = async (s) => { const bytes = new TextEncoder().encode(s); if (bytes.length > MAX_JSON) return null; return b64url(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())); };
+  /* every candidate is opened with the real reader before it is chosen, and kept only if it gives back this JSON exactly:
+     whatever the encoder and the reader disagree on (a cap, a layout gap) costs length, never a link that will not open
+     (Sol 01a22fce: a record over the cap whose layout fitted under it passed the layout's own check and not the reader's) */
+  const opens = (v) => { try { return unpackValue(v) === json; } catch { return false; } };
+  let best = plain;
   try {
-    const bytes = new TextEncoder().encode(json);
-    if (bytes.length > MAX_JSON) return plain;   // a packed link its own reader would refuse (Sol 01a22f90)
-    const z = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
-    const value = PACKED + b64url(z);
-    return value.length < plain.length ? value : plain;
-  } catch { return plain; }
+    const z1 = await deflate(json);   // over the cap: null, a packed link its own reader would refuse (Sol 01a22f90)
+    if (z1 !== null && PACKED.length + z1.length < best.length && opens(PACKED + z1)) best = PACKED + z1;
+  } catch { /* plain */ }
+  try {
+    const lay = JSON.stringify(layout(JSON.parse(json)));
+    if (lay) {
+      const z2 = await deflate(lay);
+      if (z2 !== null && PACKED2.length + z2.length < best.length && opens(PACKED2 + z2)) best = PACKED2 + z2;
+    }
+  } catch { /* z1 or plain */ }
+  return best;
 }
 
-/* a value from the address, packed or plain -> JSON. Throws on a value that is cut short, damaged or too large */
+/* a value from the address, plain, z1 or z2 -> JSON. Throws on a value that is cut short, damaged or too large */
 export function unpackValue(value) {
   if (!isPacked(value)) return unplain(value);
+  const two = value.startsWith(PACKED2);
   let v = value.slice(PACKED.length);
   try { v = decodeURIComponent(v); } catch { /* not percent-encoded */ }
-  const json = new TextDecoder('utf-8', { fatal: true }).decode(inflateRaw(unb64url(v), MAX_JSON));
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(inflateRaw(unb64url(v), MAX_JSON));
+  const json = two ? JSON.stringify(unlayout(JSON.parse(text))) : text;
+  if (json.length > MAX_JSON) throw new Error('build link too large');
   JSON.parse(json);   // the whole record or nothing: a value that inflates to something else is damaged
   return json;
 }
