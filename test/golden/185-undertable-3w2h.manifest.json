@@ -38,7 +38,8 @@
    "links": {
     "p": "https://www.printables.com/model/1052357-gen2-rails-185-standard",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830",
-    "m": "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185"
+    "m": "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-under-table-rails"
    },
    "img": "img/parts/Rails 185-2W.png",
    "requirement": {
@@ -61,6 +62,7 @@
     "p": "https://www.printables.com/model/1052357-gen2-rails-185-standard",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830",
     "m": "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-under-table-rails",
     "buy": [
      {
       "id": "woodscrew-6",
@@ -91,7 +93,8 @@
    "links": {
     "p": "https://www.printables.com/model/1052357-gen2-rails-185-standard",
     "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20185-1163830",
-    "m": "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185"
+    "m": "https://makerworld.com/en/models/2199580-gen2-under-table-rails-185",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-185-under-table-rails"
    },
    "img": "img/parts/Rails 185-1W.png",
    "requirement": {
@@ -130,7 +133,8 @@
    "qty": 5,
    "links": {
     "p": "https://www.printables.com/model/1012796-gen2-hardware",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-hardware"
    },
    "img": "img/parts/QuickLock.png",
    "requirement": {
@@ -146,7 +150,8 @@
    "qty": 5,
    "links": {
     "p": "https://www.printables.com/model/1012796-gen2-hardware",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-hardware"
    },
    "img": "img/parts/QuickLock-R.png",
    "requirement": {
@@ -162,7 +167,8 @@
    "qty": 10,
    "links": {
     "p": "https://www.printables.com/model/1012796-gen2-hardware",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-hardware"
    },
    "img": "img/parts/Magnet Clip.png",
    "requirement": {
@@ -263,7 +269,8 @@
    "qty": 3,
    "links": {
     "p": "https://www.printables.com/model/1012796-gen2-hardware",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-hardware"
    },
    "img": "img/parts/Drawer Stopper.png",
    "requirement": {
@@ -278,7 +285,8 @@
    "qty": 3,
    "links": {
     "p": "https://www.printables.com/model/1012796-gen2-hardware",
-    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439"
+    "t": "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Hardware-1141439",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-hardware"
    },
    "img": "img/parts/Drawer Stopper.png",
    "requirement": {

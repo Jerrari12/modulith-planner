@@ -59,34 +59,31 @@ test('the catalog has no Cults search builder, and every Cults url in either tab
     assert.doesNotMatch(read(f), /cults3d\.com\/en\/search/, `${f} has no Cults search url`);
 });
 
-/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-11-30: the pages the Cults plan still has to create, the five
+/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-12-02: the pages the Cults plan still has to create, the five
    single-size drawer pages (their sizes are on the length's Drawers - All page on Cults, which a row reaches through its
    collection), and the 115 and 270 Classic Drawers pages, which on Cults are still the old GEN2 pages, not updated */
 const NO_CULTS_PAGE = [
-  'GEN2 Under Table Rails - 59', 'GEN2 Under Table Rails - 165', 'GEN2 Under Table Rails - 185', 'GEN2 Under Table Rails - 270',
   'GEN2 59 Case Extenders',
   'GEN2 115 Classic Drawers - All', 'GEN2 270 Classic Drawers - All',
-  'MODULITH 240 Classic Filament Sample Chip Drawers', 'MODULITH 240 Decor Filament Sample Chip Drawers',
   'MODULITH Glass Top Coffee Station Kit 240',
-  'GEN2 Hardware', 'GEN2 Decor - Faceplates - Chevron Series', 'MODULITH Chevron Cabinet Doors',
-  'GEN2 Decor Handles - BlockBar Series', 'GEN2 Decor Handles - Crystal Series',
+  'GEN2 Decor - Faceplates - Chevron Series', 'MODULITH Chevron Cabinet Doors',
   'GEN2 185-1W-3H Classic Drawer', 'GEN2 185-2W-1H Decor Drawer', 'GEN2 185-4W-0.5H Decor Drawer', 'GEN2 240-2W-2H Decor Drawer',
   'GEN2 240-2W-0.5H Classic Drawer',
-  'GEN2 Under Table Starter Kit - 185',
 ];
 
-test('which entries link Cults: 74 do, and the rest are exactly the known gaps', () => {
+test('which entries link Cults: 84 do, and the rest are exactly the known gaps', () => {
   const keys = Object.keys(cat.LINK_OVERRIDES);
   const without = keys.filter((k) => !cat.LINK_OVERRIDES[k].c);
   assert.deepEqual([...without].sort(), [...NO_CULTS_PAGE].sort());
-  assert.equal(keys.length - without.length, 74);
+  assert.equal(keys.length - without.length, 84);
   assert.deepEqual(Object.keys(cat.TRY_FREE).filter((k) => cat.TRY_FREE[k].c), ['GEN2 EdgeLabel Decor Faceplate - 1W-1H']);
 });
 
 test('partLinks: a part with a Cults page carries it exactly; a part without one has no Cults entry at all', () => {
   const c = (name) => links(name).stores.find((s) => s.id === 'cults');
   assert.deepEqual(c('GEN2 185 Case - 2W-1H'), { id: 'cults', label: 'Cults 3D', url: 'https://cults3d.com/en/3d-model/tool/modulith-185-cases-all', exact: true });
-  assert.equal(c('GEN2 Under Table Rails - 185'), undefined, 'no Cults page: no Cults entry, not a search');
+  assert.equal(c('GEN2 270 Classic Drawers - All'), undefined, 'no Cults page (the old GEN2 page on Cults): no Cults entry, not a search');
+  assert.equal(c('GEN2 Hardware').url, 'https://cults3d.com/en/3d-model/tool/modulith-hardware', 'the Hardware page, which the QuickLocks, stoppers and magnet clips link');
   assert.equal(c('GEN2 Under Table Rails - 240').url, 'https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails');
   assert.equal(c('GEN2 Cabinet Hinge (1H) - Left-Hinged Door').url, 'https://cults3d.com/en/3d-model/tool/modulith-cabinet-hardware');
   assert.equal(c('GEN2 Essential Door - 2W-2H').url, 'https://cults3d.com/en/3d-model/tool/modulith-essential-cabinet-doors');
@@ -138,7 +135,7 @@ test('the side cover pages: generate.js and the parts list carry the same six Cu
 });
 
 test('rowLink: the chosen store when the part has it, else the first shown store that does, named for that store', () => {
-  const cases = links('GEN2 185 Case - 2W-1H'), rails = links('GEN2 Under Table Rails - 185'), quick = links('GEN2 QuickLock - Left');
+  const cases = links('GEN2 185 Case - 2W-1H'), rails = links('GEN2 270 Classic Drawers - All'), quick = links('GEN2 QuickLock - Left');
   assert.equal(rowLink(cases, 'cults').id, 'cults');
   assert.equal(rowLink(cases, 'thangs').id, 'thangs');
   assert.deepEqual([rowLink(rails, 'cults').id, rowLink(rails, 'cults').exact], ['printables', true], 'no Cults page: its Printables page');

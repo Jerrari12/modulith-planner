@@ -8551,7 +8551,9 @@ test('Parts and the viewer: MakerWorld stays hidden; Cults 3D is offered and lin
   assert.ok(cults.length > 0, 'rows with a Cults page link it');
   for (const h of cults) assert.match(h, /^https:\/\/cults3d\.com\/en\/3d-model\/[a-z-]+\/[a-z0-9-]+$/, `${h} is a Cults model page, not a search`);
   assert.ok(after.labels.includes('Cults 3D ↗'), 'a Cults row is labelled Cults 3D');
-  assert.ok(after.labels.some((t) => /^Printables/.test(t)), 'a row with no Cults page (the QuickLocks) falls back to Printables, and says so');
+  // every row names the store it opens; a part with no Cults page shows its Printables page, named so (test/cults-links.test.mjs:
+  // rowLink and the whole-build case; since 2026-12-02 every part of this default build has a Cults page, Hardware included)
+  assert.deepEqual(after.labels.filter((t) => !/^(Cults 3D|Printables|Printables search|Thangs|Amazon) ↗$/.test(t)), [], 'every row link names its store');
   assert.deepEqual(after.labels.filter((t) => /Cults 3D search/.test(t)), [], 'no row offers a Cults search');
   assert.equal(await page.evaluate(() => localStorage.getItem('gen2-link-store')), 'cults', 'the choice is kept');
   // the viewer's own panels, which the bare address shows: its store picker and its parts' links, with the saved Cults choice
@@ -8570,7 +8572,6 @@ test('Parts and the viewer: MakerWorld stays hidden; Cults 3D is offered and lin
   const vc = v.hrefs.filter((h) => /cults3d\.com/.test(h));
   assert.ok(vc.length > 0, 'the viewer\'s parts list links Cults pages');
   for (const h of vc) assert.match(h, /^https:\/\/cults3d\.com\/en\/3d-model\/[a-z-]+\/[a-z0-9-]+$/, `${h} is a Cults model page`);
-  assert.ok(v.hrefs.some((h) => /printables\.com/.test(h)), 'a part with no Cults page falls back to Printables in the viewer too');
   assert.deepEqual(v.hrefs.filter((h) => /makerworld\.com/.test(h)), [], 'no MakerWorld link in the viewer\'s panels');
   assert.deepEqual(clean([...errors, ...verrors]), []);
   await ctx.close();
