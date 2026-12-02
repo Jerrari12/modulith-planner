@@ -93,7 +93,7 @@ test('editCommit: the words cleaned, empty words take the badge with them, a bad
 test('styleEdit stores what the generator\'s inputs would take and DROPS the rest - never clamps; a default is stored explicitly', () => {
   const b = build();
   assert.equal(styleEdit(b, 'capMm', 4), true); assert.deepEqual(b.labelStyle, { capMm: 4 });
-  assert.equal(styleEdit(b, 'capMm', 7), false, '7 mm must be refused'); assert.deepEqual(b.labelStyle, { capMm: 4 }, 'and nothing stored');
+  assert.equal(styleEdit(b, 'capMm', 19), false, '19 mm must be refused (the generator goes to 18 since 2026-12-02)'); assert.deepEqual(b.labelStyle, { capMm: 4 }, 'and nothing stored');
   assert.equal(styleEdit(b, 'capMm', NaN), false); assert.deepEqual(b.labelStyle, { capMm: 4 });
   assert.equal(styleEdit(b, 'depth', 1.2), true); assert.deepEqual(b.labelStyle, { capMm: 4, depth: 1.2 }, 'the limit itself is in range');
   assert.equal(styleEdit(b, 'depth', 1.21), false);
@@ -103,7 +103,7 @@ test('styleEdit stores what the generator\'s inputs would take and DROPS the res
   assert.equal(styleEdit(null, 'capMm', 4), false);
   // the effective style the rows read: defaults under the stored values
   assert.deepEqual(effectiveStyle({ labelStyle: { capMm: 4, allCaps: false } }), { ...LABEL_STYLE_FALLBACK, capMm: 4, allCaps: false });
-  assert.deepEqual(effectiveStyle({ labelStyle: { capMm: 9 } }), LABEL_STYLE_FALLBACK, 'an out-of-range stored value reads as the default');
+  assert.deepEqual(effectiveStyle({ labelStyle: { capMm: 19 } }), LABEL_STYLE_FALLBACK, 'an out-of-range stored value reads as the default');
   assert.deepEqual(LABEL_STYLE_ROWS.map((r) => r.key), Object.keys(LABEL_SPEC.limits));
 });
 

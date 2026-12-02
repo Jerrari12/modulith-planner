@@ -487,8 +487,8 @@ test('incoming: clearing the words deletes the badge; a hostile badge leaves the
 
 test('incoming: a style outside the generator\'s limits is DROPPED, never clamped; incoming words are cut to 40', async () => {
   const b = labelledBuild({ labelStyle: { capMm: 4 } });
-  const n = await applyOpts.full(b, { buildId: ID, labelStyle: { capMm: 7 } });
-  assert.deepEqual(b.labelStyle, null, 'capMm 7 was clamped or kept - cleanLabelStyle drops it, leaving nothing');
+  const n = await applyOpts.full(b, { buildId: ID, labelStyle: { capMm: 19 } });
+  assert.deepEqual(b.labelStyle, null, 'capMm 19 was clamped or kept - cleanLabelStyle drops it, leaving nothing');
   assert.equal(n.refreshes, 1, 'the (now default) style is a change and refreshes');
   const c = labelledBuild({ labelStyle: { capMm: 4 } });
   assert.equal(await applyOpts(c, { buildId: ID, labelStyle: { capMm: 4, depth: 9 } }), 0, 'an out-of-range depth beside an unchanged capMm was taken as a change');

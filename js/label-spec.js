@@ -18,11 +18,11 @@
      refuses an options message whose id names another build, so a stale viewer tab cannot write into whichever drawer now
      carries the same unit number. A viewer booted from an official kit has none, and none means "legacy, accept".
 
-   ⚠ The limits are the EdgeLabel generator's inputs (Text size 2-6.5 mm, Text depth 0.2-1.2 mm, Badge size 4-22 mm, the
+   ⚠ The limits are the EdgeLabel generator's inputs (Text size 2-18 mm since 2026-12-02, was 6.5: a customer's 10 mm labels, Text depth 0.2-1.2 mm, Badge size 4-22 mm, the
    letter badge's maxlength 4) and are mirrored in the planner's GEN2.labelSpec - test/label-spec.test.mjs compares all
    three when the checkouts sit side by side, and runs the planner's own cleaners on the same inputs. */
 export const LABEL_SPEC = Object.freeze({
-  limits: Object.freeze({ capMm: Object.freeze([2, 6.5]), depth: Object.freeze([0.2, 1.2]), badgeSize: Object.freeze([4, 22]) }),
+  limits: Object.freeze({ capMm: Object.freeze([2, 18]), depth: Object.freeze([0.2, 1.2]), badgeSize: Object.freeze([4, 22]) }),
   flags: Object.freeze(['bold', 'allCaps', 'predictIcons']),
   charMax: 4,
 });

@@ -36,7 +36,7 @@ const PART_SCHEMA = 'part-record/1';
 const PART_MAX = 16 * 1024;                  // characters of JSON of one part snapshot, NOT counting its photo
 const PHOTO_MAX = 256 * 1024;                // a part's own photo (a data: URL), kept in a full project, never in a build
 const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const STYLE_LIMITS = { capMm: [2, 6.5], depth: [0.2, 1.2], badgeSize: [4, 22] };   // label-link.js STYLE_LIMITS
+const STYLE_LIMITS = { capMm: [2, 18], depth: [0.2, 1.2], badgeSize: [4, 22] };   // label-link.js STYLE_LIMITS (18 mm since 2026-12-02)
 const HW_ITEM = 'part-picker-label-item/1';  // a HARDWARE label's layout input: the Part Picker's label item (step 3)
 // the generator's own import limits for a hardware item (index.html HW_MAX): they bound the layout's 3^n search
 const HW_MAX = { printable: 8, attributes: 24, fields: 6, text: 60, json: 8 * 1024 };

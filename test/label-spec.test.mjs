@@ -30,7 +30,7 @@ const BADGES = [
 ];
 const STYLES = [
   { capMm: 6, depth: 0.8, badgeSize: 10, bold: true, allCaps: false, predictIcons: false },
-  { capMm: 7 }, { capMm: 2, depth: 0.1 }, { capMm: 6.5, badgeSize: 22, depth: 1.2 }, { capMm: '5', bold: 'yes', allCaps: 0 },
+  { capMm: 19 }, { capMm: 10 }, { capMm: 2, depth: 0.1 }, { capMm: 6.5, badgeSize: 22, depth: 1.2 }, { capMm: '5', bold: 'yes', allCaps: 0 },
   { capMm: NaN, badgeSize: Infinity }, { colorText: '#ff0000' }, [], 'big', null, undefined, {},
 ];
 
@@ -48,7 +48,8 @@ test('a badge passes only in a shape the generator can print', () => {
 
 test('a style keeps only in-range values of the right type, and never clamps', () => {
   assert.deepEqual(cleanLabelStyle(STYLES[0]), STYLES[0]);
-  assert.equal(cleanLabelStyle({ capMm: 7 }), null, '7 mm is above the generator\'s 6.5 - dropped, not clamped');
+  assert.equal(cleanLabelStyle({ capMm: 19 }), null, '19 mm is above the generator\'s 18 - dropped, not clamped');
+  assert.deepEqual(cleanLabelStyle({ capMm: 10 }), { capMm: 10 }, 'a 10 mm label from the first Label Studio is kept (2026-12-02; it was dropped at 6.5)');
   assert.deepEqual(cleanLabelStyle({ capMm: 2, depth: 0.1 }), { capMm: 2 });
   assert.equal(cleanLabelStyle({ capMm: '5', bold: 'yes' }), null);
   assert.equal(cleanLabelStyle({ colorText: '#ff0000' }), null, 'colours are the viewer\'s filament picks, not label style');

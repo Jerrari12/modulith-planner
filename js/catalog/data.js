@@ -716,13 +716,13 @@ const GEN2 = {
   /* Drawer labels (2026-10-02). A build may carry `labelStyle` - the label
      generator's set-wide settings - and each labelled unit a `labelBadge`, its
      left icon or letter. These are the generator's OWN input limits (EdgeLabel
-     generator index.html: Text size 2-6.5 mm, Text depth 0.2-1.2 mm, Badge
+     generator index.html: Text size 2-18 mm (6.5 until 2026-12-02), Text depth 0.2-1.2 mm, Badge
      size 4-22 mm, the letter badge's maxlength 4), so the planner never stores
      a value the generator would not let a person type. ⚠ Mirrored in the 3D
      Build Studio's js/label-spec.js; its test compares both copies with the
      generator's inputs when the checkouts sit side by side. */
   labelSpec: {
-    limits: { capMm: [2, 6.5], depth: [0.2, 1.2], badgeSize: [4, 22] },
+    limits: { capMm: [2, 18], depth: [0.2, 1.2], badgeSize: [4, 22] },
     flags: ["bold", "allCaps", "predictIcons"],
     charMax: 4,
   },
