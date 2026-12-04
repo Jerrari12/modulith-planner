@@ -39,9 +39,11 @@ test('hanging is the reverse: two 1W hanging from a 2W with nothing below them i
   assert.deepEqual(flexRisks(good), []);
 });
 
-test('a 3W or 4W span with an untied wall inside is LIKELY to bow; tied, it drops to slight', () => {
+test('an untied wall inside a 3W span is LIKELY to bow, inside a 4W SEVERE; tied, either drops to slight', () => {
   // a 1W + 2W on a 3W, nothing above
   assert.deepEqual(flexRisks({ mount: 'tabletop', placed: [u(1, 0, 0, 1, 2), u(2, 1, 0, 2, 2), u(3, 0, 2, 3, 2)] }), [{ id: 3, side: 'top', level: 'likely', at: [1], by: [1, 2] }]);
+  // a 1W + 3W on a 4W, nothing above: SEVERE (Joey: "under a 4w would be red")
+  assert.deepEqual(flexRisks({ mount: 'tabletop', placed: [u(1, 0, 0, 1, 2), u(2, 1, 0, 3, 2), u(3, 0, 2, 4, 2)] }), [{ id: 3, side: 'top', level: 'severe', at: [1], by: [1, 2] }]);
   // two 2W on a 4W, a 4W above them tying them
   assert.deepEqual(flexRisks({ mount: 'tabletop', placed: [u(9, 0, 0, 4, 2), u(1, 0, 2, 2, 2), u(2, 2, 2, 2, 2), u(3, 0, 4, 4, 2)] }), [{ id: 3, side: 'top', level: 'slight', at: [2], by: [1, 2] }]);
 });

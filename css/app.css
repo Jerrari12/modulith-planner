@@ -21,6 +21,10 @@
   --chip-shadow: 0 2px 0 rgba(29,30,32,.06);
   --ok-bg: #E3F1E8; --ok-fg: #1F6B45;
   --warn-bg: #FFF4DC; --warn-fg: #6B4700; --warn-border: #F0D28C;
+  /* the flex caution's ramp (2026-12-04, Joey: "minor ... greenish-yellow, more severe, like under a 4w would be red"): a
+     yellow-green of its own, then the planner's warning and danger. Never orange (selected only). */
+  --flex-slight: #8FA51A; --flex-likely: var(--warning, #E3A21A); --flex-severe: var(--danger, #B4232C); --flex-key: rgba(20, 21, 24, .85);
+  --flex-slight-fg: #56650A; --flex-likely-fg: #7A5200; --flex-severe-fg: #A11E27;   /* the pill's words on the pale pill: 4.5:1 or better */
   --lith: #1D1E20;
 }
 [data-mode="dark"] {
@@ -36,6 +40,8 @@
   --chip-shadow: none;
   --ok-bg: rgba(62,207,142,.12); --ok-fg: #7BE3B0;
   --warn-bg: rgba(245,184,61,.12); --warn-fg: #F5C96B; --warn-border: rgba(245,184,61,.35);
+  --flex-slight: #C3DC4E; --flex-likely: var(--warning, #F5B83D); --flex-severe: #F0525A; --flex-key: rgba(12, 13, 16, .9);   /* marks: a true red (the dark --danger is a text pink) */
+  --flex-slight-fg: #C3DC4E; --flex-likely-fg: #F5C96B; --flex-severe-fg: #FF8A8E;
   --lith: #FFFFFF;
 }
 
@@ -230,18 +236,28 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 /* the flex note: the 3D hover's words over a marked case, where the touch choice chip sits; never takes the pointer */
 #ws-flexnote { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); max-width: min(460px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.4; z-index: 6; pointer-events: none; }
 #ws-flexnote[hidden] { display: none; }
-#ws-flexnote b { color: var(--warning); }
-/* the board's flex mark: the loaded edge and a tick per pressing wall */
-.b-flex { stroke: var(--warning, #e3a21a); stroke-width: 2.5; fill: none; }
-.b-flex.edge { stroke-dasharray: 6 4; }
-.b-flex { stroke-linecap: round; stroke-linejoin: round; }
-/* two levels (2026-12-03): slight - lighter and thinner; likely - the bolder orange of a long span that bows */
-.b-flex.slight { stroke-width: 1.75; opacity: .7; }
-.b-flex.edge.slight { stroke-dasharray: 3 5; }
-.b-flex.likely { stroke: #ffb020; stroke-width: 3.5; }
-.b-flex.edge.likely { stroke-dasharray: 9 3; }
-#ws-dock .status .caut.likely { color: #ffb020; }
-.b-flex-halo { stroke: rgba(12, 14, 20, .9); stroke-width: 7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#ws-flexnote b { color: var(--flex-slight-fg); }
+#ws-flexnote.likely b { color: var(--flex-likely-fg); }
+#ws-flexnote.severe b { color: var(--flex-severe-fg); }
+#ws-flexnote { border-left: 4px solid var(--flex-slight); }
+#ws-flexnote.likely { border-left-color: var(--flex-likely); }
+#ws-flexnote.severe { border-left-color: var(--flex-severe); }
+/* the board's flex mark (2026-12-04, redesigned after the design critique): a solid PRESSURE BAR on the stressed edge and a
+   round badge with a down-chevron at each pressing wall, both on a dark keyline so they read on any drawer colour. The
+   level shows twice - colour (yellow-green, amber, red) and the bar's weight (3, 4, 5 px) - never colour alone. */
+.b-flex-bar { stroke: var(--flex-key); stroke-width: 1.5; }
+.b-flex-bar.slight { fill: var(--flex-slight); }
+.b-flex-bar.likely { fill: var(--flex-likely); }
+.b-flex-bar.severe { fill: var(--flex-severe); }
+.b-flex-dot { stroke: var(--flex-key); stroke-width: 1.5; }
+.b-flex-dot.slight { fill: var(--flex-slight); }
+.b-flex-dot.likely { fill: var(--flex-likely); }
+.b-flex-dot.severe { fill: var(--flex-severe); }
+.b-flex-chev { stroke: #fff; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.b-flex-dot.slight + .b-flex-chev, .b-flex-dot.likely + .b-flex-chev { stroke: #1D1E20; }
+#ws-dock .status .caut.slight { color: var(--flex-slight-fg); }
+#ws-dock .status .caut.likely { color: var(--flex-likely-fg); }
+#ws-dock .status .caut.severe { color: var(--flex-severe-fg); }
 #ws-dock .group { display: flex; align-items: baseline; gap: 7px; }
 #ws-dock .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; font-stretch: 112%; }
 #ws-dock .unit-lbl { font-size: 13px; color: var(--ink-2); }
