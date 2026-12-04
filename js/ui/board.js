@@ -143,8 +143,14 @@ export function board(opts) {
       if (fm) {
         const ey = fm.side === 'bottom' ? y + h + 1 : y - 1, d = fm.side === 'bottom' ? -1 : 1, t = Math.max(6, Math.min(12, h * 0.3));
         svgEl('path', { d: `M${x} ${ey}H${x + w}`, class: 'b-flex edge' }, ug);
-        // an arrow from the unit beyond, its tip on the edge pointing into the case (d: into the case on screen)
-        for (const wx of fm.at) { const tx = px(wx); svgEl('path', { d: `M${tx} ${ey - d * t}V${ey}M${tx - 4} ${ey - d * 4}L${tx} ${ey}L${tx + 4} ${ey - d * 4}`, class: 'b-flex' }, ug); }
+        // an arrow from the unit beyond, pointing into the case (d: into the case on screen). Its tip stops short of the edge
+        // and a dark halo under it parts the dashes, so the arrow reads as pressing ON the line, not as part of it (Joey,
+        // 2026-12-03: "the down arrow is kind of merging into the dashed line")
+        for (const wx of fm.at) {
+          const tx = px(wx), tip = ey - d * 4, a = `M${tx} ${tip - d * (t + 2)}V${tip}M${tx - 5} ${tip - d * 5}L${tx} ${tip}L${tx + 5} ${tip - d * 5}`;
+          svgEl('path', { d: a, class: 'b-flex-halo' }, ug);
+          svgEl('path', { d: a, class: 'b-flex' }, ug);
+        }
         svgEl('title', {}, ug).textContent = `May flex under heavy load. ${flex.text}`;
       }
       if (isSel) svgEl('rect', { x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 7, class: 'b-sel' }, ug);

@@ -234,6 +234,8 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 /* the board's flex mark: the loaded edge and a tick per pressing wall */
 .b-flex { stroke: var(--warning, #e3a21a); stroke-width: 2.5; fill: none; }
 .b-flex.edge { stroke-dasharray: 6 4; }
+.b-flex { stroke-linecap: round; stroke-linejoin: round; }
+.b-flex-halo { stroke: rgba(12, 14, 20, .9); stroke-width: 7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 #ws-dock .group { display: flex; align-items: baseline; gap: 7px; }
 #ws-dock .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; font-stretch: 112%; }
 #ws-dock .unit-lbl { font-size: 13px; color: var(--ink-2); }
