@@ -9435,7 +9435,8 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await page.locator('#ws button', { hasText: /^2D$/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-unit[data-id="3"] .b-flex').length === 2, null, { timeout: 15_000 })
     .catch(async () => assert.fail('board marks: ' + await page.locator('#ws-board .b-flex').count()));
-  assert.match(await page.locator('#ws-board .b-unit[data-id="3"] > title').textContent(), /^May flex under heavy load/);
+  assert.match(await page.locator('#ws-board .b-unit[data-id="3"] > title').textContent(), /^May flex slightly under heavy load/);
+  assert.equal(await page.locator('#ws-board .b-unit[data-id="3"] .b-flex.slight').count(), 2, 'a 2W is the slight level');
   await ctx.close();
   // his fix: the 2W on top, the 1W pairs below - Layout valid and nothing else
   const fixed = rec([[3, 0, 2, 2], [1, 0, 4, 1], [2, 1, 4, 1], [4, 0, 6, 1], [5, 1, 6, 1]], 'e2eflex00002');
@@ -9443,8 +9444,16 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await o2.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
   await o2.page.waitForFunction(() => (document.querySelector('#ws-dock .status')?.textContent || '') === 'Layout valid', null, { timeout: 30_000 })
     .catch(async () => assert.fail('the fixed build\'s pill: ' + await o2.page.locator('#ws-dock .status').textContent()));
-  assert.deepEqual(clean([...errors, ...o2.errors]), []);
   await o2.ctx.close();
+  // a 1W and a 2W on a 3W, nothing above to tie them: the long span is LIKELY to bow (Joey: "where it's a huge issue is
+  // when its a 3 or 4 wide")
+  const wide = rec([[1, 0, 4, 1], [2, 1, 4, 2], [3, 0, 6, 3]], 'e2eflex00003'); wide.gridW = 3;
+  const o3 = await open('build', { query: `#build=${b64(wide)}` });
+  await o3.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await o3.page.waitForFunction(() => /^Layout valid\s*· 1 likely to bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
+    .catch(async () => assert.fail('the 3W build’s pill: ' + await o3.page.locator('#ws-dock .status').textContent()));
+  assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors]), []);
+  await o3.ctx.close();
 });
 
 /* REPLACING UNITS BY PLACING ONE (Joey 2026-12-03, js/rules/replace.js; test/replace.test.mjs has the geometry): four 1W-1H

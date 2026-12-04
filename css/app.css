@@ -235,6 +235,12 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 .b-flex { stroke: var(--warning, #e3a21a); stroke-width: 2.5; fill: none; }
 .b-flex.edge { stroke-dasharray: 6 4; }
 .b-flex { stroke-linecap: round; stroke-linejoin: round; }
+/* two levels (2026-12-03): slight - lighter and thinner; likely - the bolder orange of a long span that bows */
+.b-flex.slight { stroke-width: 1.75; opacity: .7; }
+.b-flex.edge.slight { stroke-dasharray: 3 5; }
+.b-flex.likely { stroke: #ffb020; stroke-width: 3.5; }
+.b-flex.edge.likely { stroke-dasharray: 9 3; }
+#ws-dock .status .caut.likely { color: #ffb020; }
 .b-flex-halo { stroke: rgba(12, 14, 20, .9); stroke-width: 7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 #ws-dock .group { display: flex; align-items: baseline; gap: 7px; }
 #ws-dock .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; font-stretch: 112%; }

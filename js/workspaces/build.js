@@ -636,8 +636,13 @@ export function mountBuild(stage, ctx) {
     if (ghosts.length) out.push({ kind: 'lineup', sev: 'hard', ids: ghosts.map((p) => p.id), title: `${n(ghosts.length, 'unit')} not in the ${s.length} collection.`, text: [...new Set(ghosts.map(sizeOf))].join(', ') + ' · swap them for available sizes or pick another length.' });
     /* WHERE IT MAY FLEX (2026-12-03, js/rules/flex.js; replaces the old bow warning, which missed Allan's two 1W on a 2W): a
        CAUTION - the layout is valid and the status says so; the stressed edge wears a mark on both views, with the advice */
+    // two levels (Joey, the same day): a 2W is at most slight, a 3W/4W span with an untied wall is likely to bow
     const flex = flexRisks(s);
-    if (flex.length) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, title: `${n(flex.length, 'case')} may flex under heavy load.`, text: flexAdvice(s) });
+    if (flex.length) {
+      const likely = flex.filter((f) => f.level === 'likely').length, slight = flex.length - likely;
+      const title = likely ? `${n(likely, 'wide case')} likely to bow under heavy load${slight ? `, ${n(slight, 'case')} may flex slightly` : ''}.` : `${n(slight, 'case')} may flex slightly under heavy load.`;
+      out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, likely, slight, title, text: flexAdvice(s, likely ? 'likely' : 'slight') });
+    }
     const untiled = s.placed.filter((p) => { const f = Rs.interiorFill(p); return f && !f.complete; });
     if (untiled.length) { const cells = untiled.reduce((k, p) => k + Rs.interiorCellsLeft(p), 0); out.push({ kind: 'cabinet', sev: 'hard', ids: untiled.map((p) => p.id), title: `${n(untiled.length, 'cabinet')} with an unfinished interior.`, text: `Fill the whole cabinet (${n(cells, 'cell')} left).` }); }
     const low = Rs.wallTopHalfHeight();
@@ -651,7 +656,7 @@ export function mountBuild(stage, ctx) {
   }
   const flaggedIds = (list) => new Set(list.filter((i) => i.sev !== 'guide' && i.sev !== 'caution').flatMap((i) => i.ids));   // a caution marks an edge, not the unit (flexMarks)
   /* the flex caution's marks for the stage: each wall position as a fraction of the case's width */
-  const flexMarks = (list) => (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean);
+  const flexMarks = (list) => (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, level: m.level, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean);
 
   /* ---------------- library ---------------- */
   const lib = el('aside.glass', { id: 'ws-lib', 'aria-label': 'Library' });
@@ -1109,7 +1114,7 @@ export function mountBuild(stage, ctx) {
     state: S, colors: () => ({ ...colors }), armed: () => st.armed ? armedSize() : null, selected: () => st.selId,
     // the hatched cells: an unfinished tabletop top always; the empty slots under (or above) a case only as a DRAG preview
     // (Joey, 2026-10-25: after settling no floating gap should remain, so the voids are not a standing warning)
-    flagged: () => flaggedIds(issues()), flex: () => (issues().find((i) => i.kind === 'flex') || null), deficit: (dragging) => [...(S().mount === 'tabletop' ? R().tabletopCompletion().cells : []), ...(dragging ? openCells(S(), R()) : [])],
+    flagged: () => flaggedIds(issues()), flex: () => { const i = issues().find((x) => x.kind === 'flex'); return i ? { marks: i.marks, text: (level) => flexAdvice(S(), level) } : null; }, deficit: (dragging) => [...(S().mount === 'tabletop' ? R().tabletopCompletion().cells : []), ...(dragging ? openCells(S(), R()) : [])],
     canPlace: (x, y, w, hh, id) => R().canPlace(x, y, w, hh, id), labelOf: (u) => u.label || '',
     // the redesign: the board shows the SAME "+" spots as the 3D view, a drag is judged by the same calculation (past
     // the build's edges within the cap), and the margin either side is the room the cap leaves (3 columns, or the armed width if wider)
@@ -1148,8 +1153,9 @@ export function mountBuild(stage, ctx) {
     const list = issues(); const k = list.filter((i) => i.sev !== 'caution').length; const secs = sectionCount();
     // a caution leaves the layout valid (2026-12-03): the pill says so, with the caution beside it, and opens the same card
     const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
+    const fx = cautions.find((i) => i.kind === 'flex'), cautWord = fx && fx.likely ? `· ${fx.likely} likely to bow` : `· ${c} may flex`;
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut', { text: `· ${c} may flex` }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
+      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut' + (fx && fx.likely ? '.likely' : ''), { text: cautWord }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
@@ -1185,7 +1191,8 @@ export function mountBuild(stage, ctx) {
   function showFlexNote(id) {
     const i = id == null ? null : issues().find((x) => x.kind === 'flex' && x.ids.includes(id));
     if (!i || st.chosen) { flexNote.hidden = true; return; }
-    flexNote.replaceChildren(el('b', { text: 'May flex under heavy load · ' }), i.text);
+    const m = i.marks.find((x) => x.id === id), likely = m && m.level === 'likely';   // the note speaks for this case's own level
+    flexNote.replaceChildren(el('b', { text: likely ? 'Likely to bow under heavy load · ' : 'May flex slightly under heavy load · ' }), flexAdvice(S(), likely ? 'likely' : 'slight'));
     flexNote.hidden = false;
   }
   function renderChoice() {
