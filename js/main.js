@@ -10180,6 +10180,32 @@ function setFlags(ids) {
   }
   invalidateFrame();
 }
+/* WHERE A CASE MAY FLEX (2026-12-03, js/rules/flex.js): a caution, so not the issue card's box but a mark on the edge that
+   takes the load - a dashed amber line along the case's front top edge (tabletop) or bottom edge (hanging), and a tick at
+   each place a wall from the unit beyond presses on the span. marks: [{ id, side: 'top' | 'bottom', at: [fraction of the
+   case's width, ...] }] */
+let flexHelpers = [];
+function setFlexMarks(marks) {
+  for (const h of flexHelpers) { editGroup.remove(h); disposeObj(h); } flexHelpers = [];
+  for (const m of marks || []) {
+    // the CASE's box, not the unit's: a drawer's handle stands proud of the front and would float the mark in front of it (Sol 01a23f14)
+    let box = unitPartBox(m.id, ['Case', 'CaseExtender']); if (box.isEmpty()) box = unitBox(m.id); if (box.isEmpty()) continue;
+    const y = m.side === 'bottom' ? box.min.y - 1.5 : box.max.y + 1.5, z = box.max.z + 1.5, dir = m.side === 'bottom' ? 1 : -1;
+    const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(box.min.x, y, z), new THREE.Vector3(box.max.x, y, z)]),
+      new THREE.LineDashedMaterial({ color: 0xe3a21a, dashSize: 6, gapSize: 4, depthTest: false, transparent: true }));
+    edge.computeLineDistances();
+    const pts = [];
+    for (const f of m.at || []) {
+      const x = box.min.x + f * (box.max.x - box.min.x);
+      // an arrow from the unit beyond onto the edge, its tip on the edge pointing into the case: where the wall presses
+      pts.push(new THREE.Vector3(x, y - dir * 14, z), new THREE.Vector3(x, y, z));
+      pts.push(new THREE.Vector3(x - 5, y - dir * 6, z), new THREE.Vector3(x, y, z), new THREE.Vector3(x, y, z), new THREE.Vector3(x + 5, y - dir * 6, z));
+    }
+    const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe3a21a, depthTest: false, transparent: true }));
+    for (const h of [edge, ticks]) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
+  }
+  invalidateFrame();
+}
 /* the eraser: a red box under the cursor, a click hands the unit to the callback */
 function eraseBox(id) {
   if (eraseHelper) { editGroup.remove(eraseHelper); disposeObj(eraseHelper); eraseHelper = null; }
@@ -10876,7 +10902,7 @@ async function updateBuild(nb, pre) {
   const plateMoved = (nb.buildPlate || 'powder') !== (build.buildPlate || 'powder');   // the generator never reads the plate
   build = nb; originalBuild = structuredClone(nb);
   if (plateMoved && PLATE_FINISHES.includes(nb.buildPlate || 'powder')) resetPlateMaterials();
-  setSpots(null); setFlags([]);
+  setSpots(null); setFlags([]); setFlexMarks([]);
   await regenerate(gen);
   return { ok: true };
 }
@@ -13015,7 +13041,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     buildSize() { return assembledBox.isEmpty() ? null : assembledBox.getSize(new THREE.Vector3()); },
     // the Build workspace's editing surface (phase 3): the record swap, unit identity, the overlays and the carry
     update: updateBuild, setLabels, selectUnit, peekUnit, unpeek, unitHasDrawer, slideUnitDrawer, setInteriorHidden, interiorState, setMotionFull, motionFull: () => motionFull, setReliefOverride, reliefOverride: () => reliefOverride, warmRelief, reliefLive: () => reliefApplied, setLens, lens: () => (lens ? { ...lens } : null), accTotal, accumulates: () => !!QUALITY[quality].accum, unitPartBox, reliefBand: { pitchMm: LAYER_PITCH_MM, cutoffPx: LAYER_DETAIL_DEFAULTS.cutoffPxPerLayer }, unitOf: (instId) => unitOf(instances.get(instId)), unitBox, unitScreen, spotScreens, idleStats: () => ({ skipped: idle.skipped, drawn: idle.drawn, woken: idle.woken }), spotWorld,
-    setSpots, setFlags, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover,
+    setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover,
     // the parts drawer (M2, 2026-11-05): a generated body in a drawer's place, the rest ghosted, the camera on the open drawer, outlines on the editor's own objects
     setDrawerBody, drawerGroupOf, isolateUnit, frameUnit, endFrameUnit, setOutlineObjects, partMaterial: (type, zone = '') => baseMatFor(type, zone), selLayer: SEL_LAYER, markShadowDirty,
     unitAt: (clientX, clientY) => (build ? unitAtEvent({ clientX, clientY }) : null),   // the unit under a page point (a drag from a panel ends over the canvas)

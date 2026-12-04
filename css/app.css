@@ -225,6 +225,15 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-dock .status.issue { background: var(--warn-bg); color: var(--warn-fg); }
 #ws-dock .status .dot { background: #2E9E63; }
 #ws-dock .status.issue .dot { background: var(--warning); }
+/* a caution (2026-12-03, js/rules/flex.js): the layout stays valid and green; the caution rides beside it in amber */
+#ws-dock .status .caut { color: var(--warning); font-weight: 600; }
+/* the flex note: the 3D hover's words over a marked case, where the touch choice chip sits; never takes the pointer */
+#ws-flexnote { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); max-width: min(460px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.4; z-index: 6; pointer-events: none; }
+#ws-flexnote[hidden] { display: none; }
+#ws-flexnote b { color: var(--warning); }
+/* the board's flex mark: the loaded edge and a tick per pressing wall */
+.b-flex { stroke: var(--warning, #e3a21a); stroke-width: 2.5; fill: none; }
+.b-flex.edge { stroke-dasharray: 6 4; }
 #ws-dock .group { display: flex; align-items: baseline; gap: 7px; }
 #ws-dock .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; font-stretch: 112%; }
 #ws-dock .unit-lbl { font-size: 13px; color: var(--ink-2); }
