@@ -10190,7 +10190,7 @@ function setFlags(ids) {
 /* WHERE A CASE MAY FLEX (2026-12-03, js/rules/flex.js): a caution, so not the issue card's box but a mark on the edge that
    takes the load - a dashed amber line along the case's front top edge (tabletop) or bottom edge (hanging), and a tick at
    each place a wall from the unit beyond presses on the span. marks: [{ id, side: 'top' | 'bottom', at: [fraction of the
-   case's width, ...] }] */
+   case's width, ...], level: 'slight' | 'likely' }] */
 let flexHelpers = [];
 function setFlexMarks(marks) {
   for (const h of flexHelpers) { editGroup.remove(h); disposeObj(h); } flexHelpers = [];
@@ -10198,20 +10198,27 @@ function setFlexMarks(marks) {
     // the CASE's box, not the unit's: a drawer's handle stands proud of the front and would float the mark in front of it (Sol 01a23f14)
     let box = unitPartBox(m.id, ['Case', 'CaseExtender']); if (box.isEmpty()) box = unitBox(m.id); if (box.isEmpty()) continue;
     const y = m.side === 'bottom' ? box.min.y - 1.5 : box.max.y + 1.5, z = box.max.z + 1.5, dir = m.side === 'bottom' ? 1 : -1;
-    const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(box.min.x, y, z), new THREE.Vector3(box.max.x, y, z)]),
-      new THREE.LineDashedMaterial({ color: 0xe3a21a, dashSize: 6, gapSize: 4, depthTest: false, transparent: true }));
-    edge.computeLineDistances();
+    // two levels (2026-12-03): slight - the softer amber, see-through, sparse dashes; likely - brighter, dense dashes on a
+    // doubled line and a bigger arrow (WebGL draws every line 1 px wide, so weight comes from more lines, not wider ones)
+    const likely = m.level === 'likely';
+    const col = likely ? 0xffb020 : 0xe3a21a, op = likely ? 1 : 0.6, k = likely ? 1.35 : 1;
+    const edges = (likely ? [0, -dir * 1.6] : [0]).map((dy) => {
+      const e = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(box.min.x, y + dy, z), new THREE.Vector3(box.max.x, y + dy, z)]),
+        new THREE.LineDashedMaterial({ color: col, dashSize: likely ? 9 : 4, gapSize: likely ? 3 : 6, depthTest: false, transparent: true, opacity: op }));
+      e.computeLineDistances(); return e;
+    });
     const pts = [];
     for (const f of m.at || []) {
       const x = box.min.x + f * (box.max.x - box.min.x);
       // an arrow from the unit beyond onto the edge, its tip on the edge pointing into the case: where the wall presses
       // the tip stops short of the dashed edge, so the two stay apart (Joey 2026-12-03, on the board's arrow)
       const tip = y - dir * 4;
-      pts.push(new THREE.Vector3(x, tip - dir * 16, z), new THREE.Vector3(x, tip, z));
-      pts.push(new THREE.Vector3(x - 6, tip - dir * 7, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x + 6, tip - dir * 7, z));
+      pts.push(new THREE.Vector3(x, tip - dir * 16 * k, z), new THREE.Vector3(x, tip, z));
+      pts.push(new THREE.Vector3(x - 6 * k, tip - dir * 7 * k, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x + 6 * k, tip - dir * 7 * k, z));
+      if (likely) pts.push(new THREE.Vector3(x + 1.2, tip - dir * 16 * k, z), new THREE.Vector3(x + 1.2, tip - dir * 2, z));   // a second stroke: weight
     }
-    const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe3a21a, depthTest: false, transparent: true }));
-    for (const h of [edge, ticks]) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
+    const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: op }));
+    for (const h of [...edges, ticks]) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
   }
   invalidateFrame();
 }

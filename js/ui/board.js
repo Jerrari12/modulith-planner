@@ -12,7 +12,7 @@ import { el } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (name, attrs = {}, parent = null) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
 
-/* opts: { state(), colors(), armed() -> { w, hh } | null, flagged() -> Set<id>, flex() -> { marks: [{ id, side, at }], text } | null, deficit() -> [{x,y}], selected() -> id|null,
+/* opts: { state(), colors(), armed() -> { w, hh } | null, flagged() -> Set<id>, flex() -> { marks: [{ id, side, level, at }], text(level) } | null, deficit() -> [{x,y}], selected() -> id|null,
           spots() -> [{ x, y }] the armed size's "+" spots, margin() -> columns of room each side,
           canMove(id, x, y) -> { ok, y } (y: where gravity settles it - the ghost is drawn there), topRoom() -> half-rows
           drawn above the grid so a unit taller than the headroom can be dragged on top, sections() -> separate runs,
@@ -142,16 +142,17 @@ export function board(opts) {
       const fm = flex && flex.marks.find((m) => m.id === u.id);
       if (fm) {
         const ey = fm.side === 'bottom' ? y + h + 1 : y - 1, d = fm.side === 'bottom' ? -1 : 1, t = Math.max(6, Math.min(12, h * 0.3));
-        svgEl('path', { d: `M${x} ${ey}H${x + w}`, class: 'b-flex edge' }, ug);
+        const lv = fm.level === 'likely' ? ' likely' : ' slight';   // two levels (2026-12-03): slight is lighter, likely bolder
+        svgEl('path', { d: `M${x} ${ey}H${x + w}`, class: 'b-flex edge' + lv }, ug);
         // an arrow from the unit beyond, pointing into the case (d: into the case on screen). Its tip stops short of the edge
         // and a dark halo under it parts the dashes, so the arrow reads as pressing ON the line, not as part of it (Joey,
         // 2026-12-03: "the down arrow is kind of merging into the dashed line")
         for (const wx of fm.at) {
           const tx = px(wx), tip = ey - d * 4, a = `M${tx} ${tip - d * (t + 2)}V${tip}M${tx - 5} ${tip - d * 5}L${tx} ${tip}L${tx + 5} ${tip - d * 5}`;
           svgEl('path', { d: a, class: 'b-flex-halo' }, ug);
-          svgEl('path', { d: a, class: 'b-flex' }, ug);
+          svgEl('path', { d: a, class: 'b-flex' + lv }, ug);
         }
-        svgEl('title', {}, ug).textContent = `May flex under heavy load. ${flex.text}`;
+        svgEl('title', {}, ug).textContent = `${fm.level === 'likely' ? 'Likely to bow under heavy load.' : 'May flex slightly under heavy load.'} ${flex.text(fm.level)}`;
       }
       if (isSel) svgEl('rect', { x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 7, class: 'b-sel' }, ug);
       if (flashing.has(u.id)) svgEl('rect', { x: x - 3, y: y - 3, width: w + 6, height: h + 6, rx: 8, class: 'b-pulse' }, ug);
