@@ -19,7 +19,8 @@
  *   - the issue card: every planner warning (unsupported, sag, bow, wall 0.5H top row, not in collection, won't
  *     print, cabinet interior, tabletop completion), the generator's own refusals, and the 80-unit cap; Show me,
  *     Fix structure, Grow top row to 1H. The problem units wear a dashed amber outline on both views.
- *   - per unit: type (Classic/Decor through convertProblem), width/height steppers, closure, stoppers, lip,
+ *   - per unit: type (any of the four units, js/rules/retype.js: Classic/Decor through convertProblem, a shelf or cabinet
+ *     growing to a whole height or a tall one splitting into a stack of drawers), width/height steppers, closure, stoppers, lip,
  *     Gridfinity, Peek inside, Duplicate, Remove. Build style is build-wide, as before.
  * Product icons are the generated glyphs still (product-faithful previews are the next step of this phase).
  */
@@ -35,6 +36,7 @@ import { buildName } from '../ui/names.js';   // the chip shows the name without
 import { layoutRules } from '../rules/layout.js';
 import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js';   // hand-written: layout.js is generated from the old planner
 import { settleToward, settleWord } from '../rules/settle.js';
+import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, glassTopOk, GLASS_TOP } from '../generate.js';
 
@@ -491,11 +493,29 @@ export function mountBuild(stage, ctx) {
     const label = G.fills.find((f) => f.id === to)?.label || to;
     say(`✓ ${n(plan.eligible.length, 'drawer')} converted to ${label}${plan.skipped.length ? ` · ${plan.skipped.length} stay: ${plan.reasons.map((r) => r.text).join('; ')}` : ''}.`);
   }
+  /* the Type row (2026-12-03, js/rules/retype.js): any of the four units, from any. Classic <-> Decor is the swap it always
+     was (no trial: nothing structural changes). A change to or from a shelf or cabinet runs the placement's own trial
+     first - a grown or split unit, or one that rests differently, must leave the build standing and showable */
   function setUnitFill(id, to) {
     const u = S().placed.find((p) => p.id === id); if (!u || u.fill === to) return;
-    const why = R().convertProblem(u, to); if (why) { say(why); return; }
-    // a chip drawer stays a chip drawer from Classic to Decor and back (both styles exist); any other variant is Decor's own
-    edit((s) => { const p = s.placed.find((q) => q.id === id); p.fill = to; if (to !== 'decor' && !(to === 'classic' && p.variant === 'chips')) delete p.variant; }, 'convert', { gravity: false });
+    const plan = planRetype(S(), R(), id, to);
+    if (!plan.ok) { say(plan.why); return; }
+    const label = G.fills.find((f) => f.id === to)?.label || to;
+    if (!(isDrawerFill(u.fill) && isDrawerFill(to))) {
+      const code = judgeWhy((t, Rt) => { const p2 = planRetype(t, Rt, id, to); if (!p2.ok) return false; applyRetype(t, p2); }, id);
+      if (code) { say(`Can’t make it a ${label} here · ${refusalReason(code, { w: u.w, hanging: S().mount !== 'tabletop' })}`); return; }
+    }
+    if (to === 'shelf' && st.peeking === id) st.peeking = null;   // a shelf has nothing to open
+    // read before the edit: the store's unit is the object the edit changes
+    const wasHH = u.hh, wasLabel = G.fills.find((f) => f.id === u.fill)?.label || u.fill;
+    // a parts drawer's compartments are work someone did: when the change cannot keep them, the toast says so, Undo in reach
+    const lostLayout = !!u.partsLayout && !(to === 'decor' || (to === 'classic' && u.variant === 'chips'));
+    const layoutNote = lostLayout ? ' · its compartment layout went with it' : '';
+    let ids = [];
+    edit((s, Rs) => { const p2 = planRetype(s, Rs, id, to); ids = applyRetype(s, p2); }, 'convert', { gravity: plan.kind !== 'swap' });
+    if (plan.kind === 'grow') say(`✓ Now a ${plan.pieces[0].hh / 2}H ${label} · ${plural(label)} come in whole heights, so it grew by ${(plan.pieces[0].hh - wasHH) / 2}H${layoutNote} · Undo puts it back.`);
+    else if (plan.kind === 'split') say(`✓ Now ${n(ids.length, label)} stacked (${plan.pieces.map((q) => `${q.hh / 2}H`).join(' + ')})${layoutNote} · Undo puts the ${wasLabel} back.`);
+    else if (lostLayout) say(`✓ Now a ${label}${layoutNote} · Undo puts it back.`);
   }
   function resize(id, dw, dh) {
     const u = S().placed.find((p) => p.id === id); if (!u) return;
@@ -906,7 +926,7 @@ export function mountBuild(stage, ctx) {
     const cur = stage.currentFaceplateStyle();
     const kind = unit.fill === 'classic' ? 'classicDrawer' : unit.fill === 'shelf' ? 'shelf' : unit.variant === 'gridfinity' ? 'gridfinity' : (FACEK[cur?.key] || 'edgelabel');
     const wall = G?.interior || { wWall: 17, hWall: 8 };
-    const src = unit.fill === 'decor' ? `${FACE_LABEL[cur?.key] || 'Decor'} faceplate${CLUB[cur?.key] ? ' · ✦ Club' : ''}${pd && pd.isParts(unit) ? ' · parts drawer' : unit.variant === 'gridfinity' ? ' · Gridfinity' : ''}` : unit.fill === 'classic' ? 'Print-in-place handle' : 'Open shelf';
+    const src = unit.fill === 'decor' ? `${FACE_LABEL[cur?.key] || 'Decor'} faceplate${CLUB[cur?.key] ? ' · ✦ Club' : ''}${pd && pd.isParts(unit) ? ' · parts drawer' : unit.variant === 'gridfinity' ? ' · Gridfinity' : ''}` : unit.fill === 'classic' ? 'Print-in-place handle' : unit.fill === 'cabinet' ? 'Shelf with a door' : 'Open shelf';
     insp.append(
       el('div.head', {}, [el('h2.h2', { text: 'This unit only' }), el('span.idx', { text: `Unit ${idx} of ${s.placed.length}` }), closeBtn]),
       nameRow(unit),   // the unit's own name (2026-11-06)
@@ -922,12 +942,20 @@ export function mountBuild(stage, ctx) {
     // the issue card's warning for this unit, repeated here (the brief)
     for (const i of issues()) if (i.ids.includes(unit.id)) insp.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
     const Rs = R();
-    if (unit.fill !== 'shelf' && unit.fill !== 'cabinet') {
-      const why = { classic: Rs.convertProblem(unit, 'classic'), decor: Rs.convertProblem(unit, 'decor') };
-      insp.appendChild(el('div.track.seg2', { role: 'group', 'aria-label': 'Type' }, [
-        el('button.seg' + (unit.fill === 'classic' ? '.on' : ''), { text: 'Classic drawer', title: why.classic || 'Make this one a Classic drawer', disabled: !!why.classic && unit.fill !== 'classic', onclick: () => setUnitFill(unit.id, 'classic') }),
-        el('button.seg' + (unit.fill === 'decor' ? '.on' : ''), { text: 'Decor drawer', title: why.decor || 'Make this one a Decor drawer', disabled: !!why.decor && unit.fill !== 'decor', onclick: () => setUnitFill(unit.id, 'decor') }),
-      ]));
+    {
+      // the Type row: all four units on every unit (2026-12-03). One this unit cannot become is greyed, never hidden, and
+      // stays tappable so a touch screen hears the reason (a disabled button swallows the tap, and a title never shows on
+      // touch); one that grows or splits the unit says so on its face - "+0.5H", "2 × 2H" - before the tap, not after
+      const TYPES = [['classic', 'Classic'], ['decor', 'Decor'], ['shelf', 'Shelf'], ['cabinet', 'Cabinet']];
+      insp.appendChild(el('div.track.seg4', { role: 'group', 'aria-label': 'Type' }, TYPES.map(([id, text]) => {
+        const on = unit.fill === id, plan = on ? null : planRetype(s, Rs, unit.id, id);
+        const note = !plan || !plan.ok ? null : plan.kind === 'grow' ? `+${(plan.pieces[0].hh - unit.hh) / 2}H`
+          : plan.kind === 'split' ? (new Set(plan.pieces.map((q) => q.hh)).size === 1 ? `${plan.pieces.length} × ${plan.pieces[0].hh / 2}H` : plan.pieces.map((q) => `${q.hh / 2}H`).join('+')) : null;
+        const b = el('button.seg' + (on ? '.on' : ''), { 'data-type': id, 'aria-pressed': String(on), 'aria-disabled': !on && !plan.ok ? 'true' : null,
+          title: on ? `This is a ${G.fills.find((f) => f.id === id)?.label || id}` : describeRetype(plan, Rs),
+          onclick: () => setUnitFill(unit.id, id) }, [text, note ? el('span.seg-note', { text: note, 'aria-hidden': 'true' }) : null].filter(Boolean));
+        return b;
+      })));
     }
     const stepper = (label, value, onMinus, onPlus) => el('div.row', {}, [label, el('div.stepper', {}, [el('button.key', { text: '−', 'aria-label': `${label} smaller`, onclick: onMinus }), el('b.mono', { text: value }), el('button.key', { text: '+', 'aria-label': `${label} larger`, onclick: onPlus })])]);
     insp.appendChild(stepper('Width', `${unit.w}W`, () => resize(unit.id, -1, 0), () => resize(unit.id, 1, 0)));

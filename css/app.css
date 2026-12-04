@@ -434,6 +434,10 @@ html[data-ws="parts"] #ws-tools { left: 480px; right: 364px; }
 #ws-insp .track.mini { padding: 3px; gap: 3px; border-radius: 9px; min-width: 150px; }
 #ws-insp .track.mini .seg { height: 28px; font-size: 11px; }
 #ws-insp .seg[disabled] { opacity: .45; }
+/* the Type row (2026-12-03): a type this unit can't become stays tappable, so a touch hears why (aria-disabled, as the
+   library's unit tiles); a type that grows or splits the unit says so on its face, not only in a hover title */
+#ws-insp .seg[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+#ws-insp .seg .seg-note { display: block; font-size: 10px; line-height: 1; opacity: .7; margin-top: 2px; font-family: var(--mono, monospace); }
 #ws-issues { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: 460px; max-height: 60vh; overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 6; }
 #ws-issues[hidden] { display: none; }
 #ws-issues .ihead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }

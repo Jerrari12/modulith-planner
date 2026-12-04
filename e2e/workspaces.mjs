@@ -9360,6 +9360,53 @@ test('Build: an open drawer stays open when nothing or another unit is picked, a
   await ctx.close();
 });
 
+/* THE TYPE ROW'S FOUR UNITS (Joey 2026-12-03, js/rules/retype.js; test/retype.test.mjs has the rules): every unit offers
+   Classic, Decor, Shelf and Cabinet. A 0.5H drawer becoming a shelf grows to 1H into the free half-row above it; a 4H
+   cabinet becoming a drawer splits into two 2H Decor drawers in the same space; one Undo puts the cabinet back. */
+test('Build: the Type row turns a 0.5H drawer into a 1H shelf and a 4H cabinet into two 2H drawers, and Undo restores it', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 3, gridH: 6, sideCovers: true, plateParts: {}, nextId: 5, labelStyle: null, buildId: 'e2eretype0001',
+    placed: [{ id: 1, x: 2, y: 11, w: 1, hh: 1, fill: 'decor', shelves: 0 }, { id: 2, x: 0, y: 10, w: 1, hh: 2, fill: 'decor', shelves: 0 },
+      { id: 3, x: 1, y: 10, w: 1, hh: 2, fill: 'decor', shelves: 0 }, { id: 4, x: 0, y: 2, w: 2, hh: 8, fill: 'cabinet', shelves: 0 }] };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('build', { query: `#build=${b64}` });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  // the drawer bodies the stage holds, by owner: a unit's type as the model shows it
+  const drawers = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; return v.manifest.instances.map((x) => v.partInfo(x.id)).filter((p) => p && p.type === 'Drawer').map((p) => p.owner).sort(); });
+  const card = (title, size) => page.waitForFunction(([title, size]) => { const i = document.querySelector('#ws-insp'); return i && !i.hidden && i.querySelector('h3')?.textContent === title && (i.querySelector('.dims')?.textContent || '').startsWith(size); },
+    [title, size], { timeout: 30_000 }).catch(() => assert.fail(`the card did not show ${title} ${size}`));
+  const type = (id) => page.locator(`#ws-insp [aria-label="Type"] button[data-type="${id}"]`);
+  const before = await drawers();
+  assert.ok(before.includes(1) && !before.includes(4), JSON.stringify(before));
+
+  await page.evaluate(() => window.__GEN2_VIEWER__.setSelected(window.__GEN2_VIEWER__.manifest.instances.find((x) => window.__GEN2_VIEWER__.partInfo(x.id)?.owner === 1).id));
+  await card('Decor Drawer', '1W·0.5H');
+  assert.deepEqual(await page.locator('#ws-insp [aria-label="Type"] button').evaluateAll((bs) => bs.map((b) => b.dataset.type)), ['classic', 'decor', 'shelf', 'cabinet']);
+  assert.match(await type('shelf').getAttribute('title'), /Becomes a 1H Shelf/);
+  assert.equal(await type('shelf').locator('.seg-note').textContent(), '+0.5H', 'the growth shows on the button, not only in its title');
+  await type('shelf').click();
+  await card('Shelf', '1W·1H');
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return !v.manifest.instances.some((x) => { const p = v.partInfo(x.id); return p && p.type === 'Drawer' && p.owner === 1; }); }, null, { timeout: 60_000 })
+    .catch(() => assert.fail('unit 1 still has a drawer body on the stage'));
+
+  await page.evaluate(() => window.__GEN2_VIEWER__.setSelected(window.__GEN2_VIEWER__.manifest.instances.find((x) => window.__GEN2_VIEWER__.partInfo(x.id)?.owner === 4).id));
+  await card('Cabinet', '2W·4H');
+  assert.match(await type('decor').getAttribute('title'), /2 Decor Drawers stacked in the same space \(2H \+ 2H\)/);
+  assert.equal(await type('decor').locator('.seg-note').textContent(), '2 × 2H');
+  await type('decor').click();
+  await card('Decor Drawer', '2W·2H');
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v.manifest.instances.filter((x) => v.partInfo(x.id)?.type === 'Drawer').length === 4; }, null, { timeout: 60_000 })
+    .catch(async () => assert.fail('the split did not reach the stage: ' + JSON.stringify(await drawers())));
+  assert.ok((await drawers()).includes(4), 'the top drawer keeps the cabinet’s id');
+
+  await page.keyboard.press('Control+z');
+  await card('Cabinet', '2W·4H');
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v.manifest.instances.filter((x) => v.partInfo(x.id)?.type === 'Drawer').length === 2; }, null, { timeout: 60_000 })
+    .catch(async () => assert.fail('Undo did not put the cabinet back: ' + JSON.stringify(await drawers())));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE CHIP DRAWER (2026-11-07, the Filament Sample Chip Drawers, v2611): the inspector's drawer type offers Chip on a 1W-0.5H
    drawer of either style and leaves it out on any other size (Joey 2026-11-23: "can chip only show as an option when it's
    for a drawer that fits chips"); Gridfinity is Decor's alone, so a Classic drawer off the chip size has no drawer-type row
@@ -9417,7 +9464,7 @@ test('Build: the drawer type offers Chip on a 1W-0.5H drawer and nowhere else, a
   assert.deepEqual(t.map((b) => b.t), ['Standard', 'Chip'], 'no Gridfinity Classic drawer');
   await btn(page, 'Chip', '#ws-insp').click();
   await swapped(2, /^ClassicChipDrawer_240-1W-05H$/).catch(() => assert.fail('the Classic chip drawer did not reach the stage'));
-  await btn(page, 'Decor drawer', '#ws-insp').click();
+  await page.locator('#ws-insp [aria-label="Type"] button[data-type="decor"]').click();   // the Type row's four units (2026-12-03)
   await swapped(2, /^DecorChipDrawer_240-1W-05H$/).catch(() => assert.fail('the chip drawer did not stay one when it became Decor'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
