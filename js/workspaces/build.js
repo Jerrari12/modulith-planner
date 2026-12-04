@@ -636,12 +636,15 @@ export function mountBuild(stage, ctx) {
     if (ghosts.length) out.push({ kind: 'lineup', sev: 'hard', ids: ghosts.map((p) => p.id), title: `${n(ghosts.length, 'unit')} not in the ${s.length} collection.`, text: [...new Set(ghosts.map(sizeOf))].join(', ') + ' · swap them for available sizes or pick another length.' });
     /* WHERE IT MAY FLEX (2026-12-03, js/rules/flex.js; replaces the old bow warning, which missed Allan's two 1W on a 2W): a
        CAUTION - the layout is valid and the status says so; the stressed edge wears a mark on both views, with the advice */
-    // two levels (Joey, the same day): a 2W is at most slight, a 3W/4W span with an untied wall is likely to bow
+    // three levels (Joey 2026-12-03/04): a 2W at most slight; an untied wall in a 3W span likely to bow, in a 4W severe
     const flex = flexRisks(s);
     if (flex.length) {
-      const likely = flex.filter((f) => f.level === 'likely').length, slight = flex.length - likely;
-      const title = likely ? `${n(likely, 'wide case')} likely to bow under heavy load${slight ? `, ${n(slight, 'case')} may flex slightly` : ''}.` : `${n(slight, 'case')} may flex slightly under heavy load.`;
-      out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, likely, slight, title, text: flexAdvice(s, likely ? 'likely' : 'slight') });
+      const count = (lv) => flex.filter((f) => f.level === lv).length;
+      const severe = count('severe'), likely = count('likely'), slight = count('slight');
+      const worst = severe ? 'severe' : likely ? 'likely' : 'slight';
+      const parts = [severe ? `${n(severe, 'wide case')} will bow under load` : '', likely ? `${n(likely, 'wide case')} likely to bow under heavy load` : '', slight ? `${n(slight, 'case')} may flex slightly` : ''].filter(Boolean);
+      const title = parts.join(', ') + (severe || likely ? '.' : ' under heavy load.');
+      out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst) });
     }
     const untiled = s.placed.filter((p) => { const f = Rs.interiorFill(p); return f && !f.complete; });
     if (untiled.length) { const cells = untiled.reduce((k, p) => k + Rs.interiorCellsLeft(p), 0); out.push({ kind: 'cabinet', sev: 'hard', ids: untiled.map((p) => p.id), title: `${n(untiled.length, 'cabinet')} with an unfinished interior.`, text: `Fill the whole cabinet (${n(cells, 'cell')} left).` }); }
@@ -1153,9 +1156,11 @@ export function mountBuild(stage, ctx) {
     const list = issues(); const k = list.filter((i) => i.sev !== 'caution').length; const secs = sectionCount();
     // a caution leaves the layout valid (2026-12-03): the pill says so, with the caution beside it, and opens the same card
     const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
-    const fx = cautions.find((i) => i.kind === 'flex'), cautWord = fx && fx.likely ? `· ${fx.likely} likely to bow` : `· ${c} may flex`;
+    // the pill names the worst level and its count, in that level's colour (the card lists the rest)
+    const fx = cautions.find((i) => i.kind === 'flex'), FLEX_PILL = { severe: 'will bow', likely: 'likely to bow', slight: 'may flex' };
+    const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : `· ${c} may flex`;
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut' + (fx && fx.likely ? '.likely' : ''), { text: cautWord }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
+      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut.' + (fx ? fx.worst : 'slight'), { text: cautWord }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
@@ -1191,8 +1196,10 @@ export function mountBuild(stage, ctx) {
   function showFlexNote(id) {
     const i = id == null ? null : issues().find((x) => x.kind === 'flex' && x.ids.includes(id));
     if (!i || st.chosen) { flexNote.hidden = true; return; }
-    const m = i.marks.find((x) => x.id === id), likely = m && m.level === 'likely';   // the note speaks for this case's own level
-    flexNote.replaceChildren(el('b', { text: likely ? 'Likely to bow under heavy load · ' : 'May flex slightly under heavy load · ' }), flexAdvice(S(), likely ? 'likely' : 'slight'));
+    const m = i.marks.find((x) => x.id === id), lv = m && ['severe', 'likely'].includes(m.level) ? m.level : 'slight';   // the note speaks for this case's own level
+    const head = { severe: 'Will bow under load · ', likely: 'Likely to bow under heavy load · ', slight: 'May flex slightly under heavy load · ' }[lv];
+    flexNote.className = 'glass ' + lv;
+    flexNote.replaceChildren(el('b', { text: head }), flexAdvice(S(), lv));
     flexNote.hidden = false;
   }
   function renderChoice() {

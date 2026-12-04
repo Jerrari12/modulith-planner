@@ -9431,12 +9431,11 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await page.locator('#ws-dock .status').click();
   assert.equal(await page.locator('#ws-issues .ihead b').textContent(), 'Layout valid · worth knowing');
   await page.locator('#ws-issues .ihead .x').click();
-  // the 2D board: the 2W's top edge and one arrow at its middle wall
+  // the 2D board: the 2W's pressure bar and one badge at its middle wall, in the slight level's colour (2026-12-04 redesign)
   await page.locator('#ws button', { hasText: /^2D$/ }).click();
-  await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-unit[data-id="3"] .b-flex').length === 2, null, { timeout: 15_000 })
-    .catch(async () => assert.fail('board marks: ' + await page.locator('#ws-board .b-flex').count()));
+  await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-flex-mark.slight[data-id="3"] .b-flex-bar').length === 1 && document.querySelectorAll('#ws-board .b-flex-mark[data-id="3"] .b-flex-dot').length === 1, null, { timeout: 15_000 })
+    .catch(async () => assert.fail('board marks: ' + await page.locator('#ws-board .b-flex-mark').count()));
   assert.match(await page.locator('#ws-board .b-unit[data-id="3"] > title').textContent(), /^May flex slightly under heavy load/);
-  assert.equal(await page.locator('#ws-board .b-unit[data-id="3"] .b-flex.slight').count(), 2, 'a 2W is the slight level');
   await ctx.close();
   // his fix: the 2W on top, the 1W pairs below - Layout valid and nothing else
   const fixed = rec([[3, 0, 2, 2], [1, 0, 4, 1], [2, 1, 4, 1], [4, 0, 6, 1], [5, 1, 6, 1]], 'e2eflex00002');
@@ -9452,8 +9451,16 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await o3.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
   await o3.page.waitForFunction(() => /^Layout valid\s*· 1 likely to bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the 3W build’s pill: ' + await o3.page.locator('#ws-dock .status').textContent()));
-  assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors]), []);
   await o3.ctx.close();
+  // a 1W and a 3W on a 4W: SEVERE, the red level (Joey 2026-12-04: "under a 4w would be red")
+  const four = rec([[1, 0, 4, 1], [2, 1, 4, 3], [3, 0, 6, 4]], 'e2eflex00004'); four.gridW = 4;
+  const o4 = await open('build', { query: `#build=${b64(four)}` });
+  await o4.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await o4.page.waitForFunction(() => /^Layout valid\s*· 1 will bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
+    .catch(async () => assert.fail('the 4W build’s pill: ' + await o4.page.locator('#ws-dock .status').textContent()));
+  assert.equal(await o4.page.locator('#ws-dock .status .caut.severe').count(), 1, 'the pill wears the severe colour');
+  assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors, ...o4.errors]), []);
+  await o4.ctx.close();
 });
 
 /* REPLACING UNITS BY PLACING ONE (Joey 2026-12-03, js/rules/replace.js; test/replace.test.mjs has the geometry): four 1W-1H

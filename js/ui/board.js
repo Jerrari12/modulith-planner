@@ -10,6 +10,8 @@
 import { el } from './dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+/* the flex caution's three levels, as the hover title opens (js/rules/flex.js) */
+const FLEX_WORDS = { slight: 'May flex slightly under heavy load', likely: 'Likely to bow under heavy load', severe: 'Will bow under load' };
 const svgEl = (name, attrs = {}, parent = null) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
 
 /* opts: { state(), colors(), armed() -> { w, hh } | null, flagged() -> Set<id>, flex() -> { marks: [{ id, side, level, at }], text(level) } | null, deficit() -> [{x,y}], selected() -> id|null,
@@ -137,25 +139,27 @@ export function board(opts) {
         svgEl('circle', { cx: bx, cy: by, r: 9, class: 'b-flag-dot' }, ug);
         svgEl('text', { x: bx, y: by + 4, class: 'b-flag-txt', 'text-anchor': 'middle' }, ug).textContent = '!';
       }
-      /* the flex caution (2026-12-03, js/rules/flex.js): the loaded edge dashed amber, a tick where each wall beyond presses
-         on the span, and the advice as the case's hover title */
+      // the flex caution's words as the case's hover title; its marks are drawn after every unit (below), over the seam
       const fm = flex && flex.marks.find((m) => m.id === u.id);
-      if (fm) {
-        const ey = fm.side === 'bottom' ? y + h + 1 : y - 1, d = fm.side === 'bottom' ? -1 : 1, t = Math.max(6, Math.min(12, h * 0.3));
-        const lv = fm.level === 'likely' ? ' likely' : ' slight';   // two levels (2026-12-03): slight is lighter, likely bolder
-        svgEl('path', { d: `M${x} ${ey}H${x + w}`, class: 'b-flex edge' + lv }, ug);
-        // an arrow from the unit beyond, pointing into the case (d: into the case on screen). Its tip stops short of the edge
-        // and a dark halo under it parts the dashes, so the arrow reads as pressing ON the line, not as part of it (Joey,
-        // 2026-12-03: "the down arrow is kind of merging into the dashed line")
-        for (const wx of fm.at) {
-          const tx = px(wx), tip = ey - d * 4, a = `M${tx} ${tip - d * (t + 2)}V${tip}M${tx - 5} ${tip - d * 5}L${tx} ${tip}L${tx + 5} ${tip - d * 5}`;
-          svgEl('path', { d: a, class: 'b-flex-halo' }, ug);
-          svgEl('path', { d: a, class: 'b-flex' + lv }, ug);
-        }
-        svgEl('title', {}, ug).textContent = `${fm.level === 'likely' ? 'Likely to bow under heavy load.' : 'May flex slightly under heavy load.'} ${flex.text(fm.level)}`;
-      }
+      if (fm) svgEl('title', {}, ug).textContent = `${FLEX_WORDS[fm.level] || FLEX_WORDS.slight}. ${flex.text(fm.level)}`;
       if (isSel) svgEl('rect', { x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 7, class: 'b-sel' }, ug);
       if (flashing.has(u.id)) svgEl('rect', { x: x - 3, y: y - 3, width: w + 6, height: h + 6, rx: 8, class: 'b-pulse' }, ug);
+    }
+    /* THE FLEX CAUTION (2026-12-04, redesigned after the design critique; js/rules/flex.js): a solid pressure bar on the
+       stressed edge and a round badge with a down-chevron at each pressing wall, on a dark keyline, in the level's colour
+       (yellow-green, amber, red) and weight (3, 4, 5 px). Drawn after every unit so the unit beyond never covers it. */
+    if (flex) for (const fm of flex.marks) {
+      const u = st.placed.find((p) => p.id === fm.id); if (!u) continue;
+      const lv = FLEX_WORDS[fm.level] ? fm.level : 'slight', bh = { slight: 3, likely: 4, severe: 5 }[lv];
+      const x = px(u.x) + 1.5, w = u.w * cell - 3, ey = fm.side === 'bottom' ? py(u.y) + u.hh * half() - 1.5 : py(u.y) + 1.5;
+      const g = svgEl('g', { class: 'b-flex-mark ' + lv, 'data-id': u.id, 'pointer-events': 'none' }, svg);
+      svgEl('rect', { x: x + 4, y: ey - bh / 2, width: w - 8, height: bh, rx: bh / 2, class: 'b-flex-bar ' + lv }, g);
+      const r = Math.max(6, Math.min(8, cell * 0.11)), dn = fm.side === 'bottom' ? -1 : 1;   // the chevron points into the case
+      for (const wx of fm.at) {
+        const cx = px(wx);
+        svgEl('circle', { cx, cy: ey, r, class: 'b-flex-dot ' + lv }, g);
+        svgEl('path', { d: `M${cx - r * 0.45} ${ey - dn * r * 0.2}L${cx} ${ey + dn * r * 0.3}L${cx + r * 0.45} ${ey - dn * r * 0.2}`, class: 'b-flex-chev' }, g);
+      }
     }
     // the "+" spots: the 3D view's list, one amber disc at each footprint's centre; a refused cell beside the build
     // (kind "no", 2026-10-20) is a muted disc with a bar, and a tap on it says why (opts.onRefused)

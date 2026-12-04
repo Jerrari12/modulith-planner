@@ -18,12 +18,13 @@
  *     their far side from the case). The load is shared, so a tied wall on a 2W is no caution at all - the 2W-5H wall shelf
  *     kits (a 2W shelf, two 1W below it, a 2W drawer below those) are this.
  *   - 'slight': a 2W with an untied wall (Allan's build), or a 3W/4W whose walls are all tied.
- *   - 'likely': a 3W or 4W with an untied wall inside its span - the long span bows.
+ *   - 'likely': a 3W with an untied wall inside its span - the long span bows.
+ *   - 'severe': a 4W with an untied wall inside its span (Joey 2026-12-04, the colour ramp: "under a 4w would be red").
  *   The worst case - a case under (or on) the middle of a wide one touching neither of its end walls - is not a caution:
  *   the planner's sag rule already refuses it (layout.js sagRisks, a hard issue, and placement says why).
  *
  * Hand-written; reads the record only. Returns one entry per flexing case:
- *   { id, side: 'top' | 'bottom', level: 'slight' | 'likely', at: [x, ...] (the pressing walls, in columns from the grid's
+ *   { id, side: 'top' | 'bottom', level: 'slight' | 'likely' | 'severe', at: [x, ...] (the pressing walls, in columns from the grid's
  *     left; tied ones are left out where they make no caution), by: [id, ...] }
  * `side` is the edge that takes the load: the top on a tabletop build, the bottom on a hanging one. */
 export function flexRisks(build) {
@@ -53,7 +54,7 @@ export function flexRisks(build) {
     }
     const wide = p.w >= 3;
     if (!untied.length && !wide) continue;   // a 2W whose pressing wall is tied: shared, no caution
-    const level = wide && untied.length ? 'likely' : 'slight';
+    const level = !untied.length || !wide ? 'slight' : p.w >= 4 ? 'severe' : 'likely';
     const at = (untied.length ? untied : tied).sort((a, b) => a - b);
     out.push({ id: p.id, side: hanging ? 'bottom' : 'top', level, at, by: loaders.filter((u) => at.includes(u.x) || at.includes(u.x + u.w)).map((u) => u.id) });
   }
@@ -64,9 +65,11 @@ export function flexRisks(build) {
 export function flexAdvice(build, level = 'slight') {
   const hang = build && build.mount !== 'tabletop';
   const what = hang ? 'A narrower case hangs from the middle of a wider one, between its end walls.' : 'A narrower case rests on the middle of a wider one, between its end walls.';
-  const how = level === 'likely'
-    ? 'On a span this wide, heavy contents are likely to bow it and make its drawer drag.'
-    : 'It works as built; only heavy contents may bow it a little and make its drawer drag.';
+  const how = level === 'severe'
+    ? 'On a 4W span, the load will bow it under weight and make its drawer drag.'
+    : level === 'likely'
+      ? 'On a span this wide, heavy contents are likely to bow it and make its drawer drag.'
+      : 'It works as built; only heavy contents may bow it a little and make its drawer drag.';
   const fix = hang
     ? 'To stiffen it: put the narrower units (more walls) at the top and the wider ones lower down, match widths, or join the narrower ones again with a wider unit below them.'
     : 'To stiffen it: put the narrower units (more walls) at the bottom and the wider ones on top, match widths, or join the narrower ones again with a wider unit above them.';

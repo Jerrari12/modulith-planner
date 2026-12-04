@@ -10187,38 +10187,49 @@ function setFlags(ids) {
   }
   invalidateFrame();
 }
-/* WHERE A CASE MAY FLEX (2026-12-03, js/rules/flex.js): a caution, so not the issue card's box but a mark on the edge that
-   takes the load - a dashed amber line along the case's front top edge (tabletop) or bottom edge (hanging), and a tick at
-   each place a wall from the unit beyond presses on the span. marks: [{ id, side: 'top' | 'bottom', at: [fraction of the
-   case's width, ...], level: 'slight' | 'likely' }] */
+/* WHERE A CASE MAY FLEX (2026-12-03, js/rules/flex.js; redesigned 2026-12-04 after the design critique): a caution, so
+   not the issue card's dashed box but a solid PRESSURE BAR on the edge that takes the load (the case's front top edge on a
+   tabletop, its bottom edge hanging) and a round badge with a down-chevron at each place a wall from the unit beyond
+   presses on the span. Both carry a dark keyline so they read on any drawer colour, and the level shows twice: colour
+   (yellow-green, amber, red - never orange, which means selected) and the bar's height (3, 4, 5 mm).
+   marks: [{ id, side: 'top' | 'bottom', at: [fraction of the case's width, ...], level: 'slight' | 'likely' | 'severe' }] */
+const FLEX_COLORS = { slight: 0xc3dc4e, likely: 0xf5b83d, severe: 0xf0525a };
+const FLEX_BAR_MM = { slight: 3, likely: 4, severe: 5 };
+const flexBadges = {};
+function flexBadgeTexture(level) {   // a disc in the level's colour, a dark ring, a chevron pointing down (rotated per side by the sprite)
+  if (flexBadges[level]) return flexBadges[level];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  c.beginPath(); c.arc(64, 64, 54, 0, Math.PI * 2); c.fillStyle = '#' + FLEX_COLORS[level].toString(16).padStart(6, '0'); c.fill();
+  c.lineWidth = 9; c.strokeStyle = 'rgba(16,17,20,0.9)'; c.stroke();
+  c.strokeStyle = level === 'severe' ? '#ffffff' : '#1d1e20'; c.lineWidth = 13; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(38, 52); c.lineTo(64, 78); c.lineTo(90, 52); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  flexBadges[level] = t; return t;
+}
 let flexHelpers = [];
 function setFlexMarks(marks) {
-  for (const h of flexHelpers) { editGroup.remove(h); disposeObj(h); } flexHelpers = [];
+  // a badge's material is its own (its texture is shared): disposeObj leaves sprite materials alone for the spot markers
+  for (const h of flexHelpers) { editGroup.remove(h); if (h.isSprite) h.material.dispose(); else disposeObj(h); } flexHelpers = [];
   for (const m of marks || []) {
     // the CASE's box, not the unit's: a drawer's handle stands proud of the front and would float the mark in front of it (Sol 01a23f14)
     let box = unitPartBox(m.id, ['Case', 'CaseExtender']); if (box.isEmpty()) box = unitBox(m.id); if (box.isEmpty()) continue;
-    const y = m.side === 'bottom' ? box.min.y - 1.5 : box.max.y + 1.5, z = box.max.z + 1.5, dir = m.side === 'bottom' ? 1 : -1;
-    // two levels (2026-12-03): slight - the softer amber, see-through, sparse dashes; likely - brighter, dense dashes on a
-    // doubled line and a bigger arrow (WebGL draws every line 1 px wide, so weight comes from more lines, not wider ones)
-    const likely = m.level === 'likely';
-    const col = likely ? 0xffb020 : 0xe3a21a, op = likely ? 1 : 0.6, k = likely ? 1.35 : 1;
-    const edges = (likely ? [0, -dir * 1.6] : [0]).map((dy) => {
-      const e = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(box.min.x, y + dy, z), new THREE.Vector3(box.max.x, y + dy, z)]),
-        new THREE.LineDashedMaterial({ color: col, dashSize: likely ? 9 : 4, gapSize: likely ? 3 : 6, depthTest: false, transparent: true, opacity: op }));
-      e.computeLineDistances(); return e;
-    });
-    const pts = [];
+    const lv = FLEX_COLORS[m.level] ? m.level : 'slight', col = FLEX_COLORS[lv], bh = FLEX_BAR_MM[lv];
+    const y = m.side === 'bottom' ? box.min.y + bh / 2 + 0.5 : box.max.y - bh / 2 - 0.5, z = box.max.z + 1.5;
+    const len = Math.max(10, box.max.x - box.min.x - 10);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(len, bh, 1.5), new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, toneMapped: false }));
+    bar.position.set((box.min.x + box.max.x) / 2, y, z);
+    const key = new THREE.LineSegments(new THREE.EdgesGeometry(bar.geometry), new THREE.LineBasicMaterial({ color: 0x101114, transparent: true, opacity: 0.9, depthTest: false }));
+    key.renderOrder = 998;   // after its own bar, or the bar's fill covers the keyline (Terra 01a23f77)
+    bar.add(key);
+    const parts = [bar];
     for (const f of m.at || []) {
-      const x = box.min.x + f * (box.max.x - box.min.x);
-      // an arrow from the unit beyond onto the edge, its tip on the edge pointing into the case: where the wall presses
-      // the tip stops short of the dashed edge, so the two stay apart (Joey 2026-12-03, on the board's arrow)
-      const tip = y - dir * 4;
-      pts.push(new THREE.Vector3(x, tip - dir * 16 * k, z), new THREE.Vector3(x, tip, z));
-      pts.push(new THREE.Vector3(x - 6 * k, tip - dir * 7 * k, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x + 6 * k, tip - dir * 7 * k, z));
-      if (likely) pts.push(new THREE.Vector3(x + 1.2, tip - dir * 16 * k, z), new THREE.Vector3(x + 1.2, tip - dir * 2, z));   // a second stroke: weight
+      const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: flexBadgeTexture(lv), transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      badge.scale.set(17, 17, 1);
+      badge.material.rotation = m.side === 'bottom' ? Math.PI : 0;   // the chevron points into the case
+      badge.position.set(box.min.x + f * (box.max.x - box.min.x), m.side === 'bottom' ? box.min.y : box.max.y, z + 1);
+      parts.push(badge);
     }
-    const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: op }));
-    for (const h of [...edges, ticks]) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
+    for (const h of parts) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
   }
   invalidateFrame();
 }
