@@ -293,7 +293,7 @@ const LINKS = {
   // the FREE Classic series — not to be confused with `fpc` (Classic Pro, club)
   fpcl:  { p: 'https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series', t: 'https://than.gs/m/1334047', c: 'https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series' },
   // the Chevron series (2026-08-08) — a PREMIUM family (club), not core
-  fpch:  { p: 'https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series', t: 'https://than.gs/m/1116950' },
+  fpch:  { p: 'https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series', t: 'https://than.gs/m/1116950', c: 'https://cults3d.com/en/3d-model/tool/modulith-decor-faceplates-chevron-series' },
   h:     { p: 'https://www.printables.com/model/1044972-gen2-decor-handles-deco-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20Handles%20-%20Deco%20Series-1159960', c: 'https://cults3d.com/en/3d-model/home/gen2-decor-handles-deco-series' },
   hb:    { p: 'https://www.printables.com/model/965604-gen2-decor-handles-blockbar-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20BlockBar-1116949', c: 'https://cults3d.com/en/3d-model/home/modulith-decor-handles-blockbar-series' },
   hc:    { p: 'https://www.printables.com/model/1001155-gen2-decor-handles-crystal', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20Crystal-1134382', c: 'https://cults3d.com/en/3d-model/home/modulith-decor-handles-crystal-series' },
@@ -593,10 +593,10 @@ const LINKS_BY_LEN = {
      ⚠ NO THANGS, deliberately — the planner's LINK_OVERRIDES has no `t`
      for any of the six, so inventing one here would mint a dead Thangs URL. The
      store split-button omits stores that don't carry a part, so a row honestly
-     offers only the stores that have it. Cults 3D carries five (2026-11-29); the
-     59 page is not on Cults yet. */
+     offers only the stores that have it. Cults 3D carries all six: five since 2026-11-29, the
+     59 since 2026-12-02 (its 1W and 2W extenders; the 59 collection has no wider case). */
   extender: {
-    59:  { p: 'https://www.printables.com/model/1563420-gen2-59-case-extenders' },
+    59:  { p: 'https://www.printables.com/model/1563420-gen2-59-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders' },
     115: { p: 'https://www.printables.com/model/1563509-gen2-115-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders' },
     165: { p: 'https://www.printables.com/model/1710717-gen2-165-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders' },
     185: { p: 'https://www.printables.com/model/1706520-gen2-185-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders' },
@@ -639,16 +639,17 @@ const LINKS_BY_LEN = {
     270: { p: 'https://www.printables.com/model/1907133-modulith-270-decor-filament-sample-chip-drawers', t: 'https://than.gs/m/1654511', c: 'https://cults3d.com/en/3d-model/tool/modulith-270-decor-filament-sample-chip-drawers' },
   },
   classic: { // Thangs pages mirrored from the planner 2026-07-12 (240 new); the 59 page since 2026-11-18.
-             // No `c:` on 115 and 270: their Cults pages are still the old GEN2 pages (2026-11-27).
+             // `c:` on 115 and 270 since 2026-12-02, when their old GEN2 Cults pages were updated in place
+             // to the MODULITH sets (same Cults ids, so the old addresses).
     59:  { p: 'https://www.printables.com/model/234780-gen2-59-classic-drawers-all', t: 'https://than.gs/m/1661209', m: 'https://makerworld.com/en/models/2364890-gen2-59-classic-drawers-all', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-classic-drawers-all' },
-    115: { p: 'https://www.printables.com/model/1143243-gen2-115-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Classic%20Drawers-1069181', m: 'https://makerworld.com/en/models/755424-gen2-115-classic-drawers-all' },
+    115: { p: 'https://www.printables.com/model/1143243-gen2-115-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Classic%20Drawers-1069181', m: 'https://makerworld.com/en/models/755424-gen2-115-classic-drawers-all', c: 'https://cults3d.com/en/3d-model/tool/gen2-drawers-medium' },
     165: { p: 'https://www.printables.com/model/625776-gen2-165-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Classic%20Drawers-1044262', m: 'https://makerworld.com/en/models/922620-gen2-165-classic-drawers-all', c: 'https://cults3d.com/en/3d-model/tool/modulith-165-classic-drawers-all' },
     // no MakerWorld url — the 185 classic-drawers page was withdrawn 2026-07-25
     // (Joey). The row falls back to Printables and MakerWorld is simply omitted
     // from its ▾, which is the designed behaviour for a store without the part.
     185: { p: 'https://www.printables.com/model/278293-gen2-185-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20-%20Classic%20Drawers-1042322', c: 'https://cults3d.com/en/3d-model/tool/gen2-modular-drawers-standard' },
     240: { p: 'https://www.printables.com/model/1324538-gen2-240-classic-drawers-all', t: 'https://than.gs/m/1360091', m: 'https://makerworld.com/en/models/1516621-gen2-240-classic-drawers-all', c: 'https://cults3d.com/en/3d-model/tool/modulith-240-classic-drawers-all' },
-    270: { p: 'https://www.printables.com/model/1164306-gen2-270-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Drawers%20-%20Large-1093398', m: 'https://makerworld.com/en/models/1938234-gen2-270-classic-drawers-all' },
+    270: { p: 'https://www.printables.com/model/1164306-gen2-270-classic-drawers-all', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Drawers%20-%20Large-1093398', m: 'https://makerworld.com/en/models/1938234-gen2-270-classic-drawers-all', c: 'https://cults3d.com/en/3d-model/tool/gen2-slim-drawers-large' },
   },
   covers: { // Thangs pages added 2026-07-12
     59:  { p: 'https://www.printables.com/model/1777881-gen2-59-cover', t: 'https://than.gs/m/1574324', m: 'https://makerworld.com/en/models/3094116-gen2-59-covers', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-covers' },

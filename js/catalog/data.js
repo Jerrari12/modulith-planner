@@ -872,10 +872,10 @@ function buildGlassTopItems(len, widths) {
    URLs sourced from the verified GEN2 Printables/Thangs link inventory; the `c:`
    urls (2026-11-27; the 115/240 rails, wall brackets, cabinet pages, 270 Under-Table kit and
    240 extenders 2026-11-30; Hardware, the 59/165/185/270 rails, the 240 chip drawers, the 185
-   Under-Table kit, BlockBar and Crystal 2026-12-02) are the live MODULITH Cults pages in the vault's uploads
-   ledger (docs/marketplace/pages.csv, platform cults, its `planner keys`). The
-   115 and 270 Classic Drawers pages on Cults are still the old GEN2 pages, not
-   updated, so those two keys have no `c:` yet.
+   Under-Table kit, BlockBar and Crystal 2026-12-02; the 115/270 Classic Drawers, the old GEN2
+   pages updated in place, the Chevron faceplates and doors and the 59 extenders, also 2026-12-02)
+   are the live MODULITH Cults pages in the vault's uploads ledger (docs/marketplace/pages.csv,
+   platform cults, its `planner keys`). The Glass Top Coffee Station Kit stays off Cults (Joey).
    --------------------------------------------------------------------------- */
 const LINK_OVERRIDES = {
   // ---- Under-table rails (Printables pages for every length, 2026-07-12).
@@ -900,7 +900,7 @@ const LINK_OVERRIDES = {
   "GEN2 270 Cases - All": { p: "https://www.printables.com/model/1658688-gen2-270-cases-all", t: "https://than.gs/m/1535458", m: "https://makerworld.com/en/models/3092111-gen2-270-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-270-cases-all" },
 
   // ---- Case extenders ----
-  "GEN2 59 Case Extenders":  { p: "https://www.printables.com/model/1563420-gen2-59-case-extenders" },
+  "GEN2 59 Case Extenders":  { p: "https://www.printables.com/model/1563420-gen2-59-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders" },
   "GEN2 115 Case Extenders": { p: "https://www.printables.com/model/1563509-gen2-115-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders" },
   "GEN2 165 Case Extenders": { p: "https://www.printables.com/model/1710717-gen2-165-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders" },
   "GEN2 185 Case Extenders": { p: "https://www.printables.com/model/1706520-gen2-185-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders" },
@@ -922,13 +922,13 @@ const LINK_OVERRIDES = {
   // ---- Classic drawers — per-length "…Classic Drawers - All" collection ----
   // 59: Thangs had only single-drawer pages until 2026-11-18, when "MODULITH 59 Classic Drawers - All" (1661209) went up.
   "GEN2 59 Classic Drawers - All":  { p: "https://www.printables.com/model/234780-gen2-59-classic-drawers-all", t: "https://than.gs/m/1661209", m: "https://makerworld.com/en/models/2364890-gen2-59-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-59-classic-drawers-all" },
-  "GEN2 115 Classic Drawers - All": { p: "https://www.printables.com/model/1143243-gen2-115-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Classic%20Drawers-1069181", m: "https://makerworld.com/en/models/755424-gen2-115-classic-drawers-all" },
+  "GEN2 115 Classic Drawers - All": { p: "https://www.printables.com/model/1143243-gen2-115-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20115%20Classic%20Drawers-1069181", m: "https://makerworld.com/en/models/755424-gen2-115-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/gen2-drawers-medium" },
   "GEN2 165 Classic Drawers - All": { p: "https://www.printables.com/model/625776-gen2-165-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20165%20Classic%20Drawers-1044262", m: "https://makerworld.com/en/models/922620-gen2-165-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-165-classic-drawers-all" },
   // no MakerWorld url — the 185 classic-drawers page was withdrawn 2026-07-25
   // (Joey); the row falls back to Printables and MakerWorld drops out of its ▾
   "GEN2 185 Classic Drawers - All": { p: "https://www.printables.com/model/278293-gen2-185-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20185%20-%20Classic%20Drawers-1042322", c: "https://cults3d.com/en/3d-model/tool/gen2-modular-drawers-standard" },
   "GEN2 240 Classic Drawers - All": { p: "https://www.printables.com/model/1324538-gen2-240-classic-drawers-all", t: "https://than.gs/m/1360091", m: "https://makerworld.com/en/models/1516621-gen2-240-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-240-classic-drawers-all" },
-  "GEN2 270 Classic Drawers - All": { p: "https://www.printables.com/model/1164306-gen2-270-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Drawers%20-%20Large-1093398", m: "https://makerworld.com/en/models/1938234-gen2-270-classic-drawers-all" },
+  "GEN2 270 Classic Drawers - All": { p: "https://www.printables.com/model/1164306-gen2-270-classic-drawers-all", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Drawers%20-%20Large-1093398", m: "https://makerworld.com/en/models/1938234-gen2-270-classic-drawers-all", c: "https://cults3d.com/en/3d-model/tool/gen2-slim-drawers-large" },
 
   // ---- Decor drawers — per-length "…Decor Drawers - All" collection ----
   "GEN2 59 Decor Drawers - All":  { p: "https://www.printables.com/model/1070454-gen2-59-decor-drawers-all", t: "https://than.gs/m/1481534", m: "https://makerworld.com/en/models/2364145-gen2-59-decor-drawers-all", c: "https://cults3d.com/en/3d-model/tool/modulith-59-decor-drawers-all" },
@@ -1014,7 +1014,7 @@ const LINK_OVERRIDES = {
   // from the style label, and the BACK COVER rows linkAs it too — so this one
   // entry keeps both row types off the fallback search URLs.
   "GEN2 Decor - Faceplates - Classic Series":     { p: "https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series", t: "https://than.gs/m/1334047", c: "https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series" },
-  "GEN2 Decor - Faceplates - Chevron Series":     { p: "https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series", t: "https://than.gs/m/1116950" },
+  "GEN2 Decor - Faceplates - Chevron Series":     { p: "https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series", t: "https://than.gs/m/1116950", c: "https://cults3d.com/en/3d-model/tool/modulith-decor-faceplates-chevron-series" },
 
   // ---- The Essential cabinet doors (2026-11-21): ONE page per store holds all 48 doors (left- and right-hinged), the
   //      handed hinges and latches and both knobs. The doors and knobs resolve here through COLLECTION_RULES.
@@ -1026,7 +1026,7 @@ const LINK_OVERRIDES = {
   "MODULITH Cabinet Hardware": { p: "https://www.printables.com/model/1925529-modulith-cabinet-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Cabinet%20Hardware-1664246", c: "https://cults3d.com/en/3d-model/tool/modulith-cabinet-hardware" },
   // ---- The Chevron cabinet doors: ONE paid page per store holds all 48 doors, left- and right-hinged (the hinges, latches,
   //      knobs and handles stay on the free pages). Every Chevron door name resolves here through COLLECTION_RULES.
-  "MODULITH Chevron Cabinet Doors": { p: "https://www.printables.com/model/1925578-modulith-chevron-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Chevron%20Cabinet%20Doors-1664247" },
+  "MODULITH Chevron Cabinet Doors": { p: "https://www.printables.com/model/1925578-modulith-chevron-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Chevron%20Cabinet%20Doors-1664247", c: "https://cults3d.com/en/3d-model/tool/modulith-chevron-cabinet-doors" },
   // ---- Decor handle series (parts-list handle row links the chosen style) ----
   "GEN2 Decor Handles - BlockBar Series": { p: "https://www.printables.com/model/965604-gen2-decor-handles-blockbar-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Handles%20-%20BlockBar-1116949", c: "https://cults3d.com/en/3d-model/home/modulith-decor-handles-blockbar-series" },
   "GEN2 Decor Handles - Deco Series":     { p: "https://www.printables.com/model/1044972-gen2-decor-handles-deco-series", t: "https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20Handles%20-%20Deco%20Series-1159960", c: "https://cults3d.com/en/3d-model/home/gen2-decor-handles-deco-series" },

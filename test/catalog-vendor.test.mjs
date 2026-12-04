@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDORED = join(root, 'js', 'catalog', 'data.js');
-const PINNED_SHA256 = '16ac0c876a8114e17b8c79c33b7dae986b73931de2c4b90693cfdd1a33843fd9';
-const SOURCE = 'this repo, 2026-12-02: Cults 3D pages (`c:`) on the 84 link entries and the one free-to-try entry that have a live MODULITH page on Cults; before that, labelSpec text size up to 18 mm (was 6.5), matching the Label Studio, so labels printed at 10 mm in its first version keep their size';
+const PINNED_SHA256 = '289a6ab1fec37949d041234d06466d440d162f4a1b706f4a74b2edd7c1ffb7c4';
+const SOURCE = 'this repo, 2026-12-02: Cults 3D pages (`c:`) on the 89 link entries and the one free-to-try entry that have a live MODULITH page on Cults; before that, labelSpec text size up to 18 mm (was 6.5), matching the Label Studio, so labels printed at 10 mm in its first version keep their size';
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 test(`the vendored catalog matches its pin (${SOURCE})`, () => {

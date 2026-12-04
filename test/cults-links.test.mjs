@@ -7,8 +7,9 @@
  *     MODEL page, and the catalog has no Cults search builder, so partLinks never returns a Cults search;
  *   - the two tables agree, and the side cover pages agree with js/workspaces/parts.js;
  *   - a Parts row with no Cults page shows the first shown store that has the part (rowLink), never Cults;
- *   - the entries with NO Cults page are listed below: the pages still to make on Cults, and the two Classic Drawers
- *     pages that are still old GEN2 pages there. Giving one a `c:` means taking it off that list here.
+ *   - the entries with NO Cults page are listed below: the Glass Top Coffee Station Kit, which Joey left off Cults,
+ *     and five single-size drawer pages. Giving one a `c:` means taking it off that list here;
+ *   - the viewer's faceplate-style swap (main.js FACEPLATE_STYLES) carries each family's Cults page too.
  * The urls are the live MODULITH Cults pages of the vault's uploads ledger (docs/marketplace/pages.csv, platform cults,
  * its `planner keys` column). Cults answers automated checks with Cloudflare's challenge, so they are not fetched here. */
 import { test } from 'node:test';
@@ -59,36 +60,35 @@ test('the catalog has no Cults search builder, and every Cults url in either tab
     assert.doesNotMatch(read(f), /cults3d\.com\/en\/search/, `${f} has no Cults search url`);
 });
 
-/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-12-02: the pages the Cults plan still has to create, the five
-   single-size drawer pages (their sizes are on the length's Drawers - All page on Cults, which a row reaches through its
-   collection), and the 115 and 270 Classic Drawers pages, which on Cults are still the old GEN2 pages, not updated */
+/* every LINK_OVERRIDES entry WITHOUT a Cults page, 2026-12-02 (later the same day): the Glass Top Coffee Station Kit,
+   which Joey left off Cults (Club-only on Printables), and the five single-size drawer pages (their sizes are on the
+   length's Drawers - All page on Cults, which a row reaches through its collection) */
 const NO_CULTS_PAGE = [
-  'GEN2 59 Case Extenders',
-  'GEN2 115 Classic Drawers - All', 'GEN2 270 Classic Drawers - All',
   'MODULITH Glass Top Coffee Station Kit 240',
-  'GEN2 Decor - Faceplates - Chevron Series', 'MODULITH Chevron Cabinet Doors',
   'GEN2 185-1W-3H Classic Drawer', 'GEN2 185-2W-1H Decor Drawer', 'GEN2 185-4W-0.5H Decor Drawer', 'GEN2 240-2W-2H Decor Drawer',
   'GEN2 240-2W-0.5H Classic Drawer',
 ];
 
-test('which entries link Cults: 84 do, and the rest are exactly the known gaps', () => {
+test('which entries link Cults: 89 do, and the rest are exactly the known gaps', () => {
   const keys = Object.keys(cat.LINK_OVERRIDES);
   const without = keys.filter((k) => !cat.LINK_OVERRIDES[k].c);
   assert.deepEqual([...without].sort(), [...NO_CULTS_PAGE].sort());
-  assert.equal(keys.length - without.length, 84);
+  assert.equal(keys.length - without.length, 89);
   assert.deepEqual(Object.keys(cat.TRY_FREE).filter((k) => cat.TRY_FREE[k].c), ['GEN2 EdgeLabel Decor Faceplate - 1W-1H']);
 });
 
 test('partLinks: a part with a Cults page carries it exactly; a part without one has no Cults entry at all', () => {
   const c = (name) => links(name).stores.find((s) => s.id === 'cults');
   assert.deepEqual(c('GEN2 185 Case - 2W-1H'), { id: 'cults', label: 'Cults 3D', url: 'https://cults3d.com/en/3d-model/tool/modulith-185-cases-all', exact: true });
-  assert.equal(c('GEN2 270 Classic Drawers - All'), undefined, 'no Cults page (the old GEN2 page on Cults): no Cults entry, not a search');
+  assert.equal(c('MODULITH Glass Top Coffee Station Kit 240'), undefined, 'no Cults page (left off Cults): no Cults entry, not a search');
+  assert.equal(c('GEN2 270 Classic Drawers - All').url, 'https://cults3d.com/en/3d-model/tool/gen2-slim-drawers-large', 'the old GEN2 page, updated in place: same id, old address');
   assert.equal(c('GEN2 Hardware').url, 'https://cults3d.com/en/3d-model/tool/modulith-hardware', 'the Hardware page, which the QuickLocks, stoppers and magnet clips link');
   assert.equal(c('GEN2 Under Table Rails - 240').url, 'https://cults3d.com/en/3d-model/tool/modulith-240-under-table-rails');
   assert.equal(c('GEN2 Cabinet Hinge (1H) - Left-Hinged Door').url, 'https://cults3d.com/en/3d-model/tool/modulith-cabinet-hardware');
   assert.equal(c('GEN2 Essential Door - 2W-2H').url, 'https://cults3d.com/en/3d-model/tool/modulith-essential-cabinet-doors');
-  assert.equal(c('GEN2 Chevron Door - 2W-2H'), undefined, 'the Chevron doors are not on Cults');
-  assert.equal(c('GEN2 115-2W-1H Classic Drawer'), undefined, 'the 115 Classic page on Cults is still the old GEN2 page');
+  assert.equal(c('GEN2 Chevron Door - 2W-2H').url, 'https://cults3d.com/en/3d-model/tool/modulith-chevron-cabinet-doors');
+  assert.equal(c('GEN2 115-2W-1H Classic Drawer').url, 'https://cults3d.com/en/3d-model/tool/gen2-drawers-medium', 'through its collection');
+  assert.equal(c('GEN2 59 Case Extenders').url, 'https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders');
   assert.equal(c('GEN2 QuickLock - Left'), undefined, 'a part with no link entry at all');
   // a single-size page's size reaches its length's Drawers - All page on Cults through the collection; that page holds it
   // (the uploads ledger, files.csv: 185-1W-3H Classic Drawer.stl on Cults 2559148, 240-2W-05H Classic Drawer.stl on 5318669)
@@ -124,6 +124,19 @@ test('the viewer\'s tables mirror the catalog\'s Cults pages, entry for entry', 
   assert.deepEqual(LINKS_BY_LEN.gridfinity, {});
 });
 
+test('the viewer\'s faceplate-style swap carries each family\'s Cults page, as generate.js LINKS does', () => {
+  const src = read('js/main.js');
+  const a = src.indexOf('const FACEPLATE_STYLES = ['), b = src.indexOf('\n];', a);
+  assert.ok(a >= 0 && b > a, 'FACEPLATE_STYLES is in main.js');
+  const styles = [...src.slice(a, b).matchAll(/\{ key: '(\w+)'[\s\S]*?links: (\{[^}]*\}) \}/g)].map((m) => [m[1], new Function(`return ${m[2]}`)()]);
+  const fam = { essential: 'fp', classic: 'fpcl', edgelabel: 'fpe', classicpro: 'fpc', chevron: 'fpch' };
+  assert.deepEqual(styles.map(([k]) => k).sort(), Object.keys(fam).sort(), 'the five faceplate families');
+  for (const [k, l] of styles) {
+    assert.deepEqual(l, { p: LINKS[fam[k]].p, t: LINKS[fam[k]].t, c: LINKS[fam[k]].c }, `${k} and LINKS.${fam[k]}`);
+    assert.match(l.c, CULTS_PAGE, `${k}: a Cults model page`);
+  }
+});
+
 test('the side cover pages: generate.js and the parts list carry the same six Cults pages', () => {
   const src = read('js/workspaces/parts.js');
   for (const L of LENGTHS) {
@@ -135,10 +148,10 @@ test('the side cover pages: generate.js and the parts list carry the same six Cu
 });
 
 test('rowLink: the chosen store when the part has it, else the first shown store that does, named for that store', () => {
-  const cases = links('GEN2 185 Case - 2W-1H'), rails = links('GEN2 270 Classic Drawers - All'), quick = links('GEN2 QuickLock - Left');
+  const cases = links('GEN2 185 Case - 2W-1H'), noPage = links('MODULITH Glass Top Coffee Station Kit 240'), quick = links('GEN2 QuickLock - Left');
   assert.equal(rowLink(cases, 'cults').id, 'cults');
   assert.equal(rowLink(cases, 'thangs').id, 'thangs');
-  assert.deepEqual([rowLink(rails, 'cults').id, rowLink(rails, 'cults').exact], ['printables', true], 'no Cults page: its Printables page');
+  assert.deepEqual([rowLink(noPage, 'cults').id, rowLink(noPage, 'cults').exact], ['printables', true], 'no Cults page: its Printables page');
   assert.deepEqual([rowLink(quick, 'cults').id, rowLink(quick, 'cults').exact], ['printables', false], 'no page anywhere: the Printables search it had');
   assert.equal(rowLink(null, 'cults'), null, 'an unreleased row has no links');
   assert.equal(rowLink(cases, 'makerworld').id, 'makerworld', 'a hidden store is never chosen (readStore), so it is not filtered here');

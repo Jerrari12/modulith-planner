@@ -250,7 +250,8 @@
    "type": "CaseExtender",
    "qty": 2,
    "links": {
-    "p": "https://www.printables.com/model/1563420-gen2-59-case-extenders"
+    "p": "https://www.printables.com/model/1563420-gen2-59-case-extenders",
+    "c": "https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders"
    },
    "img": "img/parts/Case Extender 59-2W.png",
    "requirement": {

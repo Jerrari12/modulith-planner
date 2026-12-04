@@ -9174,11 +9174,11 @@ const FACEPLATE_STYLES = [
   // faceplates are SHARED hardware — the same GLBs serve every collection
   // (each parts/<L> pool carries copies; placement shifts −dz per collection,
   // sign included: 240/270 shift outward)
-  // img/links mirror generate.js (imgFor + LINKS.fp/fpe) so a static-kit swap
-  // dresses its BOM row exactly like a generated build's
+  // img/links mirror generate.js (imgFor + LINKS.fp/fpe, their Cults `c:` included since
+  // 2026-12-02) so a static-kit swap dresses its BOM row exactly like a generated build's
   { key: 'essential', label: 'Essential', node: c => `Faceplate_Essential_${c}`, hasHandle: true,  collections: ['185', '165', '59', '115', '240', '270'],
     img: c => 'img/parts/Faceplate-Essential.jpg',
-    links: { p: 'https://www.printables.com/model/964559-gen2-decor-faceplates-essential-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Essential%20Series-1116946' } },
+    links: { p: 'https://www.printables.com/model/964559-gen2-decor-faceplates-essential-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Essential%20Series-1116946', c: 'https://cults3d.com/en/3d-model/home/gen2-decor-faceplates-essential-series' } },
   // the FREE Classic series (2026-07-25) — 4-zone plate (BODY/FACE/GRIP/GRIP
   // ACCENT, a fourth swatch that renderZoneChips discovers for free), grip
   // printed IN and NO dressing at all: the only family that needs zero bought
@@ -9188,22 +9188,22 @@ const FACEPLATE_STYLES = [
   // prefix of the other, so currentFaceplateStyle()'s startsWith is safe.
   { key: 'classic', label: 'Classic', node: c => `Faceplate_ClassicDecor_${c}`, hasHandle: false, collections: ['185', '165', '59', '115', '240', '270'],
     img: c => `img/parts/ClassicDecor_${c}.png`, // per-size renders, 2026-07-25 batch
-    links: { p: 'https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series', t: 'https://than.gs/m/1334047' } },
+    links: { p: 'https://www.printables.com/model/1280870-gen2-decor-faceplates-classic-series', t: 'https://than.gs/m/1334047', c: 'https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-series' } },
   { key: 'edgelabel', label: 'EdgeLabel', node: c => `Faceplate_EdgeLabel_${c}`, hasHandle: false, collections: ['185', '165', '59', '115', '240', '270'],
     img: c => `img/parts/EdgeLabel_${c}.png`, // per-size renders, 2026-07-08 batch
-    links: { p: 'https://www.printables.com/model/1093933-gen2-decor-faceplates-edgelabel-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplate%20-%20EdgeLabel-1215609' } },
+    links: { p: 'https://www.printables.com/model/1093933-gen2-decor-faceplates-edgelabel-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplate%20-%20EdgeLabel-1215609', c: 'https://cults3d.com/en/3d-model/tool/gen2-decor-faceplate-edgelabel-series-jerrari-2' } },
   // 3-zone plate (BODY/GRIP/GRIP ACCENT — the identify card grows a third
   // swatch via the generic renderZoneChips); grip scoop at the top with the
   // tilted label riding its slope
   { key: 'classicpro', label: 'Classic Pro', node: c => `Faceplate_ClassicPro_${c}`, hasHandle: false, collections: ['185', '165', '59', '115', '240', '270'],
     img: c => `img/parts/ClassicPro_${c}.png`, // per-size renders, 2026-07-13 batch
-    links: { p: 'https://www.printables.com/model/1291210-gen2-decor-faceplates-classic-pro-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Classic%20Pro%20Series-1332444' } },
+    links: { p: 'https://www.printables.com/model/1291210-gen2-decor-faceplates-classic-pro-series', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Decor%20-%20Faceplates%20-%20Classic%20Pro%20Series-1332444', c: 'https://cults3d.com/en/3d-model/tool/gen2-decor-faceplates-classic-pro-series' } },
   // the PREMIUM Chevron series (2026-08-08, club family) — 2-zone plate
   // (BODY/FACE: the many angled strips ship as ONE recolorable FACE zone)
   // with the Essential-style bolt-on handle.
   { key: 'chevron', label: 'Chevron', node: c => `Faceplate_Chevron_${c}`, hasHandle: true, collections: ['185', '165', '59', '115', '240', '270'],
     img: c => `img/parts/Chevron_${c}.png`, // per-size renders, 2026-08-08 batch
-    links: { p: 'https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series', t: 'https://than.gs/m/1116950' } },
+    links: { p: 'https://www.printables.com/model/968654-gen2-decor-faceplates-chevron-series', t: 'https://than.gs/m/1116950', c: 'https://cults3d.com/en/3d-model/tool/modulith-decor-faceplates-chevron-series' } },
 ];
 const fpSizeCode = node => (node.match(/_(\dW-\d+H)$/) || [])[1] || null;
 const availableFaceplateStyles = () => FACEPLATE_STYLES.filter(s => s.collections.includes(manifest.collection || '185'));
