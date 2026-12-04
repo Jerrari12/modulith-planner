@@ -10020,7 +10020,7 @@ function buildHitDistance(r) { const h = r.intersectObjects([...instances.values
    reflection never see it (the passes skip userData.ghost like the tabletop ghosts). The workspace decides WHAT is
    valid (the planner's rules); the stage only draws it and reports the pick. */
 const editGroup = new THREE.Group(); editGroup.name = 'edit-overlays'; scene.add(editGroup);
-const SPOT_COLORS = { add: 0xffcf5a, need: 0xff5a5a, hover: 0x5ad67a, no: 0x8a8f98, nohover: 0xb4b8c0 };   // no: a refused cell (2026-10-20), a bar for a plus, never the green
+const SPOT_COLORS = { add: 0xffcf5a, need: 0xff5a5a, hover: 0x5ad67a, no: 0x8a8f98, nohover: 0xb4b8c0, swap: 0x4f9dff, swaphover: 0x2f7ff0 };   // swap: a replace spot (2026-12-03), blue: it takes units away, so never the placing green   // no: a refused cell (2026-10-20), a bar for a plus, never the green
 let spotSpec = null, spotHover = null, flagHelpers = [], carry = null, dragSpec = null, eraser = null, eraseHelper = null, eraseId = null;
 function disposeObj(o) { o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material && !c.isSprite) c.material.dispose(); }); }   // sprite materials share the marker textures
 /* a cell's place in the world comes from a case the scene already holds: 88 mm per column, 28 mm per half row from it.
@@ -10069,11 +10069,16 @@ function spotTexture(hex, glyph = 'plus') {   // a round control with a white pl
   c.beginPath(); c.arc(64, 64, 58, 0, Math.PI * 2); c.fillStyle = '#' + hex.toString(16).padStart(6, '0'); c.fill();
   c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.stroke();
   c.strokeStyle = '#ffffff'; c.lineWidth = 12; c.lineCap = 'round';
-  c.beginPath(); if (glyph === 'plus') { c.moveTo(64, 34); c.lineTo(64, 94); } c.moveTo(34, 64); c.lineTo(94, 64); c.stroke();
+  c.beginPath();
+  if (glyph === 'swap') {   // two arrows, one each way: this spot replaces what is under it (2026-12-03)
+    c.lineWidth = 10; c.moveTo(36, 50); c.lineTo(90, 50); c.moveTo(78, 38); c.lineTo(90, 50); c.lineTo(78, 62);
+    c.moveTo(92, 78); c.lineTo(38, 78); c.moveTo(50, 66); c.lineTo(38, 78); c.lineTo(50, 90);
+  } else { if (glyph === 'plus') { c.moveTo(64, 34); c.lineTo(64, 94); } c.moveTo(34, 64); c.lineTo(94, 64); }
+  c.stroke();
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   spotTextures[key] = t; return t;
 }
-const spotGlyph = (sp) => (sp && sp.kind === 'no' ? 'bar' : 'plus');
+const spotGlyph = (sp) => (sp && sp.kind === 'no' ? 'bar' : sp && sp.kind === 'swap' ? 'swap' : 'plus');
 function spotBox(w, hh, world, color, glyph = 'plus') {
   const d = Math.max(20, world.depth - 6);
   const spot = new THREE.Group();
@@ -10101,6 +10106,8 @@ function setSpots(spec) {
     const w = sp.w || spec.w, hh = sp.hh || spec.hh;
     const world = spotWorld(sp, w, hh, spec.rows); if (!world) break;
     const g = spotBox(w, hh, world, SPOT_COLORS[sp.kind || 'add'], spotGlyph(sp));
+    // a replace spot's ghost stands where units are: drawn over them, or the units would hide it (2026-12-03)
+    if (sp.kind === 'swap') { g.userData.ghost.material.depthTest = false; g.userData.ghost.material.opacity = 0.38; }
     g.userData.spot = sp; editGroup.add(g);
   }
   invalidateFrame();
@@ -10110,7 +10117,7 @@ function spotStyle() {
     if (!g.userData.spot) continue;
     const sp = g.userData.spot, hov = spotHover === g, chosen = spotChosen === g;
     // a refused cell never turns the placing green: its hover is a lighter grey
-    const col = hov || chosen ? (sp.kind === 'no' ? SPOT_COLORS.nohover : SPOT_COLORS.hover) : SPOT_COLORS[sp.kind || 'add'];
+    const col = hov || chosen ? (sp.kind === 'no' ? SPOT_COLORS.nohover : sp.kind === 'swap' ? SPOT_COLORS.swaphover : SPOT_COLORS.hover) : SPOT_COLORS[sp.kind || 'add'];
     g.userData.marker.material.map = spotTexture(col, spotGlyph(sp));
     g.userData.ghost.material.color.setHex(col);
     g.userData.ghost.visible = hov || chosen;
