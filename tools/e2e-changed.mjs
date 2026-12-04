@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { changedCases, namePattern } from '../e2e/cases.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// maxBuffer: e2e/workspaces.mjs passed Node's default 1 MB on 2026-12-04 (1,057,338 bytes), and `git show` of it died with
+// ENOBUFS before any case ran. 64 MB leaves room for years of cases.
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 const FILE = 'e2e/workspaces.mjs';
 const base = git('merge-base', 'HEAD', 'origin/main').trim();
 const names = changedCases(git('show', `${base}:${FILE}`), readFileSync(join(root, FILE), 'utf8'));
