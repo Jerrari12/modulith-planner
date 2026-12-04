@@ -69,11 +69,12 @@ const NO_CULTS_PAGE = [
   'GEN2 240-2W-0.5H Classic Drawer',
 ];
 
-test('which entries link Cults: 89 do, and the rest are exactly the known gaps', () => {
+test('which entries link Cults: 95 do, and the rest are exactly the known gaps', () => {
+  // 89 on 2026-12-02; +6 with the Classic Open Bin Drawers pages (2026-12-04)
   const keys = Object.keys(cat.LINK_OVERRIDES);
   const without = keys.filter((k) => !cat.LINK_OVERRIDES[k].c);
   assert.deepEqual([...without].sort(), [...NO_CULTS_PAGE].sort());
-  assert.equal(keys.length - without.length, 89);
+  assert.equal(keys.length - without.length, 95);
   assert.deepEqual(Object.keys(cat.TRY_FREE).filter((k) => cat.TRY_FREE[k].c), ['GEN2 EdgeLabel Decor Faceplate - 1W-1H']);
 });
 
@@ -105,6 +106,7 @@ test('the viewer\'s tables mirror the catalog\'s Cults pages, entry for entry', 
     shelfInsert: 'GEN2 {L} Shelf Inserts', cases: 'GEN2 {L} Cases - All', extender: 'GEN2 {L} Case Extenders',
     decor: 'GEN2 {L} Decor Drawers - All', classic: 'GEN2 {L} Classic Drawers - All', covers: 'GEN2 {L} Covers', fr: 'GEN2 {L} Foot Rails',
     chipsClassic: 'MODULITH {L} Classic Filament Sample Chip Drawers', chipsDecor: 'MODULITH {L} Decor Filament Sample Chip Drawers',
+    openBin: 'MODULITH {L} Classic Open Bin Drawers',
     kit: 'GEN2 Table Top Kit V2 - {L}', wall: 'GEN2 Wall Mount Kit - Lite - {L}', rail: 'GEN2 Under Table Rails - {L}',
   };
   let n = 0;

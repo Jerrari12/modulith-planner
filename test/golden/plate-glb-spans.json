@@ -224,6 +224,26 @@
   106,
   125
  ],
+ "115/ClassicOpenBinDrawer_115-1W-1H": [
+  75,
+  50,
+  124.9
+ ],
+ "115/ClassicOpenBinDrawer_115-2W-1H": [
+  163,
+  50,
+  124.9
+ ],
+ "115/ClassicOpenBinDrawer_115-3W-1H": [
+  251,
+  50,
+  124.9
+ ],
+ "115/ClassicOpenBinDrawer_115-4W-1H": [
+  339,
+  50,
+  124.9
+ ],
  "115/DecorChipDrawer_115-1W-05H": [
   75,
   22,
@@ -687,6 +707,26 @@
  "165/ClassicDrawer_165-4W-2H": [
   339,
   106,
+  175
+ ],
+ "165/ClassicOpenBinDrawer_165-1W-1H": [
+  75,
+  50,
+  175
+ ],
+ "165/ClassicOpenBinDrawer_165-2W-1H": [
+  163,
+  50,
+  175
+ ],
+ "165/ClassicOpenBinDrawer_165-3W-1H": [
+  251,
+  50,
+  175
+ ],
+ "165/ClassicOpenBinDrawer_165-4W-1H": [
+  339,
+  50,
   175
  ],
  "165/DecorChipDrawer_165-1W-05H": [
@@ -1282,6 +1322,26 @@
  "185/ClassicDrawer_185-4W-2H": [
   339,
   106,
+  195
+ ],
+ "185/ClassicOpenBinDrawer_185-1W-1H": [
+  75,
+  50,
+  195
+ ],
+ "185/ClassicOpenBinDrawer_185-2W-1H": [
+  163,
+  50,
+  195
+ ],
+ "185/ClassicOpenBinDrawer_185-3W-1H": [
+  251,
+  50,
+  195
+ ],
+ "185/ClassicOpenBinDrawer_185-4W-1H": [
+  339,
+  50,
   195
  ],
  "185/DecorChipDrawer_185-1W-05H": [
@@ -2764,6 +2824,26 @@
   106,
   250
  ],
+ "240/ClassicOpenBinDrawer_240-1W-1H": [
+  75,
+  50,
+  250
+ ],
+ "240/ClassicOpenBinDrawer_240-2W-1H": [
+  163,
+  50,
+  250
+ ],
+ "240/ClassicOpenBinDrawer_240-3W-1H": [
+  251,
+  50,
+  250
+ ],
+ "240/ClassicOpenBinDrawer_240-4W-1H": [
+  339,
+  50,
+  250
+ ],
  "240/DecorChipDrawer_240-1W-05H": [
   75,
   22,
@@ -3229,6 +3309,26 @@
   106,
   280
  ],
+ "270/ClassicOpenBinDrawer_270-1W-1H": [
+  75,
+  50,
+  280
+ ],
+ "270/ClassicOpenBinDrawer_270-2W-1H": [
+  163,
+  50,
+  280
+ ],
+ "270/ClassicOpenBinDrawer_270-3W-1H": [
+  251,
+  50,
+  280
+ ],
+ "270/ClassicOpenBinDrawer_270-4W-1H": [
+  339,
+  50,
+  280
+ ],
  "270/DecorChipDrawer_270-1W-05H": [
   75,
   22,
@@ -3540,6 +3640,16 @@
   68.9
  ],
  "59/ClassicDrawer_59-2W-1H": [
+  163,
+  50,
+  68.9
+ ],
+ "59/ClassicOpenBinDrawer_59-1W-1H": [
+  75,
+  50,
+  68.9
+ ],
+ "59/ClassicOpenBinDrawer_59-2W-1H": [
   163,
   50,
   68.9

@@ -94,6 +94,8 @@ function shedFor(p, to) {
   if (!isDrawerFill(to)) { delete p.closure; delete p.variant; delete p.insert; delete p.partsLayout; }
   // a chip drawer stays a chip drawer from Classic to Decor and back (both exist); any other body is Decor's own
   else if (to === 'classic' && p.variant !== 'chips') { delete p.variant; delete p.partsLayout; }
+  // ...but the Open Bin drawer is Classic's own (2026-12-04: there is no Decor one), so it goes on the way to Decor
+  else if (to === 'decor' && p.variant === 'openBin') delete p.variant;
   if (to !== 'shelf') delete p.lip;
   if (to !== 'cabinet') { delete p.hinge; delete p.interior; }
 }

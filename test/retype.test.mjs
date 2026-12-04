@@ -25,6 +25,17 @@ test('Classic <-> Decor is the swap it always was: a chip drawer stays one, othe
   assert.equal(c.placed[0].variant, 'chips');
 });
 
+test('a Classic Open Bin drawer turned Decor loses the variant: there is no Decor Open Bin (2026-12-04)', () => {
+  const b = rec({ placed: [{ id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'classic', variant: 'openBin', closure: 'magnet' }] });
+  const { plan } = retype(b, 1, 'decor');
+  assert.equal(plan.kind, 'swap');
+  assert.deepEqual(b.placed[0], { id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'decor', closure: 'magnet', shelves: 0 });
+  assert.ok(!generateManifest(b).manifest.instances.some((i) => /OpenBin/.test(i.node)), 'the stage draws the Decor drawer');
+  const back = clone(b);
+  retype(back, 1, 'classic');
+  assert.equal(back.placed[0].variant, undefined, 'and it does not come back on the way to Classic');
+});
+
 test('a 1H drawer becomes a 1H shelf in place: closure, body and stoppers go; the name and id stay', () => {
   const b = rec({ removedStoppers: ['1:0', '2:0'], placed: [
     { id: 1, x: 0, y: 6, w: 1, hh: 2, fill: 'decor', name: 'Tape', closure: 'magnet', variant: 'gridfinity', insert: GEN2.inserts[0]?.id },

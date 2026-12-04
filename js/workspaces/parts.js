@@ -248,6 +248,8 @@ export function partThumb(name, variant) {
     if ((m = /^GEN2 (\d+)-(\dW-[\d.]+H) (Decor|Classic|Gridfinity Decor) Drawer$/.exec(name))) return `${m[3]} Drawer ${m[1]}-${d(m[2])}.png`;
     // the chip drawers and their universal chip (2026-11-07), named as generate.js imgFor names them
     if ((m = /^GEN2 (\d+)-(\dW-[\d.]+H) (Classic|Decor) Filament Sample Chip Drawer$/.exec(name))) return `${m[3]} Filament Sample Chip Drawer ${m[1]}-${d(m[2])}.png`;
+    // the Classic Open Bin drawers (2026-12-04), named as generate.js imgFor names them
+    if ((m = /^GEN2 (\d+)-(\dW-[\d.]+H) Classic Open Bin Drawer$/.exec(name))) return `Classic Open Bin Drawer ${m[1]}-${d(m[2])}.png`;
     if (name === 'GEN2 Filament Sample Chip') return 'Filament Sample Chip.png';
     if (name === 'GEN2 Filament Sample Chip Title Pieces') return 'Filament Sample Chip Title Pieces.png';
     if ((m = /^GEN2 (\d+) Case Extender - (\dW)-1H$/.exec(name))) return `Case Extender ${m[1]}-${m[2]}.png`;
@@ -600,7 +602,9 @@ export function mountParts(stage, ctx) {
     const h = u.hh / 2, size = `${u.w}W-${h}H`, out = [];
     const fill = (G.fills || []).find((f) => f.id === u.fill);
     if (u.fill === 'classic' || u.fill === 'decor') {
-      out.push([P.drawer(length, size, ctx.partsDrawer && u.variant === 'parts' ? 'Decor Parts Drawer' : (fill?.label || u.fill)), 1]);
+      // a Classic Open Bin drawer (2026-12-04) on a size it comes in names its own body; off it, the standard drawer
+      const bin = u.fill === 'classic' && u.variant === 'openBin' && u.w >= 1 && u.w <= 4 && G.openBin && G.openBin.lengths.includes(+length) && G.openBin.heights.includes(h);
+      out.push([P.drawer(length, size, ctx.partsDrawer && u.variant === 'parts' ? 'Decor Parts Drawer' : bin ? G.openBin.label : (fill?.label || u.fill)), 1]);
       out.push([P.case(length, size), 1]);
       if (u.fill === 'decor') { const f = (G.faceplateStyles || []).find((s) => s.id === build.faceStyle); out.push([P.faceplate(length, size, f?.label || ''), 1]); }
       out.push(['QuickLock L + R', 2]);

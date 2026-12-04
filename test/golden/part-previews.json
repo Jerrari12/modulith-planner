@@ -6491,5 +6491,159 @@
         ]
       }
     ]
+  },
+  "59-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_59-1W-1H",
+    "collection": "59",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 59-1W-1H",
+    "platePreview": true
+  },
+  "59-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_59-2W-1H",
+    "collection": "59",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 59-2W-1H",
+    "platePreview": true
+  },
+  "115-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_115-1W-1H",
+    "collection": "115",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 115-1W-1H",
+    "platePreview": true
+  },
+  "115-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_115-2W-1H",
+    "collection": "115",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 115-2W-1H",
+    "platePreview": true
+  },
+  "115-classic-open-bin-drawer-3w-1h": {
+    "node": "ClassicOpenBinDrawer_115-3W-1H",
+    "collection": "115",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 115-3W-1H",
+    "platePreview": true
+  },
+  "115-classic-open-bin-drawer-4w-1h": {
+    "node": "ClassicOpenBinDrawer_115-4W-1H",
+    "collection": "115",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 115-4W-1H",
+    "platePreview": true
+  },
+  "165-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_165-1W-1H",
+    "collection": "165",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 165-1W-1H",
+    "platePreview": true
+  },
+  "165-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_165-2W-1H",
+    "collection": "165",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 165-2W-1H",
+    "platePreview": true
+  },
+  "165-classic-open-bin-drawer-3w-1h": {
+    "node": "ClassicOpenBinDrawer_165-3W-1H",
+    "collection": "165",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 165-3W-1H",
+    "platePreview": true
+  },
+  "165-classic-open-bin-drawer-4w-1h": {
+    "node": "ClassicOpenBinDrawer_165-4W-1H",
+    "collection": "165",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 165-4W-1H",
+    "platePreview": true
+  },
+  "185-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_185-1W-1H",
+    "collection": "185",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 185-1W-1H",
+    "platePreview": true
+  },
+  "185-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_185-2W-1H",
+    "collection": "185",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 185-2W-1H",
+    "platePreview": true
+  },
+  "185-classic-open-bin-drawer-3w-1h": {
+    "node": "ClassicOpenBinDrawer_185-3W-1H",
+    "collection": "185",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 185-3W-1H",
+    "platePreview": true
+  },
+  "185-classic-open-bin-drawer-4w-1h": {
+    "node": "ClassicOpenBinDrawer_185-4W-1H",
+    "collection": "185",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 185-4W-1H",
+    "platePreview": true
+  },
+  "240-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_240-1W-1H",
+    "collection": "240",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 240-1W-1H",
+    "platePreview": true
+  },
+  "240-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_240-2W-1H",
+    "collection": "240",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 240-2W-1H",
+    "platePreview": true
+  },
+  "240-classic-open-bin-drawer-3w-1h": {
+    "node": "ClassicOpenBinDrawer_240-3W-1H",
+    "collection": "240",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 240-3W-1H",
+    "platePreview": true
+  },
+  "240-classic-open-bin-drawer-4w-1h": {
+    "node": "ClassicOpenBinDrawer_240-4W-1H",
+    "collection": "240",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 240-4W-1H",
+    "platePreview": true
+  },
+  "270-classic-open-bin-drawer-1w-1h": {
+    "node": "ClassicOpenBinDrawer_270-1W-1H",
+    "collection": "270",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 270-1W-1H",
+    "platePreview": true
+  },
+  "270-classic-open-bin-drawer-2w-1h": {
+    "node": "ClassicOpenBinDrawer_270-2W-1H",
+    "collection": "270",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 270-2W-1H",
+    "platePreview": true
+  },
+  "270-classic-open-bin-drawer-3w-1h": {
+    "node": "ClassicOpenBinDrawer_270-3W-1H",
+    "collection": "270",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 270-3W-1H",
+    "platePreview": true
+  },
+  "270-classic-open-bin-drawer-4w-1h": {
+    "node": "ClassicOpenBinDrawer_270-4W-1H",
+    "collection": "270",
+    "type": "Drawer",
+    "label": "Classic Open Bin Drawer 270-4W-1H",
+    "platePreview": true
   }
 }

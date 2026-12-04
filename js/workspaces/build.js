@@ -38,7 +38,7 @@ import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js
 import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
-import { generateManifest, isGridfinity, chipSizeOk, isChips, glassTopOk, GLASS_TOP } from '../generate.js';
+import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassTopOk, GLASS_TOP } from '../generate.js';
 
 /* `const GEN2` at a classic script's top level is a global LEXICAL binding: visible to modules by name, absent from globalThis */
 // eslint-disable-next-line no-undef
@@ -510,12 +510,14 @@ export function mountBuild(stage, ctx) {
     const wasHH = u.hh, wasLabel = G.fills.find((f) => f.id === u.fill)?.label || u.fill;
     // a parts drawer's compartments are work someone did: when the change cannot keep them, the toast says so, Undo in reach
     const lostLayout = !!u.partsLayout && !(to === 'decor' || (to === 'classic' && u.variant === 'chips'));
-    const layoutNote = lostLayout ? ' · its compartment layout went with it' : '';
+    // an Open Bin drawer is Classic's own (retype.js drops it on the way to any other type): say so when it was drawn
+    const lostBin = to !== 'classic' && isOpenBin(+S().length, u);
+    const layoutNote = (lostLayout ? ' · its compartment layout went with it' : '') + (lostBin ? ' · Open Bin drawers are Classic only' : '');
     let ids = [];
     edit((s, Rs) => { const p2 = planRetype(s, Rs, id, to); ids = applyRetype(s, p2); }, 'convert', { gravity: plan.kind !== 'swap' });
     if (plan.kind === 'grow') say(`✓ Now a ${plan.pieces[0].hh / 2}H ${label} · ${plural(label)} come in whole heights, so it grew by ${(plan.pieces[0].hh - wasHH) / 2}H${layoutNote} · Undo puts it back.`);
     else if (plan.kind === 'split') say(`✓ Now ${n(ids.length, label)} stacked (${plan.pieces.map((q) => `${q.hh / 2}H`).join(' + ')})${layoutNote} · Undo puts the ${wasLabel} back.`);
-    else if (lostLayout) say(`✓ Now a ${label}${layoutNote} · Undo puts it back.`);
+    else if (lostLayout || lostBin) say(`✓ Now a ${label}${layoutNote} · Undo puts it back.`);
   }
   function resize(id, dw, dh) {
     const u = S().placed.find((p) => p.id === id); if (!u) return;
@@ -979,10 +981,11 @@ export function mountBuild(stage, ctx) {
          one left out. With Standard the only type left, as on a Classic drawer off the chip size, there is nothing to choose
          and the row is not drawn (Joey, asked the same day whether to show Standard alone: "Keep it hidden"). The lit one is
          the body the stage draws: a variant kept on a size without that body renders, and reads, Standard (the generator's
-         rule). Choosing one opens the drawer, so its body shows (main's rule, ca110f8). */
-      const gfOk = unit.fill === 'decor' && Rs.gridfinityOk(unit), chipOk = chipSizeOk(+s.length, unit);
+         rule). Choosing one opens the drawer, so its body shows (main's rule, ca110f8).
+         Open Bin (2026-12-04) follows Chip's rule: a Classic drawer at 1H only, left out everywhere else, Decor included. */
+      const gfOk = unit.fill === 'decor' && Rs.gridfinityOk(unit), chipOk = chipSizeOk(+s.length, unit), binOk = openBinSizeOk(+s.length, unit);
       const pdOn = unit.fill === 'decor' && !!pd, pdOk = pdOn && pd.sizeOk(unit), parts = pdOn && pd.isParts(unit);
-      const body = isChips(+s.length, unit) ? 'chips' : parts ? 'parts' : gfOk && unit.variant === 'gridfinity' ? 'gridfinity' : 'standard';
+      const body = isChips(+s.length, unit) ? 'chips' : isOpenBin(+s.length, unit) ? 'openBin' : parts ? 'parts' : gfOk && unit.variant === 'gridfinity' ? 'gridfinity' : 'standard';
       const choose = (fn) => () => { openDrawer(unit.id); setUnitOption(unit.id, fn); };
       const types = [
         el('button.seg.sm' + (body === 'standard' ? '.on' : ''), { text: 'Standard', onclick: choose((p) => { delete p.variant; }) }),
@@ -995,6 +998,9 @@ export function mountBuild(stage, ctx) {
         chipOk ? el('button.seg.sm' + (body === 'chips' ? '.on' : ''), { text: 'Chip',
           title: `Holds up to ${G.chips.lanes * G.chips.slotsPerLane[+s.length]} filament sample chips on edge`,
           onclick: choose((p) => { p.variant = 'chips'; }) }) : null,
+        binOk ? el('button.seg.sm' + (body === 'openBin' ? '.on' : ''), { text: 'Open Bin',
+          title: 'Open front above the grip, so small parts sit one reach away',
+          onclick: choose((p) => { p.variant = 'openBin'; }) }) : null,
       ].filter(Boolean);
       if (types.length > 1) insp.appendChild(el('div.row', {}, ['Drawer', el('div.track.mini.seg' + types.length, { role: 'group', 'aria-label': 'Drawer type' }, types)]));
       /* the drawer's insert (2026-11-25): a dropdown, because more inserts are planned (Joey). Only on a plain drawer of

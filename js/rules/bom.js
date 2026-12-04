@@ -21,6 +21,11 @@ export function computeBom(build, GEN2) {
   const chipsOk = (p, len = build.length) => !!p && (p.fill === "classic" || p.fill === "decor") &&
     GEN2.chips.lengths.includes(+len) && p.w === GEN2.chips.width && p.hh / 2 === GEN2.chips.height;
   const isChips = (p, len = build.length) => chipsOk(p, len) && p.variant === "chips";
+  /* Classic Open Bin Drawers (2026-12-04): a CLASSIC unit at 1H carrying variant "openBin". Anywhere else the variant is
+     kept and the standard Classic drawer is billed. */
+  const openBinOk = (p, len = build.length) => !!p && p.fill === "classic" && p.w >= 1 && p.w <= 4 &&
+    GEN2.openBin.lengths.includes(+len) && GEN2.openBin.heights.includes(p.hh / 2);
+  const isOpenBin = (p, len = build.length) => openBinOk(p, len) && p.variant === "openBin";
   function bedSize() {
     if (build.printer === "any") return null;
     if (build.printer === "custom") {
@@ -156,7 +161,8 @@ export function computeBom(build, GEN2) {
         // and so is a chip drawer, in its own style: "Classic Filament Sample Chip Drawer" / "Decor ..."
         const chips = isChips(p, len);
         const drawerLabel = isGridfinity(p, len) ? GEN2.gridfinity.label
-          : chips ? `${p.fill === "classic" ? "Classic" : "Decor"} ${GEN2.chips.label}` : fillDef(p.fill).label;
+          : chips ? `${p.fill === "classic" ? "Classic" : "Decor"} ${GEN2.chips.label}`
+          : isOpenBin(p, len) ? GEN2.openBin.label : fillDef(p.fill).label;
         if (chips) {
           chipDrawers++; chipSlots += GEN2.chips.lanes * GEN2.chips.slotsPerLane[len];
           if (p.fill === "classic") classicChips++;
@@ -240,6 +246,11 @@ export function computeBom(build, GEN2) {
             row.note = `Holds up to ${holds} filament sample chips on edge in two slotted lanes · swaps in for a standard ${size} drawer` +
               (fill === "decor" ? " · closed front: it takes a faceplate and no back cover." : ".");
             row.unreleased = row.unreleased || GEN2.unreleased.includes("chipDrawer");
+          }
+          if (fillLabel === GEN2.openBin.label) {
+            // the same note as the viewer's row: what it is and the swap (the floor is flat: nothing slides out by itself)
+            row.note = `Open front above the grip, so small parts sit one reach away · swaps in for a standard ${size} Classic drawer.`;
+            row.unreleased = row.unreleased || GEN2.unreleased.includes("openBinDrawer");
           }
           return row;
         });

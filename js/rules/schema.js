@@ -399,6 +399,9 @@ export function sanitizeBuild(d, GEN2) {
     /* the chip drawer (2026-11-07, this repo's own): classic OR decor, "chips";
        kept the same way off 1W-0.5H, where the standard drawer is billed */
     if ((u.fill === "classic" || u.fill === "decor") && u.variant === "chips") unit.variant = "chips";
+    /* the Classic Open Bin drawer (2026-12-04): CLASSIC only, "openBin"; kept the same way off 1H, where the standard
+       Classic drawer is billed. There is no Decor one, so on any other fill it is dropped */
+    if (u.fill === "classic" && u.variant === "openBin") unit.variant = "openBin";
     if (u.fill === "cabinet" && Array.isArray(u.interior) && u.interior.length) {
       // compartment coords are FULL 1H rows within the shell; any invalid
       // compartment discards the whole interior (falls back to simple mode)

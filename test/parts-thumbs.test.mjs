@@ -30,9 +30,10 @@ function allRows() {
   const out = new Map();
   const bill = (mount, length, w, h, kind, { faceStyle = 'edgelabel', handleStyle = 'deco', feet = 'tpu', doorStyle = 'essential', hinge = 'left' } = {}) => {
     // 'chips-classic' / 'chips-decor' (2026-11-07): the chip drawer variant on either fill, which also bills the chip's own row
+    // 'openBin' (2026-12-04): the Classic Open Bin drawer variant, a classic unit
     const chips = kind.startsWith('chips-');
-    const unit = { id: 1, x: 0, y: 2, w, hh: h * 2, fill: kind === 'gridfinity' ? 'decor' : chips ? kind.slice(6) : kind, closure: 'magnet',
-      ...(kind === 'gridfinity' ? { variant: 'gridfinity' } : chips ? { variant: 'chips' } : {}), ...(kind === 'shelf' ? { lip: 'both' } : {}),
+    const unit = { id: 1, x: 0, y: 2, w, hh: h * 2, fill: kind === 'gridfinity' ? 'decor' : chips ? kind.slice(6) : kind === 'openBin' ? 'classic' : kind, closure: 'magnet',
+      ...(kind === 'gridfinity' ? { variant: 'gridfinity' } : chips ? { variant: 'chips' } : kind === 'openBin' ? { variant: 'openBin' } : {}), ...(kind === 'shelf' ? { lip: 'both' } : {}),
       ...(kind === 'cabinet' ? { hinge } : {}) };
     const b = { mount, length, fill: unit.fill, faceStyle, handleStyle, doorStyle, feet, backCover: true, sideCovers: true, gridH: 14, gridW: 5, nextId: 50,
       placed: [unit, { id: 2, x: w, y: 2, w: 1, hh: 2, fill: 'decor' }] };   // a second bottom case: the foot rails
@@ -44,6 +45,7 @@ function allRows() {
     if (mount === 'tabletop' && len.noTabletop) continue;
     for (const kind of ['decor', 'classic', 'shelf', 'gridfinity']) for (const w of W) for (const h of H) bill(mount, len.id, w, h, kind);
     for (const kind of ['chips-classic', 'chips-decor']) bill(mount, len.id, 1, 0.5, kind);   // the only size a chip drawer comes in
+    for (const w of W) bill(mount, len.id, w, 1, 'openBin');   // an Open Bin drawer is 1H, every width (the 59's cap applies)
     for (const faceStyle of GEN2.faceplateStyles.map((s) => s.id)) for (const handleStyle of GEN2.handleStyles.map((s) => s.id)) for (const feet of ['tpu', 'adhesive']) bill(mount, len.id, 2, 1, 'decor', { faceStyle, handleStyle, feet });
   }
   for (const faceStyle of GEN2.faceplateStyles.map((s) => s.id)) for (const w of W) for (const h of H) bill('tabletop', 185, w, h, 'decor', { faceStyle });

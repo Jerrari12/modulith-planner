@@ -666,6 +666,20 @@ const GEN2 = {
     titles: 35,
   },
 
+  /* Classic Open Bin Drawers (v2612, 2026-12-04; Joey: "we also need to get them into the catalog and planner"). A Classic
+     drawer whose front is opened up above the moulded grip, so small parts sit one reach away; the floor is FLAT. Same
+     envelope as the standard Classic drawer of the same size (GLB overlay 2026-12-04: identical to 0.05 mm), so it swaps
+     in for one, and the unit is otherwise a standard Classic 1H drawer: case, back, magnet insert and stoppers billed as
+     ever. A CLASSIC unit only carries `variant: "openBin"` (there is no Decor one: a retype to Decor drops it); the
+     field's ABSENCE is the standard drawer. 1H only, 1W-4W (the 59's 2W cap applies): anywhere else the variant is kept
+     and the standard drawer is billed (the Gridfinity rule). Released: the six MODULITH pages are live.
+     ⚠ Mirrored as OPEN_BIN in the viewer's generate.js - keep the two in step. */
+  openBin: {
+    lengths: [59, 115, 165, 185, 240, 270],
+    heights: [1],
+    label: "Classic Open Bin Drawer",
+  },
+
   /* Gridfinity Decor drawers (v2609, 2026-09-18). A Decor drawer with a 42 mm
      Gridfinity grid in its floor, a half-grid channel down the right side, four
      optional 6x2 mm magnet slots per full cell and a tear-away front, on the SAME
@@ -963,6 +977,15 @@ const LINK_OVERRIDES = {
   "MODULITH 270 Classic Filament Sample Chip Drawers": { p: "https://www.printables.com/model/1907129-modulith-270-classic-filament-sample-chip-drawers", t: "https://than.gs/m/1654510", c: "https://cults3d.com/en/3d-model/tool/modulith-270-classic-filament-sample-chip-drawers" },
   "MODULITH 270 Decor Filament Sample Chip Drawers":   { p: "https://www.printables.com/model/1907133-modulith-270-decor-filament-sample-chip-drawers", t: "https://than.gs/m/1654511", c: "https://cults3d.com/en/3d-model/tool/modulith-270-decor-filament-sample-chip-drawers" },
 
+  // ---- Classic Open Bin Drawers (v2612) - one MODULITH page per length, all live by 2026-12-04 on Printables, Thangs
+  //      and Cults 3D. ----
+  "MODULITH 59 Classic Open Bin Drawers":  { p: "https://www.printables.com/model/1940646-modulith-59-classic-open-bin-drawers", t: "https://than.gs/m/1673067", c: "https://cults3d.com/en/3d-model/tool/modulith-59-classic-open-bin-drawers" },
+  "MODULITH 115 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940653-modulith-115-classic-open-bin-drawers", t: "https://than.gs/m/1673069", c: "https://cults3d.com/en/3d-model/tool/modulith-115-classic-open-bin-drawers" },
+  "MODULITH 165 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940655-modulith-165-classic-open-bin-drawers", t: "https://than.gs/m/1673070", c: "https://cults3d.com/en/3d-model/tool/modulith-165-classic-open-bin-drawers" },
+  "MODULITH 185 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940596-modulith-185-classic-open-bin-drawers", t: "https://than.gs/m/1672784", c: "https://cults3d.com/en/3d-model/tool/modulith-185-classic-open-bin-drawers" },
+  "MODULITH 240 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940657-modulith-240-classic-open-bin-drawers", t: "https://than.gs/m/1673075", c: "https://cults3d.com/en/3d-model/tool/modulith-240-classic-open-bin-drawers" },
+  "MODULITH 270 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940658-modulith-270-classic-open-bin-drawers", t: "https://than.gs/m/1673080", c: "https://cults3d.com/en/3d-model/tool/modulith-270-classic-open-bin-drawers" },
+
   // ---- The Glass Top Coffee Station Kit: its Glass Top Cover and K-cup Insert rows funnel here ----
   "MODULITH Glass Top Coffee Station Kit 240": { p: "https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240" },
 
@@ -1130,6 +1153,8 @@ const COLLECTION_RULES = [
   // collection, twelve in all, each carrying the chip too (Joey 2026-11-07:
   // "page per style per length"); its title is the key.
   [/^GEN2 (\d+)-.+ (Classic|Decor) Filament Sample Chip Drawer$/, (m) => `MODULITH ${m[1]} ${m[2]} Filament Sample Chip Drawers`],
+  // the Classic Open Bin drawers (2026-12-04): one MODULITH page per length, BEFORE the Classic rule for the same reason
+  [/^GEN2 (\d+)-.+ Classic Open Bin Drawer$/, (m) => `MODULITH ${m[1]} Classic Open Bin Drawers`],
   [/^GEN2 (\d+)-.+ Classic Drawer$/,    (m) => `GEN2 ${m[1]} Classic Drawers - All`],
   // ⚠ BEFORE the Decor rule: "GEN2 185-2W-1H Gridfinity Decor Drawer" also ends
   // in " Decor Drawer", and would link the standard Decor page. The key is the
@@ -1682,6 +1707,9 @@ function partImage(name, variant) {
   // style in the name, dots dropped; the chip is universal, one render
   const cd = name.match(/^GEN2 (\d+)-(.+) (Classic|Decor) Filament Sample Chip Drawer$/);
   if (cd) return "img/parts/" + cd[1] + "/" + cd[3] + " Filament Sample Chip Drawer " + cd[1] + "-" + cd[2].replace(/\./g, "") + ".png";
+  // Classic Open Bin Drawers (2026-12-04), the same scheme: per length, dots dropped
+  const ob = name.match(/^GEN2 (\d+)-(.+) Classic Open Bin Drawer$/);
+  if (ob) return "img/parts/" + ob[1] + "/Classic Open Bin Drawer " + ob[1] + "-" + ob[2].replace(/\./g, "") + ".png";
   if (name === "GEN2 Filament Sample Chip") return "img/parts/Filament Sample Chip.png";
   if (name === "GEN2 Filament Sample Chip Title Pieces") return "img/parts/Filament Sample Chip Title Pieces.png";
   // Cabinet doors and door hardware (2026-11-20): universal, so one FLAT render

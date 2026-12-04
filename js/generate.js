@@ -279,6 +279,21 @@ export const chipSizeOk = (L, u) =>
   !!u && (u.fill === 'classic' || u.fill === 'decor') && CHIPS.lengths.includes(+L) && u.w === 1 && u.hh === 1;
 export const isChips = (L, u) => chipSizeOk(L, u) && u.variant === 'chips';
 
+/* ---- Classic Open Bin Drawers (v2612, 2026-12-04) ---------------------------
+   A per-unit VARIANT of the CLASSIC drawer only, the chip rule's shape: `u.variant === 'openBin'`, its ABSENCE is the
+   standard drawer. The front is opened up above the moulded grip, so small parts sit one reach away; the floor is flat.
+   The envelope is the standard Classic drawer's (GLB overlay 2026-12-04: all 22 identical to 0.05 mm), so it lands on
+   that drawer's pose, and everything else about the unit (case, back, magnet insert, stoppers) is the standard Classic
+   1H drawer's. 1H only, 1W-4W (the 59 caps at 2W): a value on any other unit is KEPT and renders the standard drawer.
+   ⚠ Mirrored by the planner (`GEN2.openBin` in data.js). Keep both in step. */
+export const OPEN_BIN = {
+  lengths: [59, 115, 165, 185, 240, 270],
+  hh: [2],
+};
+export const openBinSizeOk = (L, u) =>
+  !!u && u.fill === 'classic' && OPEN_BIN.lengths.includes(+L) && OPEN_BIN.hh.includes(u.hh) && u.w >= 1 && u.w <= 4;
+export const isOpenBin = (L, u) => openBinSizeOk(L, u) && u.variant === 'openBin';
+
 // Shared-hardware pages (same for every collection). Per-length pages live in
 // LINKS_BY_LEN below. All URLs mirror the planner's verified LINK_OVERRIDES
 // (js/catalog/data.js is the source of truth since 2026-10-29 - the old planner's
@@ -638,6 +653,16 @@ const LINKS_BY_LEN = {
     240: { p: 'https://www.printables.com/model/1347927-modulith-240-decor-filament-sample-chip-drawers', t: 'https://than.gs/m/1378535', c: 'https://cults3d.com/en/3d-model/tool/modulith-240-decor-filament-sample-chip-drawers' },
     270: { p: 'https://www.printables.com/model/1907133-modulith-270-decor-filament-sample-chip-drawers', t: 'https://than.gs/m/1654511', c: 'https://cults3d.com/en/3d-model/tool/modulith-270-decor-filament-sample-chip-drawers' },
   },
+  /* Classic Open Bin Drawers (2026-12-04): `MODULITH <L> Classic Open Bin Drawers`, one page per collection, live,
+     mirroring the planner's LINK_OVERRIDES; NO fallback, as for the chips. */
+  openBin: {
+    59:  { p: 'https://www.printables.com/model/1940646-modulith-59-classic-open-bin-drawers', t: 'https://than.gs/m/1673067', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-classic-open-bin-drawers' },
+    115: { p: 'https://www.printables.com/model/1940653-modulith-115-classic-open-bin-drawers', t: 'https://than.gs/m/1673069', c: 'https://cults3d.com/en/3d-model/tool/modulith-115-classic-open-bin-drawers' },
+    165: { p: 'https://www.printables.com/model/1940655-modulith-165-classic-open-bin-drawers', t: 'https://than.gs/m/1673070', c: 'https://cults3d.com/en/3d-model/tool/modulith-165-classic-open-bin-drawers' },
+    185: { p: 'https://www.printables.com/model/1940596-modulith-185-classic-open-bin-drawers', t: 'https://than.gs/m/1672784', c: 'https://cults3d.com/en/3d-model/tool/modulith-185-classic-open-bin-drawers' },
+    240: { p: 'https://www.printables.com/model/1940657-modulith-240-classic-open-bin-drawers', t: 'https://than.gs/m/1673075', c: 'https://cults3d.com/en/3d-model/tool/modulith-240-classic-open-bin-drawers' },
+    270: { p: 'https://www.printables.com/model/1940658-modulith-270-classic-open-bin-drawers', t: 'https://than.gs/m/1673080', c: 'https://cults3d.com/en/3d-model/tool/modulith-270-classic-open-bin-drawers' },
+  },
   classic: { // Thangs pages mirrored from the planner 2026-07-12 (240 new); the 59 page since 2026-11-18.
              // `c:` on 115 and 270 since 2026-12-02, when their old GEN2 Cults pages were updated in place
              // to the MODULITH sets (same Cults ids, so the old addresses).
@@ -945,6 +970,7 @@ export function generateManifest(build, opts = {}) {
     gridfinity: LINKS_BY_LEN.gridfinity[L] || null,     // no fallback - see the table
     chipsClassic: LINKS_BY_LEN.chipsClassic[L] || null, // no fallback - see the table
     chipsDecor:   LINKS_BY_LEN.chipsDecor[L] || null,   // no fallback - see the table
+    openBin:      LINKS_BY_LEN.openBin[L] || null,      // no fallback - see the table
     classic: LINKS_BY_LEN.classic[L] || LINKS_BY_LEN.classic[185],
     covers:  LINKS_BY_LEN.covers[L] || LINKS_BY_LEN.covers[185],
     fr:      LINKS_BY_LEN.fr[L] || LINKS_BY_LEN.fr[185],
@@ -2619,8 +2645,11 @@ export function generateManifest(build, opts = {}) {
     // a chip drawer (either fill, 1W-0.5H): the same pose too, and the Decor one's
     // closed front leaves no opening for a back cover
     const chips = isChips(L, u);
+    // a Classic Open Bin drawer (Classic 1H only): the standard Classic drawer's envelope and pose, its front opened up
+    const openBin = isOpenBin(L, u);
     const hasBc = bcOn && !grid && !chips;
     const drwNode = chips ? `${isClassic ? 'Classic' : 'Decor'}ChipDrawer_${L}-${u.w}W-${H}H`
+      : openBin ? `ClassicOpenBinDrawer_${L}-${u.w}W-${H}H`
       : isClassic ? `ClassicDrawer_${L}-${u.w}W-${H}H`
       : grid ? `GridfinityDecorDrawer_${L}-${u.w}W-${H}H` : `DecorDrawer_${L}-${u.w}W-${H}H`;
     // `owner` names the planner unit, like the drawer's magnet clip: the identify
@@ -2638,6 +2667,10 @@ export function generateManifest(build, opts = {}) {
         `Holds up to ${holds} filament sample chips on edge in two slotted lanes · swaps in for a standard ${u.w}W-${u.hh / 2}H drawer` +
         (isClassic ? '.' : ' · closed front: it takes a faceplate and no back cover.') +
         (page ? '' : ' Not published yet · the model is coming soon.'));
+    } else if (openBin) {
+      add(drwNode, `Classic Open Bin Drawer ${L}-${u.w}W-${H}H`, 'Drawer', links.openBin, 1, false, false, null,
+        `Open front above the grip, so small parts sit one reach away · swaps in for a standard ${u.w}W-${u.hh / 2}H Classic drawer.` +
+        (links.openBin ? '' : ' Not published yet · the model is coming soon.'));
     } else {
       add(drwNode, `${isClassic ? 'Classic' : 'Decor'} Drawer ${L}-${u.w}W-${H}H`, 'Drawer', isClassic ? links.classic : links.decor);
     }
@@ -3242,6 +3275,8 @@ function imgFor(node, type) {
   // Filament Sample Chip Drawers (2026-11-07): the parts list's names, flat like the Gridfinity set; the chip is universal
   if ((m = node.match(/^(Classic|Decor)ChipDrawer_(\d+)-(\d)W-(\w+)H$/))) return `img/parts/${m[1]} Filament Sample Chip Drawer ${m[2]}-${m[3]}W-${m[4]}H.png`;
   if (node === 'FilamentChip') return 'img/parts/Filament Sample Chip.png';
+  // Classic Open Bin Drawers (2026-12-04): the parts list's names, flat like the chip set
+  if ((m = node.match(/^ClassicOpenBinDrawer_(\d+)-(\d)W-(\w+)H$/))) return `img/parts/Classic Open Bin Drawer ${m[1]}-${m[2]}W-${m[3]}H.png`;
   // classic drawers: per-length renders for all six lengths (2026-07-11 batch)
   if ((m = node.match(/^ClassicDrawer_(\d+)-(\d)W-(\w+)H$/))) return `img/parts/Classic Drawer ${m[1]}-${m[2]}W-${m[3]}H.png`;
   // covers + foot rails (2026-07-10 batch, all six lengths): the render files
@@ -3618,6 +3653,15 @@ function previewProbe(slug) {
     if (!chipSizeOk(L, { fill, w, hh })) return un('Filament Sample Chip Drawers are 1W-0.5H, in every collection.');
     return { build: { mount: 'wall', length: L, gridH: hh / 2, placed: [{ ...unit(w, hh, fill), variant: 'chips' }] },
              pick: { type: 'Drawer', prefix: `${fill === 'classic' ? 'Classic' : 'Decor'}ChipDrawer_` } };
+  }
+  /* Classic Open Bin Drawers (v2612, 2026-12-04; site slugs `<L>-classic-open-bin-drawer-<w>w-1h`, 22 of them). The
+     chip arm's shape: a Classic unit wearing `variant: 'openBin'`, picked by 'Drawer' plus the body's node PREFIX, since
+     off 1H the generator keeps the variant and draws the standard Classic drawer. */
+  if ((m = s.match(new RegExp(`^(\\d+)-classic-open-bin-drawer-([1-4])w-${H}h$`)))) {
+    const L = +m[1], w = +m[2], hh = H_FROM_SLUG[m[3]];
+    if (!openBinSizeOk(L, { fill: 'classic', w, hh })) return un('Classic Open Bin Drawers are 1H, 1W to 4W, in every collection.');
+    return { build: { mount: 'wall', length: L, gridH: hh / 2, placed: [{ ...unit(w, hh, 'classic'), variant: 'openBin' }] },
+             pick: { type: 'Drawer', prefix: 'ClassicOpenBinDrawer_' } };
   }
   if ((m = s.match(/^(\d+)-cover-(lower|upper)-([12])w$/)))
     return { build: one(+m[1], +m[3], 2), pick: { type: m[2] === 'lower' ? 'CoverL' : 'CoverU' } };

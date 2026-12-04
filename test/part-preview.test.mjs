@@ -91,7 +91,8 @@ test('every production slug is accounted for — resolved or intentionally unsup
   // 2026-11-23: +96 cabinet doors (621 → 717; 108 → 12), 48 Essential and 48 Chevron, both hands, picked out of a
   // one-cabinet probe; the 6 hardware parts stay unsupported
   // 2026-11-24: +6 cabinet door hardware (717 → 723; 12 → 6), the two hinges, two latches and two knobs, out of the same probe
-  assert.equal(supported, 723, 'supported preview count');
+  // 2026-12-04: +22 Classic Open Bin Drawers (723 → 745), 1H, 1W-4W (the 59 1W-2W); GLBs in every collection pool
+  assert.equal(supported, 745, 'supported preview count');
   assert.equal(unsupported, 6, 'intentionally-unsupported (59-3W/4W extenders + 2 no-GLB hardware + the chip + its title pieces)');
 });
 
@@ -467,7 +468,8 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // + 96 cabinet doors (face down, the door's own pose; 2026-11-23)
   // + 2 hinges and 2 latches (their release STLs' layout; 2026-11-25)
   // + 2 knobs (on their side, as their release STLs lie; 2026-11-27)
-  assert.equal(caps.filter(r => r.part.platePreview).length, 716, 'plate-capable slug count');
+  // + 22 Classic Open Bin drawers (floor-down as exported, the standard Classic drawer's pose; 2026-12-04)
+  assert.equal(caps.filter(r => r.part.platePreview).length, 738, 'plate-capable slug count');
 
   // sweep EVERY plate-capable slug's plate boot (not just samples): the bare
   // print JOB (one body, or every member of a handed set), rotations matching
