@@ -37,6 +37,7 @@ import { layoutRules } from '../rules/layout.js';
 import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js';   // hand-written: layout.js is generated from the old planner
 import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
+import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, glassTopOk, GLASS_TOP } from '../generate.js';
 
@@ -587,8 +588,10 @@ export function mountBuild(stage, ctx) {
     if (misfits.length) out.push({ kind: 'printer', sev: 'hard', ids: misfits.map((p) => p.id), title: `${n(misfits.length, 'unit')} won’t print on the selected printer.`, text: [...new Set(misfits.map(sizeOf))].join(', ') + '.' });
     const ghosts = s.placed.filter((p) => !Rs.sizeExists(p.w, p.hh / 2, p.fill));
     if (ghosts.length) out.push({ kind: 'lineup', sev: 'hard', ids: ghosts.map((p) => p.id), title: `${n(ghosts.length, 'unit')} not in the ${s.length} collection.`, text: [...new Set(ghosts.map(sizeOf))].join(', ') + ' · swap them for available sizes or pick another length.' });
-    const bows = Rs.bowRisks();
-    if (bows.size) out.push({ kind: 'bow', sev: 'soft', ids: [...bows], title: `${n(bows.size, 'wide case')} may bow under load.`, text: 'A narrower case loads the interior of a wider one, away from its end walls. To stiffen it: match widths, align the narrower case to an end, or support the full span.' });
+    /* WHERE IT MAY FLEX (2026-12-03, js/rules/flex.js; replaces the old bow warning, which missed Allan's two 1W on a 2W): a
+       CAUTION - the layout is valid and the status says so; the stressed edge wears a mark on both views, with the advice */
+    const flex = flexRisks(s);
+    if (flex.length) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, title: `${n(flex.length, 'case')} may flex under heavy load.`, text: flexAdvice(s) });
     const untiled = s.placed.filter((p) => { const f = Rs.interiorFill(p); return f && !f.complete; });
     if (untiled.length) { const cells = untiled.reduce((k, p) => k + Rs.interiorCellsLeft(p), 0); out.push({ kind: 'cabinet', sev: 'hard', ids: untiled.map((p) => p.id), title: `${n(untiled.length, 'cabinet')} with an unfinished interior.`, text: `Fill the whole cabinet (${n(cells, 'cell')} left).` }); }
     const low = Rs.wallTopHalfHeight();
@@ -600,7 +603,9 @@ export function mountBuild(stage, ctx) {
     if (st.stageErrors && st.stageErrors.length && !out.some((i) => i.sev === 'hard')) out.push({ kind: 'stage', sev: 'hard', ids: [], title: '3D can’t show this layout yet.', text: st.stageErrors.join(' · ') });
     return out;
   }
-  const flaggedIds = (list) => new Set(list.filter((i) => i.sev !== 'guide').flatMap((i) => i.ids));
+  const flaggedIds = (list) => new Set(list.filter((i) => i.sev !== 'guide' && i.sev !== 'caution').flatMap((i) => i.ids));   // a caution marks an edge, not the unit (flexMarks)
+  /* the flex caution's marks for the stage: each wall position as a fraction of the case's width */
+  const flexMarks = (list) => (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean);
 
   /* ---------------- library ---------------- */
   const lib = el('aside.glass', { id: 'ws-lib', 'aria-label': 'Library' });
@@ -1058,7 +1063,7 @@ export function mountBuild(stage, ctx) {
     state: S, colors: () => ({ ...colors }), armed: () => st.armed ? armedSize() : null, selected: () => st.selId,
     // the hatched cells: an unfinished tabletop top always; the empty slots under (or above) a case only as a DRAG preview
     // (Joey, 2026-10-25: after settling no floating gap should remain, so the voids are not a standing warning)
-    flagged: () => flaggedIds(issues()), deficit: (dragging) => [...(S().mount === 'tabletop' ? R().tabletopCompletion().cells : []), ...(dragging ? openCells(S(), R()) : [])],
+    flagged: () => flaggedIds(issues()), flex: () => (issues().find((i) => i.kind === 'flex') || null), deficit: (dragging) => [...(S().mount === 'tabletop' ? R().tabletopCompletion().cells : []), ...(dragging ? openCells(S(), R()) : [])],
     canPlace: (x, y, w, hh, id) => R().canPlace(x, y, w, hh, id), labelOf: (u) => u.label || '',
     // the redesign: the board shows the SAME "+" spots as the 3D view, a drag is judged by the same calculation (past
     // the build's edges within the cap), and the margin either side is the room the cap leaves (3 columns, or the armed width if wider)
@@ -1094,9 +1099,11 @@ export function mountBuild(stage, ctx) {
   const SECTION_WHY = { tabletop: 'its own top covers, foot rails and feet', wall: 'its own wall brackets', 'under-table': 'its own under-table rails' };
   function renderDock() {
     if (editing()) { pd.renderDock(dock); return; }   // compartments, weight, print size, Done (M2)
-    const list = issues(); const k = list.length; const secs = sectionCount();
+    const list = issues(); const k = list.filter((i) => i.sev !== 'caution').length; const secs = sectionCount();
+    // a caution leaves the layout valid (2026-12-03): the pill says so, with the caution beside it, and opens the same card
+    const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : ''), { title: k ? 'Open the issue card' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid']),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
+      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut', { text: `· ${c} may flex` }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
@@ -1111,11 +1118,11 @@ export function mountBuild(stage, ctx) {
     hideHint();   // its Fill all may be under the bubble and is about to be rebuilt
     if (editing() || !st.issuesOpen || !list.length) { card.hidden = true; st.issuesOpen = st.issuesOpen && list.length > 0 && !editing(); return; }
     card.hidden = false;
-    const hard = list.filter((i) => i.sev !== 'guide').length;
+    const hard = list.filter((i) => i.sev !== 'guide' && i.sev !== 'caution').length;
     // Fill all (the empty slots) takes the hover hint; the other fixes keep their one-line text
     const fixBtn = (i) => i.kind === 'gaps' ? attachHint(el('button.key.sm.strong', { text: i.fix.label, title: 'A 1W case in every red slot at once · one Undo takes them out again', onclick: i.fix.run }), HINTS.fill, card) : el('button.key.sm.strong', { text: i.fix.label, onclick: i.fix.run });
     card.replaceChildren(
-      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
+      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? 'Layout valid · worth knowing' : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
       ...list.map((i) => el('div.issue.' + i.sev, {}, [el('div.itext', {}, [el('b', { text: i.title + ' ' }), i.text]), el('div.iact', {}, [
         i.ids.length ? el('button.key.sm', { text: 'Show me', onclick: () => { const id = i.ids[showIdx++ % i.ids.length]; select(id); } }) : null,
         i.fix ? fixBtn(i) : null,
@@ -1125,6 +1132,16 @@ export function mountBuild(stage, ctx) {
   /* the touch path's confirmation (Astra: preview and confirm without a panel covering the target): a chip above the dock */
   const choice = el('div.glass', { id: 'ws-choice', role: 'status', hidden: true });
   root.appendChild(choice);
+  /* the flex note (2026-12-03): the pointer on a case the flex caution marks shows why and what helps; a touch gets the
+     same words from the status pill's card and the case's own inspector */
+  const flexNote = el('div.glass', { id: 'ws-flexnote', role: 'status', hidden: true });
+  root.appendChild(flexNote);
+  function showFlexNote(id) {
+    const i = id == null ? null : issues().find((x) => x.kind === 'flex' && x.ids.includes(id));
+    if (!i || st.chosen) { flexNote.hidden = true; return; }
+    flexNote.replaceChildren(el('b', { text: 'May flex under heavy load · ' }), i.text);
+    flexNote.hidden = false;
+  }
   function renderChoice() {
     const sp = st.chosen;
     if (!sp) { choice.hidden = true; choice.classList.remove('no'); return; }
@@ -1170,9 +1187,13 @@ export function mountBuild(stage, ctx) {
   /* ---------------- the overlays on the stage ---------------- */
   function renderOverlays() {
     const s = S();
-    if (editing()) { stage.setFlags([]); stage.setEraser(null); stage.setSpots(null); stage.setDrag(null); return; }   // the editor owns the stage (M2)
+    if (editing()) { stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setEraser(null); stage.setSpots(null); stage.setDrag(null); return; }   // the editor owns the stage (M2)
     const show3d = st.view !== '2d';
-    stage.setFlags(show3d ? [...flaggedIds(issues())] : []);
+    const iss = issues(), marks = show3d ? flexMarks(iss) : [];
+    stage.setFlags(show3d ? [...flaggedIds(iss)] : []);
+    stage.setFlexMarks(marks);
+    stage.watchHover(marks.length > 0);   // the flex note follows the pointer onto a marked case (onHover below)
+    if (!marks.length) showFlexNote(null);
     stage.setEraser(show3d && st.eraser ? (id) => removeUnit(id) : null);
     if (!show3d || st.eraser) { stage.setSpots(null); stage.setDrag(null); return; }
     // a reason chip belongs to the spots being replaced: a rebuild closes it (a touch choice is closed by setSpots itself)
@@ -1272,6 +1293,7 @@ export function mountBuild(stage, ctx) {
   if (new URLSearchParams(location.search).get('debug')) window.__GEN2_BUILD__ = { addSpots, placeAt, moveTo, moveCheck, placementSpots, refusedSpots, removeUnit, issues };   // the e2e suite reads the spots and places through them
 
   return {
+    onHover(unitId) { if (!unmounting && !editing()) showFlexNote(unitId); },   // the flex note (stage.watchHover is on only while a case is marked)
     onSelect(sel) {
       if (syncing || unmounting || editing()) return;   // the rebuild's own deselect (the selection comes back right after), or the unmount's (the memo keeps it); the editor's taps are its own
       const before = st.selId;
@@ -1300,7 +1322,7 @@ export function mountBuild(stage, ctx) {
       unmounting = true;
       ac.abort(); unsub();
       if (pd) pd.destroy();   // leaves edit mode, puts the Decor drawer GLBs back
-      stage.setSpots(null); stage.setFlags([]); stage.setDrag(null); stage.setEraser(null); stage.cancelDrag(); stage.unpeek(); stage.clearSpotChoice();
+      stage.setSpots(null); stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setDrag(null); stage.setEraser(null); stage.cancelDrag(); stage.unpeek(); stage.clearSpotChoice();
       stage.setSelected(null); stage.setSafeArea(null);
       document.documentElement.classList.remove('ws-2d');
       if (phone) phone.destroy();

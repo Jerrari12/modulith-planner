@@ -9407,6 +9407,46 @@ test('Build: the Type row turns a 0.5H drawer into a 1H shelf and a 4H cabinet i
   await ctx.close();
 });
 
+/* WHERE A BUILD MAY FLEX (Joey 2026-12-03 after Allan's report, js/rules/flex.js; test/flex.test.mjs has the rule): two 1W
+   on a 2W of a tabletop build is a caution, not an issue - the pill still says Layout valid, beside "may flex"; the loaded
+   edge is marked on the 3D stage and the 2D board, and a pointer on the case shows the advice. His fix, the 2W on top, is
+   clean. */
+test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout valid, marked on both views; the 2W on top is clean', async () => {
+  const rec = (placed, id) => ({ mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 2, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: id,
+    placed: placed.map(([uid, x, y, w]) => ({ id: uid, x, y, w, hh: 2, fill: 'classic', shelves: 0 })) });
+  const b64 = (r) => Buffer.from(JSON.stringify(r), 'utf8').toString('base64');
+  const allan = rec([[1, 0, 2, 1], [2, 1, 2, 1], [3, 0, 4, 2], [4, 0, 6, 1], [5, 1, 6, 1]], 'e2eflex00001');
+  const { ctx, page, errors } = await open('build', { query: `#build=${b64(allan)}` });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await page.waitForFunction(() => /^Layout valid\s*· 1 may flex$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
+    .catch(async () => assert.fail('the pill: ' + await page.locator('#ws-dock .status').textContent()));
+  assert.equal(await page.locator('#ws-dock .status.issue').count(), 0, 'a caution is not an issue');
+  // the pointer on the 2W (unit 3) shows the advice
+  const at = await page.evaluate(() => window.__GEN2_VIEWER__.unitScreen(3));
+  await page.mouse.move(at.x, at.y);
+  await page.waitForSelector('#ws-flexnote:not([hidden])', { timeout: 15_000 }).catch(() => assert.fail('no flex note on hover'));
+  assert.match(await page.locator('#ws-flexnote').textContent(), /narrower units \(more walls\) at the bottom/);
+  // the card opens from the pill with its own header
+  await page.locator('#ws-dock .status').click();
+  assert.equal(await page.locator('#ws-issues .ihead b').textContent(), 'Layout valid · worth knowing');
+  await page.locator('#ws-issues .ihead .x').click();
+  // the 2D board: the 2W's top edge and one arrow at its middle wall
+  await page.locator('#ws button', { hasText: /^2D$/ }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-unit[data-id="3"] .b-flex').length === 2, null, { timeout: 15_000 })
+    .catch(async () => assert.fail('board marks: ' + await page.locator('#ws-board .b-flex').count()));
+  assert.match(await page.locator('#ws-board .b-unit[data-id="3"] > title').textContent(), /^May flex under heavy load/);
+  await ctx.close();
+  // his fix: the 2W on top, the 1W pairs below - Layout valid and nothing else
+  const fixed = rec([[3, 0, 2, 2], [1, 0, 4, 1], [2, 1, 4, 1], [4, 0, 6, 1], [5, 1, 6, 1]], 'e2eflex00002');
+  const o2 = await open('build', { query: `#build=${b64(fixed)}` });
+  await o2.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await o2.page.waitForFunction(() => (document.querySelector('#ws-dock .status')?.textContent || '') === 'Layout valid', null, { timeout: 30_000 })
+    .catch(async () => assert.fail('the fixed build\'s pill: ' + await o2.page.locator('#ws-dock .status').textContent()));
+  assert.deepEqual(clean([...errors, ...o2.errors]), []);
+  await o2.ctx.close();
+});
+
 /* THE CHIP DRAWER (2026-11-07, the Filament Sample Chip Drawers, v2611): the inspector's drawer type offers Chip on a 1W-0.5H
    drawer of either style and leaves it out on any other size (Joey 2026-11-23: "can chip only show as an option when it's
    for a drawer that fits chips"); Gridfinity is Decor's alone, so a Classic drawer off the chip size has no drawer-type row

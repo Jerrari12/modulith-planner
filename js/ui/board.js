@@ -12,7 +12,7 @@ import { el } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (name, attrs = {}, parent = null) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
 
-/* opts: { state(), colors(), armed() -> { w, hh } | null, flagged() -> Set<id>, deficit() -> [{x,y}], selected() -> id|null,
+/* opts: { state(), colors(), armed() -> { w, hh } | null, flagged() -> Set<id>, flex() -> { marks: [{ id, side, at }], text } | null, deficit() -> [{x,y}], selected() -> id|null,
           spots() -> [{ x, y }] the armed size's "+" spots, margin() -> columns of room each side,
           canMove(id, x, y) -> { ok, y } (y: where gravity settles it - the ghost is drawn there), topRoom() -> half-rows
           drawn above the grid so a unit taller than the headroom can be dragged on top, sections() -> separate runs,
@@ -109,7 +109,7 @@ export function board(opts) {
     // the tabletop deficit: hatched cells (the Dock's "one area left to fill" says the same)
     for (const d of opts.deficit(!!drag)) svgEl('rect', { x: px(d.x) + 2, y: py(d.y) + 2, width: cell - 4, height: half() - 4, rx: 3, class: 'b-deficit', fill: 'url(#b-hatch)' }, svg);
     // the units
-    const sel = opts.selected(), flagged = opts.flagged();
+    const sel = opts.selected(), flagged = opts.flagged(), flex = opts.flex ? opts.flex() : null;   // flex: the caution { marks, text } (2026-12-03)
     for (const u of st.placed) {
       const isSel = u.id === sel, isDrag = drag && drag.id === u.id && drag.moved;
       const ug = svgEl('g', { class: 'b-unit' + (isSel ? ' sel' : '') + (isDrag ? ' dragging' : ''), 'data-id': u.id }, svg);
@@ -132,6 +132,16 @@ export function board(opts) {
         const bx = x + w - 2, by = y + 2;
         svgEl('circle', { cx: bx, cy: by, r: 9, class: 'b-flag-dot' }, ug);
         svgEl('text', { x: bx, y: by + 4, class: 'b-flag-txt', 'text-anchor': 'middle' }, ug).textContent = '!';
+      }
+      /* the flex caution (2026-12-03, js/rules/flex.js): the loaded edge dashed amber, a tick where each wall beyond presses
+         on the span, and the advice as the case's hover title */
+      const fm = flex && flex.marks.find((m) => m.id === u.id);
+      if (fm) {
+        const ey = fm.side === 'bottom' ? y + h + 1 : y - 1, d = fm.side === 'bottom' ? -1 : 1, t = Math.max(6, Math.min(12, h * 0.3));
+        svgEl('path', { d: `M${x} ${ey}H${x + w}`, class: 'b-flex edge' }, ug);
+        // an arrow from the unit beyond, its tip on the edge pointing into the case (d: into the case on screen)
+        for (const wx of fm.at) { const tx = px(wx); svgEl('path', { d: `M${tx} ${ey - d * t}V${ey}M${tx - 4} ${ey - d * 4}L${tx} ${ey}L${tx + 4} ${ey - d * 4}`, class: 'b-flex' }, ug); }
+        svgEl('title', {}, ug).textContent = `May flex under heavy load. ${flex.text}`;
       }
       if (isSel) svgEl('rect', { x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 7, class: 'b-sel' }, ug);
       if (flashing.has(u.id)) svgEl('rect', { x: x - 3, y: y - 3, width: w + 6, height: h + 6, rx: 8, class: 'b-pulse' }, ug);
