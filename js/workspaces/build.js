@@ -38,6 +38,7 @@ import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js
 import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
+import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, glassTopOk, GLASS_TOP } from '../generate.js';
 
@@ -343,6 +344,20 @@ export function mountBuild(stage, ctx) {
     }
     return all.filter((sp) => touchesBuild(sp, a.w, a.hh, s.placed));
   }
+  /* THE REPLACE SPOTS (2026-12-03, js/rules/replace.js; Joey: "replace multiple small drawers with a large cabinet or
+     shelf? both in 3d and 2d"): footprints over whole units that the armed size would take the place of, kept where the
+     placement's own trial passes with those units gone (structure, no new empty slot, the generator). kind 'swap', with
+     `covers` (the ids that go). The same list for both views; a click on its marker replaces, one Undo puts them back. */
+  function swapSpots(a = armedSize(), fill = st.unit) {
+    const s = S(); if (!s.placed.length) return [];
+    const key = cacheKey(`swap ${a.w}x${a.hh} ${fill}`); if (spotCache.has(key)) return spotCache.get(key);
+    const out = [];
+    for (const c of replaceCandidates(s, a.w, a.hh, fill)) {
+      const why = judgeWhy((t) => { t.placed = t.placed.filter((p) => !c.covers.includes(p.id)); t.placed.push({ id: t.nextId++, x: c.x, y: c.y, w: a.w, hh: a.hh, fill, shelves: 0 }); }, s.nextId);
+      if (why === null) out.push({ x: c.x, y: c.y, kind: 'swap', covers: c.covers });
+    }
+    if (spotCache.size > 40) spotCache.clear(); spotCache.set(key, out); return out;
+  }
   /* ONE MOVE CHECK for every way of moving (the board's drag preview, the arrow keys and Move buttons, the move itself,
      the 3D drag's targets - Sol 01a14656): collisions and the mount's bounds and width cap (fitAt) - nothing else (Joey,
      2026-10-25: "allow drops anywhere that doesn't collide or leave the board; the settle decides the final position").
@@ -428,6 +443,37 @@ export function mountBuild(stage, ctx) {
       s.placed.push(u); s.selectedUnit = id;
     }, 'add');
     st.selId = id; ctx.memo.buildSel = id;
+  }
+  /* replace the units a 'swap' spot covers with one of the armed size (2026-12-03): one undo step. A lone unit's own name
+     carries over to what replaces it; what goes with the units (names, faceplate labels, compartment layouts) the toast
+     names, so Undo is in reach when it matters */
+  function replaceAt(sp, size = armedSize(), fill = st.unit) {
+    // the spot must still be one the live build offers (Sol 01a23f20): a unit moved or resized since it was drawn, under the
+    // same id, would otherwise be replaced outside the footprint shown, or past the placement's trial
+    const same = (q) => q.x === sp.x && q.y === sp.y && q.covers.length === sp.covers.length && q.covers.every((id) => sp.covers.includes(id));
+    if (!swapSpots(size, fill).some(same)) { say('Those units have changed · pick the spot again.'); return; }
+    const s0 = S(); const gone = s0.placed.filter((p) => sp.covers.includes(p.id));
+    if (gone.some((p) => p.id === st.peeking)) { stage.unpeek(); st.peeking = null; }
+    const keepName = gone.length === 1 && gone[0].name ? gone[0].name : null;
+    const lost = [gone.some((p) => p.label || (s0.labelAssign && s0.labelAssign[p.id])) ? 'labels' : '', gone.some((p) => p.partsLayout) ? 'compartment layouts' : '', !keepName && gone.some((p) => p.name) ? 'names' : ''].filter(Boolean);
+    let id;
+    edit((s) => {
+      s.placed = s.placed.filter((p) => !sp.covers.includes(p.id));
+      s.removedStoppers = s.removedStoppers.filter((k) => !sp.covers.includes(Number(k.split(':')[0])));
+      if (sp.covers.includes(s.selectedUnit)) s.selectedUnit = null;
+      // their faceplate labels go back to waiting for a drawer, now rather than at the next load's reconcile (Sol 01a23f20)
+      if (s.labelAssign) for (const k of sp.covers) delete s.labelAssign[k];
+      id = s.nextId++;
+      const u = { id, x: sp.x, y: sp.y, w: size.w, hh: size.hh, fill, shelves: 0 };
+      if (fill === 'decor' && st.gf === 'gridfinity' && s.fill === 'decor') u.variant = 'gridfinity';
+      if (pd && fill === 'decor' && st.gf === 'parts' && s.fill === 'decor') u.variant = 'parts';
+      if (fill === 'shelf') u.lip = 'front';
+      if (keepName) u.name = keepName;
+      s.placed.push(u); s.selectedUnit = id;
+    }, 'replace');
+    st.selId = id; ctx.memo.buildSel = id;
+    const label = G.fills.find((f) => f.id === fill)?.label || fill;
+    say(`✓ Replaced ${n(gone.length, 'unit')} with a ${size.w}W·${size.hh / 2}H ${label}${lost.length ? ` · their ${lost.join(' and ')} went with them` : ''} · Undo puts them back.`);
   }
   function moveTo(id, x, y, { exact = false } = {}) {
     const u = S().placed.find((p) => p.id === id); if (!u) return;
@@ -695,7 +741,7 @@ export function mountBuild(stage, ctx) {
     sz.appendChild(el('p.readout', { text: `${aw}W·${ah}H inside ≈ ${aw * 88 - wall.wWall} × ${Math.round(ah * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }));
     if (st.armed) {
       sz.appendChild(el('div.armed', {}, [
-        el('span', { text: st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.' }),
+        el('span', { text: (st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.') + (swapSpots().length ? ' A blue ⇄ replaces the units under it.' : '') }),   // the replace spots (2026-12-03)
         el('button.key.sm', { text: 'Stop placing', onclick: () => { st.armed = false; renderAll(); } }),
       ]));
     } else sz.appendChild(el('p.hint', { text: isPhone() ? 'Pick a size to start placing. Tap a greyed size to see why.' : 'Pick a size to start placing. Greyed sizes say why on hover or click.' }));
@@ -1067,7 +1113,7 @@ export function mountBuild(stage, ctx) {
     canPlace: (x, y, w, hh, id) => R().canPlace(x, y, w, hh, id), labelOf: (u) => u.label || '',
     // the redesign: the board shows the SAME "+" spots as the 3D view, a drag is judged by the same calculation (past
     // the build's edges within the cap), and the margin either side is the room the cap leaves (3 columns, or the armed width if wider)
-    spots: () => (st.armed ? [...placementSpots(), ...refusedSpots()] : []),   // the refused cells too (kind 'no'): the board draws them muted
+    spots: () => (st.armed ? [...placementSpots(), ...refusedSpots(), ...swapSpots()] : []),   // and the replace spots (kind 'swap', 2026-12-03)   // the refused cells too (kind 'no'): the board draws them muted
     onRefused: (sp) => { st.chosen = sp; renderChoice(); },   // a tap on one says why (the chip)
     // judged in the moving unit's OWN headroom frame (as the 3D drag is), so a taller unit can go on top of the build;
     // the answer carries where gravity settles it, which is where the board draws the ghost
@@ -1076,7 +1122,7 @@ export function mountBuild(stage, ctx) {
     sections: () => sectionCount(),   // (defined further down, with the Dock: read at call time)
     margin: () => { const s = S(); const span = s.placed.length ? Math.max(...s.placed.map((p) => p.x + p.w)) - Math.min(...s.placed.map((p) => p.x)) : 0; return Math.max(0, Math.min(R().capW() - span, Math.max(3, st.armed ? armedSize().w : 0))); },   // 3: a drag "three columns over" (Joey)
     onSelect: (id) => { if (st.eraser && id != null) { removeUnit(id); return; } select(id); },
-    onPlace: (x, y) => placeAt(x, y), onGrid: gridOp,
+    onPlace: (x, y, sp) => (sp && sp.kind === 'swap' ? replaceAt(sp) : placeAt(x, y)), onGrid: gridOp,
     // the same check as the preview, then the move in that frame (exact: moveTo gives the unit its headroom first)
     onMove: (id, x, y) => { const u = S().placed.find((p) => p.id === id); if (!u) return; const f = dragFrame(u); const c = moveCheck(u, x, y + f.delta, f.sel); if (!c.g) { say(c.why); renderAll(); return; } moveTo(id, x, y, { exact: true }); },
   });
@@ -1160,9 +1206,11 @@ export function mountBuild(stage, ctx) {
       );
       return;
     }
+    // a mouse resting on a replace spot: what would go, as words only (the click on its marker does it)
+    if (sp.kind === 'swap' && st.hoverNo) { choice.replaceChildren(el('span', { text: `Replaces ${n(sp.covers.length, 'unit')} with the ${w}W·${hh / 2}H ${G.fills.find((f) => f.id === st.unit)?.label || st.unit} · click to swap, Undo puts them back` })); return; }
     choice.replaceChildren(
-      el('span', { text: sp.kind === 'need' ? `Add the ${w}W·${hh / 2}H support case here?` : `Place the ${w}W·${hh / 2}H here?` }),
-      el('button.key.sm.strong', { text: 'Place', onclick: () => stage.confirmSpot() }),
+      el('span', { text: sp.kind === 'need' ? `Add the ${w}W·${hh / 2}H support case here?` : sp.kind === 'swap' ? `Replace ${n(sp.covers.length, 'unit')} with the ${w}W·${hh / 2}H here?` : `Place the ${w}W·${hh / 2}H here?` }),
+      el('button.key.sm.strong', { text: sp.kind === 'swap' ? 'Replace' : 'Place', onclick: () => stage.confirmSpot() }),
       el('button.key.sm', { text: 'Cancel', onclick: () => { stage.clearSpotChoice(); st.chosen = null; renderChoice(); } }),
     );
   }
@@ -1203,15 +1251,15 @@ export function mountBuild(stage, ctx) {
     // click or tap says why). Armed, a slot the armed unit's spot covers is not shown (stand.js armedSpots: their markers met
     // and the hover flickered between them, Joey 2026-10-28)
     const a = armedSize();
-    const spots = st.armed ? armedSpots(neededSpots(), placementSpots(), refusedSpots(), a.w, a.hh) : neededSpots();
+    const spots = st.armed ? [...armedSpots(neededSpots(), placementSpots(), refusedSpots(), a.w, a.hh), ...swapSpots()] : neededSpots();
     stage.setSpots(spots.length ? { spots, w: a.w, hh: a.hh, rows: s.gridH * 2,
-      onPick: (sp) => { st.chosen = null; renderChoice(); if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; } if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y); },
+      onPick: (sp) => { st.chosen = null; renderChoice(); if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; } if (sp.kind === 'swap') { replaceAt(sp); return; } if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y); },
       onChoose: (sp) => { st.chosen = sp; renderChoice(); },
       // a mouse resting on a refused cell shows its reason without a click; leaving hides it. A pinned chip (clicked or
       // tapped: st.chosen without st.hoverNo) is left alone by hovering (Sol 01a15b70)
       onHover: (sp) => {
         const pinned = st.chosen && !st.hoverNo;
-        if (sp && sp.kind === 'no') { if (pinned) return; st.hoverNo = true; st.chosen = sp; renderChoice(); }
+        if (sp && (sp.kind === 'no' || sp.kind === 'swap')) { if (pinned) return; st.hoverNo = true; st.chosen = sp; renderChoice(); }   // a replace spot says what goes (2026-12-03)
         else if (st.hoverNo) { st.hoverNo = false; st.chosen = null; renderChoice(); }
       } } : null);
     const u = st.selId != null ? s.placed.find((p) => p.id === st.selId) : null;

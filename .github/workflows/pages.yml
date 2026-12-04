@@ -135,6 +135,7 @@ jobs:
           sed -i "s|'../rules/settle.js'|'../rules/settle.js?v=$V'|" js/workspaces/build.js js/ui/setup.js   # the settle rule (2026-10-25)
           sed -i "s|'../rules/retype.js'|'../rules/retype.js?v=$V'|" js/workspaces/build.js   # the Type row's four units (2026-12-03)
           sed -i "s|'../rules/flex.js'|'../rules/flex.js?v=$V'|" js/workspaces/build.js   # where a build may flex (2026-12-03)
+          sed -i "s|'../rules/replace.js'|'../rules/replace.js?v=$V'|" js/workspaces/build.js   # replace units by placing one (2026-12-03)
           sed -i "s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/state/builds.js
           sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|; s|'./topbar.js'|'./topbar.js?v=$V'|" js/ui/phone.js
           sed -i "s|'../ui/phone.js'|'../ui/phone.js?v=$V'|" js/workspaces/build.js js/workspaces/colors.js js/workspaces/parts.js js/workspaces/assemble.js js/workspaces/labels.js

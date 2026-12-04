@@ -9447,6 +9447,47 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await o2.ctx.close();
 });
 
+/* REPLACING UNITS BY PLACING ONE (Joey 2026-12-03, js/rules/replace.js; test/replace.test.mjs has the geometry): four 1W-1H
+   drawers in a block, a 2W-2H Cabinet armed - a blue replace spot over the block, its hover says what goes, a click puts one
+   cabinet in their place and one Undo brings the four back; the 2D board offers the same spot and its disc replaces too. */
+test('Build: an armed 2W-2H Cabinet replaces a block of four 1W drawers from its replace spot, on the stage and the board; Undo restores them', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 2, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2ereplace01',
+    placed: [[1, 0, 4], [2, 1, 4], [3, 0, 6], [4, 1, 6]].map(([id, x, y]) => ({ id, x, y, w: 1, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('build', { query: `#build=${b64}` });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  const units = () => page.locator('#ws-dock .group .big').first().textContent();
+  const waitUnits = (k, what) => page.waitForFunction((k) => document.querySelector('#ws-dock .group .big')?.textContent === String(k), k, { timeout: 60_000 })
+    .catch(async () => assert.fail(`${what}: ${await units()} units`));
+  await page.locator('#ws button.unit', { hasText: 'Cabinet' }).click();
+  await page.locator('#ws button.size', { hasText: '2W·2H' }).click();
+  // the stage's replace spot over the block (x 0, y 4), and only that one
+  const swapAt = () => page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().filter((s) => s.x === 0 && s.y === 4));
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().some((s) => s.x === 0 && s.y === 4), null, { timeout: 60_000 })
+    .catch(() => assert.fail('no replace spot over the block'));
+  const [sw] = await swapAt();
+  await page.mouse.move(sw.sx, sw.sy);
+  await page.waitForFunction(() => /^Replaces 4 units with the 2W·2H Cabinet/.test(document.querySelector('#ws-choice')?.textContent || ''), null, { timeout: 15_000 })
+    .catch(async () => assert.fail('hover chip: ' + await page.locator('#ws-choice').textContent()));
+  await page.mouse.click(sw.sx, sw.sy);
+  await waitUnits(1, 'after the replace');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.manifest.instances.some((x) => window.__GEN2_VIEWER__.partInfo(x.id)?.type === 'CabinetHinge'), null, { timeout: 60_000 })
+    .catch(() => assert.fail('the cabinet did not reach the stage'));
+  await page.keyboard.press('Control+z');
+  await waitUnits(4, 'after Undo');
+  // the board: the same spot, its disc replaces
+  await page.locator('#ws button', { hasText: /^2D$/ }).click();
+  const disc = page.locator('#ws-board .b-spot.swap[data-x="0"][data-y="4"] circle');
+  await disc.waitFor({ timeout: 30_000 }).catch(() => assert.fail('no replace spot on the board'));
+  assert.equal(await page.locator('#ws-board .b-spot.swap').count(), 1, 'one replace spot: none half over the headroom');
+  const bb = await disc.boundingBox();
+  await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await waitUnits(1, 'after the board replace');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE CHIP DRAWER (2026-11-07, the Filament Sample Chip Drawers, v2611): the inspector's drawer type offers Chip on a 1W-0.5H
    drawer of either style and leaves it out on any other size (Joey 2026-11-23: "can chip only show as an option when it's
    for a drawer that fits chips"); Gridfinity is Decor's alone, so a Classic drawer off the chip size has no drawer-type row

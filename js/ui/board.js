@@ -16,7 +16,7 @@ const svgEl = (name, attrs = {}, parent = null) => { const n = document.createEl
           spots() -> [{ x, y }] the armed size's "+" spots, margin() -> columns of room each side,
           canMove(id, x, y) -> { ok, y } (y: where gravity settles it - the ghost is drawn there), topRoom() -> half-rows
           drawn above the grid so a unit taller than the headroom can be dragged on top, sections() -> separate runs,
-          onSelect(id|null), onPlace(x, y), onMove(id, x, y), onGrid(op), labelOf(u) } */
+          onSelect(id|null), onPlace(x, y, spot), onMove(id, x, y), onGrid(op), labelOf(u) } */
 export function board(opts) {
   const host = el('div.glass', { id: 'ws-board', role: 'group', 'aria-label': '2D board' });
   const head = el('div.bhead');
@@ -69,11 +69,15 @@ export function board(opts) {
   const coarse = () => document.documentElement.classList.contains('ws-phone') || mq('(pointer: coarse)') || mq('(any-pointer: coarse)');
   const tapWord = () => (mq('(pointer: coarse)') ? 'Tap' : 'Click');   // the word follows the PRIMARY pointer (Terra 01a146d5)
   const REACH_PX = 24;
+  const discR = (a) => Math.max(coarse() ? 15 : 9, Math.min(cell, a.hh * half()) * 0.26);   // a spot's disc radius, as drawn
   function spotAt(c) {
     const a = opts.armed(); if (!a || !c) return null;
     let best = null, bd = Infinity, near = null, nd = Infinity;
     for (const sp of curSpots) {
       const dpx = Math.hypot((c.fx - (sp.x + a.w / 2)) * cell, (c.fy - (sp.y + a.hh / 2)) * half());
+      // a replace spot (2026-12-03) lies over units: only its disc takes the pointer, so a click elsewhere on a unit still
+      // selects it and a drag still moves it
+      if (sp.kind === 'swap') { if (dpx <= Math.max(REACH_PX, discR(a)) && dpx < nd) { nd = dpx; near = sp; } continue; }
       if (c.fx >= sp.x && c.fx < sp.x + a.w && c.fy >= sp.y && c.fy < sp.y + a.hh) { if (dpx < bd) { bd = dpx; best = sp; } }
       else if (dpx <= REACH_PX && dpx < nd) { nd = dpx; near = sp; }
     }
@@ -150,11 +154,13 @@ export function board(opts) {
     // (kind "no", 2026-10-20) is a muted disc with a bar, and a tap on it says why (opts.onRefused)
     if (a) for (const sp of spots) {
       const cx = px(sp.x) + a.w * cell / 2, cy = py(sp.y) + a.hh * half() / 2, r = Math.max(coarse() ? 15 : 9, Math.min(cell, a.hh * half()) * 0.26);   // 30 px discs for a finger
-      const no = sp.kind === 'no';
-      const g = svgEl('g', { class: 'b-spot' + (no ? ' no' : ''), 'data-x': sp.x, 'data-y': sp.y }, svg);
+      const no = sp.kind === 'no', swap = sp.kind === 'swap';
+      const g = svgEl('g', { class: 'b-spot' + (no ? ' no' : swap ? ' swap' : ''), 'data-x': sp.x, 'data-y': sp.y, 'data-kind': sp.kind || 'add' }, svg);
       if (no && sp.why) svgEl('title', {}, g).textContent = sp.why;
+      if (swap) svgEl('title', {}, g).textContent = `Replaces ${sp.covers.length} unit${sp.covers.length === 1 ? '' : 's'} · ${tapWord().toLowerCase()} to swap, Undo puts them back`;
       svgEl('circle', { cx, cy, r }, g);
-      svgEl('path', { d: no ? `M${cx - r * 0.5} ${cy}H${cx + r * 0.5}` : `M${cx - r * 0.5} ${cy}H${cx + r * 0.5}M${cx} ${cy - r * 0.5}V${cy + r * 0.5}`, class: 'b-spot-plus' }, g);
+      const k = r * 0.5;   // the replace spot's glyph: two arrows, one each way
+      svgEl('path', { d: no ? `M${cx - k} ${cy}H${cx + k}` : swap ? `M${cx - k} ${cy - k * 0.45}H${cx + k}M${cx + k * 0.55} ${cy - k}L${cx + k} ${cy - k * 0.45}L${cx + k * 0.55} ${cy + k * 0.1}M${cx + k} ${cy + k * 0.45}H${cx - k}M${cx - k * 0.55} ${cy - k * 0.1}L${cx - k} ${cy + k * 0.45}L${cx - k * 0.55} ${cy + k}` : `M${cx - k} ${cy}H${cx + k}M${cx} ${cy - k}V${cy + k}`, class: 'b-spot-plus' }, g);
     }
     renderGhost();
   }
@@ -173,7 +179,7 @@ export function board(opts) {
     const a = opts.armed();
     hoverSpot = a && hover && !drag ? spotAt(hover) : null;
     if (!hoverSpot) return;
-    ghost = svgEl('rect', { x: px(hoverSpot.x) + 1.5, y: py(hoverSpot.y) + 1.5, width: a.w * cell - 3, height: a.hh * half() - 3, rx: 5, class: 'b-ghost ' + (hoverSpot.kind === 'no' ? 'no' : 'ok') }, svg);   // a refused cell's ghost is the red one, never the green
+    ghost = svgEl('rect', { x: px(hoverSpot.x) + 1.5, y: py(hoverSpot.y) + 1.5, width: a.w * cell - 3, height: a.hh * half() - 3, rx: 5, class: 'b-ghost ' + (hoverSpot.kind === 'no' ? 'no' : hoverSpot.kind === 'swap' ? 'swap' : 'ok') }, svg);   // a refused cell's ghost is the red one, never the green
     svg.insertBefore(ghost, svg.querySelector('.b-spot'));   // the ghost under the "+" discs
     const on = svg.querySelector(`.b-spot[data-x="${hoverSpot.x}"][data-y="${hoverSpot.y}"]`); if (on) on.classList.add('on');
   }
@@ -203,11 +209,11 @@ export function board(opts) {
     if (drag) {
       const d = drag; drag = null;
       if (d.moved) opts.onMove(d.id, d.tx, d.ty);
-      else opts.onSelect(opts.selected() === d.id ? null : d.id);
+      else { const sp = opts.armed() ? spotAt(c) : null; if (sp && sp.kind === 'swap') opts.onPlace(sp.x, sp.y, sp); else opts.onSelect(opts.selected() === d.id ? null : d.id); }   // a press on a replace spot's disc replaces (2026-12-03)
       return;
     }
     if (press && press.x === c.x && press.y === c.y) {
-      if (opts.armed()) { const sp = spotAt(c); if (sp && sp.kind === 'no') { if (opts.onRefused) opts.onRefused(sp); } else if (sp) opts.onPlace(sp.x, sp.y); }
+      if (opts.armed()) { const sp = spotAt(c); if (sp && sp.kind === 'no') { if (opts.onRefused) opts.onRefused(sp); } else if (sp) opts.onPlace(sp.x, sp.y, sp); }
       else opts.onSelect(null);
     }
     press = null;
