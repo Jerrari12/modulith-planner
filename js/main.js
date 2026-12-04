@@ -10205,8 +10205,10 @@ function setFlexMarks(marks) {
     for (const f of m.at || []) {
       const x = box.min.x + f * (box.max.x - box.min.x);
       // an arrow from the unit beyond onto the edge, its tip on the edge pointing into the case: where the wall presses
-      pts.push(new THREE.Vector3(x, y - dir * 14, z), new THREE.Vector3(x, y, z));
-      pts.push(new THREE.Vector3(x - 5, y - dir * 6, z), new THREE.Vector3(x, y, z), new THREE.Vector3(x, y, z), new THREE.Vector3(x + 5, y - dir * 6, z));
+      // the tip stops short of the dashed edge, so the two stay apart (Joey 2026-12-03, on the board's arrow)
+      const tip = y - dir * 4;
+      pts.push(new THREE.Vector3(x, tip - dir * 16, z), new THREE.Vector3(x, tip, z));
+      pts.push(new THREE.Vector3(x - 6, tip - dir * 7, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x, tip, z), new THREE.Vector3(x + 6, tip - dir * 7, z));
     }
     const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe3a21a, depthTest: false, transparent: true }));
     for (const h of [edge, ticks]) { h.renderOrder = 997; h.userData.ghost = true; editGroup.add(h); flexHelpers.push(h); }
