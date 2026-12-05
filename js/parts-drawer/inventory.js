@@ -210,7 +210,9 @@ export function labelLines(it) {
       default: return twoLines(it.size);
     }
   }
-  if (it.type === 'spacer' && it.length > 0) return [`${it.size} × ${fmtLen(it.length)}`, T.short];
+  // an insert says its length when it has one (2026-12-04): the Voron M3x5x4, CNC Kitchen's M3 standard (5.7) and short
+  // (3.0) are three parts one builder may keep side by side, and the thread alone printed all three as "M3 INSERT"
+  if ((it.type === 'spacer' || it.type === 'insert') && it.length > 0) return [`${it.size} × ${fmtLen(it.length)}`, T.short];
   return T.screw ? [`${it.size} × ${fmtLen(it.length)}`, T.short] : [it.size, T.short];
 }
 const fmtLen = (l) => String(+(+l).toFixed(1));
@@ -320,7 +322,8 @@ function parseFastener(line) {
   if (!type) return { error: `no part type in "${line}" (try SHCS, BHCS, FHCS, set screw, nut, nyloc, washer, insert)` };
   const nums = s.replace(size[0], ' ').replace(len ? len[0] : '', ' ').match(/(?:^|\s)(\d+)(?:\s*(?:pcs|pc|x)?)(?=\s|$)/g);
   const qty = nums ? parseInt(nums[nums.length - 1], 10) : 50;
-  const it = { type, size: 'M' + size[1].toUpperCase(), length: TYPES[type].screw ? (len ? parseFloat(len[1]) : 0) : 0, qty };
+  // an insert keeps its length too ("M3x4 insert", and the compartment's Part field, which shows its label as "M3x4 INSERT")
+  const it = { type, size: 'M' + size[1].toUpperCase(), length: TYPES[type].screw || TYPES[type].len ? (len ? parseFloat(len[1]) : 0) : 0, qty };
   if (!known(it)) return { error: TYPES[type].screw && !len ? `"${line}" needs a length, like M3x10` : `no ${TYPES[type].name.toLowerCase()} data for ${it.size}` };
   return it;
 }

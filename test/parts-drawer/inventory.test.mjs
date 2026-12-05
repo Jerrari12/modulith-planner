@@ -73,3 +73,27 @@ test('every list part has a form with real dimensions, and every material a colo
   assert.deepEqual(Object.keys(MAT_HEX).sort(), Object.keys(M3).sort());
 });
 
+
+/* an insert's label says its length (2026-12-04): the Voron M3x5x4 (4.0 long), CNC Kitchen's M3 standard (5.7) and its M3
+   short (3.0) are three parts one builder can keep side by side, and the thread alone printed all three as "M3 INSERT". An
+   insert with no length given keeps the plain label. The compartment's Part field shows the label as "M3x4 INSERT 100", so
+   what it shows must read back as the same insert. */
+import { labelLines as ll2, labelText as lt2 } from '../../js/parts-drawer/inventory.js';
+test('an insert label carries its length, and the Part field\'s text reads back as the same insert', () => {
+  const ins = (length) => ({ type: 'insert', size: 'M3', length, qty: 100 });
+  assert.deepEqual(ll2(ins(4)), ['M3 × 4', 'INSERT']);
+  assert.deepEqual(ll2(ins(5.7)), ['M3 × 5.7', 'INSERT']);
+  assert.deepEqual(ll2(ins(3)), ['M3 × 3', 'INSERT']);
+  assert.deepEqual(ll2(ins(0)), ['M3', 'INSERT'], 'no length given: the thread alone');
+  assert.equal(new Set([4, 5.7, 3].map((l) => lt2(ins(l)))).size, 3, 'three inserts, three labels');
+  assert.equal(pl2('Heatset Insert, Brass, M3x5x4 153').length, 4, 'a vendor line\'s M3x5x4 is 4 long');
+  assert.equal(pl2('M3x4 insert 100').length, 4);
+  assert.equal(pl2('M3 x 5.7 heat-set insert 50').length, 5.7);
+  assert.equal(pl2('M3 insert 80').length, 0);
+  for (const l of [4, 5.7, 3, 0]) {
+    const it = ins(l), back = pl2(`${lt2(it).replace(' × ', 'x')} ${it.qty}`);   // editor.js: the Part field's value
+    assert.deepEqual([back.type, back.size, back.length, back.qty], ['insert', 'M3', l, 100], `"${lt2(it)}" reads back`);
+  }
+  assert.equal(pl2('M3x7 washer 20').length, 0, 'a washer has no length to keep');
+  assert.equal(pl2('M3x10 SHCS 100').length, 10, 'screws as before');
+});

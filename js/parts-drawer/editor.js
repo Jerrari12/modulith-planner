@@ -381,7 +381,9 @@ export function partsDrawerTools(stage, ctx) {
   // the material, for the picture and the name (2026-11-09): the type's own choices, its default shown when none was chosen
   const matField = (it, on, label = 'Material') => fieldSel(I.matsFor(it.type).map((k) => [k, I.MATERIALS[k]]), I.matOf(it) || '', (v) => on({ mat: v }), { 'aria-label': label, class: 'pd-mat' });
   function partFields(it, on, labels = ['Part type', 'Thread size', 'Length, mm']) {
-    const retype = (v) => { const next = { ...it, type: v }; if (I.TYPES[v].screw && !next.length) next.length = 10; if (!I.known(next)) next.size = I.THREADS.find((sz) => I.known({ ...next, size: sz })) || 'M3'; on({ type: v, length: next.length, size: next.size, ...(it.mat && !I.matsFor(v).includes(it.mat) ? { mat: undefined } : {}) }); };   // a material the new type does not offer goes (Terra 01a1c0c6)
+    // a part that is not a screw starts at its own length: an M3 x 10 screw retyped as an insert is a plain M3 insert, not a
+    // 10 mm one, which its label would now print (2026-12-04)
+    const retype = (v) => { const next = { ...it, type: v }; if (I.TYPES[v].screw && !next.length) next.length = 10; if (!I.TYPES[v].screw && v !== it.type) next.length = 0; if (!I.known(next)) next.size = I.THREADS.find((sz) => I.known({ ...next, size: sz })) || 'M3'; on({ type: v, length: next.length, size: next.size, ...(it.mat && !I.matsFor(v).includes(it.mat) ? { mat: undefined } : {}) }); };   // a material the new type does not offer goes (Terra 01a1c0c6)
     return [
       fieldSel(I.TYPE_ORDER.map((k) => [k, I.TYPES[k].name]), it.type, retype, { 'aria-label': labels[0] }),   // the plain name: SHCS meant nothing to Joey (2026-11-08); the label keeps the short form
       fieldSel(sizesFor(it).map((v) => [v, v]), it.size, (v) => on({ size: v }), { 'aria-label': labels[1] }),
