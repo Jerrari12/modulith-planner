@@ -30,8 +30,9 @@ export function gramsOf(row, material, table = PRINT_GRAMS) {
   const g = e[COLUMN[material]];
   return g != null ? g : e.find((v) => v != null) ?? null;
 }
-/* the material a row prints in with no filament chosen: the first column it has, so the QuickLocks are PETG and the feet TPU */
-const ownMaterial = (row, table) => {
+/* the material a row prints in with no filament chosen: the first column it has, so the QuickLocks are PETG and the feet TPU
+   (exported for js/rules/filament-flow.js, which must split a row exactly as this file does) */
+export const ownMaterial = (row, table = PRINT_GRAMS) => {
   const e = (row.variant && table[`${row.name}|${row.variant}`]) || table[row.name];
   return e ? Object.keys(COLUMN)[e.findIndex((v) => v != null)] : null;
 };

@@ -24,6 +24,8 @@ import { assetUrl } from '../config.js';
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
+// the filament flow (Joey, 2026-12-07): the centre view's Top-down picture, behind ?partsflow=1 until he has seen it
+import { mountPartsFlow } from './parts-flow.js';
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;
@@ -302,6 +304,7 @@ export function mountParts(stage, ctx) {
   const buildId = ctx.kitId || stage.manifest?.id || build?.buildId || 'build';
   const PROGRESS_KEY = `gen2-parts-progress:${buildId}`;
   const st = { site: readStore(), tracking: false, progress: readProgress(), sel: null, wide: false };
+  let flowView = null;   // the filament flow, mounted below with ?partsflow=1
 
   function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}').rows || {}; } catch { return {}; } }
   function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify({ tracking: st.tracking, rows: st.progress })); } catch { /* private mode */ } }
@@ -456,6 +459,7 @@ export function mountParts(stage, ctx) {
     const urls = rs.flatMap((r) => { const l = hwLink(r); if (l) return [l.url]; const regions = printLook(r); return regions ? printRegions(regions).flatMap((p) => p.items.map((it) => it.url)).filter(Boolean) : []; }).concat(use.lines.map((l) => l.url).filter(Boolean));
     body.appendChild(el('p.foot', { text: [disclosureFor(urls), 'Any equivalent hardware works.'].filter(Boolean).join(' ') }));
     panel.appendChild(body);
+    if (flowView) flowView.update();   // the same rows and palette, drawn
   }
   /* a row's badges, both layouts. A Club part is also sold on its own page (data.js doorStyles: "in the Club and for sale
      on their own", Joey 2026-11-20), so it carries FOR SALE beside CLUB (Joey, 2026-11-23, on the Chevron doors: "its club
@@ -679,13 +683,24 @@ export function mountParts(stage, ctx) {
     { el: panel, title: () => { const c = counts(); return `Parts · ${c.printCount} to print`; }, open: true },
     { el: insp, title: 'This unit · parts' },
   ] }) : null;
-  const safe = () => { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; } stage.setSafeArea({ left: (st.wide ? 820 : 440) + 20 + 8, right: 324 + 20 + 8, top: innerWidth < 1280 ? 134 : 90, bottom: 118 }); };
+  const safe = () => { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; } stage.setSafeArea({ left: (st.wide ? 820 : 440) + 20 + 8, right: 324 + 20 + 8, top: innerWidth < 1280 ? 134 : 90, bottom: 118 }); if (flowView) flowView.layout(); };
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; }, { signal });
   const steps = stage.manifest?.steps?.length ?? 0;
   if (steps && stage.cur !== steps) stage.goTo(steps, { animate: false });
   stage.setDims(false);
+  /* THE FILAMENT FLOW (?partsflow=1, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
+     Filament lines'. Not on a phone (the Flow list comes later); elsewhere it shows only where the space allows */
+  const FLOW_SPOOL = { PLA: 'PLA · main filament', PETG: 'PETG', TPU: 'TPU' };
+  flowView = !phone && new URLSearchParams(location.search).get('partsflow') === '1' ? mountPartsFlow({
+    root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
+    getInput: () => { let filaments = null; if (pal) { try { filaments = stage.filamentsInBuild().filaments; } catch { filaments = null; } } return { rows: rows(), regionsOf: printLook, filaments }; },
+    labelOf: (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name)),
+    nameOf: (p) => rowName(p),
+    thumbOf: (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; },
+    isPhone,
+  }) : null;
   renderPanel(); renderInspector(); renderDock(); safe();
   /* a commit while this tab is open is a palette change or an undo of one (the store restores the palette beside the
      record): the chips and the "Print in" lines follow it, in the list and in the inspector's rows (renderPanel reads the
@@ -694,7 +709,7 @@ export function mountParts(stage, ctx) {
 
   return {
     onSelect(sel) { st.sel = sel; renderInspector(); if (phone) { if (sel) phone.open(insp); else phone.collapse(insp); phone.refresh(); safe(); } },
-    unmount() { ac.abort(); if (unsub) unsub(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); root.remove(); },
+    unmount() { ac.abort(); if (unsub) unsub(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); if (flowView) flowView.destroy(); root.remove(); },
   };
 }
 

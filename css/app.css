@@ -2045,3 +2045,37 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 #ws-labels .cform .cvals { grid-template-columns: 30px minmax(0, 2.6fr) repeat(3, minmax(0, 1fr)) 30px; gap: 4px; }
 #ws-labels .cform .cvals input { font-size: 11px; padding: 0 2px; }
 #ws-labels .cform .cprev, #ws-labels .cform .cdrop { width: 30px; height: 34px; }
+/* ---- the filament flow (Parts, ?partsflow=1, 2026-12-07; js/workspaces/parts-flow.js) ----
+   The pane is placed by its script in the space between the list, the toolbar and the dock. Pills follow the dimension
+   labels (viewer.css .dim-label): an opaque panel, a hairline, radius 7, so no filament or band behind them can swallow the
+   text. Bands carry a thin edge and hairlines a halo so a silver or a black filament stays visible on either theme. */
+:root, [data-mode="light"] { --pf-edge: rgba(29,30,32,.32); --pf-halo: rgba(255,255,255,.9); --pf-flange: #3A3B40; --pf-wind: rgba(0,0,0,.18); }
+[data-mode="dark"] { --pf-edge: rgba(255,255,255,.46); --pf-halo: rgba(0,0,0,.6); --pf-flange: #A1A1AA; --pf-wind: rgba(0,0,0,.3); }
+#ws-flow { position: absolute; box-sizing: border-box; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; }
+#ws-flow[hidden] { display: none; }
+#ws-flow.glass { background: var(--menu-bg); }   /* opaque: the build's colours glowing through the glass read as part of the picture */
+#ws-flow .pf-head { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px 10px; border-bottom: 1px solid var(--hair); }
+#ws-flow .pf-head h2 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 800; font-stretch: 110%; }
+#ws-flow .pf-head .mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+#ws-flow .pf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px; }
+#ws-flow .pf-note { margin: 0; padding: 8px 18px 12px; font-size: 12px; line-height: 1.4; color: var(--ink-2); border-top: 1px solid var(--hair); }
+html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
+#ws-tools .flowmode[hidden] { display: none; }
+#ws-tools .flowmode button { padding: 0 12px; }
+.pf-svg { display: block; overflow: visible; }
+.pf-band { stroke: var(--pf-edge); stroke-width: .75; stroke-linejoin: round; }
+.pf-floor { fill: none; stroke-dasharray: 3 2; }
+.pf-halo { fill: none; stroke: var(--pf-halo); stroke-width: 3.6; stroke-linecap: round; }
+.pf-ghost { fill: none; stroke-width: 1.2; stroke-dasharray: 3 2; }
+.pf-flange { fill: var(--pf-flange); }
+.pf-wind { stroke: var(--pf-wind); stroke-width: .8; }
+.pf-pill rect { fill: var(--menu-bg); stroke: var(--hair); }
+.pf-pill .pf-dot { stroke: var(--pf-edge); stroke-width: .75; }
+.pf-t1 { font: 600 12px var(--font-ui); fill: var(--ink); }
+.pf-t2 { font: 500 11px var(--font-mono); fill: var(--ink-2); }
+.pf-card { fill: var(--well); stroke: var(--well-border); }
+.pf-nothumb { fill: var(--track); }
+.pf-name { font: 600 13px var(--font-ui); fill: var(--ink); }
+.pf-sub { font: 500 12px var(--font-mono); fill: var(--ink-2); white-space: pre; }
+.pf-qty { fill: var(--ink); font-weight: 700; }
+.pf-mixline { stroke: var(--ink-3); }

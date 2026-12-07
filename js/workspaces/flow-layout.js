@@ -1,0 +1,204 @@
+/* THE FILAMENT FLOW, TOP-DOWN (Joey, 2026-12-07): the geometry of the Parts tab's flat view, from js/rules/filament-flow.js's
+ * figures, with no DOM in it so it can be tested. Spools lie on their sides at the left, up to four a row so the count shows
+ * (tower height would vanish from above); each filament leaves as a 1.75 mm strand and widens, in one gentle curve, to the
+ * grams it carries; at its node it splits into one branch per part, each as wide as that part's grams; the parts stand in a
+ * column at the right, one entry per distinct row with its quantity. A group of several filaments (a multi-colour faceplate)
+ * takes a hairline from each of its spools, merged into one band sized by the group's total.
+ *
+ * WIDTH IS GRAMS, and where it cannot be (a 2 g QuickLock beside a 400 g case) the branch is drawn at a minimum width and
+ * marked as such (`floored`), never silently widened (Astra 01a251fe: "disclose the floor"). Group gram labels are placed in
+ * one pass against everything already drawn, from a short list of spots, with a rail as the fallback, so a label is never
+ * dropped (Astra 01a2522d).
+ */
+
+export const ROW = 44;          // a part's row: the minimum tap target (Astra 01a2522d)
+export const GROUP_GAP = 14;    // between groups in the column
+export const MIN_W = 1.5;       // the narrowest band drawn; anything thinner is floored and marked
+export const STRAND = 1.2;      // the strand leaving a spool: the 1.75 mm bead, drawn
+const PAD = 16;
+const SPOOL_W = 18, SPOOL_H = 28, SPOOL_STEP = 21, SPOOL_ROW_GAP = 6, PER_ROW = 4;
+const PILL_H = 30;              // a spool's pill: name and grams on two lines, beside its spools (above them, a 20-filament
+                                // column ran 1,640 px against 1,200 px of parts and the spools drifted far from their groups)
+const BLOCK_GAP = 10;
+const MAX_TRUNK = 180;          // the heaviest group's band at its node: at 64 px a 40 g cover fell under the floor, and next to
+                                // a 10.9 kg group 16 of 21 bands did at 100 px; still never wider than 3/4 of its own rows
+
+const smooth = (u) => u * u * (3 - 2 * u);
+const sum = (a) => a.reduce((n, v) => n + v, 0);
+
+/* a band from A to B along one gentle curve with level ends (a cubic with horizontal tangents), its width easing from w0 to
+   w1 along the way. Cross-sections are vertical, so the edges never pinch where the curve bends (the sketches' lesson).
+   Returns the outline as points, top edge then bottom edge reversed. */
+export function ribbon(A, B, w0, w1, n = 28) {
+  const dx = B[0] - A[0];
+  const c1 = [A[0] + dx * 0.5, A[1]], c2 = [B[0] - dx * 0.5, B[1]];
+  const top = [], bot = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, s = 1 - t;
+    const x = s * s * s * A[0] + 3 * s * s * t * c1[0] + 3 * s * t * t * c2[0] + t * t * t * B[0];
+    const y = s * s * s * A[1] + 3 * s * s * t * c1[1] + 3 * s * t * t * c2[1] + t * t * t * B[1];
+    const w = w0 + (w1 - w0) * Math.pow(smooth(t), 1.6);
+    top.push([x, y - w / 2]); bot.push([x, y + w / 2]);
+  }
+  return top.concat(bot.reverse());
+}
+/* the centre line of the same curve, for a hairline or a floored branch */
+export function curve(A, B) {
+  const dx = B[0] - A[0];
+  return `M${f(A[0])},${f(A[1])} C${f(A[0] + dx * 0.5)},${f(A[1])} ${f(B[0] - dx * 0.5)},${f(B[1])} ${f(B[0])},${f(B[1])}`;
+}
+const f = (v) => (Math.round(v * 10) / 10).toString();
+
+/* spread widths side by side, centred on c (the branches leaving a node) */
+export function spread(c, widths) {
+  let y = c - sum(widths) / 2;
+  return widths.map((w) => { const m = y + w / 2; y += w; return m; });
+}
+
+/* flow: filamentFlow() output. opts: { width, measure(text, font) -> px, label(filament) -> text, pillText(group) -> [lines] }
+   Returns { width, height, scale, partsX, spools, bands, hairs, rows, pills, rail } in px, origin top left. */
+export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, label = (fl) => fl.name, pillText = null } = {}) {
+  const partsW = Math.max(210, Math.min(320, Math.round(width * 0.36)));
+  const partsX = width - PAD - partsW;
+  const spoolColW = Math.min(230, Math.max(140, Math.round(width * 0.2)));
+  const gramsText = (g) => `${Math.round(g).toLocaleString('en-US')} g`;
+
+  /* the parts column, group after group */
+  const rows = [], groupY = [];
+  let y = PAD;
+  flow.groups.forEach((g, gi) => {
+    if (gi) y += GROUP_GAP;
+    const ys = [];
+    for (const pi of g.parts) { rows.push({ part: pi, group: gi, x: partsX, y, w: partsW, h: ROW, cy: y + ROW / 2 }); ys.push(y + ROW / 2); y += ROW; }
+    groupY.push(sum(ys) / ys.length);
+  });
+  const partsBottom = y;
+
+  /* the scale: the heaviest group's band at MAX_TRUNK, and no band wider than most of its own rows' height */
+  let scale = Infinity;
+  flow.groups.forEach((g) => { if (g.grams > 0) scale = Math.min(scale, MAX_TRUNK / g.grams, (0.75 * g.parts.length * ROW) / g.grams); });
+  if (!isFinite(scale)) scale = 0;
+  const gw = (g) => g * scale;
+
+  /* the spools: a block per filament (a pill, then rows of side-on spools); each sits at the height of what it feeds, weighed
+     by the grams it carries there (a hairline-only feed counts a little), so the black spool sits beside its 1.3 kg of cases
+     rather than half way to the faceplates it only joins; pushed apart where blocks would overlap and pulled back up if the
+     last runs past the column */
+  const feeds = new Map(flow.filaments.map((fl) => [fl.id, []]));
+  flow.groups.forEach((g, gi) => {
+    for (const id of g.ids) feeds.get(id)?.push({ gi, grams: g.parts.reduce((n, pi) => n + (flow.parts[pi].body[id] || 0), 0) });
+  });
+  const pillH = (fl) => (fl.recommended > fl.spools ? PILL_H + 12 : PILL_H);   // "recommend N" on a third line
+  const blocks = flow.filaments.map((fl) => {
+    const n = Math.max(fl.spools, fl.recommended), rowsN = Math.ceil(n / PER_ROW);
+    const h = Math.max(pillH(fl), rowsN * SPOOL_H + (rowsN - 1) * SPOOL_ROW_GAP);
+    const at = feeds.get(fl.id) || [];
+    const total = sum(at.map((a) => a.grams));
+    const wt = (a) => Math.max(a.grams, 0.1 * total, 1e-6);
+    // a spool nothing drawn takes from (worn only by an optional part) goes to the bottom of the column
+    const want = at.length ? sum(at.map((a) => groupY[a.gi] * wt(a))) / sum(at.map(wt)) : partsBottom + h / 2;
+    return { fl, n, rowsN, h, want };
+  });
+  // stacked in the order of where they want to be (stable: ties keep the figures' order), so the push-apart never carries a
+  // spool past one that belongs below it
+  blocks.sort((a, b) => a.want - b.want);
+  let bottom = PAD;
+  for (const b of blocks) { b.y = Math.max(PAD, b.want - b.h / 2, bottom); bottom = b.y + b.h + BLOCK_GAP; }
+  const over = bottom - BLOCK_GAP - Math.max(partsBottom, PAD);
+  if (over > 0) {
+    // pull back up as far as the top allows, keeping the order and the gaps
+    let lift = over;
+    for (let i = blocks.length - 1; i >= 0 && lift > 0; i--) {
+      const floor = i ? blocks[i - 1].y + blocks[i - 1].h + BLOCK_GAP : PAD;
+      const can = Math.min(lift, Math.max(0, blocks[i].y - floor));
+      for (let j = i; j < blocks.length; j++) blocks[j].y -= can;
+      lift -= can;
+    }
+  }
+  /* a block: the pill at the left, right-aligned to the spools, which stand in one column for every filament so the strands
+     all leave from the same edge */
+  const spoolX = PAD + spoolColW + 8;
+  const spools = blocks.map((b) => {
+    const items = [];
+    for (let i = 0; i < b.n; i++) {
+      const r = Math.floor(i / PER_ROW), c = i % PER_ROW;
+      items.push({ x: spoolX + c * SPOOL_STEP, y: b.y + r * (SPOOL_H + SPOOL_ROW_GAP), w: SPOOL_W, h: SPOOL_H, ghost: i >= b.fl.spools });
+    }
+    const rowW = Math.min(b.n, PER_ROW) * SPOOL_STEP - (SPOOL_STEP - SPOOL_W);
+    const name = label(b.fl);
+    const sub = `${b.fl.small ? 'small amount' : gramsText(b.fl.grams)} · ${b.fl.spools} spool${b.fl.spools === 1 ? '' : 's'}`;
+    const lines = [name, sub, ...(b.fl.recommended > b.fl.spools ? [`recommend ${b.fl.recommended}`] : [])];
+    const pw = Math.min(spoolColW, Math.max(measure(name, 'name') + 28, ...lines.slice(1).map((t) => measure(t, 'sub') + 16)));   // the name follows a colour dot
+    const spoolsH = b.rowsN * SPOOL_H + (b.rowsN - 1) * SPOOL_ROW_GAP;
+    const pill = { x: spoolX - 8 - pw, y: b.y, w: pw, h: pillH(b.fl), lines };
+    return { id: b.fl.id, hex: b.fl.hex, x: pill.x, y: b.y, w: spoolX + rowW - pill.x, h: b.h, items, exit: [spoolX + rowW + 4, b.y + spoolsH / 2], pill };
+  });
+  const spoolOf = new Map(spools.map((s) => [s.id, s]));
+  const height = Math.max(partsBottom, ...spools.map((s) => s.y + s.h)) + PAD;
+
+  /* the bands */
+  const bandX0 = Math.max(...spools.map((s) => s.exit[0]), PAD + 60);
+  const span = partsX - bandX0;
+  const nodeX = partsX - Math.max(56, span * 0.34);
+  const joinX = bandX0 + (nodeX - bandX0) * 0.5;
+  const bands = [], hairs = [];
+  /* each spool's outflows leave from stacked slots, the upper target from the upper slot, so they never cross at the exit */
+  const outflows = new Map(spools.map((s) => [s.id, []]));
+  flow.groups.forEach((g, gi) => { for (const id of g.ids) outflows.get(id)?.push(gi); });
+  const slotY = (id, gi) => {
+    const s = spoolOf.get(id), list = outflows.get(id).slice().sort((a, b) => groupY[a] - groupY[b]);
+    const k = list.indexOf(gi);
+    return s.exit[1] + (k - (list.length - 1) / 2) * 4;
+  };
+  const nodes = [];
+  flow.groups.forEach((g, gi) => {
+    const yc = groupY[gi];
+    const tw = Math.max(MIN_W, gw(g.grams));
+    const trunkFloored = gw(g.grams) < MIN_W;
+    if (!g.ids.length) { nodes.push(null); return; }
+    const color = g.multi ? null : spoolOf.get(g.ids[0]).hex;
+    const from = g.multi ? [joinX, yc] : [spoolOf.get(g.ids[0]).exit[0], slotY(g.ids[0], gi)];
+    if (g.multi) for (const id of g.ids) hairs.push({ d: curve([spoolOf.get(id).exit[0], slotY(id, gi)], [joinX, yc]), hex: spoolOf.get(id).hex, group: gi, id });
+    // a trunk too light to draw to scale is the floored dashed line, like a floored branch (never a solid band it is not)
+    if (trunkFloored) bands.push({ d: curve(from, [nodeX, yc]), w: MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
+    else bands.push({ pts: ribbon(from, [nodeX, yc], g.multi ? STRAND * 2 : STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false });
+    const parts = g.parts.map((pi) => flow.parts[pi]);
+    const widths = parts.map((p) => Math.max(MIN_W, gw(p.grams)));
+    const starts = spread(yc, widths);
+    parts.forEach((p, k) => {
+      const row = rows.find((r) => r.part === g.parts[k]);
+      const floored = gw(p.grams) < MIN_W;
+      const item = { hex: color, ids: g.ids, group: gi, part: g.parts[k], kind: 'branch', floored, unpriced: p.unpriced };
+      if (floored) bands.push({ ...item, d: curve([nodeX, starts[k]], [partsX, row.cy]), w: MIN_W });
+      else bands.push({ ...item, pts: ribbon([nodeX, starts[k]], [partsX, row.cy], widths[k], widths[k]) });
+    });
+    nodes.push({ x: nodeX, y: yc, tw });
+  });
+
+  /* the group gram labels, placed together in one pass: a few spots around each node, tried in order against the spools, the
+     column, the labels placed so far and the bands' own extent; a label with no free spot goes to the rail, never away */
+  const boxes = spools.map((s) => ({ x: s.x - 4, y: s.y - 4, w: s.w + 8, h: s.h + 8 }));
+  boxes.push({ x: partsX - 6, y: 0, w: width - partsX + 6, h: height });
+  const occupied = [];
+  for (const b of bands) {
+    const pts = b.pts || null;
+    if (pts) {
+      const n = pts.length / 2;
+      for (let i = 0; i < n; i += 2) { const t = pts[i], u = pts[pts.length - 1 - i]; occupied.push({ x: t[0] - 3, y: Math.min(t[1], u[1]) - 1, w: 6, h: Math.abs(u[1] - t[1]) + 2 }); }
+    }
+  }
+  const hits = (r, list) => list.some((o) => r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y);
+  const pills = [], rail = [];
+  const text = pillText || ((g) => (g.multi ? [`${gramsText(g.grams)} in all`, 'colour shares unknown'] : [gramsText(g.grams)]));
+  flow.groups.forEach((g, gi) => {
+    const nd = nodes[gi]; if (!nd || !(g.grams > 0)) return;
+    const lines = text(g);
+    const w = Math.max(...lines.map((t, i) => measure(t, i ? 'sub' : 'name'))) + 16, h = lines.length > 1 ? 32 : 20;
+    const above = nd.y - nd.tw / 2 - 6 - h, below = nd.y + nd.tw / 2 + 6;
+    const tries = [[nd.x - w - 10, above], [nd.x - w - 10, below], [nd.x - w - 70, above], [nd.x - w - 70, below], [nd.x - w / 2, above - 4], [nd.x - w / 2, below + 4], [nd.x - w - 130, above], [nd.x - w - 130, below]];
+    const spot = tries.map(([x, yy]) => ({ x, y: yy, w, h })).find((r) => r.x >= bandX0 && r.y >= 2 && r.y + r.h <= height - 2 && !hits(r, boxes) && !hits(r, pills) && !hits(r, occupied));
+    if (spot) pills.push({ ...spot, lines, group: gi });
+    else rail.push({ group: gi, lines, hex: g.multi ? null : spoolOf.get(g.ids[0]).hex, ids: g.ids });
+  });
+  return { width, height, scale, minW: MIN_W, partsX, nodeX, joinX, spools, bands, hairs, rows, pills, rail, groupY };
+}

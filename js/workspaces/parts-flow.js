@@ -1,0 +1,193 @@
+/* THE FILAMENT FLOW in the Parts tab (Joey, 2026-12-07; behind ?partsflow=1 until he has seen it). Checkpoint 1 of the plan in
+ * D:\Claude - Output\parts-tab-ideas-2026-12-07\IDEAS.md: the Top-down view on real data. The 3D view of the finished build stays
+ * one click away ("Assembly", Astra's acceptance condition: the built view and unit selection remain reachable).
+ *
+ * WHEN IT SHOWS (Joey: "decide by the space the view actually has"): the pane needs FIT_W x FIT_H px between the list, the
+ * toolbar and the dock; with less (a phone, a narrow window, the list expanded) the tab keeps today's 3D view and the switch
+ * is not offered. The Flow list, the phone's version, is a later checkpoint.
+ *
+ * Static at rest: the picture is redrawn only when the build, the colours, the list's width or the window change.
+ */
+import { el } from '../ui/dom.js';
+import { filamentFlow } from '../rules/filament-flow.js';
+import { layoutTopDown } from './flow-layout.js';
+
+export const FIT_W = 560, FIT_H = 420;   // at 402 px tall (1100 x 700) about 285 px of drawing showed: too little to read
+const FONT = { name: "600 12px 'IBM Plex Sans', system-ui, sans-serif", sub: "500 11px 'IBM Plex Mono', ui-monospace, monospace", row: "600 13px 'IBM Plex Sans', system-ui, sans-serif" };
+let ctx2d = null;
+export function measure(text, kind = 'name') {
+  try { ctx2d = ctx2d || document.createElement('canvas').getContext('2d'); ctx2d.font = FONT[kind] || FONT.name; return ctx2d.measureText(text).width; } catch { return text.length * 7; }
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f1 = (v) => (Math.round(v * 10) / 10).toString();
+const gramsText = (g) => `${Math.round(g).toLocaleString('en-US')} g`;
+function shade(hex, k) {
+  const n = parseInt((hex || '#888888').slice(1), 16);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k)))).map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+/* A FILAMENT AS DRAWN ON THIS THEME. A black filament on the dark pane (or a white one on the light) filled its bands with the
+   pane's own colour, and the bands read as empty outlines (seen 2026-12-07 on the stock kit's black PLA). Only those extremes are
+   moved, and only as far as needed to stand off the pane; every other colour is drawn as picked. */
+function luminance(hex) {
+  const n = parseInt((hex || '#888888').slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+export function displayHex(hex, mode) {
+  // the colour goes into the drawing's markup, and a palette can arrive in a shared build link: only a plain #rrggbb passes
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(hex))) return '#888888';
+  const L = luminance(hex);
+  if (mode === 'dark' && L < 0.03) return shade(hex, 1.2);
+  if (mode !== 'dark' && L > 0.8) return shade(hex, 0.86);
+  return hex;
+}
+function fit(text, px, kind) {
+  if (measure(text, kind) <= px) return text;
+  let s = text;
+  while (s.length > 1 && measure(s + '…', kind) > px) s = s.slice(0, -1);
+  return s.trimEnd() + '…';
+}
+
+/* the drawing, as one SVG string. opts: { flow, geom, labelOf, nameOf, thumbOf, uid } */
+export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light' }) {
+  const out = [];
+  const D = (hex) => displayHex(hex, mode);
+  const defs = [];
+  const poly = (pts) => 'M' + pts.map((p) => `${f1(p[0])},${f1(p[1])}`).join(' L') + ' Z';
+  const filament = new Map(flow.filaments.map((x) => [x.id, x]));
+  const groupLabel = (g) => g.ids.map((id) => labelOf(filament.get(id))).join(' + ');
+  /* a group of several filaments: diagonal stripes of its colours, the shares not shown (they are unknown) */
+  flow.groups.forEach((g, gi) => {
+    if (!g.multi) return;
+    const n = g.ids.length, w = 3 * n;
+    defs.push(`<pattern id="${uid}-mix-${gi}" width="${w}" height="${w}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${g.ids.map((id, k) => `<rect x="${k * 3}" y="0" width="3" height="${w}" fill="${D(filament.get(id).hex)}"/>`).join('')}</pattern>`);
+  });
+  // the hairlines first, under the bands
+  for (const h of geom.hairs) {
+    out.push(`<path class="pf-halo" d="${h.d}"/><path d="${h.d}" fill="none" stroke="${D(h.hex)}" stroke-width="1.4" stroke-linecap="round"><title>${esc(`${labelOf(filament.get(h.id))}: part of ${groupLabel(flow.groups[h.group])}`)}</title></path>`);
+  }
+  for (const b of geom.bands) {
+    const g = flow.groups[b.group];
+    const fill = b.hex ? D(b.hex) : `url(#${uid}-mix-${b.group})`;
+    const title = b.kind === 'trunk'
+      ? `${groupLabel(g)}: ${gramsText(g.grams)}${g.multi ? ' in all, colour shares unknown' : ''}`
+      : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${p.unpriced ? 'no estimate yet' : `${gramsText(p.grams)} for ×${p.qty}`}${g.multi ? ' (colour shares unknown)' : ''}`; })();
+    // a floored line of a group of several filaments is neutral: drawn in one of them it read as that filament alone
+    if (b.d) out.push(`<path class="pf-halo" d="${b.d}"/><path class="pf-floor${b.hex ? '' : ' pf-mixline'}" d="${b.d}"${b.hex ? ` stroke="${D(b.hex)}"` : ''} stroke-width="${b.w}"><title>${esc(title)} · drawn wider than to scale</title></path>`);
+    else out.push(`<path class="pf-band" d="${poly(b.pts)}" fill="${fill}"><title>${esc(title)}</title></path>`);
+  }
+  // the spools, side on, and their pills
+  for (const s of geom.spools) {
+    const fl = filament.get(s.id);
+    for (const it of s.items) {
+      if (it.ghost) { out.push(`<rect class="pf-ghost" x="${f1(it.x)}" y="${f1(it.y)}" width="${it.w}" height="${it.h}" rx="2" stroke="${D(s.hex)}"><title>Recommended extra spool</title></rect>`); continue; }
+      out.push(`<g class="pf-spool"><rect x="${f1(it.x + 2)}" y="${f1(it.y + 3)}" width="${it.w - 4}" height="${it.h - 6}" fill="${D(s.hex)}"/>`
+        + `<rect class="pf-flange" x="${f1(it.x)}" y="${f1(it.y)}" width="3" height="${it.h}" rx="1"/><rect class="pf-flange" x="${f1(it.x + it.w - 3)}" y="${f1(it.y)}" width="3" height="${it.h}" rx="1"/>`
+        + `<line class="pf-wind" x1="${f1(it.x + 3)}" y1="${f1(it.y + it.h / 2)}" x2="${f1(it.x + it.w - 3)}" y2="${f1(it.y + it.h / 2)}"/></g>`);
+    }
+    const p = s.pill;
+    out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/><circle cx="${f1(p.x + 10)}" cy="${f1(p.y + 10)}" r="4" fill="${D(s.hex)}" class="pf-dot"/>`
+      + `<text class="pf-t1" x="${f1(p.x + 18)}" y="${f1(p.y + 14)}">${esc(fit(p.lines[0], p.w - 24, 'name'))}</text>`
+      + p.lines.slice(1).map((t, i) => `<text class="pf-t2" x="${f1(p.x + 8)}" y="${f1(p.y + 26 + i * 12)}">${esc(fit(t, p.w - 14, 'sub'))}</text>`).join('')
+      + `<title>${esc(`${labelOf(fl)}: ${p.lines.slice(1).join(', ')}`)}</title></g>`);
+  }
+  // the group gram labels at their nodes
+  for (const p of geom.pills) {
+    out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/>`
+      + p.lines.map((t, i) => `<text class="${i ? 'pf-t2' : 'pf-t1'}" x="${f1(p.x + p.w / 2)}" y="${f1(p.y + 14 + i * 13)}" text-anchor="middle">${esc(t)}</text>`).join('') + '</g>');
+  }
+  // the parts column: one entry per distinct row
+  for (const r of geom.rows) {
+    const p = flow.parts[r.part];
+    const thumb = thumbOf(p);
+    const name = fit(nameOf(p), r.w - 64, 'row');
+    out.push(`<g class="pf-row"><rect class="pf-card" x="${f1(r.x)}" y="${f1(r.y + 2)}" width="${f1(r.w)}" height="${r.h - 4}" rx="10"/>`
+      + (thumb ? `<image href="${esc(thumb)}" x="${f1(r.x + 6)}" y="${f1(r.y + 5)}" width="34" height="34" preserveAspectRatio="xMidYMid meet"/>` : `<rect class="pf-nothumb" x="${f1(r.x + 6)}" y="${f1(r.y + 5)}" width="34" height="34" rx="6"/>`)
+      + `<text class="pf-name" x="${f1(r.x + 48)}" y="${f1(r.y + 19)}">${esc(name)}</text>`
+      + `<text class="pf-sub" x="${f1(r.x + 48)}" y="${f1(r.y + 34)}"><tspan class="pf-qty">×${p.qty}</tspan>  ${esc(p.unpriced ? 'no estimate yet' : gramsText(p.grams))}</text>`
+      + `<title>${esc(`${nameOf(p)} ×${p.qty}: ${p.unpriced ? 'no estimate yet' : `${gramsText(p.grams)} for all ${p.qty}`}`)}</title></g>`);
+  }
+  // the rail: a group label that found no free spot is listed here, never dropped
+  geom.rail.forEach((r, i) => {
+    const y = geom.height + 8 + i * 22;
+    const g = flow.groups[r.group];
+    out.push(`<g class="pf-railrow"><rect x="16" y="${y}" width="12" height="12" rx="3" fill="${r.hex ? D(r.hex) : `url(#${uid}-mix-${r.group})`}"/><text class="pf-t2" x="34" y="${y + 10}">${esc(`${groupLabel(g)}: ${r.lines.join(', ')}`)}</text></g>`);
+  });
+  const h = geom.height + (geom.rail.length ? geom.rail.length * 22 + 12 : 0);
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="pf-svg" width="${geom.width}" height="${f1(h)}" viewBox="0 0 ${geom.width} ${f1(h)}" role="img" aria-label="Filament flow: ${esc(flow.filaments.map((x) => labelOf(x)).join(', '))}"><defs>${defs.join('')}</defs>${out.join('')}</svg>`;
+}
+
+/* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
+   thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, isPhone = () => false }) {
+  let mode = 'top';
+  let fits = false;
+  const pane = el('section.glass', { id: 'ws-flow', 'aria-label': 'Filament flow' });
+  const head = el('div.pf-head');
+  const scroll = el('div.pf-scroll');
+  const note = el('p.pf-note');
+  pane.append(head, scroll, note);
+  root.appendChild(pane);
+  const bTop = el('button', { text: 'Top-down', title: 'Each filament from its spool to the parts it prints, as wide as the grams it carries', onclick: () => setMode('top') });
+  const bAsm = el('button', { text: 'Assembly', title: 'The finished build in 3D: click a unit for its parts', onclick: () => setMode('assembly') });
+  const switcher = el('div.chip.view.flowmode', { role: 'group', 'aria-label': 'Parts view' }, [bTop, bAsm]);
+  if (toolbarEl) toolbarEl.prepend(switcher);
+
+  function setMode(m) { mode = m; sync(); if (mode === 'top') update(); }
+  function sync() {
+    const show = fits && mode === 'top';
+    pane.hidden = !show;
+    switcher.hidden = !fits;
+    document.documentElement.classList.toggle('ws-flow-top', show);
+    bTop.classList.toggle('on', mode === 'top'); bAsm.classList.toggle('on', mode !== 'top');
+    bTop.setAttribute('aria-pressed', String(mode === 'top')); bAsm.setAttribute('aria-pressed', String(mode !== 'top'));
+  }
+  /* the space between the list, the toolbar and the dock, measured, so the rule holds at every width and with the list wide */
+  function rect() {
+    const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { bottom: 130 }, dr = dock.getBoundingClientRect();
+    const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.bottom, 90) + 10), right = Math.round(innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
+    return { left, top, width: right - left, height: bottom - top };
+  }
+  function layout() {
+    const r = rect();
+    fits = !isPhone() && r.width >= FIT_W && r.height >= FIT_H;
+    Object.assign(pane.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    sync();
+    return fits;
+  }
+  let last = '';
+  function update() {
+    if (!layout() || mode !== 'top') return;
+    const input = getInput();
+    const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
+    const width = Math.max(FIT_W - 24, pane.clientWidth - 24);
+    const geom = layoutTopDown(flow, { width, measure, label: labelOf });
+    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: document.documentElement.dataset.mode || 'light' });
+    const spools = flow.spools;   // the list's own total (filamentUse), never re-added here
+    head.replaceChildren(
+      el('h2', { text: 'Filament flow' }),
+      el('span.mono', { text: `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}` }),
+    );
+    const floored = geom.bands.some((b) => b.floored);
+    note.textContent = [
+      'Each band is as wide as the grams it carries (slicer estimates).',
+      floored ? 'Dashed: too little to draw to scale; its grams are beside the part.' : null,
+      flow.groups.some((g) => g.multi) ? 'A part in several filaments is weighed whole: colour shares unknown.' : null,
+      flow.colours ? null : 'Pick colours to split this by filament: each one is a spool of its own.',
+      flow.optionalGrams >= 1 ? `Optional parts are left out (about ${gramsText(flow.optionalGrams)}).` : null,
+    ].filter(Boolean).join(' ');
+    if (svg !== last) { scroll.innerHTML = svg; last = svg; }
+  }
+  sync();
+  // the theme moves the drawing's extreme colours (displayHex), so a theme switch redraws it
+  const themeWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (fits && mode === 'top') update(); }) : null;
+  if (themeWatch) themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
+  // the pills are sized by measured text: measured before the web fonts arrive, they were sized for a fallback face
+  let gone = false;
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits && mode === 'top') { last = ''; update(); } });
+  return {
+    update, layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },
+    get mode() { return fits ? mode : 'assembly'; },
+    destroy() { gone = true; if (themeWatch) themeWatch.disconnect(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
+  };
+}
