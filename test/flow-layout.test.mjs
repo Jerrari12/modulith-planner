@@ -54,6 +54,11 @@ for (const [name, make, width] of [['the stock 185 kit, colours off', () => fila
       const end = Math.abs(b.pts[n][1] - b.pts[n - 1][1]);
       assert.ok(Math.abs(end - want) < 1e-6, `${b.kind} ${b.group}/${b.part}: end ${end} vs ${want}`);
     }
+    // no branch wider than its row, so branches never overlap where they meet their tiles
+    for (const b of g.bands.filter((x) => x.kind === 'branch' && x.pts)) {
+      const n = b.pts.length / 2;
+      assert.ok(Math.abs(b.pts[n][1] - b.pts[n - 1][1]) <= ROW - 4 + 1e-6, `branch ${b.part} fits its row`);
+    }
     // no trunk wider than three quarters of its own rows
     for (const b of g.bands.filter((x) => x.kind === 'trunk' && x.pts)) {
       const n = b.pts.length / 2;
@@ -112,6 +117,22 @@ test('the drawing escapes every name and refuses a colour that is not #rrggbb (p
   assert.equal(displayHex('#123456', 'light'), '#123456', 'an ordinary colour is drawn as picked');
   assert.notEqual(displayHex('#0a0a0a', 'dark'), '#0a0a0a', 'a black filament stands off the dark pane');
   assert.notEqual(displayHex('#fafafa', 'light'), '#fafafa', 'a white one off the light pane');
+});
+
+test('every part is one tile carrying its name, quantity and grams (the name is not drawn, it is the tile\'s label: Joey 2026-12-07)', async () => {
+  const { flowSvg } = await import('../js/workspaces/parts-flow.js');
+  const flow = filamentFlow(kitRows('185-tabletop-3w2h'));
+  const geom = layoutTopDown(flow, { width: 1000, measure });
+  const svg = flowSvg({ flow, geom, labelOf: (fl) => fl.name, nameOf: (p) => p.name, thumbOf: () => null });
+  const tiles = [...svg.matchAll(/<g class="pf-tile" data-part="(\d+)" tabindex="0" role="button" aria-label="([^"]*)">/g)];
+  assert.equal(tiles.length, flow.parts.length);
+  assert.deepEqual(tiles.map((t) => +t[1]).sort((a, b) => a - b), flow.parts.map((_, i) => i));
+  for (const [, i, label] of tiles) {
+    const p = flow.parts[+i];
+    assert.ok(label.startsWith(`${p.name} ×${p.qty}: `), label);
+    assert.ok(p.qty > 1 ? label.endsWith(`for all ${p.qty}`) : !label.includes('for all'), `one part reads plain grams: ${label}`);
+  }
+  assert.ok(!/class="pf-name"/.test(svg), 'no name text in the picture');
 });
 
 test('branches leave a node side by side, filling exactly their widths', () => {

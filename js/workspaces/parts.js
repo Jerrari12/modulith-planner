@@ -472,7 +472,7 @@ export function mountParts(stage, ctx) {
     const p = st.progress[rowKey(r)] || { had: 0, made: 0 };
     const left = remaining(r, p);
     const badges = badgesFor(r);
-    const row = el('div.prow.well' + (st.tracking && left === 0 ? '.done' : '') + (badges.length > 1 ? '.badges2' : ''));
+    const row = el('div.prow.well' + (st.tracking && left === 0 ? '.done' : '') + (badges.length > 1 ? '.badges2' : ''), { 'data-key': rowKey(r) });   // the filament flow's Show in list finds it
     const regions = printLook(r);
     row.append(chipEl(r, regions), thumbEl(r), el('span.qty.mono', { text: `×${r.qty}` }));
     const mid = el('div.mid', {}, [el('div.name', { text: rowName(r) })]);
@@ -530,7 +530,7 @@ export function mountParts(stage, ctx) {
   function renderTableRow(r) {
     const p = st.progress[rowKey(r)] || { had: 0, made: 0 };
     const left = remaining(r, p);
-    const row = el('div.prow.trow.well' + (left === 0 ? '.done' : ''));
+    const row = el('div.prow.trow.well' + (left === 0 ? '.done' : ''), { 'data-key': rowKey(r) });
     const regions = printLook(r);
     const chip = chipEl(r, regions);
     const mid = el('div.mid', {}, [el('div.name', {}, [rowName(r), ...badgesFor(r).map(badgeEl)])]);
@@ -699,6 +699,14 @@ export function mountParts(stage, ctx) {
     labelOf: (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name)),
     nameOf: (p) => rowName(p),
     thumbOf: (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; },
+    // a tile's card: Show in list scrolls the list to its row and marks it a moment (the flow's keys are the list's rowKey)
+    onLocate: (key) => {
+      const row = [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
+      if (!row) return;
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.remove('pf-flash'); void row.offsetWidth; row.classList.add('pf-flash');
+      setTimeout(() => row.classList.remove('pf-flash'), 1800);
+    },
     isPhone,
   }) : null;
   renderPanel(); renderInspector(); renderDock(); safe();

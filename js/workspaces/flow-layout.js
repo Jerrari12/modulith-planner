@@ -11,7 +11,13 @@
  * dropped (Astra 01a2522d).
  */
 
-export const ROW = 44;          // a part's row: the minimum tap target (Astra 01a2522d)
+/* A PART IS A TILE, NOT A NAMED ROW (Joey, 2026-12-07: "we are not giving the parts name, therefore we are able to batch the
+   parts in a tighter bunch ... if the user selects the part it can give the name"). The render, its xN and its grams; the
+   name is in the card a click opens and in the hover title. The named rows took 320 px of a 1,100 px pane. The pitch is a
+   pointer target: the phone, where 44 px taps rule (Astra 01a2522d), gets the Flow list instead of this view. */
+export const ROW = 38;
+export const TILE = 34;         // the tile's square
+const PARTS_W = 116;            // the column: the tile, its grams beside it
 export const GROUP_GAP = 14;    // between groups in the column
 export const MIN_W = 1.5;       // the narrowest band drawn; anything thinner is floored and marked
 export const STRAND = 1.2;      // the strand leaving a spool: the 1.75 mm bead, drawn
@@ -58,7 +64,7 @@ export function spread(c, widths) {
 /* flow: filamentFlow() output. opts: { width, measure(text, font) -> px, label(filament) -> text, pillText(group) -> [lines] }
    Returns { width, height, scale, partsX, spools, bands, hairs, rows, pills, rail } in px, origin top left. */
 export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, label = (fl) => fl.name, pillText = null } = {}) {
-  const partsW = Math.max(210, Math.min(320, Math.round(width * 0.36)));
+  const partsW = PARTS_W;
   const partsX = width - PAD - partsW;
   const spoolColW = Math.min(230, Math.max(140, Math.round(width * 0.2)));
   const gramsText = (g) => `${Math.round(g).toLocaleString('en-US')} g`;
@@ -77,6 +83,9 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
   /* the scale: the heaviest group's band at MAX_TRUNK, and no band wider than most of its own rows' height */
   let scale = Infinity;
   flow.groups.forEach((g) => { if (g.grams > 0) scale = Math.min(scale, MAX_TRUNK / g.grams, (0.75 * g.parts.length * ROW) / g.grams); });
+  // and no branch wider than its tile's row, or neighbouring branches overlap where they meet their tiles (a 405 g case
+  // drew 55 px on a 38 px pitch when the rows became tiles)
+  for (const p of flow.parts) if (p.grams > 0) scale = Math.min(scale, (ROW - 4) / p.grams);
   if (!isFinite(scale)) scale = 0;
   const gw = (g) => g * scale;
 

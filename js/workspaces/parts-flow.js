@@ -10,10 +10,12 @@
  */
 import { el } from '../ui/dom.js';
 import { filamentFlow } from '../rules/filament-flow.js';
-import { layoutTopDown } from './flow-layout.js';
+import { layoutTopDown, TILE } from './flow-layout.js';
 
-export const FIT_W = 560, FIT_H = 420;   // at 402 px tall (1100 x 700) about 285 px of drawing showed: too little to read
-const FONT = { name: "600 12px 'IBM Plex Sans', system-ui, sans-serif", sub: "500 11px 'IBM Plex Mono', ui-monospace, monospace", row: "600 13px 'IBM Plex Sans', system-ui, sans-serif" };
+/* at 402 px tall (1100 x 700) about 285 px of drawing showed: too little to read. 520 wide since the parts became tiles (the
+   named rows needed 560) */
+export const FIT_W = 520, FIT_H = 420;
+const FONT = { name: "600 12px 'IBM Plex Sans', system-ui, sans-serif", sub: "500 11px 'IBM Plex Mono', ui-monospace, monospace", badge: "700 11px 'IBM Plex Mono', ui-monospace, monospace" };
 let ctx2d = null;
 export function measure(text, kind = 'name') {
   try { ctx2d = ctx2d || document.createElement('canvas').getContext('2d'); ctx2d.font = FONT[kind] || FONT.name; return ctx2d.measureText(text).width; } catch { return text.length * 7; }
@@ -21,6 +23,8 @@ export function measure(text, kind = 'name') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f1 = (v) => (Math.round(v * 10) / 10).toString();
 const gramsText = (g) => `${Math.round(g).toLocaleString('en-US')} g`;
+/* a row's weight in words: "283 g for all 4", a single part plain "57 g" (it read "57 g for all 1") */
+const rowGrams = (p) => (p.unpriced ? 'no estimate yet' : p.qty > 1 ? `${gramsText(p.grams)} for all ${p.qty}` : gramsText(p.grams));
 function shade(hex, k) {
   const n = parseInt((hex || '#888888').slice(1), 16);
   return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k)))).map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -71,7 +75,7 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     const fill = b.hex ? D(b.hex) : `url(#${uid}-mix-${b.group})`;
     const title = b.kind === 'trunk'
       ? `${groupLabel(g)}: ${gramsText(g.grams)}${g.multi ? ' in all, colour shares unknown' : ''}`
-      : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${p.unpriced ? 'no estimate yet' : `${gramsText(p.grams)} for ×${p.qty}`}${g.multi ? ' (colour shares unknown)' : ''}`; })();
+      : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}${g.multi ? ' (colour shares unknown)' : ''}`; })();
     // a floored line of a group of several filaments is neutral: drawn in one of them it read as that filament alone
     if (b.d) out.push(`<path class="pf-halo" d="${b.d}"/><path class="pf-floor${b.hex ? '' : ' pf-mixline'}" d="${b.d}"${b.hex ? ` stroke="${D(b.hex)}"` : ''} stroke-width="${b.w}"><title>${esc(title)} · drawn wider than to scale</title></path>`);
     else out.push(`<path class="pf-band" d="${poly(b.pts)}" fill="${fill}"><title>${esc(title)}</title></path>`);
@@ -96,16 +100,23 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/>`
       + p.lines.map((t, i) => `<text class="${i ? 'pf-t2' : 'pf-t1'}" x="${f1(p.x + p.w / 2)}" y="${f1(p.y + 14 + i * 13)}" text-anchor="middle">${esc(t)}</text>`).join('') + '</g>');
   }
-  // the parts column: one entry per distinct row
+  /* the parts: one tile per distinct row, its render with the quantity on a badge and its grams beside it; the name is the
+     tile's title and its accessible name, and in the card a click opens (mountPartsFlow) */
   for (const r of geom.rows) {
     const p = flow.parts[r.part];
     const thumb = thumbOf(p);
-    const name = fit(nameOf(p), r.w - 64, 'row');
-    out.push(`<g class="pf-row"><rect class="pf-card" x="${f1(r.x)}" y="${f1(r.y + 2)}" width="${f1(r.w)}" height="${r.h - 4}" rx="10"/>`
-      + (thumb ? `<image href="${esc(thumb)}" x="${f1(r.x + 6)}" y="${f1(r.y + 5)}" width="34" height="34" preserveAspectRatio="xMidYMid meet"/>` : `<rect class="pf-nothumb" x="${f1(r.x + 6)}" y="${f1(r.y + 5)}" width="34" height="34" rx="6"/>`)
-      + `<text class="pf-name" x="${f1(r.x + 48)}" y="${f1(r.y + 19)}">${esc(name)}</text>`
-      + `<text class="pf-sub" x="${f1(r.x + 48)}" y="${f1(r.y + 34)}"><tspan class="pf-qty">×${p.qty}</tspan>  ${esc(p.unpriced ? 'no estimate yet' : gramsText(p.grams))}</text>`
-      + `<title>${esc(`${nameOf(p)} ×${p.qty}: ${p.unpriced ? 'no estimate yet' : `${gramsText(p.grams)} for all ${p.qty}`}`)}</title></g>`);
+    const s = TILE, x = r.x, y = r.y + (r.h - s) / 2;
+    const q = `×${p.qty}`, bw = Math.max(18, measure(q, 'badge') + 8);
+    const grams = p.unpriced ? 'no estimate' : gramsText(p.grams);
+    const said = `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}`;
+    // the whole row takes the click, not only the painted square and the text (the gap between them missed the tile)
+    out.push(`<g class="pf-tile" data-part="${r.part}" tabindex="0" role="button" aria-label="${esc(said)}">`
+      + `<rect class="pf-hit" x="${f1(x - 4)}" y="${f1(r.y)}" width="${f1(r.w + 4)}" height="${r.h}"/>`
+      + `<rect class="pf-card" x="${f1(x)}" y="${f1(y)}" width="${s}" height="${s}" rx="8"/>`
+      + (thumb ? `<image href="${esc(thumb)}" x="${f1(x + 2)}" y="${f1(y + 2)}" width="${s - 4}" height="${s - 4}" preserveAspectRatio="xMidYMid meet"/>` : '')
+      + `<rect class="pf-badge" x="${f1(x + s - bw + 7)}" y="${f1(y + s - 11)}" width="${f1(bw)}" height="16" rx="8"/><text class="pf-qty" x="${f1(x + s - bw / 2 + 7)}" y="${f1(y + s + 1)}" text-anchor="middle">${q}</text>`
+      + `<text class="pf-grams" x="${f1(x + s + 14)}" y="${f1(r.cy + 4)}">${esc(grams)}</text>`
+      + `<title>${esc(said)}</title></g>`);
   }
   // the rail: a group label that found no free spot is listed here, never dropped
   geom.rail.forEach((r, i) => {
@@ -119,21 +130,57 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, isPhone = () => false }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, onLocate = null, isPhone = () => false }) {
   let mode = 'top';
   let fits = false;
+  let current = null;   // the figures last drawn, for the card
   const pane = el('section.glass', { id: 'ws-flow', 'aria-label': 'Filament flow' });
   const head = el('div.pf-head');
   const scroll = el('div.pf-scroll');
   const note = el('p.pf-note');
   pane.append(head, scroll, note);
   root.appendChild(pane);
+
+  /* THE PART'S CARD (Joey: "if the user selects the part it can give the name or maybe that appears in a menu"): a click or
+     Enter on a tile opens it beside the tile - the name, the quantity and grams, what it prints in, and Show in list, which
+     scrolls the Parts list to the row. Escape, a click elsewhere, a scroll or a redraw closes it. */
+  let card = null, cardTile = null;
+  function closeCard() { if (card) { card.remove(); card = null; } if (cardTile) { cardTile.classList.remove('sel'); cardTile = null; } }
+  function openCard(tile) {
+    const i = Number(tile.getAttribute('data-part'));
+    const p = current && current.parts[i];
+    if (!p) return;
+    if (cardTile === tile) { closeCard(); return; }
+    closeCard();
+    const filament = new Map(current.filaments.map((x) => [x.id, x]));
+    const g = current.groups.find((gr) => gr.parts.includes(i));
+    const prints = p.ids.map((id) => filament.get(id)).filter(Boolean);
+    card = el('div.pf-pop', { role: 'dialog', 'aria-label': nameOf(p) }, [
+      el('h3', { text: nameOf(p) }),
+      el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}` }),
+      el('div.prints', {}, [prints.length ? 'Prints in ' : 'No filament yet', ...prints.flatMap((fl, k) => [k ? ' + ' : null, el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)])].filter(Boolean)),
+      g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each colour is not known.' }) : null,
+      onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
+    ].filter(Boolean));
+    pane.appendChild(card);
+    cardTile = tile; tile.classList.add('sel');
+    const pr = pane.getBoundingClientRect(), tr = tile.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
+    const left = Math.max(8, tr.left - pr.left - cw - 10), top = Math.min(Math.max(8, tr.top - pr.top - 6), pane.clientHeight - ch - 8);
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+  }
+  scroll.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard(); });
+  scroll.addEventListener('keydown', (e) => {
+    const t = e.target.closest && e.target.closest('[data-part]');
+    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(t); }
+  });
+  pane.addEventListener('keydown', (e) => { if (e.key === 'Escape' && card) { const t = cardTile; closeCard(); if (t) t.focus(); } });
+  scroll.addEventListener('scroll', closeCard, { passive: true });
   const bTop = el('button', { text: 'Top-down', title: 'Each filament from its spool to the parts it prints, as wide as the grams it carries', onclick: () => setMode('top') });
   const bAsm = el('button', { text: 'Assembly', title: 'The finished build in 3D: click a unit for its parts', onclick: () => setMode('assembly') });
   const switcher = el('div.chip.view.flowmode', { role: 'group', 'aria-label': 'Parts view' }, [bTop, bAsm]);
   if (toolbarEl) toolbarEl.prepend(switcher);
 
-  function setMode(m) { mode = m; sync(); if (mode === 'top') update(); }
+  function setMode(m) { mode = m; closeCard(); sync(); if (mode === 'top') update(); }
   function sync() {
     const show = fits && mode === 'top';
     pane.hidden = !show;
@@ -176,6 +223,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       flow.colours ? null : 'Pick colours to split this by filament: each one is a spool of its own.',
       flow.optionalGrams >= 1 ? `Optional parts are left out (about ${gramsText(flow.optionalGrams)}).` : null,
     ].filter(Boolean).join(' ');
+    // any redraw closes the card, even one whose drawing is unchanged: the card holds the row's key, which a commit can change
+    // without changing the picture (Terra 01a25270)
+    closeCard();
+    current = flow;
     if (svg !== last) { scroll.innerHTML = svg; last = svg; }
   }
   sync();
@@ -188,6 +239,6 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   return {
     update, layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },
     get mode() { return fits ? mode : 'assembly'; },
-    destroy() { gone = true; if (themeWatch) themeWatch.disconnect(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
+    destroy() { gone = true; closeCard(); if (themeWatch) themeWatch.disconnect(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };
 }
