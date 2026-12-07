@@ -81,6 +81,11 @@ const STYLE_HINTS = {
    doors are to come); a catalog id, when it is added, takes over the tile */
 const DOOR_SOON = [['classic', 'Classic']];
 
+/* the load check's remembered choice (2026-12-07, Joey: "hidden by default"): '1' shows the flex marks, anything else hides them */
+const FLEX_KEY = 'gen2-load-check';
+const flexPref = () => { try { return localStorage.getItem(FLEX_KEY) === '1'; } catch { return false; } };
+const saveFlexPref = (on) => { try { if (on) localStorage.setItem(FLEX_KEY, '1'); else localStorage.removeItem(FLEX_KEY); } catch { /* private mode */ } };
+
 export function mountBuild(stage, ctx) {
   const ac = new AbortController();   // every window/document listener the workspace adds, dropped on unmount
   const signal = ac.signal;
@@ -92,6 +97,7 @@ export function mountBuild(stage, ctx) {
     tab: 'add', collapsed: false,
     unit: S().fill || 'decor', gf: 'standard', addSize: `${S().selected?.w || 1}x${S().selected?.h || 1}`, armed: false,
     view: '3d', eraser: false, sel: null, selId: ctx.memo.buildSel ?? null, issuesOpen: false, stageErrors: null, peeking: null, menu: null, chosen: null, pulse: null,
+    flexOn: flexPref(),   // the load check (2026-12-07): off by default, remembered per browser
     explained: new Set(),   // the Build style headings whose "?" note is open, kept across re-renders
   };
   /* product icons read the LIVE palette, so the tiles, the inspector thumbnail and the model agree */
@@ -637,14 +643,17 @@ export function mountBuild(stage, ctx) {
     /* WHERE IT MAY FLEX (2026-12-03, js/rules/flex.js; replaces the old bow warning, which missed Allan's two 1W on a 2W): a
        CAUTION - the layout is valid and the status says so; the stressed edge wears a mark on both views, with the advice */
     // three levels (Joey 2026-12-03/04): a 2W at most slight; an untied wall in a 3W span likely to bow, in a 4W severe
+    // shown only while the load check is on (2026-12-07); the toolbar's badge says when there is something to see. On a
+    // phone, whose tool row has no room for the check, the dock's pill carries the badge and the card offers Show where
     const flex = flexRisks(s);
-    if (flex.length) {
+    if (flex.length && (st.flexOn || isPhone())) {   // isPhone(), not `phone`: issues() can run before that is declared
       const count = (lv) => flex.filter((f) => f.level === lv).length;
       const severe = count('severe'), likely = count('likely'), slight = count('slight');
       const worst = severe ? 'severe' : likely ? 'likely' : 'slight';
       const parts = [severe ? `${n(severe, 'wide case')} will bow under load` : '', likely ? `${n(likely, 'wide case')} likely to bow under heavy load` : '', slight ? `${n(slight, 'case')} may flex slightly` : ''].filter(Boolean);
       const title = parts.join(', ') + (severe || likely ? '.' : ' under heavy load.');
-      out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst) });
+      if (st.flexOn) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst), fix: { label: 'Hide marks', run: () => setFlex(false) } });
+      else out.push({ kind: 'flex-off', sev: 'caution', ids: [], worst, worstCount: count(worst), title, text: 'Heavy contents could bend a case here. Show where, and what helps.', fix: { label: 'Show where', run: () => setFlex(true) } });
     }
     const untiled = s.placed.filter((p) => { const f = Rs.interiorFill(p); return f && !f.complete; });
     if (untiled.length) { const cells = untiled.reduce((k, p) => k + Rs.interiorCellsLeft(p), 0); out.push({ kind: 'cabinet', sev: 'hard', ids: untiled.map((p) => p.id), title: `${n(untiled.length, 'cabinet')} with an unfinished interior.`, text: `Fill the whole cabinet (${n(cells, 'cell')} left).` }); }
@@ -1103,12 +1112,27 @@ export function mountBuild(stage, ctx) {
     ]));
   }
 
+  /* the load check on or off (2026-12-07): the toolbar's button, the card's Show where / Hide marks. On opens the card that
+     explains the marks (a touch screen has no hover); off closes it when nothing else is in it */
+  function setFlex(on) {
+    st.flexOn = on; saveFlexPref(on);
+    if (on && flexRisks(S()).length) st.issuesOpen = true;
+    else if (!on && !issues().some((i) => i.kind !== 'flex-off')) st.issuesOpen = isPhone() ? st.issuesOpen : false;
+    showFlexNote(null); renderAll();
+  }
   /* ---------------- toolbar, board, dock, issue card, menu ---------------- */
   const bar = toolbar(stage, {
     measure: true,
     view: { get: () => st.view, set: (v) => { st.view = v; st.armed = st.armed && true; renderAll(); } },
     history: { undo: () => store.undo(), redo: () => store.redo(), get canUndo() { return store.canUndo; }, get canRedo() { return store.canRedo; } },
     eraser: { get: () => st.eraser, set: (on) => { st.eraser = on; if (on) { st.armed = false; select(null); } renderAll(); } },
+    // the load check (2026-12-07): on shows the flex marks and opens the card that explains them (a touch screen has no hover)
+    flex: {
+      get: () => st.flexOn,
+      set: (on) => setFlex(on),
+      level: () => { const r = flexRisks(S()); return r.some((f) => f.level === 'severe') ? 'severe' : r.some((f) => f.level === 'likely') ? 'likely' : r.length ? 'slight' : null; },
+      count: () => { const r = flexRisks(S()), lv = r.some((f) => f.level === 'severe') ? 'severe' : r.some((f) => f.level === 'likely') ? 'likely' : 'slight'; return r.filter((f) => f.level === lv).length; },
+    },
   });
   const tools = bar.el;
   tools.querySelector('.measure').addEventListener('click', () => { measureOn = stage.dimsOn; });   // after the toolbar's own toggle
@@ -1157,10 +1181,12 @@ export function mountBuild(stage, ctx) {
     // a caution leaves the layout valid (2026-12-03): the pill says so, with the caution beside it, and opens the same card
     const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
     // the pill names the worst level and its count, in that level's colour (the card lists the rest)
-    const fx = cautions.find((i) => i.kind === 'flex'), FLEX_PILL = { severe: 'will bow', likely: 'likely to bow', slight: 'may flex' };
+    const fx = cautions.find((i) => i.kind === 'flex'), fxOff = cautions.find((i) => i.kind === 'flex-off'), FLEX_PILL = { severe: 'will bow', likely: 'likely to bow', slight: 'may flex' };
     const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : `· ${c} may flex`;
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c ? el('span.caut.' + (fx ? fx.worst : 'slight'), { text: cautWord }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
+      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c && !isPhone() ? el('span.caut.' + (fx ? fx.worst : 'slight'), { text: cautWord }) : null,
+        // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
+        (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,

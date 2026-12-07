@@ -12,11 +12,18 @@ import { icon } from './icons.js';
 
 const Q_NAME = { veryhigh: 'Very High', high: 'High', balanced: 'Balanced', fast: 'Fast' };
 
-export function toolbar(stage, { measure = false, explode = null, view = null, history = null, eraser = null, camTitle = null, reset = null, backdrop = null }) {
+export function toolbar(stage, { measure = false, explode = null, view = null, history = null, eraser = null, camTitle = null, reset = null, backdrop = null, flex = null }) {
   const tools = el('div', { id: 'ws-tools', role: 'toolbar', 'aria-label': 'View' });
   /* Measure = the W/H/L callouts (the inventory's "Measure | W/H/L in mm + in"). The stage turns them on by itself
      on the finished page; the button reflects the stage's state and toggles it. */
   const measureBtn = measure ? el('button.chip.icon-btn.measure', { title: 'Measure · W/H/L', 'aria-label': 'Measure', 'aria-pressed': 'false', onclick: () => { stage.setDims(!stage.dimsOn); sync(); } }, [icon('ruler')]) : null;
+  /* THE LOAD CHECK (Joey 2026-12-07: "should this be hidden by default and maybe should be a toggled on/off button next to like
+     the ruler button ... it highlights maybe with an explanation icon in it's corner in yellow or red, and clicking it would
+     show this highlighted potential issue"). `opts.flex` ({ get(), set(on), level() -> null | 'slight' | 'likely' | 'severe',
+     count() }): a toggle beside Measure; off by default. When a case may flex, a corner badge in that level's colour says so
+     whether the marks are shown or not; turning it on shows the marks on both views (js/rules/flex.js). */
+  const flexBadge = flex ? el('span.flex-badge', { 'aria-hidden': 'true', text: '!' }) : null;
+  const flexBtn = flex ? el('button.chip.icon-btn.flex', { 'aria-label': 'Load check', 'aria-pressed': 'false', onclick: () => { flex.set(!flex.get()); sync(); } }, [icon('barbell'), flexBadge]) : null;
   /* the tier's name in a span of its own, the word before it a phone's bar has no room for (app.css) */
   const qualityName = el('span');
   const qualityBtn = el('button.chip.quality', { title: 'Render quality · click to cycle' }, [icon('gauge', { size: 16 }), el('span', {}, [el('span.word', { text: 'Quality · ' }), qualityName])]);
@@ -43,6 +50,7 @@ export function toolbar(stage, { measure = false, explode = null, view = null, h
     view ? el('div.chip.view', { role: 'group', 'aria-label': 'View' }, [b3, b2]) : null,
     backdrop ? el('div.chip.view.backdrop', { role: 'group', 'aria-label': 'Backdrop' }, [bRoom, bNeutral]) : null,
     measureBtn,
+    flexBtn,
     explode ? el('button.chip.icon-btn.explode', { title: 'Exploded overview', 'aria-label': 'Explode', onclick: explode }, [icon('arrows-out')]) : null,
     camBtn,
     undoBtn, redoBtn, eraseBtn,
@@ -53,6 +61,16 @@ export function toolbar(stage, { measure = false, explode = null, view = null, h
     if (measureBtn) { measureBtn.classList.toggle('on', on); measureBtn.setAttribute('aria-pressed', String(on)); }
     document.documentElement.classList.toggle('ws-measure', on);
     qualityLabel();
+    if (flex) {
+      const fon = !!flex.get(), lv = flex.level(), k = flex.count();
+      const FLEX_SAY = { slight: 'may flex slightly', likely: 'is likely to bow', severe: 'will bow' }, many = { slight: 'may flex slightly', likely: 'are likely to bow', severe: 'will bow' };
+      flexBtn.classList.toggle('on', fon); flexBtn.setAttribute('aria-pressed', String(fon));
+      flexBtn.replaceChildren(icon('barbell', { fill: fon }), flexBadge);
+      flexBadge.hidden = !lv; flexBadge.className = 'flex-badge' + (lv ? ' ' + lv : '');
+      const what = lv ? `${k} ${k === 1 ? 'case' : 'cases'} ${k === 1 ? FLEX_SAY[lv] : many[lv]} under heavy load` : 'nothing in this layout should flex';
+      flexBtn.title = `Load check · ${what} · ${fon ? 'click to hide' : 'click to show where'}`;
+      flexBtn.setAttribute('aria-label', `Load check: ${what}`);
+    }
     if (view) { const v = view.get(); b3.classList.toggle('on', v !== '2d'); b2.classList.toggle('on', v === '2d'); b3.setAttribute('aria-pressed', String(v !== '2d')); b2.setAttribute('aria-pressed', String(v === '2d')); if (view.can2d) { const ok = view.can2d(); b2.disabled = !ok; b2.title = ok ? 'The 2D plan' : (view.why2d || 'No room for the plan on this screen'); } }   // can2d: a view that cannot show 2D here (the parts editor on a short phone screen, 2026-11-07)
     if (history) { undoBtn.disabled = !history.canUndo; redoBtn.disabled = !history.canRedo; }
     if (eraser) { const on2 = !!eraser.get(); eraseBtn.classList.toggle('on', on2); eraseBtn.setAttribute('aria-pressed', String(on2)); }
