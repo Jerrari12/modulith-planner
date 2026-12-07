@@ -9408,10 +9408,11 @@ test('Build: the Type row turns a 0.5H drawer into a 1H shelf and a 4H cabinet i
 });
 
 /* WHERE A BUILD MAY FLEX (Joey 2026-12-03 after Allan's report, js/rules/flex.js; test/flex.test.mjs has the rule): two 1W
-   on a 2W of a tabletop build is a caution, not an issue - the pill still says Layout valid, beside "may flex"; the loaded
-   edge is marked on the 3D stage and the 2D board, and a pointer on the case shows the advice. His fix, the 2W on top, is
-   clean. */
-test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout valid, marked on both views; the 2W on top is clean', async () => {
+   on a 2W of a tabletop build is a caution, not an issue. Hidden by default (2026-12-07): the pill says just Layout valid
+   and the toolbar's load check wears a corner badge in the level's colour; turned on, the card explains, the pill adds
+   "may flex", the loaded edge is marked on the 3D stage and the 2D board, and a pointer on the case shows the advice. His
+   fix, the 2W on top, has no badge. */
+test('Build: two 1W on a 2W of a tabletop build badge the load check; turned on they say "may flex" beside Layout valid, marked on both views; the 2W on top is clean', async () => {
   const rec = (placed, id) => ({ mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
     removedStoppers: [], gridW: 2, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: id,
     placed: placed.map(([uid, x, y, w]) => ({ id: uid, x, y, w, hh: 2, fill: 'classic', shelves: 0 })) });
@@ -9419,18 +9420,23 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   const allan = rec([[1, 0, 2, 1], [2, 1, 2, 1], [3, 0, 4, 2], [4, 0, 6, 1], [5, 1, 6, 1]], 'e2eflex00001');
   const { ctx, page, errors } = await open('build', { query: `#build=${b64(allan)}` });
   await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  // hidden by default: a plain pill, no marks, the load check's badge in the slight colour
+  await page.waitForSelector('#ws-tools .icon-btn.flex .flex-badge.slight:not([hidden])', { timeout: 30_000 }).catch(() => assert.fail('no slight badge on the load check'));
+  assert.equal(await page.locator('#ws-dock .status').textContent(), 'Layout valid');
+  assert.equal(await page.locator('#ws-tools .icon-btn.flex').getAttribute('aria-pressed'), 'false');
+  // on: the card explains at once (a touch has no hover), the pill adds the caution
+  await page.locator('#ws-tools .icon-btn.flex').click();
+  await page.waitForFunction(() => document.querySelector('#ws-issues .ihead b')?.textContent === 'Layout valid · worth knowing', null, { timeout: 15_000 })
+    .catch(() => assert.fail('the card did not open with the load check'));
   await page.waitForFunction(() => /^Layout valid\s*· 1 may flex$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the pill: ' + await page.locator('#ws-dock .status').textContent()));
   assert.equal(await page.locator('#ws-dock .status.issue').count(), 0, 'a caution is not an issue');
+  await page.locator('#ws-issues .ihead .x').click();
   // the pointer on the 2W (unit 3) shows the advice
   const at = await page.evaluate(() => window.__GEN2_VIEWER__.unitScreen(3));
   await page.mouse.move(at.x, at.y);
   await page.waitForSelector('#ws-flexnote:not([hidden])', { timeout: 15_000 }).catch(() => assert.fail('no flex note on hover'));
   assert.match(await page.locator('#ws-flexnote').textContent(), /narrower units \(more walls\) at the bottom/);
-  // the card opens from the pill with its own header
-  await page.locator('#ws-dock .status').click();
-  assert.equal(await page.locator('#ws-issues .ihead b').textContent(), 'Layout valid · worth knowing');
-  await page.locator('#ws-issues .ihead .x').click();
   // the 2D board: the 2W's pressure bar and one badge at its middle wall, in the slight level's colour (2026-12-04 redesign)
   await page.locator('#ws button', { hasText: /^2D$/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-flex-mark.slight[data-id="3"] .b-flex-bar').length === 1 && document.querySelectorAll('#ws-board .b-flex-mark[data-id="3"] .b-flex-dot').length === 1, null, { timeout: 15_000 })
@@ -9443,12 +9449,15 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   await o2.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
   await o2.page.waitForFunction(() => (document.querySelector('#ws-dock .status')?.textContent || '') === 'Layout valid', null, { timeout: 30_000 })
     .catch(async () => assert.fail('the fixed build\'s pill: ' + await o2.page.locator('#ws-dock .status').textContent()));
+  assert.equal(await o2.page.locator('#ws-tools .icon-btn.flex .flex-badge:not([hidden])').count(), 0, 'nothing to flag: no badge');
   await o2.ctx.close();
   // a 1W and a 2W on a 3W, nothing above to tie them: the long span is LIKELY to bow (Joey: "where it's a huge issue is
   // when its a 3 or 4 wide")
   const wide = rec([[1, 0, 4, 1], [2, 1, 4, 2], [3, 0, 6, 3]], 'e2eflex00003'); wide.gridW = 3;
   const o3 = await open('build', { query: `#build=${b64(wide)}` });
   await o3.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  assert.equal(await o3.page.locator('#ws-tools .icon-btn.flex .flex-badge.likely:not([hidden])').count(), 1, 'the amber badge');
+  await o3.page.locator('#ws-tools .icon-btn.flex').click();
   await o3.page.waitForFunction(() => /^Layout valid\s*· 1 likely to bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the 3W build’s pill: ' + await o3.page.locator('#ws-dock .status').textContent()));
   await o3.ctx.close();
@@ -9456,11 +9465,27 @@ test('Build: two 1W on a 2W of a tabletop build say "may flex" beside Layout val
   const four = rec([[1, 0, 4, 1], [2, 1, 4, 3], [3, 0, 6, 4]], 'e2eflex00004'); four.gridW = 4;
   const o4 = await open('build', { query: `#build=${b64(four)}` });
   await o4.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  assert.equal(await o4.page.locator('#ws-tools .icon-btn.flex .flex-badge.severe:not([hidden])').count(), 1, 'the red badge');
+  await o4.page.locator('#ws-tools .icon-btn.flex').click();
   await o4.page.waitForFunction(() => /^Layout valid\s*· 1 will bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the 4W build’s pill: ' + await o4.page.locator('#ws-dock .status').textContent()));
   assert.equal(await o4.page.locator('#ws-dock .status .caut.severe').count(), 1, 'the pill wears the severe colour');
-  assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors, ...o4.errors]), []);
   await o4.ctx.close();
+  // a phone: no room in the tool row (780 px on its side holds seven tools), so the dock's pill wears the badge and the
+  // card's Show where turns the check on
+  const o5 = await open('build', { query: `#build=${b64(allan)}`, phone: true });
+  await o5.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  assert.equal(await o5.page.locator('#ws-tools .icon-btn.flex').isVisible(), false, 'no load check in a phone\'s tool row');
+  await o5.page.waitForSelector('#ws-dock .status .flex-badge.slight', { timeout: 30_000 }).catch(() => assert.fail('no badge on the phone\'s pill'));
+  await o5.page.locator('#ws-dock .status').click();
+  await o5.page.locator('#ws-issues button', { hasText: 'Show where' }).click();
+  await o5.page.waitForSelector('#ws-issues button:has-text("Hide marks")', { timeout: 15_000 }).catch(() => assert.fail('Show where did not turn the check on'));
+  // the phone's pill keeps to its badge (the words would push the dock past the screen) and the dock stays on screen
+  assert.equal(await o5.page.locator('#ws-dock .status').textContent(), 'Layout valid!');
+  assert.ok(await o5.page.evaluate(() => document.querySelector('#ws-dock').getBoundingClientRect().right <= innerWidth), 'the dock fits the screen');
+  assert.equal(await o5.page.locator('#ws-issues button', { hasText: 'Hide marks' }).count(), 1, 'the card offers Hide marks');
+  assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors, ...o4.errors, ...o5.errors]), []);
+  await o5.ctx.close();
 });
 
 /* REPLACING UNITS BY PLACING ONE (Joey 2026-12-03, js/rules/replace.js; test/replace.test.mjs has the geometry): four 1W-1H

@@ -465,6 +465,24 @@ html[data-ws="parts"] #ws-tools { left: 480px; right: 364px; }
 #ws-tools .erase.on { color: var(--danger); }
 #ws-tools .cam.on { color: var(--orange); }   /* the visitor has the camera (Assemble): press to return to the guided view */
 #ws-tools .icon-btn[disabled] { opacity: .4; cursor: not-allowed; }
+/* the load check's corner badge (2026-12-07): a small "!" disc in the worst flex level's colour, on a keyline so it reads on
+   the glass in either theme; shown whether the marks are on or off, so a hidden caution is never invisible */
+#ws-tools .icon-btn.flex { position: relative; }
+#ws-tools .icon-btn.flex.on { background: var(--toggle-on); color: var(--ink); }   /* on: the neutral toggle fill (the spec: toggles never orange) */
+#ws-tools .flex-badge { position: absolute; top: 3px; right: 3px; width: 15px; height: 15px; border-radius: 50%; box-sizing: border-box;
+  display: grid; place-items: center; font: 800 10px/1 var(--font-ui); color: #1D1E20; border: 1.5px solid var(--flex-key); pointer-events: none; }
+#ws-tools .flex-badge[hidden] { display: none; }
+#ws-tools .flex-badge.slight { background: var(--flex-slight); }
+#ws-tools .flex-badge.likely { background: var(--flex-likely); }
+#ws-tools .flex-badge.severe { background: var(--flex-severe); color: #fff; }
+/* on a phone the tool row has no room for the load check (780 px landscape: eight tools in 413 px): the dock's pill wears
+   its badge and the card offers Show where (build.js 'flex-off') */
+html.ws-phone #ws-tools .icon-btn.flex { display: none; }
+#ws-dock .status .flex-badge { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; box-sizing: border-box;
+  font: 800 10px/1 var(--font-ui); color: #1D1E20; border: 1.5px solid var(--flex-key); flex: none; }
+#ws-dock .status .flex-badge.slight { background: var(--flex-slight); }
+#ws-dock .status .flex-badge.likely { background: var(--flex-likely); }
+#ws-dock .status .flex-badge.severe { background: var(--flex-severe); color: #fff; }
 #ws-insp .stepper { display: inline-flex; align-items: center; gap: 6px; }
 #ws-insp .stepper .key { width: 30px; height: 30px; padding: 0; border-radius: 8px; font-size: 15px; line-height: 1; }
 #ws-insp .stepper b { min-width: 34px; text-align: center; font-size: 12px; }
