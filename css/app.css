@@ -632,7 +632,7 @@ html.ws-parts-wide[data-ws="parts"] #ws-tools { left: 860px; }
 .sw.glitter::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background-image: var(--glit-lit), var(--glit-steady);
   background-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); }
-#ws-colors .crow .sw.glitter::before, #ws-partcard .sw.glitter::before, #ws-shop .sw.glitter::before, #ws-gallery .frow .sw.glitter::before, #ws-simplify .chg .sw.glitter::before, #ws-colors .summary .sfil .sw.glitter::before, #ws-picker .note.swapnote .sw.glitter::before { background-size: 24px 24px, auto; }
+#ws-colors .crow .sw.glitter::before, #ws-partcard .sw.glitter::before, #ws-shop .sw.glitter::before, #ws-gallery .frow .sw.glitter::before, #ws-simplify .chg .sw.glitter::before, #ws-colors .summary .sfil .sw.glitter::before, #ws-colors .fhead .sw.glitter::before, #ws-picker .note.swapnote .sw.glitter::before { background-size: 24px 24px, auto; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .sw.glitter:hover::before { animation: glint .75s steps(1) infinite; } }
 @keyframes glint {
   0% { background-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); }
@@ -783,8 +783,50 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 [data-mode="dark"] #ws-colors .look .key.sm.strong, [data-mode="dark"] #ws-gallery .dacts .key.strong { color: #FFFFFF; }
 /* the card's actions: Browse looks and Save take the row's width, Surprise me and "more" sit beside them */
 #ws-colors .look .row4 { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-#ws-colors .look .row4.morerow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#ws-colors .look .row4.morerow { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* Download, Upload (the look's Share went 2026-12-07) */
 #ws-colors .look .row4.morerow .key { justify-content: center; padding: 0 6px; }
+/* THE COLORS PANEL, RESHAPED (2026-12-07; colors.js renderPanel): the Look's heading with its two icon buttons, the look's name as
+   the Browse looks button beside Surprise me, one list of the filaments in use with their parts as chips under each, and the plate
+   finish and room colours folded into one row. Gaps are the app's own: 8 px between controls, 6 px between rows. */
+#ws-colors .lookhead { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-ctl); min-height: 32px; }
+#ws-colors .lookhead .h2 { margin: 0; }
+#ws-colors .lacts { display: flex; gap: var(--gap-ctl); }
+#ws-colors .iconbtn { flex: none; width: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+#ws-colors .iconbtn.more { font-size: 15px; letter-spacing: .02em; }
+#ws-colors .lrow2 { display: flex; gap: var(--gap-ctl); }
+#ws-colors .lrow2 .key { display: inline-flex; align-items: center; gap: 6px; height: 36px; border-radius: 10px; white-space: nowrap; }
+#ws-colors .lookpick { flex: 1; min-width: 0; justify-content: flex-start; }
+#ws-colors .lookpick .lname { flex: 1; min-width: 0; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+#ws-colors .lrow2 .surprise { flex: none; }
+#ws-colors .onelist { gap: 0; }
+#ws-colors .onelist .fewer { height: 28px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
+#ws-colors .onelist .catline { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+#ws-colors .onelist .catline .own { color: var(--ink-3); }
+#ws-colors .fgroup { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+#ws-colors .fhead { display: flex; align-items: center; gap: var(--gap-ctl); min-height: 28px; }
+#ws-colors .fhead .sw { flex: none; width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(128,128,128,.35); position: relative; }
+#ws-colors .fhead .fname { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+#ws-colors .fgroup.bare .fname, #ws-colors .fgroup.bought .fname { color: var(--ink-2); }
+#ws-colors .fhead .swapall { flex: none; height: 28px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
+#ws-colors .fparts { margin-left: 7px; padding-left: 16px; border-left: 1px solid rgba(128,128,128,.28); flex-direction: row; flex-wrap: wrap; gap: 6px; }
+#ws-colors .fparts .crow { flex: none; min-height: 0; height: 30px; gap: 6px; }
+#ws-colors .fparts .crow > .sw { display: none; }   /* the heading wears the group's swatch; a part with no filament keeps its own */
+#ws-colors .fgroup.bare .fparts .crow > .sw { display: inline-block; }
+#ws-colors .fparts .crow .lbl { flex: none; }
+#ws-colors .fparts .crow .fil:empty { display: none; }
+#ws-colors .fparts .crow .own { margin-left: 0; }
+#ws-colors .fparts .crow .fil .own:not(:first-child) { margin-left: 6px; }
+#ws-colors .foldrow { display: flex; align-items: center; gap: var(--gap-ctl); width: 100%; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+#ws-colors .foldrow .chev { flex: none; color: var(--ink-3); }
+#ws-colors .foldrow .ftitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#ws-colors .foldrow .state { flex: none; color: var(--ink-2); font-weight: 400; }
+#ws-colors .foldrow:focus-visible, #ws-colors .swapall:focus-visible, #ws-colors .fewer:focus-visible, #ws-colors .iconbtn:focus-visible, #ws-colors .lookpick:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+/* a phone: a part is a full-width row a thumb can hit, one under the other */
+html.ws-phone #ws-colors .fparts { flex-direction: column; flex-wrap: nowrap; }
+html.ws-phone #ws-colors .fparts .crow { width: 100%; height: 40px; }
+html.ws-phone #ws-colors .fparts .crow .lbl { flex: 1; }
+html.ws-phone #ws-colors .fhead .swapall, html.ws-phone #ws-colors .onelist .fewer { height: 36px; padding: 0 10px; font-size: 12px; }
+html.ws-phone #ws-colors .iconbtn { width: 40px; height: 40px; }
 /* the view tools step right of the open gallery (540 wide from 20) instead of running under it */
 html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 @media (max-width: 1279px) { #ws-gallery { top: 134px; } }

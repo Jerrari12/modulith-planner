@@ -108,6 +108,9 @@ const wears = (p, l) => palKey(p.colors) === palKey(l.colors) && overKey(p.over)
    breakpoint) and is bounded. Cards are drawn ONE PER ANIMATION FRAME (the plan's pacing rule): the live frame gets its
    turn between cards, and a card whose canvas has gone (the gallery closed or re-rendered) or whose key is stale (the
    build changed) is skipped - that is how rendering cancels on a build change. */
+/* "More than 200 colors from 6 brands": what the filament list holds, said on the panel because the list itself opens only from
+   a part (2026-12-07). Rounded down to the hundred, so a new color never makes the line false. */
+const CATALOG_LINE = (() => { const colors = FILAMENT_DB.reduce((a, b) => a + b.colors.length, 0), brands = new Set(FILAMENT_DB.map((b) => b.brand)).size; return `More than ${Math.floor(colors / 100) * 100} colors from ${brands} brands to choose from. Click any part.`; })();
 const CARD = { w: 320, h: 240 }, HERO = { w: 544, h: 408 };   // twice the drawn size, for 2x displays
 const cardCache = new Map(); const CARD_CACHE_MAX = 60;
 function lookSig(stage, look) { const fc = stage.filamentsInBuild(look); return JSON.stringify([fc.filaments.map((f) => [f.hex, f.name, f.keys]), fc.unpicked.map((u) => [u.key, u.hex])]); }
@@ -319,48 +322,35 @@ export function mountColors(stage, ctx) {
     const p = pal();
     hideHint();   // a control under a bubble is about to be rebuilt; a removed button never fires mouseleave
     panel.replaceChildren();
-    /* the panel leads with the build's colours whatever the backdrop (Joey 2026-10-26: "panel always leads with the build's
-       colours, room wall/desk as a small section at the bottom only while the room shows, and the view switch moves to the
-       toolbar as Room | Neutral"): the switch is the toolbar's (syncBar), the room's wall and desk the panel's last section */
-    const head = el('div.head', {}, [el('h2', { text: 'Colors' }), el('span.hint', { text: 'Click a part on the model, or a row below.' })]);
+    /* THE LEFT PANEL, RESHAPED (2026-12-07; the usability review's mockup, settled by Joey that day, after a customer wrote
+       "I only see a couple options from Elegoo ... the planner is extremely overwhelming": the filament list opens only
+       from a part or a row, and the rows began at the panel's bottom edge at 1440 x 900). Top to bottom: the title and
+       one line that says what to click; the Look (its name opens Browse looks; Save and the file row are two icon
+       buttons on its heading); ONE list, the filaments in use, each a heading with the parts it prints under it and
+       "Change everywhere" (the spool swap, openSwap, until now reached only from a spool in the room); and the plate
+       finish and the room's colours folded into one row. Gone as duplicates: the thumbnail, the swatch strip, the count
+       badge, the separate "filaments used" summary, "Keep this look" (Save), "Review filaments" (the dock's chip, which
+       now says Shop) and every loose text link. The switch between the room and the neutral stage is the toolbar's. */
+    const roomOn = !!(st.room && room && room.handle && room.handle.roomColoursPanel);
+    const head = el('div.head', {}, [el('h2', { text: 'Colors' }), el('span.hint', { text: st.room ? 'Optional. Click a part, a spool on the desk, or a row to change its filament.' : 'Optional. Click a part or a row to change its filament.' })]);
     panel.appendChild(head);
     if (syncBar) syncBar();
     // no Instruction colors / My colors switch here: part colours show only in Assemble's player (style brief v3; Joey
     // 2026-10-16). Opening this tab turns the visitor's colours on (onEnter below).
-    // THE CURRENT LOOK, as a card (Astra: a compact card at the top; the premade list moved into the gallery)
     const look = el('section.look');
     const fc = stage.filamentsInBuild();
-    const hero = el('canvas.render', { width: HERO.w, height: HERO.h, 'aria-label': 'This build in its current colours' });
-    cards.want(hero, liveLook(p), HERO.w, HERO.h);
     const name = lookName(p);
-    look.appendChild(el('div.lookcard.well', {}, [
-      hero,
-      el('div.lmeta', {}, [   // beside the render on the phone, under it on the desktop
-        el('div.lrow', {}, [el('b.lname', { text: name, title: name }), el('span.lcount.badge', { text: fc.count ? n(fc.count, 'filament') : 'no filament' })]),
-        strip(fc),
+    const canSave = p.on && Object.keys(p.colors).length > 0;
+    look.appendChild(el('div.lookhead', {}, [
+      el('h3.h2', { text: 'Look' }),
+      el('div.lacts', {}, [
+        el('button.key.sm.iconbtn.save', { title: 'Save this look as one of your own, to reuse on another build', 'aria-label': 'Save this look', 'aria-expanded': String(!!st.saving), disabled: !canSave, onclick: () => { st.saving = !st.saving; renderPanel(); } }, [icon('bookmark-simple', { size: 16 })]),
+        el('button.key.sm.iconbtn.more', { text: '⋯', title: 'Download or upload a color file', 'aria-label': 'More', 'aria-expanded': String(st.more), onclick: () => { st.more = !st.more; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); } }),
       ]),
     ]));
-    /* THE CONFIDENCE SUMMARY (step 6): what this build prints in, and the three things to do about it. One row a filament,
-       its swatch, its name and the regions it prints (simplify.js byFilament; Joey 2026-10-26: "the way we list the used
-       colors looks messy", of the run-on line that named one filament as often as its regions were apart) */
-    if (p.on && fc.count) {
-      const rows = byFilament(wornLook(p.colors, stage.keysInBuild()));
-      const ownUnits = Object.values(p.over || {}).filter((o) => o && Object.keys(o).length).length;   // units wearing a colour of their own (listed in the picker's rows, counted here)
-      look.appendChild(el('div.summary', {}, [
-        el('p.sline', {}, [el('b', { text: `${n(fc.count, 'filament')} used` }), ownUnits ? el('span.sg.own', { text: ` · ${n(ownUnits, 'unit')} with ${ownUnits === 1 ? 'its' : 'their'} own colours` }) : null]),
-        el('ul.sfil', {}, rows.map((r) => el('li', {}, [el('i.sw' + glitterClass(r.name), { style: swatchStyle(r.name, r.hex), 'aria-hidden': 'true' }), el('span.sgf', { text: r.filament, title: r.name }), el('span.sgl', { text: r.label })]))),
-        el('div.sacts', {}, [
-          el('button.link.keeplook', { text: 'Keep this look', title: 'Save these colours as a look of your own', onclick: () => { st.saving = true; renderPanel(); } }),
-          el('button.link.review', { text: 'Review filaments', title: 'Every filament this build prints in, with where to buy it', onclick: openShop }),
-          fc.count >= 3 ? attachHint(el('button.link.simplify', { text: 'Simplify…', title: 'Print this look in fewer filaments: see what would change first', onclick: openSimplify }), HINTS.simplify, panel) : null,
-        ]),
-      ]));
-    }
-    look.appendChild(el('div.row4', {}, [
-      attachHint(el('button.key.sm.strong.browse', { title: 'Opens the gallery: every look drawn on this build; rest on one to try it on the model', onclick: () => openGallery('featured') }, [icon('image', { size: 14 }), 'Browse looks']), HINTS.browse, panel),
-      attachHint(el('button.key.sm.surprise', { title: 'Three colour combinations made for this build under your rules; rest on one to try it on the model', onclick: openSurprise }, [icon('sparkle', { size: 14 }), 'Surprise me']), HINTS.surprise, panel),
-      el('button.key.sm.save', { text: 'Save', title: 'Keep these colours as a look of your own, to reuse on another build', disabled: !p.on || !Object.keys(p.colors).length, onclick: () => { st.saving = !st.saving; renderPanel(); } }),
-      el('button.key.sm.more', { text: '⋯', title: 'Download, Upload, Share', 'aria-label': 'More', 'aria-expanded': String(st.more), onclick: () => { st.more = !st.more; renderPanel(); } }),
+    look.appendChild(el('div.lrow2', {}, [
+      attachHint(el('button.key.sm.browse.lookpick', { title: 'Browse looks: every look drawn on this build; rest on one to try it on the model', 'aria-label': `Look: ${name}. Browse looks`, onclick: () => openGallery('featured') }, [icon('image', { size: 16 }), el('b.lname', { text: name, title: name }), icon('caret-down', { size: 14 })]), HINTS.browse, panel),
+      attachHint(el('button.key.sm.surprise', { title: 'Three color combinations made for this build under your rules; rest on one to try it on the model', onclick: openSurprise }, [icon('sparkle', { size: 14 }), 'Surprise me']), HINTS.surprise, panel),
     ]));
     if (st.saving) {
       const input = el('input', { type: 'text', placeholder: 'Name this look', maxlength: '40', 'aria-label': 'Look name' });
@@ -372,49 +362,79 @@ export function mountColors(stage, ctx) {
     }
     if (st.more) {
       look.appendChild(el('div.row4.morerow', {}, [
-        el('button.key.sm', { title: 'The current colours as a file', disabled: !p.on || !Object.keys(p.colors).length, onclick: downloadScheme }, [icon('download-simple', { size: 14 }), 'Download']),
-        el('button.key.sm', { title: 'A colour file from this app or the Build Studio', onclick: uploadScheme }, [icon('upload-simple', { size: 14 }), 'Upload']),
-        el('button.key.sm', { title: 'Copy a link that opens this build with these colours', disabled: !p.on, onclick: shareScheme }, [icon('share-network', { size: 14 }), 'Share']),
+        el('button.key.sm', { title: 'The current colors as a file', disabled: !canSave, onclick: downloadScheme }, [icon('download-simple', { size: 14 }), 'Download']),
+        el('button.key.sm', { title: 'A color file from this app or the Build Studio', onclick: uploadScheme }, [icon('upload-simple', { size: 14 }), 'Upload']),
       ]));
     }
     panel.appendChild(look);
-    // colours in this build, directly under the card (Astra)
-    const inb = el('section');
-    inb.appendChild(el('h3.h2', { text: 'Colors in this build' }));
-    const rows = el('div.crows');
-    // an unpicked zone follows its body, and an unpicked cabinet hinge or latch the QuickLocks (keysInBuild `follows`)
+
+    /* ONE LIST: the filaments in use, each with the parts that print in it. A part is grouped by the filament it WEARS:
+       its own pick, or the pick it follows (a zone its body, a cabinet hinge or latch the QuickLocks: keysInBuild
+       `follows`), so a group is what one spool prints. A part with no filament (an instruction colour) keeps its own
+       swatch under "No filament picked"; bought hardware comes last. Every part row is the row it always was: one click
+       opens that part's filament list. */
+    const list = el('section.onelist');
+    const ownUnits = Object.values(p.over || {}).filter((o) => o && Object.keys(o).length).length;   // units wearing a colour of their own
+    list.appendChild(el('div.lookhead', {}, [
+      el('h3.h2', { text: p.on && fc.count ? `Filaments · ${fc.count} in use` : 'Filaments' }),
+      p.on && fc.count >= 3 ? attachHint(el('button.key.sm.fewer.simplify', { text: 'Use fewer…', title: 'Print this look in fewer filaments: see what would change first', onclick: openSimplify }), HINTS.simplify, panel) : null,
+    ].filter(Boolean)));
+    list.appendChild(el('p.note.catline', {}, [CATALOG_LINE, ownUnits ? el('span.sg.own', { text: ` ${cap(n(ownUnits, 'unit'))} with ${ownUnits === 1 ? 'its' : 'their'} own colors.` }) : null].filter(Boolean)));
     const SI = stage.stripInfo ? stage.stripInfo() : null;
+    const groups = new Map(), bare = [], bought = [];
     for (const k of stage.keysInBuild()) {
       if (k.slot) continue;   // strip colours 2..n: the Chevron strips row below the Face row stands for them
       const w = worn(k.key);
-      const hex = stage.activeHex(k.key);
-      rows.appendChild(el('button.crow.key' + (st.key === k.key ? '.on' : ''), { disabled: k.locked, title: k.locked ? 'Purchased hardware, not printed · no filament to pick' : `Pick a filament for ${keyLabel(k.key).toLowerCase()}`, onclick: () => openPicker(k.key) }, [
-        el('span.sw' + finishClass(w && w.name), { style: swatchStyle(w && w.name, hex) }),
+      const lead = w ? null : p.on && k.zone && !k.ownColor ? k.key.split(':')[0] : p.on && k.follows && !k.zone ? k.follows : null;   // the part whose filament this one follows
+      const f = w || (lead ? worn(lead) : null);
+      const tag = k.locked ? 'Bought' : w ? '' : f && k.zone ? 'follows Body' : f ? `follows ${keyLabel(k.follows)}` : p.on && k.zone && !k.ownColor ? 'follows Body' : p.on && k.follows && !k.zone ? `follows ${keyLabel(k.follows)}` : 'Instruction color';
+      const row = el('button.crow.key' + (st.key === k.key ? '.on' : ''), { disabled: k.locked, title: k.locked ? 'Purchased hardware, not printed · no filament to pick' : `Pick a filament for ${keyLabel(k.key).toLowerCase()}`, onclick: () => openPicker(k.key) }, [
+        el('span.sw' + finishClass(f && f.name), { style: swatchStyle(f && f.name, stage.activeHex(k.key)) }),
         el('span.lbl', {}, [el('b', { text: keyLabel(k.key) }), el('span.cnt', { text: ` ×${k.count}` })]),
-        el('span.fil', {}, [k.locked ? 'Bought' : w ? short(w.name) : p.on && k.zone && !k.ownColor ? 'follows Body' : p.on && k.follows && !k.zone ? `follows ${keyLabel(k.follows)}` : 'Instruction colour', k.own ? el('span.own', { text: `${k.own} own`, title: `${n(k.own, 'unit')} with ${k.own === 1 ? 'its' : 'their'} own colour for this region` }) : null]),
-      ]));
+        el('span.fil', {}, [tag, k.own ? el('span.own', { text: `${k.own} own`, title: `${n(k.own, 'unit')} with ${k.own === 1 ? 'its' : 'their'} own color for this region` }) : null].filter((x) => x !== '' && x != null)),
+      ]);
+      const rows = [row];
       // the Chevron strips (2026-11-23): one row under the faceplate face, for the strip colours as a set
-      if (k.key === STRIP_KEY && SI && SI.parts) rows.appendChild(stripsRow(SI));
+      if (k.key === STRIP_KEY && SI && SI.parts) rows.push(stripsRow(SI));
+      if (k.locked) bought.push(...rows);
+      else if (f) { const id = `${f.name}|${String(f.hex).toLowerCase()}`; if (!groups.has(id)) groups.set(id, { f, rows: [] }); groups.get(id).rows.push(...rows); }
+      else bare.push(...rows);
     }
-    inb.appendChild(rows);
-    panel.appendChild(inb);
-    // the plate
-    const plate = el('section');
-    plate.appendChild(el('h3.h2', { text: 'Build plate finish' }));
-    plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + ((store.state.buildPlate || 'powder') === k ? '.on' : ''), { text: PLATE_LABELS[k], onclick: async () => { stage.endPreview?.(); store.flush(); await stage.setBuildPlate(k); store.load(stage.build, 'adopt'); store.flush(); renderAll(); } }))));   // its own undo step; app.js hands an undone plate back to the stage
-    // the parts with a finish of their own (2026-10-26), each with its way back to the build's
+    const group = (cls, headKids, rows) => el('div.fgroup' + cls, {}, [el('div.fhead', {}, headKids), el('div.fparts.crows', {}, rows)]);
+    for (const { f, rows } of groups.values()) list.appendChild(group('', [
+      el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex), 'aria-hidden': 'true' }),
+      el('span.fname', { text: f.name, title: f.name }),
+      el('button.key.sm.swapall', { text: 'Change everywhere', title: `Replace ${f.name} in every part that prints in it · one undo step`, 'aria-label': `Change ${f.name} everywhere`, onclick: () => openSwap(f.hex, f.name) }),
+    ], rows));
+    if (bare.length) list.appendChild(group('.bare', [el('span.fname', { text: p.on ? 'No filament picked' : 'Instruction colors' })], bare));
+    if (bought.length) list.appendChild(group('.bought', [el('span.fname', { text: 'Bought, not printed' })], bought));
+    panel.appendChild(list);
+
+    /* THE PLATE FINISH AND THE ROOM'S COLOURS, FOLDED (2026-12-07): one row, closed until asked for; in the neutral stage
+       it is the plate finish alone and says which one is on. Open, it is the two sections as they were. */
+    const buildF = store.state.buildPlate || 'powder';
     const owns = Object.entries(store.state.plateParts || {}).filter(([, f]) => PLATE_FINISHES.includes(f));
+    panel.appendChild(el('button.key.foldrow' + (roomOn ? '.room' : ''), { 'aria-expanded': String(!!st.fold), title: roomOn ? 'The build plate finish, and the room’s wall and desk' : 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow')?.focus({ preventScroll: true }); } }, [
+      el('span.chev', { text: st.fold ? '▾' : '▸', 'aria-hidden': 'true' }),
+      el('span.ftitle', { text: roomOn ? 'Plate finish and room colors' : 'Build plate finish' }),
+      roomOn ? null : el('span.state', { text: PLATE_LABELS[buildF] + (owns.length ? ` · ${owns.length} with its own` : '') }),
+    ].filter(Boolean)));
+    if (!st.fold) return;
+    // the plate
+    const plate = el('section.plate');
+    plate.appendChild(el('h3.h2', { text: 'Build plate finish' }));
+    plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + (buildF === k ? '.on' : ''), { text: PLATE_LABELS[k], onclick: async () => { stage.endPreview?.(); store.flush(); await stage.setBuildPlate(k); store.load(stage.build, 'adopt'); store.flush(); renderAll(); } }))));   // its own undo step; app.js hands an undone plate back to the stage
+    // the parts with a finish of their own (2026-10-26), each with its way back to the build's
     if (owns.length) plate.appendChild(el('ul.plateown', { 'aria-label': 'Parts with their own finish' }, owns.map(([t, f]) => el('li', {}, [
       el('span', {}, [el('b', { text: cap(typePlural(t)) }), ` · ${PLATE_LABELS[f]}`]),
-      el('button.link', { text: 'Use the build’s', title: `Every ${typePlural(t).replace(/s$/, '')} back to the build’s finish, ${PLATE_LABELS[store.state.buildPlate || 'powder']}`, onclick: () => setOwnPlate(t, null) }),
+      el('button.link', { text: 'Use the build’s', title: `Every ${typePlural(t).replace(/s$/, '')} back to the build’s finish, ${PLATE_LABELS[buildF]}`, onclick: () => setOwnPlate(t, null) }),
     ]))));
     plate.appendChild(el('p.note', { text: 'Only changes how the bed faces render · bills nothing. A part can print on its own finish: pick it, then Printed on. Screen colors are approximate; the Day Grid gives the truest read.' }));
     panel.appendChild(plate);
-    /* the room's wall and desk, last and only while the room shows (Joey 2026-10-25: "would it be possible for the user to
-       maybe adjust the wall and maybe desk color ... to get a better idea of how the colors look together"; 2026-10-26: "a
-       small section at the bottom"): the scene's own control (done.js roomColoursPanel), remembered in this browser, the
-       final scene's too */
-    if (st.room && room && room.handle && room.handle.roomColoursPanel) {
+    /* the room's wall and desk, only while the room shows (Joey 2026-10-25: "would it be possible for the user to maybe
+       adjust the wall and maybe desk color ... to get a better idea of how the colors look together"): the scene's own
+       control (done.js roomColoursPanel), remembered in this browser, the final scene's too */
+    if (roomOn) {
       const rs = el('section.roomcols');
       rs.appendChild(el('h3.h2', { text: 'The room' }));
       rs.appendChild(room.handle.roomColoursPanel());
@@ -462,12 +482,8 @@ export function mountColors(stage, ctx) {
     });
     input.click();
   }
-  async function shareScheme() {
-    const p = pal();
-    const q = new URLSearchParams(location.search); q.set('ws', 'colors');
-    const url = `${location.origin}${location.pathname}?${q}${location.hash}${location.hash ? '&' : '#'}scheme=${btoa(unescape(encodeURIComponent(JSON.stringify(p.colors))))}`;
-    try { await navigator.clipboard.writeText(url); say('Link copied · it opens this build with these colours.'); } catch { say('Copy the address bar to share these colours.'); }
-  }
+  /* the look's own Share is gone (2026-12-07): the top bar's Share copies the address, which names this tab (?ws=colors) and carries
+     the build's look, per-unit colours included (the record's `look`, SHARE-LOOK.md). A #scheme= link still opens (app.js). */
 
   /* ---------------- the gallery: Browse looks, and a look's details ---------------- */
   const gallery = el('aside.glass', { id: 'ws-gallery', role: 'dialog', 'aria-label': 'Looks', hidden: true });
@@ -929,17 +945,20 @@ export function mountColors(stage, ctx) {
      colour (done.js onSpool); what the build prints in it is every filament picked in that colour and every region still
      in an instruction colour of it (filamentsInBuild; a label's stripe is not a region). The feet's TPU is its own: a
      spool of it lists TPU only and changes the feet only, and no other spool reaches the feet. */
-  function swapTarget(hex) {
+  /* `only` (2026-12-07): a filament's NAME, from the panel's "Change everywhere", whose heading names one filament: then it is
+     that filament alone, not another of the same colour and no unpicked region that merely shares it (Sol 01a253a8). A spool
+     in the room passes none: a spool is a colour. */
+  function swapTarget(hex, only = null) {
     const h = String(hex).toLowerCase(), fc = stage.filamentsInBuild();
-    const fil = fc.filaments.filter((f) => f.hex.toLowerCase() === h), bare = fc.unpicked.filter((u) => !u.stripe && u.hex.toLowerCase() === h);
+    const fil = fc.filaments.filter((f) => f.hex.toLowerCase() === h && (!only || f.name === only)), bare = only ? [] : fc.unpicked.filter((u) => !u.stripe && u.hex.toLowerCase() === h);
     // a label stripe's spool is the label palette's (the Labels workspace), not a Colors pick: never swapped from here
     const keys = [...new Set([...fil.flatMap((f) => f.keys), ...bare.map((u) => u.key)])].filter((k) => !/:STRIPE@/.test(k));
     if (!keys.length) return null;
     const feet = keys.every(isFeet);
-    return { hex: h, names: fil.map((f) => f.name), bare: bare.map((u) => u.key).filter((k) => isFeet(k) === feet), keys: keys.filter((k) => isFeet(k) === feet), feet, url: fil.length ? fil[0].url : null };
+    return { hex: h, only, names: fil.map((f) => f.name), bare: bare.map((u) => u.key).filter((k) => isFeet(k) === feet), keys: keys.filter((k) => isFeet(k) === feet), feet, url: fil.length ? fil[0].url : null };
   }
-  function openSwap(hex) {
-    const t = swapTarget(hex);
+  function openSwap(hex, only = null) {
+    const t = swapTarget(hex, only);
     if (!t) {
       const h = String(hex).toLowerCase(), fc = stage.filamentsInBuild();
       /* a spool that prints only label stripes is the LABEL PALETTE's (2026-10-28): its meaning's row opens in Labels, the
@@ -963,7 +982,7 @@ export function mountColors(stage, ctx) {
       const p = pal(), map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, mine(k, c) ? { ...fil } : c]));
       stage.setPalette({ colors: { ...map(p.colors), ...Object.fromEntries(t.bare.map((k) => [k, { ...fil }])) }, over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, map(o)])), on: true });
     });
-    st.swap = swapTarget(fil.hex) || null;   // the picker stays on the spool, now in its new filament, for another try
+    st.swap = swapTarget(fil.hex, t.only ? fil.name : null) || null;   // the picker stays on the spool, now in its new filament, for another try
     renderAll();
   }
   /* THE LIST KEEPS ITS PLACE (Joey, 2026-11-23: "when you place a color the filament list scrolls to the top each time, which
@@ -1393,7 +1412,7 @@ export function mountColors(stage, ctx) {
     const count = fc ? fc.count : 0;
     const s = stage.buildSize?.(); const dims = s ? `${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)}` : '';
     dock.replaceChildren(
-      el('button.status.stack', { title: count ? 'Filaments in this build · the shopping list' : 'No filament picked yet', disabled: !count, onclick: () => { if (st.shop) { st.shop = false; renderShop(); renderCard(); } else openShop(); } }, [el('span.stacks', {}, (fc ? [...fc.filaments, ...fc.unpicked] : []).slice(0, 6).map((f) => el('i', { style: `background:${f.hex}` }))), count ? n(count, 'filament') : 'Instruction colors']),
+      el('button.status.stack', { title: count ? 'Filaments in this build · the shopping list' : 'No filament picked yet', disabled: !count, onclick: () => { if (st.shop) { st.shop = false; renderShop(); renderCard(); } else openShop(); } }, [el('span.stacks', {}, (fc ? [...fc.filaments, ...fc.unpicked] : []).slice(0, 6).map((f) => el('i', { style: `background:${f.hex}` }))), count ? `${n(count, 'filament')} · Shop` : 'Instruction colors']),
       el('div.group', {}, [el('span.big', { text: String(store.state.placed.length) }), el('span.unit-lbl', { text: 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
       /* THE SHOWCASE (Joey 2026-10-26: "in the color tab, we should somehow also work in the final scene but call it

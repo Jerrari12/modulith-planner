@@ -226,6 +226,9 @@ const listOnly = async (page) => {
 /* the "no errors" assertion ignores what headless SwiftShader itself prints (WebGL context notes) */
 const clean = (errors) => errors.filter((e) => !/WebGL|GPU|swiftshader|GroupMarkerNotSet|setPointerCapture/i.test(e));
 const settle = (page, ms = 1200) => page.waitForTimeout(ms);
+/* the Colors panel's folded row (2026-12-07): the build plate finish and the room's wall and desk open from it. Opens it if
+   it is closed; a reload closes it again, so a case calls this before each use. */
+const openFold = async (page) => { const f = page.locator('#ws-colors .foldrow'); await f.waitFor({ timeout: 30_000 }); if ((await f.getAttribute('aria-expanded')) !== 'true') { await f.click(); await page.waitForSelector('#ws-colors .seg3 .seg', { timeout: 15_000 }); } };
 /* the disclosure sentences (colors.js disclosureFor; 2026-10-24: plain buy labels, one line next to the links, never "paid link";
    2026-10-27: the short Polymaker sentence, alone or after Amazon's) */
 const AMAZON_SENTENCE = 'As an Amazon Associate I earn from qualifying purchases.';
@@ -4122,6 +4125,8 @@ test('Assemble: the Done scene\'s wall and desk colours repaint the room, a dark
   await page.goto(`${base}/index.html?ws=colors&debug=1&done=room`, { waitUntil: 'load', timeout: 90_000 });
   await waitBoot(page);
   await page.locator('#ws-tools .backdrop button:has-text("Room")').click();
+  await page.waitForFunction(() => !!document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 60_000 }).catch(() => assert.fail('the Room stage brought no wall and desk row'));
+  await openFold(page);
   await page.waitForFunction(() => !!document.querySelector('#ws-colors .roomc'), null, { timeout: 60_000 }).catch(() => assert.fail('the Room stage brought no wall and desk control'));
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-colors .roomc [aria-pressed="true"]')].map((b) => b.getAttribute('aria-label'))), ['Wall: Navy', 'Desk: White'], 'Colors\' Room stage shows the same choice');
   assert.deepEqual(clean(errors), [], 'no errors');
@@ -5055,7 +5060,8 @@ test('Colors: the Room | Neutral switch is absent with ?done=off; for every visi
   /* the panel leads with the build's colours, the room's wall and desk its last section (Joey 2026-10-26: "panel always
      leads with the build's colours, room wall/desk as a small section at the bottom only while the room shows, and the
      view switch moves to the toolbar as Room | Neutral") */
-  await page.waitForFunction(() => !!document.querySelector('#ws-colors .roomcols'), null, { timeout: 60_000 }).catch(() => assert.fail('the room brought no wall and desk section'));
+  await page.waitForFunction(() => !!document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 60_000 }).catch(() => assert.fail('the room brought no wall and desk section'));
+  await openFold(page);   // the wall and desk are the last thing under the folded row
   const layout = () => page.evaluate(() => { const kids = [...document.querySelector('#ws-colors').querySelectorAll(':scope > .head, :scope > section, :scope .panel > .head, :scope .panel > section')];
     const panelKids = kids.length ? kids : []; return { order: panelKids.map((k) => (k.classList.contains('head') ? 'head' : k.classList.contains('look') ? 'look' : k.classList.contains('roomcols') ? 'room' : 'other')), inHead: [...document.querySelectorAll('#ws-colors .head button')].some((b) => /^(Room|Neutral|Studio)$/.test(b.textContent.trim())), bar: [...document.querySelectorAll('#ws-tools .backdrop button')].map((b) => b.textContent) }; });
   const L1 = await layout();
@@ -6123,7 +6129,7 @@ test('Colors: the room is got ready in the background, Build unchanged, and the 
     const before = await newestProgram(page);
     await page.evaluate(() => { window.__WAIT__.max = 0; window.__PILLS__ = 0; new MutationObserver(() => { if (document.getElementById('ws-room-loading')) window.__PILLS__++; }).observe(document.body, { childList: true, subtree: true }); });
     await page.click('#ws-tabs .tab:has-text("Colors")');
-    await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .roomcols'), null, { timeout: 60_000 }).catch(() => assert.fail(`${tier}: the room did not come on`));
+    await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 60_000 }).catch(() => assert.fail(`${tier}: the room did not come on`));
     await settle(page, 2000);
     const late = (await programsSince(page, before)).filter((k) => !LATE_OK.test(k));
     assert.deepEqual(late, [], `${tier}: the first switch builds nothing the background did not`);
@@ -6135,7 +6141,7 @@ test('Colors: the room is got ready in the background, Build unchanged, and the 
     await settle(page, 1200);
     const before2 = await newestProgram(page);
     await page.click('#ws-tabs .tab:has-text("Colors")');
-    await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .roomcols'), null, { timeout: 60_000 }).catch(() => assert.fail(`${tier}: the room did not come back`));
+    await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 60_000 }).catch(() => assert.fail(`${tier}: the room did not come back`));
     await settle(page, 1500);
     assert.deepEqual(await programsSince(page, before2), [], `${tier}: the second switch builds nothing that stays: the programs outlived the first room`);
     assert.deepEqual(clean(errors), []);
@@ -6155,7 +6161,7 @@ test('Colors: a tier change under the background work leaves no tier marked done
   await settle(page, 1500);
   const before = await newestProgram(page);
   await page.click('#ws-tabs .tab:has-text("Colors")');
-  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .roomcols'), null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on'));
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on'));
   await settle(page, 2000);
   const after = await page.evaluate(({ before }) => window.__GEN2_VIEWER__.renderer.info.programs.filter((p) => p.id > before).map((p) => String(p.cacheKey).split(',').slice(0, 8).join(',')), { before });
   // the switch's own run compiled what the old tier had left: all of it ready before the room came on, and in that run's count
@@ -6175,7 +6181,7 @@ test('Colors: a tier change under the background work leaves no tier marked done
   await page.waitForFunction(() => { const V = window.__GEN2_VIEWER__; return V.acc.ok && V.acc.n >= V.accTotal(); }, null, { timeout: 90_000 }).catch(() => assert.fail('Very High\'s samples never finished'));
   await settle(page, 300);
   await page.click('#ws-tabs .tab:has-text("Colors")');
-  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .roomcols'), null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on at Very High'));
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on at Very High'));
   await settle(page, 2000);
   const vh = await page.evaluate(() => window.__GEN2_ROOM_WARM__.last);
   assert.deepEqual((await programsSince(page, vh.newest)).filter((k) => !LATE_OK.test(k)), [], 'Very High: the room added nothing to its own run\'s programs');
@@ -7748,7 +7754,7 @@ test('Colors: a preset applied straight after a region pick is its own undo step
 
 test('Colors: Undo of a plate finish puts the stage back on the old plate, and Redo forward again', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .seg3 .seg', { timeout: 30_000 });
+  await openFold(page);
   await settle(page, 600);
   const plates = () => page.evaluate(() => ({ stage: window.__GEN2_VIEWER__.build.buildPlate || 'powder', store: window.__GEN2_STORE__.state.buildPlate || 'powder' }));
   const first = await plates();
@@ -7783,6 +7789,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   const rec = () => page.evaluate(() => ({ build: window.__GEN2_STORE__.state.buildPlate, parts: window.__GEN2_STORE__.state.plateParts, stage: window.__GEN2_VIEWER__.build.plateParts || {} }));
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 30_000 });
   // the control: before anything, every finished part wears the build's Powder-coated and none has its own
+  await openFold(page);
   if ((await rec()).build !== 'powder') { await page.locator('#ws-colors .seg3 .seg', { hasText: 'Powder-coated' }).click(); await until(() => window.__GEN2_VIEWER__.build.buildPlate === 'powder'); await settle(page, 800); }
   const w0 = await wear();
   assert.ok(w0.Faceplate && w0.Case, `faceplates and cases carry a finish: ${JSON.stringify(w0)}`);
@@ -7800,8 +7807,10 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   assert.deepEqual(w.Faceplate, { finishes: ['holographic'], own: true }, `every faceplate wears Holographic: ${JSON.stringify(w.Faceplate)}`);
   for (const [t, v] of Object.entries(w)) if (t !== 'Faceplate') assert.deepEqual(v, { finishes: ['powder'], own: false }, `${t} stays on the build's Powder-coated`);
   assert.match(await page.locator('#ws-picker .platerow').textContent(), /own finish · all faceplates/);
+  await openFold(page);
   assert.match(await page.locator('#ws-colors .plateown').textContent(), /Faceplates · Holographic/, 'the left panel lists it');
   // the build's switch moves the rest and leaves the faceplates
+  await openFold(page);
   await page.locator('#ws-colors .seg3 .seg', { hasText: 'Smooth' }).click();
   await until(() => window.__GEN2_VIEWER__.build.buildPlate === 'smooth');
   await settle(page, 800);
@@ -7843,6 +7852,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   assert.deepEqual((await rec()).parts, { Faceplate: 'holographic' }, 'a reload keeps the faceplates\' own finish');
   assert.deepEqual((await wear()).Faceplate, { finishes: ['holographic'], own: true });
   // and the way back, from the left panel's list
+  await openFold(page);
   await page.locator('#ws-colors .plateown .link').first().click();
   await until(() => !(window.__GEN2_VIEWER__.build.plateParts || {}).Faceplate);
   await settle(page, 800);
@@ -7853,6 +7863,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Faceplate$/ }) }).click();
   await page.locator('#ws-picker .platerow .seg', { hasText: 'Powder-coated' }).click();
   await until(() => window.__GEN2_VIEWER__.build.plateParts?.Faceplate === 'powder');
+  await openFold(page);
   await page.locator('#ws-colors .seg3 .seg', { hasText: 'Smooth' }).click();
   await until(() => window.__GEN2_VIEWER__.build.buildPlate === 'smooth');
   await settle(page, 800);
@@ -8133,13 +8144,13 @@ test('Colors step 3: the gallery draws every look on this build, a hovered card 
     const key = (c) => JSON.parse(c.querySelector('canvas').dataset.key);
     // a drawn card holds a picture: not every pixel is the empty background
     const painted = cards.map((c) => { const cv = c.querySelector('canvas'); const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) n++; return n; });
-    return { names: cards.map((c) => c.querySelector('.lname').textContent), revs: [...new Set(cards.map((c) => key(c)[0]))], sceneRev: v.sceneRev, painted, active: cards.filter((c) => c.classList.contains('on')).map((c) => c.querySelector('.lname').textContent), hero: !!document.querySelector('#ws-colors canvas.drawn') };
+    return { names: cards.map((c) => c.querySelector('.lname').textContent), revs: [...new Set(cards.map((c) => key(c)[0]))], sceneRev: v.sceneRev, painted, active: cards.filter((c) => c.classList.contains('on')).map((c) => c.querySelector('.lname').textContent), hero: !!document.querySelector('#ws-colors canvas') };
   });
   assert.ok(first.names.length >= 11 && first.names.includes('Stealth') && first.names.includes('Black & gold'), `the presets are the cards: ${first.names.join(', ')}`);
   assert.deepEqual(first.revs, [first.sceneRev], 'every card is keyed on the current scene revision');
   assert.ok(first.painted.every((n) => n > 2000), `every card shows the build (${first.painted.join(', ')} opaque pixels)`);
   assert.deepEqual(first.active, ['The Jerrari'], 'the boot preset is the active card');
-  assert.ok(first.hero, 'the panel\'s own card is drawn');
+  assert.equal(first.hero, false, 'the panel draws no thumbnail of its own (2026-12-07): the model is beside it');
   // hover: shown, not chosen
   const before = await page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette().colors));
   await page.locator('#ws-gallery .lcard').nth(1).hover();
@@ -8435,7 +8446,7 @@ test('Colors step 5 on the phone: Surprise me is a sheet of its own; the owned l
    and lists exactly which regions change; Cancel leaves nothing; Apply is one undo step; the camera and the safe area stay. */
 test('Colors step 6: the summary line matches the Dock for every preset; Simplify previews the change, Cancel leaves nothing, Apply is one undo step and the Dock drops; the camera stays', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .summary', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
   await settle(page, 800);
   // M26: every preset (fourteen since the two Chevron strip-mix looks, 2026-11-23), applied through the stage (no history noise), each read off the panel against the Dock
   const presets = await page.evaluate(async () => {
@@ -8443,26 +8454,26 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
     for (const p of v.PRESETS) {
       v.applyPreset(p, { quiet: true }); window.__GEN2_STORE__.commit(() => {}, 'preset'); window.__GEN2_STORE__.flush();
       await new Promise((r) => setTimeout(r, 150));
-      const line = document.querySelector('#ws-colors .summary .sline').textContent;
-      const groups = [...document.querySelectorAll('#ws-colors .summary .sgl')].map((x) => x.textContent.replace(/: $/, ''));
+      const line = document.querySelector('#ws-colors .onelist .lookhead .h2').textContent;
+      const groups = [...document.querySelectorAll('#ws-colors .onelist .fgroup:not(.bought) .crow:not(.stripsrow) .lbl b')].map((x) => x.textContent);   // the parts under the filaments (the one list, 2026-12-07)
       out.push({ name: p.name, line, groups, count: v.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent });
     }
     return out;
   });
   assert.equal(presets.length, 14);
   for (const p of presets) {
-    assert.ok(p.line.startsWith(`${p.count} filament${p.count === 1 ? '' : 's'} used`), `${p.name}: "${p.line}" against a count of ${p.count}`);
+    assert.equal(p.line, `Filaments · ${p.count} in use`, `${p.name}: "${p.line}" against a count of ${p.count}`);
     assert.ok(p.dock.startsWith(`${p.count} filament`), `${p.name}: the Dock says ${p.dock}`);
-    const words = p.groups.flatMap((g) => g.split(', ').map((w) => w.toLowerCase()));
-    assert.equal(new Set(words).size, words.length, `${p.name}: every region once (${p.groups.join(' | ')})`);
-    assert.ok(words.includes('case') && words.includes('fronts') && !words.some((w) => /deck|labels|handles|^accents$/.test(w)), `${p.name}: the root kit's regions, nothing it lacks (${words.join(', ')})`);
+    const words = p.groups.map((w) => w.toLowerCase());
+    assert.equal(new Set(words).size, words.length, `${p.name}: every part once, under one filament (${p.groups.join(' | ')})`);
+    assert.ok(words.includes('case') && words.includes('faceplate · face') && !words.some((w) => /deck|label|handle/.test(w)), `${p.name}: the root kit's parts, nothing it lacks (${words.join(', ')})`);
   }
   // back to The Jerrari for the Simplify flow (4 filaments: black, orange, silk silver, PETG orange on the small parts)
   await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.applyPreset(v.PRESETS[0], { quiet: true }); window.__GEN2_STORE__.commit(() => {}, 'preset'); window.__GEN2_STORE__.flush(); });
   await settle(page, 400);
   const before = await page.evaluate(() => ({ palette: JSON.stringify(window.__GEN2_VIEWER__.palette().colors), cam: JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()), safe: JSON.stringify(window.__GEN2_VIEWER__.safeArea), count: window.__GEN2_VIEWER__.filamentsInBuild().count, canUndo: window.__GEN2_STORE__.canUndo }));
   assert.equal(before.count, 5, 'the control: The Jerrari prints in five on the root kit (its four and the feet’s TPU, 2026-10-21)');
-  await page.locator('#ws-colors .summary .simplify').click();
+  await page.locator('#ws-colors .simplify').click();
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
   const opened = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const s = document.querySelector('#ws-simplify'); return { targets: [...s.querySelectorAll('.tgt .seg')].map((b) => b.textContent), on: s.querySelector('.tgt .seg.on').textContent, rows: [...s.querySelectorAll('.chg .what')].map((x) => x.textContent), apply: s.querySelector('.apply').textContent, previewing: v.previewing, gripAccentHex: v.activeHex('Faceplate:GRIP ACCENT'), palette: JSON.stringify(v.palette().colors), cam: JSON.stringify(v.camera.position.toArray()), safe: JSON.stringify(v.safeArea), canUndo: window.__GEN2_STORE__.canUndo, trayHidden: document.querySelector('#ws-tray').hidden, galleryHidden: document.querySelector('#ws-gallery').hidden }; });
   assert.deepEqual(opened.targets, ['4 filaments', '3 filaments', '2 filaments']); assert.equal(opened.on, '4 filaments');
@@ -8484,13 +8495,13 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   const cancelled = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, palette: JSON.stringify(window.__GEN2_VIEWER__.palette().colors), canUndo: window.__GEN2_STORE__.canUndo, count: window.__GEN2_VIEWER__.filamentsInBuild().count }));
   assert.ok(cancelled.hidden && !cancelled.previewing && cancelled.palette === before.palette && cancelled.canUndo === before.canUndo && cancelled.count === 5, JSON.stringify(cancelled));
   // Apply at the default target: one undo step, the Dock drops to four, the panel reads "The Jerrari · edited"
-  await page.locator('#ws-colors .summary .simplify').click();
+  await page.locator('#ws-colors .simplify').click();
   await page.waitForSelector('#ws-simplify .apply', { timeout: 30_000 });
   await page.locator('#ws-simplify .apply').click();
   await settle(page, 600);
-  const applied = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, count: window.__GEN2_VIEWER__.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent, lname: document.querySelector('#ws-colors .lname').textContent, summary: document.querySelector('#ws-colors .summary .sline').textContent, cam: JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()), safe: JSON.stringify(window.__GEN2_VIEWER__.safeArea), presetEvents: window.__GEN2_VIEWER__.trackLog.filter((n) => /^preset:/.test(n)) }));
+  const applied = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, count: window.__GEN2_VIEWER__.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent, lname: document.querySelector('#ws-colors .lname').textContent, summary: document.querySelector('#ws-colors .onelist .lookhead .h2').textContent, cam: JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()), safe: JSON.stringify(window.__GEN2_VIEWER__.safeArea), presetEvents: window.__GEN2_VIEWER__.trackLog.filter((n) => /^preset:/.test(n)) }));
   assert.ok(applied.hidden && !applied.previewing, 'the panel closes and the preview ends');
-  assert.equal(applied.count, 4); assert.match(applied.dock, /^4 filaments/); assert.match(applied.summary, /^4 filaments used/);
+  assert.equal(applied.count, 4); assert.match(applied.dock, /^4 filaments/); assert.match(applied.summary, /^Filaments · 4 in use$/);
   assert.equal(applied.lname, 'The Jerrari · edited');
   assert.equal(applied.cam, before.cam); assert.equal(applied.safe, before.safe);
   assert.deepEqual(applied.presetEvents, [], 'Simplify sends no preset event');
@@ -8498,12 +8509,14 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   await settle(page, 500);
   const undone = await page.evaluate(() => ({ palette: JSON.stringify(window.__GEN2_VIEWER__.palette().colors), count: window.__GEN2_VIEWER__.filamentsInBuild().count, lname: document.querySelector('#ws-colors .lname').textContent }));
   assert.equal(undone.palette, before.palette, 'one Undo restores the look'); assert.equal(undone.count, 5); assert.equal(undone.lname, 'The Jerrari');
-  // Review filaments opens the shopping list with the suitability note; Keep this look opens Save with the name field
-  await page.locator('#ws-colors .summary .review').click();
+  // the Dock's chip opens the shopping list with the suitability note (Review filaments was its duplicate); Save, the bookmark on
+  // the Look's heading, opens the name field (Keep this look was its duplicate)
+  assert.match(await page.locator('#ws-dock .status.stack').textContent(), /^5 filaments · Shop$/, 'the chip says where it leads');
+  await page.locator('#ws-dock .status.stack').click();
   await page.waitForSelector('#ws-shop:not([hidden])', { timeout: 15_000 });
   assert.match(await page.locator('#ws-shop .note').last().textContent(), /^Looks only: whether a filament suits a part \(strength, heat, flex, the printer\) is a separate question\.$/);
   await page.locator('#ws-shop .x').click();
-  await page.locator('#ws-colors .summary .keeplook').click();
+  await page.locator('#ws-colors .iconbtn.save').click();
   await page.waitForSelector('#ws-colors .saverow input', { timeout: 15_000 });
   // the Save row focuses its input on the next tick; under the software rasteriser that tick can land after the selector
   await page.waitForFunction(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'Look name', null, { timeout: 15_000 });
@@ -8511,10 +8524,74 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   await ctx.close();
 });
 
+/* THE COLORS PANEL, RESHAPED (2026-12-07): one list, the filaments in use, each a heading with the parts it prints under it.
+   A customer wrote "I only see a couple options from Elegoo": the filament list opened only from a part row, and the rows
+   began at the panel's bottom edge. So the panel says what to click and how much there is to choose from, a part is one
+   click, "Change everywhere" is the spool swap for a whole filament in one undo step, and the plate finish and the room's
+   colours wait under one folded row. */
+test('Colors: the one list puts every part under the filament it prints in; a part row opens its filament list, Change everywhere recolours a whole filament in one undo step, and the plate finish waits under the fold', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  await settle(page, 800);
+  const read = () => page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, P = document.querySelector('#ws-colors');
+    const groups = [...P.querySelectorAll('.onelist .fgroup')].map((g) => ({ name: g.querySelector('.fname').textContent, kind: g.classList.contains('bought') ? 'bought' : g.classList.contains('bare') ? 'bare' : 'filament', swap: !!g.querySelector('.swapall'), parts: [...g.querySelectorAll('.crow:not(.stripsrow) .lbl b')].map((b) => b.textContent) }));
+    return { hint: P.querySelector('.head .hint').textContent, head: P.querySelector('.onelist .lookhead .h2').textContent, cat: P.querySelector('.onelist .catline').textContent, groups, fc: v.filamentsInBuild().filaments.map((f) => f.name), keys: v.keysInBuild().filter((k) => !k.slot).length, canvas: P.querySelectorAll('canvas').length, links: P.querySelectorAll('.link').length, plate: !!P.querySelector('.seg3'), fold: P.querySelector('.foldrow').getAttribute('aria-expanded'), dock: document.querySelector('#ws-dock .status.stack').textContent, lname: P.querySelector('.lookpick .lname').textContent, palette: JSON.stringify(v.palette().colors) };
+  });
+  const a = await read();
+  assert.match(a.hint, /^Optional\. Click a part.* or a row to change its filament\.$/, 'the panel says what to click');
+  assert.equal(a.head, `Filaments · ${a.fc.length} in use`);
+  assert.match(a.cat, /^More than \d00 colors from \d+ brands to choose from\. Click any part\./, 'and how much there is to choose from');
+  const fil = a.groups.filter((g) => g.kind === 'filament');
+  assert.deepEqual(fil.map((g) => g.name).sort(), [...a.fc].sort(), 'one heading a filament the build prints in, by its full name');
+  assert.ok(fil.every((g) => g.swap && g.parts.length >= 1), 'each with its parts and Change everywhere');
+  assert.equal(a.groups.reduce((n, g) => n + g.parts.length, 0), a.keys, 'every part of the build is in the list once');
+  assert.deepEqual(a.groups.filter((g) => g.kind === 'bought').map((g) => g.parts), [['Magnet']], 'bought hardware last, on its own');
+  assert.deepEqual([a.canvas, a.links, a.plate, a.fold], [0, 0, false, 'false'], 'no thumbnail, no loose text link, and the plate finish folded away');
+  assert.equal(a.dock, `${a.fc.length} filaments · Shop`, 'the Dock\'s chip is the way to the shopping list and says so');
+  assert.equal(a.lname, 'The Jerrari', 'the look\'s name is the Browse looks button');
+  // the look's name opens Browse looks
+  await page.locator('#ws-colors .lookpick').click();
+  await page.waitForSelector('#ws-gallery:not([hidden])', { timeout: 15_000 });
+  await page.locator('#ws-gallery .x').click();
+  await page.waitForFunction(() => document.getElementById('ws-gallery').hidden, null, { timeout: 15_000 });
+  // a part row is one click to that part's filament list
+  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Drawer body$/ }) }).click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw', { timeout: 15_000 });
+  assert.match(await page.locator('#ws-picker .head .h2').textContent(), /All drawer bodies/, 'the drawer body\'s own list');
+  await page.locator('#ws-picker .x').click();
+  // Change everywhere: the whole filament, wherever it prints, in one undo step
+  const black = fil.find((g) => g.name === 'Elegoo PLA Black');
+  assert.ok(black && black.parts.length >= 6, `the control: the default look prints most parts in Elegoo PLA Black (${black && black.parts.join(', ')})`);
+  await page.locator('#ws-colors .fgroup', { has: page.locator('.fname', { hasText: /^Elegoo PLA Black$/ }) }).locator('.swapall').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
+  await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Blue"]').first().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('#ws-colors .fname')].some((x) => x.textContent === 'Panchroma Blue'), null, { timeout: 15_000 });
+  await settle(page, 500);
+  const b = await read();
+  const blue = b.groups.find((g) => g.name === 'Panchroma Blue');
+  assert.deepEqual(blue.parts, black.parts, 'every part that printed in the black now prints in the blue');
+  assert.ok(!b.groups.some((g) => g.name === 'Elegoo PLA Black'), 'and the black is gone from the list');
+  assert.equal(b.fc.length, a.fc.length, 'the same number of filaments');
+  await page.locator('#ws-picker .x').click();
+  await page.keyboard.press('Control+Z');
+  await settle(page, 600);
+  assert.equal((await read()).palette, a.palette, 'one Undo puts the whole filament back');
+  // the fold: the plate finish, as it was, one click away; it says which finish is on only in the neutral stage
+  await page.locator('#ws-colors .foldrow').click();
+  await page.waitForSelector('#ws-colors .seg3 .seg.on', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-colors .foldrow').getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#ws-colors .seg3 .seg.on').textContent(), 'Powder-coated');
+  await page.locator('#ws-colors .foldrow').click();
+  assert.equal(await page.locator('#ws-colors .seg3').count(), 0, 'and folds away again');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('Colors step 6 on the phone: Simplify is a sheet of its own; Apply closes it back to the Colors sheet with the count dropped', async () => {
   const { ctx, page, errors } = await open('colors', { phone: true });
-  await page.waitForSelector('#ws-colors .summary .simplify', { timeout: 30_000 });
-  await page.locator('#ws-colors .summary .simplify').click();
+  await page.waitForSelector('#ws-colors .simplify', { timeout: 30_000 });
+  await page.locator('#ws-colors .simplify').click();
   await page.waitForFunction(() => document.querySelector('#ws-simplify').classList.contains('open') && !document.querySelector('#ws-colors').classList.contains('open'), null, { timeout: 30_000 });
   assert.match(await text(page, '#ws-simplify .sheet-handle .ttl'), /Simplify/);
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
@@ -9065,7 +9142,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   const openSheets = () => page.evaluate(() => [...document.querySelectorAll('#ws .sheet.open:not([hidden])')].map((s) => s.id));
   const onTop = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(20, r.height / 2)); return !!(h && e.contains(h)); }, sel);
   const noKeyboard = async (where) => assert.ok(!/^(INPUT|TEXTAREA|SELECT)$/.test(await page.evaluate(() => (document.activeElement && document.activeElement.tagName) || '')), `no field took focus by itself (${where})`);
-  const counts = () => page.evaluate(() => { const fc = window.__GEN2_VIEWER__.filamentsInBuild(); const num = (t) => { const m = (t || '').match(/^(\d+) filament/); return m ? +m[1] : null; }; return { fc: fc.count, names: fc.filaments.map((f) => f.name), dock: num(document.querySelector('#ws-dock .status')?.textContent), summary: num(document.querySelector('#ws-colors .summary .sline')?.textContent), own: document.querySelector('#ws-colors .summary .own')?.textContent || '' }; });
+  const counts = () => page.evaluate(() => { const fc = window.__GEN2_VIEWER__.filamentsInBuild(); const num = (t) => { const m = (t || '').match(/^(\d+) filament/); return m ? +m[1] : null; }; return { fc: fc.count, names: fc.filaments.map((f) => f.name), dock: num(document.querySelector('#ws-dock .status')?.textContent), summary: +(((document.querySelector('#ws-colors .onelist .lookhead .h2')?.textContent || '').match(/· (\d+) in use$/) || [])[1] || NaN), own: document.querySelector('#ws-colors .onelist .catline .own')?.textContent || '' }; });
   const agree = async (where) => { const c = await counts(); assert.equal(c.dock, c.fc, `${where}: the Dock counts what the build prints in`); assert.equal(c.summary, c.fc, `${where}: the summary line agrees with the Dock`); return c; };
   const stillCamera = () => page.waitForFunction(() => { const p = JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()); const same = window.__camPrev === p; window.__camPrev = p; return same; }, null, { polling: 300, timeout: 20_000 });
   // a swatch the build does not print in yet, by name (the picker lists the build's own filaments first, then the catalogue):
@@ -9082,7 +9159,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   assert.deepEqual(await openSheets(), [], 'Build opens with its sheets down');
   // 2 Colors from the tab bar: its sheet opens on arrival, alone; the Dock becomes the filament count
   await page.locator('#ws-tabbar .tab:has-text("Colors")').tap();
-  await page.waitForSelector('#ws-colors .summary .simplify', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .simplify', { timeout: 30_000 });
   assert.deepEqual(await openSheets(), ['ws-colors']);
   await agree('on arrival'); await noKeyboard('Colors');
   // 3 Browse looks: the gallery sheet alone; a card shows its look without choosing it; Apply is one undo step and comes back to the Colors sheet
@@ -9131,7 +9208,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   assert.equal(await page.evaluate(() => Object.keys(window.__GEN2_VIEWER__.palette().over || {}).length), 1, 'one unit wears its own colour');
   assert.ok(await wears(buildPick), 'the build pick stays for the other units');
   const c3 = await agree('after the unit pick');
-  assert.match(c3.own, /1 unit with its own colours/);
+  assert.match(c3.own, /1 unit with its own colors/);
   // 7 Undo takes the unit's colour back, Redo returns it; the picker stays up through both
   await page.locator('#ws-tools button[title^="Undo"]').tap();
   await settle(page, 500);
@@ -9151,7 +9228,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   // 9 Simplify from the Colors sheet: its own sheet, the proposal shown; Apply is one undo step, one filament fewer, back to the Colors sheet
   await page.locator('#ws-colors .sheet-handle').tap();
   await page.waitForFunction(() => document.querySelector('#ws-colors').classList.contains('open'), null, { timeout: 15_000 });
-  await page.locator('#ws-colors .summary .simplify').tap();
+  await page.locator('#ws-colors .simplify').tap();
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
   assert.deepEqual(await openSheets(), ['ws-simplify']);
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), true, 'the proposal is shown');
@@ -9159,7 +9236,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   await page.waitForFunction((n) => document.querySelector('#ws-simplify').hidden && document.querySelector('#ws-colors').classList.contains('open') && !window.__GEN2_VIEWER__.previewing && window.__GEN2_VIEWER__.filamentsInBuild().count === n - 1, c3.fc, { timeout: 30_000 });
   const c4 = await agree('after Simplify');
   // 10 Review filaments: the shopping list shows over the handles (it opened under the Colors sheet), one row per filament, as many as the Dock
-  await page.locator('#ws-colors .summary .review').tap();
+  await page.locator('#ws-dock .status.stack').tap();
   await page.waitForSelector('#ws-shop:not([hidden])', { timeout: 15_000 });
   await settle(page, 500);
   assert.deepEqual(await openSheets(), [], 'the sheets step down for the shopping list');
@@ -9990,8 +10067,8 @@ test('Colors: a glitter swatch wears specks and glints wherever it shows, silk k
   assert.ok(/★/.test(star.after) && /^url/.test(star.before), JSON.stringify(star));
   // the pick: the outline has room on both sides of the scroller, and the specks follow the filament to its row and the summary
   await page.locator('#ws-picker .brands .sw[aria-label="Prusament Galaxy Black"]').first().click();
-  await page.waitForFunction(() => document.querySelector('#ws-colors .crow .sw.glitter') && document.querySelector('#ws-colors .summary .sfil .sw.glitter'), null, { timeout: 15_000 });
-  const small = await page.evaluate(() => [...document.querySelectorAll('#ws-colors .crow .sw.glitter, #ws-colors .summary .sfil .sw.glitter')].map((e) => getComputedStyle(e, '::before').backgroundSize));
+  await page.waitForFunction(() => document.querySelector('#ws-colors .crow .sw.glitter') && document.querySelector('#ws-colors .fhead .sw.glitter'), null, { timeout: 15_000 });
+  const small = await page.evaluate(() => [...document.querySelectorAll('#ws-colors .crow .sw.glitter, #ws-colors .fhead .sw.glitter')].map((e) => getComputedStyle(e, '::before').backgroundSize));
   assert.ok(small.length >= 2 && small.every((s) => s === '24px 24px, auto'), `the small swatches draw the lit tile small: ${small}`);
   const room = await page.evaluate(() => { const list = document.querySelector('#ws-picker .brands').getBoundingClientRect(); const cols = [...document.querySelectorAll('#ws-picker .brands .swatches .sw')].map((e) => e.getBoundingClientRect()); return { left: Math.min(...cols.map((r) => r.left - list.left)), right: Math.min(...cols.map((r) => list.right - r.right)) }; });
   assert.ok(room.left >= 4 && room.right >= 4, `a selected swatch's outline needs 4 px inside the scroller: ${JSON.stringify(room)}`);
@@ -10780,7 +10857,7 @@ const HINTED = {   // per workspace: the panel the hints wait for (Labels render
       await page.click('#ws-dock .status'); await page.waitForSelector('#ws-issues:not([hidden])', { timeout: 15_000 });
     }, keys: ['build-fill'] },
   ] },
-  colors: { ready: '#ws-colors .row4', steps: [{ keys: ['colors-browse', 'colors-surprise', 'colors-simplify'] }] },   // Simplify: the root kit's look has five filaments
+  colors: { ready: '#ws-colors .lrow2', steps: [{ keys: ['colors-browse', 'colors-surprise', 'colors-simplify'] }] },   // Simplify: the root kit's look has five filaments
   labels: { ready: '#ws-labels .spine', steps: [{ go: async (page) => { await page.locator('#ws-labels .linkish', { hasText: 'without changing faceplates' }).click(); await page.waitForSelector('[data-hint="labels-file"]', { timeout: 15_000 }); }, keys: ['labels-file', 'labels-picker'] }] },   // the root kit's faceplates take no labels: the list-only Drawers step
   parts: { ready: '#ws-parts .prow', steps: [{ keys: ['parts-track'] }] },
   assemble: { ready: '#ws-tools .cam', steps: [{ keys: ['assemble-camera'] }] },
@@ -10828,7 +10905,10 @@ test('hover hints: every hinted control shows its clip on hover and hides on lea
       await page.click(hinted('colors-simplify'));
       await page.waitForSelector('#ws-simplify:not([hidden])', { timeout: 15_000 });
       await poke(page, 'colors-simplify'); await settle(page, 1000);
-      assert.equal(await page.evaluate(isHidden), true, 'colors: a hint showed over the Simplify card');
+      // (2026-12-07) "Use fewer…" sits on the list's heading now, high in the panel, so its bubble no longer lands on the card at
+      // all; the rule is the same one: whatever shows must not cover the open card
+      const over = await page.evaluate(() => { const b = document.getElementById('ws-hint'); if (!b || b.hidden) return false; const r = b.getBoundingClientRect(), q = document.getElementById('ws-simplify').getBoundingClientRect(); return r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
+      assert.equal(over, false, 'colors: a hint showed over the Simplify card');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.getElementById('ws-simplify').hidden, null, { timeout: 15_000 });
     }
