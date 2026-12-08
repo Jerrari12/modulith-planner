@@ -49,7 +49,7 @@ test('a colour’s material: the line’s one, or its own name’s where the lin
 test('the real catalogue: every colour has a material, the Elegoo line’s by colour', () => {
   for (const b of FILAMENT_DB) for (const c of b.colors) assert.ok(MATERIALS.includes(colorMaterial(b.line, c)), `${b.line} ${c.label}: ${colorMaterial(b.line, c)}`);
   const elegoo = FILAMENT_DB.find((b) => b.brand === 'Elegoo');
-  assert.deepEqual(elegoo.colors.map((c) => [c.label, colorMaterial(elegoo.line, c)]), [['Elegoo PETG Black', 'PETG'], ['Elegoo PLA Black', 'PLA'], ['Elegoo PLA Grey', 'PLA']]);
+  assert.deepEqual(elegoo.colors.map((c) => [c.label, colorMaterial(elegoo.line, c)]), [['Elegoo PETG Black', 'PETG'], ['Elegoo PLA Black', 'PLA'], ['Elegoo PLA Grey', 'PLA'], ['Elegoo PLA Pink', 'PLA'], ['Elegoo PLA Sky Blue', 'PLA']]);   // two measured PLA, 2026-12-07
 });
 
 test('the chips a region offers: PLA and PETG for a case, TPU alone for the feet (no row there), none for nothing', () => {
@@ -72,11 +72,11 @@ test('a chip narrows the groups: brand groups stay with the colours of that mate
   for (const g of petg) for (const c of g.colors) assert.equal(colorMaterial(g.line, c), 'PETG');
   const pla = filterByMaterial(CASE, 'PLA');
   assert.deepEqual(pla.map((g) => g.line), ['Panchroma™ PLA', 'Panchroma™ Silk PLA', 'Panchroma™ Translucent PLA', 'Panchroma™ Galaxy PLA', 'PLA / PETG', 'PLA', 'Burnt Titanium PLA', 'PLA', 'Galaxy PLA', 'rPLA', 'PLA', 'PLA Blend'], 'PLA drops the PETG lines and keeps the order (Panchroma Galaxy PLA after Translucent, 2026-11-04; the last PLA is Polar Filament, 2026-10-26; then Prusament Galaxy, 2026-11-01, and Prusament rPLA, PLA and PLA Blend, 2026-11-23)');
-  assert.deepEqual(pla.find((g) => g.brand === 'Elegoo').colors.map((c) => c.label), ['Elegoo PLA Black', 'Elegoo PLA Grey']);
+  assert.deepEqual(pla.find((g) => g.brand === 'Elegoo').colors.map((c) => c.label), ['Elegoo PLA Black', 'Elegoo PLA Grey', 'Elegoo PLA Pink', 'Elegoo PLA Sky Blue']);
   assert.deepEqual(filterByMaterial(CASE, 'TPU'), [], 'no TPU outside the feet');
   assert.deepEqual(filterByMaterial(FEET, 'TPU').map((g) => g.line), ['PolyFlex™ TPU95', 'PolyFlex™ TPU90']);
   // the chip never changes the catalogue
-  assert.equal(FILAMENT_DB.find((b) => b.brand === 'Elegoo').colors.length, 3);
+  assert.equal(FILAMENT_DB.find((b) => b.brand === 'Elegoo').colors.length, 5);
   // a full pass through every chip accounts for every colour exactly once
   const total = CASE.reduce((n, g) => n + g.colors.length, 0);
   assert.equal(materialsIn(CASE).reduce((n, m) => n + filterByMaterial(CASE, m).reduce((k, g) => k + g.colors.length, 0), 0), total, 'PLA + PETG = every colour a case is offered');

@@ -464,6 +464,11 @@ test('analytics: every buy link in Colors and Parts reports the stage\'s buy: ev
   // the picker's foot (2026-10-24): a plain Buy label, rel=sponsored, and the one disclosure line right under it
   const foot = () => page.evaluate(() => { const f = document.querySelector('#ws-picker .foot'); const a = f.querySelector('a.buy'); return [a.textContent, a.rel, f.querySelector('.disc').textContent]; });
   assert.deepEqual(await foot(), ['Buy Elegoo PLA Black →', 'noopener sponsored', AMAZON_SENTENCE], 'the picker\'s Amazon buy: a plain label, rel=sponsored, Amazon\'s sentence under it');
+  // Amazon's newer short links are on link.amazon (2026-12-07): the same mark and the same sentence, not a bare link
+  await page.locator('#ws-picker .sw[aria-label="Elegoo PLA Pink"]').first().click();
+  await page.locator('#ws-picker .foot a.buy', { hasText: 'Buy Elegoo PLA Pink' }).first().waitFor({ timeout: 30_000 });
+  assert.equal(new URL(await page.locator('#ws-picker .foot a.buy').first().getAttribute('href')).hostname, 'link.amazon', 'the Pink\'s link is one of the new short links');
+  assert.deepEqual(await foot(), ['Buy Elegoo PLA Pink →', 'noopener sponsored', AMAZON_SENTENCE], 'a link.amazon buy: rel=sponsored and Amazon\'s sentence, as for amzn.to');
   await page.locator('#ws-picker .sw[aria-label="Panchroma Black"]').first().click();
   await click(page.locator('#ws-picker .foot a.buy', { hasText: /^Buy Polymaker PLA Black →/ }), 'the picker\'s Panchroma');
   assert.deepEqual(await foot(), ['Buy Polymaker PLA Black →', 'noopener sponsored', POLYMAKER_LINE], 'the picker\'s Polymaker buy: the shop\'s product named (Joey 2026-11-04), rel=sponsored, the Polymaker sentence under it');

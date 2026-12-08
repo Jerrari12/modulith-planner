@@ -264,6 +264,20 @@ const FILAMENT_DB = [
     // because a scalar exposure cancels in the channel ratios. What is NOT: absolute lightness. The
     // white card is uncalibrated, so +/-15 % moves L* by 7.4 units and this hex to #7D827E..#909591.
     { name: 'PLA Grey', label: 'Elegoo PLA Grey', hex: '#878C88', url: 'https://amzn.to/3QWCdV6' },
+    /* TWO MORE ELEGOO PLA, MEASURED ONLY (Joey, 2026-12-07, after a customer wrote "I only see a couple options from
+       Elegoo": "i wouldn't trust display colors, only measured colors"). Each hex is a filamentcolors.xyz
+       spectrophotometer scan (manufacturer 188, CC BY 4.0), read that day: Pink (swatch 4803) and Sky Blue (3658).
+       ⚠ THE REST OF ELEGOO'S PLA AND ALL OF ITS RAPID PETG ARE LEFT OUT ON PURPOSE: nobody has measured them. Elegoo's
+       store draws a dot per color name (its white is #ffffff), which is a display color and was refused. The site's
+       scan of Elegoo "Clear" (#C8C6BC, swatch 2821) is left out too: a clear filament drawn as an opaque grey would
+       mislead, and that it is the store's "Translucent" is not confirmed.
+       The names, for when a scan exists (us.elegoo.com/products/pla-filament-1-75mm-colored-1kg): White, Neon Green,
+       Dark Blue, Red, Yellow, Orange, Purple, Translucent, Sea Green, Space Grey, Wood Color, Brown, Beige.
+       Buy link: Joey's Amazon Associates link, followed that day; it lands on the listing that holds the PLA colors
+       as variants (B0BS6T828R) and cannot preselect one. His Rapid PETG link, for the day it has a measured color:
+       https://link.amazon/B0dIsqfSa (B0CMCBDY1V). */
+    ...[['Pink', '#EEA2B2'], ['Sky Blue', '#3DB5C5']]
+      .map(([c, hex]) => ({ name: `PLA ${c}`, label: `Elegoo PLA ${c}`, hex, url: 'https://link.amazon/B05OIkNVL' })),
   ] },
   // Printed Solid (Jessie) PLA — real solid Basic/Premium colors with printedsolid.com
   // product links (hexes = the flat swatches from 3dfilamentprofiles.com/filaments/printed-solid;

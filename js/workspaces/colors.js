@@ -67,8 +67,11 @@ const FILL_WORD = { classic: 'drawer', decor: 'drawer', shelf: 'shelf', cabinet:
 const hostOf = (href) => { try { return new URL(href).hostname.toLowerCase(); } catch { return ''; } };
 /* every host that pays a commission (the viewer's PAID_HOSTS), and the two named programs among them (its PAID_PROGRAMS): Amazon
    Associates and the Polymaker Ambassador links. A Printed Solid link is plain. Judged per URL, so a line can never misstate one */
-const PAID = [/(^|\.)amazon\./, /(^|\.)amzn\.to$/, /(^|\.)shop\.polymaker\.com$/];
-const AMAZON = [/(^|\.)amazon\./, /(^|\.)amzn\.to$/];
+/* `link.amazon` (2026-12-07): the short links Amazon's Associates tools hand out now (Joey: "that's just how amazon gave me
+   the latest links"). The host is link.amazon, with no dot after "amazon", so the amazon.* rule did not see it and its
+   Buy links would have shown no sponsored mark and no Amazon sentence. */
+const PAID = [/(^|\.)amazon\./, /(^|\.)amzn\.to$/, /^link\.amazon$/, /(^|\.)shop\.polymaker\.com$/];
+const AMAZON = [/(^|\.)amazon\./, /(^|\.)amzn\.to$/, /^link\.amazon$/];
 export const isPaid = (href) => PAID.some((re) => re.test(hostOf(href)));
 export const isAmazon = (href) => AMAZON.some((re) => re.test(hostOf(href)));
 export const isPolymaker = (href) => /(^|\.)shop\.polymaker\.com$/.test(hostOf(href));

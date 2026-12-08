@@ -5971,7 +5971,7 @@ function buyFilamentEvent(pick) {
    PLAIN label - no "· paid link" suffix anywhere - and the disclosure is one
    plain commission line next to the links plus Amazon's sentence once; never
    "affiliate link" alone (the FTC FAQ's example of an unclear label). */
-const PAID_HOSTS = [/(^|\.)amzn\.to$/, /(^|\.)amazon\.[a-z.]+$/,
+const PAID_HOSTS = [/(^|\.)amzn\.to$/, /(^|\.)amazon\.[a-z.]+$/, /^link\.amazon$/,   // link.amazon: Amazon's newer short links (2026-12-07; colors.js PAID)
   // Polymaker Ambassador tracked links (2026-08-07) — every FILAMENT_DB
   // Polymaker url routes through /JERRARI, so the whole host is paid now
   /(^|\.)shop\.polymaker\.com$/];
@@ -6024,12 +6024,12 @@ function linkEl(text, href, ev) {
    the boot's top-level awaits, BEFORE this part of the module has evaluated -
    a let/const read there is a TDZ ReferenceError (the qualityReady lesson). */
 var PAID_PROGRAMS = [
-  ['amazon',    /(^|\.)(amzn\.to|amazon\.[a-z.]+)$/],
+  ['amazon',    /(^|\.)(amzn\.to|amazon\.[a-z.]+)$|^link\.amazon$/],
   ['polymaker', /(^|\.)shop\.polymaker\.com$/],
 ];
 // the store a link lands on, for button text ("Get filament on Amazon")
 var STORE_PHRASES = [
-  [/(^|\.)(amzn\.to|amazon\.[a-z.]+)$/, 'on Amazon'],
+  [/(^|\.)(amzn\.to|amazon\.[a-z.]+)$|^link\.amazon$/, 'on Amazon'],
   [/(^|\.)shop\.polymaker\.com$/,       'from Polymaker'],
   [/(^|\.)printedsolid\.com$/,          'from Printed Solid'],
 ];

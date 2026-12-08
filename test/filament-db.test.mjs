@@ -74,7 +74,7 @@ test('every colour carries the four fields a consumer may rely on', () => {
       if ('pickNote' in c) assert.ok(c.pick === true, `${where}: pickNote without pick`);
     }
   }
-  assert.equal(n, 226, 'two hundred and twenty-six colours (Jessie Neon Yellow joined 2026-10-18, ten PolyFlex TPU 2026-10-21, 44 Polar PLA 2026-10-26, 5 Prusament Galaxy PLA 2026-11-01, 6 Panchroma Galaxy PLA 2026-11-04, 4 Prusament rPLA, 22 Prusament PLA, 7 PLA Blend and 16 PETG 2026-11-23)');
+  assert.equal(n, 228, 'two hundred and twenty-eight colours (2 measured Elegoo PLA joined 2026-12-07; before them: Jessie Neon Yellow joined 2026-10-18, ten PolyFlex TPU 2026-10-21, 44 Polar PLA 2026-10-26, 5 Prusament Galaxy PLA 2026-11-01, 6 Panchroma Galaxy PLA 2026-11-04, 4 Prusament rPLA, 22 Prusament PLA, 7 PLA Blend and 16 PETG 2026-11-23)');
 });
 
 test('⚔ every label is unique across every brand', () => {
@@ -87,7 +87,7 @@ test('⚔ every label is unique across every brand', () => {
     }
   }
   assert.deepEqual(clashes, [], 'labels collide, and customColors keys on them');
-  assert.equal(seen.size, 226, 'every colour contributed a distinct label');
+  assert.equal(seen.size, 228, 'every colour contributed a distinct label');
 });
 
 test('⚔ each brand builds its labels the way its block says it does', () => {
