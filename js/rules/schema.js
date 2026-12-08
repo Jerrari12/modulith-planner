@@ -9,6 +9,7 @@
  * Parity: test/parity/layout-parity.test.mjs feeds the planner's applyBuild and this sanitizeBuild the same
  * records (official kits, random builds, corrupted variants) and compares what each keeps.
  */
+import { carryCustom } from '../colors/custom-filament.js';   // a filament of the visitor's own keeps its `custom` block (2026-12-08); stamped in pages.yml
 export const BUILD_PLATES = ["powder", "smooth", "holographic"];
 export const GRID_LIMITS = { wMin: 1, wMax: 12, hMin: 1, hMax: 12 };
 export const BUILD_ID_RE = /^[a-z0-9]{8,32}$/;
@@ -118,7 +119,7 @@ export const SUGGESTED_V2 = Object.freeze({
 export function cleanSpool(s) {
   if (!s || typeof s !== "object" || Array.isArray(s) || typeof s.name !== "string" || typeof s.hex !== "string") return null;
   const name = s.name.trim();
-  return name && name.length <= 80 && /^#[0-9a-fA-F]{6}$/.test(s.hex) ? { name, hex: s.hex } : null;
+  return name && name.length <= 80 && /^#[0-9a-fA-F]{6}$/.test(s.hex) ? carryCustom({ name, hex: s.hex }, s) : null;
 }
 export function cleanLabelPalette(v) {
   if (!v || typeof v !== "object" || Array.isArray(v) || v.v !== 1) return null;
@@ -144,7 +145,7 @@ export function cleanFilament(f) {
   if (!plainObj(f) || typeof f.name !== "string" || f.name.length > 80 || typeof f.hex !== "string" || !/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(f.hex)) return null;
   const out = { name: f.name, hex: f.hex };
   if (typeof f.url === "string" && f.url.length <= 500 && /^https?:\/\//.test(f.url)) out.url = f.url;
-  return out;
+  return carryCustom(out, f);
 }
 function cleanLookMap(m) {
   const out = {};

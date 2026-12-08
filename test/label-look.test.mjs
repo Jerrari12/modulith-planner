@@ -148,7 +148,8 @@ test('activeHex / activeLabel (main.js, executed): a stripe wears its own colour
   const make = (name, labelPalette = null) => {
     const f = new Function('paletteKeyOf', 'paletteParentOf', 'stripeHexOfKey', 'useCustom', 'customColors', 'colorLocked', 'stageTheme', 'DARK_STAGE_PALETTE', 'manifest', 'previewLook',
       'stripeMeaningOfKey', 'spoolFor', 'labelPalette',
-      `${declAt(mainSrc, `const ${name} =`)} return ${name};`);
+      // activeLabel is activeFilament's name since 2026-12-08, so it is declared with it
+      `${name === 'activeLabel' ? declAt(mainSrc, 'const activeFilament =') + '\n' : ''}${declAt(mainSrc, `const ${name} =`)} return ${name};`);
     return (...a) => f(paletteKeyOf, paletteParentOf, ...a);
   };
   const ctx = [stripeHexOfKey, true, { Label: { hex: '#123456', name: 'Some PLA' }, 'Label:STRIPE#56b4e9': { hex: '#000000', name: 'Black' }, 'Label:STRIPE@sky-blue': { hex: '#000000', name: 'Black' } },

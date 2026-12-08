@@ -813,7 +813,10 @@ test('main.js gives the door its own material at every place a part takes one, a
   assert.match(mf, /baseMatFor\(mt, zone\)/);
   assert.doesNotMatch(mf, /cache\[key\]/, 'a highlight cached by the palette key would hand a door a faceplate clone');
   /* the colour and finish reads of a material key go through the palette's key */
-  for (const name of ['activeHex', 'activeLabel']) assert.match(fnBody(name), /key = paletteKeyOf\(key\)/, name);
+  /* since 2026-12-08 the filament read is activeFilament (the entry: a filament of the visitor's own carries its finish), and
+     activeLabel is its name */
+  for (const name of ['activeHex', 'activeFilament']) assert.match(fnBody(name), /key = paletteKeyOf\(key\)/, name);
+  assert.match(main, /const activeLabel = key => \{ const f = activeFilament\(key\); return \(f && f\.name\) \|\| null; \};/);
   assert.match(main, /const colorLocked = type => \{\n[^\n]*paletteKeyOf\(type\)/);
   assert.match(main, /const ownPlateOf = \(type\) => \{ type = paletteKeyOf\(type\);/);
   /* the debug check compares the stamp with the material it draws */

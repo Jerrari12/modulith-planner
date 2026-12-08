@@ -15,6 +15,7 @@ import { STRIPE_COLOURS } from './label-look.js';
 import { FILAMENT_DB } from './filament-db.js';
 import { dE, contrast } from './colors/colour.js';
 import { cleanLabelPalette, SUGGESTED_V1, SUGGESTED_V2 } from './rules/schema.js';
+import { carryCustom } from './colors/custom-filament.js';   // a default in the visitor's own filament keeps its block (2026-12-08)
 export { cleanLabelPalette };   // the record field's cleaner lives with the schema; main.js takes it from here
 
 export const LABEL_MEANINGS = Object.freeze(STRIPE_COLOURS.map((c) => c.colour));
@@ -59,7 +60,7 @@ export const isMeaning = (key) => LABEL_MEANINGS.includes(key);
    - `suggested` whenever it IS that set's suggestion (a palette stores all six once one is changed) */
 export function spoolFor(pal, key) {
   const own = pal && pal.spools && pal.spools[key], s = suggestionsOf(pal)[key];
-  if (own) return { name: own.name, hex: own.hex, suggested: !!s && own.name === s.name && own.hex.toLowerCase() === s.hex.toLowerCase() };
+  if (own) return { name: own.name, hex: own.hex, ...(own.custom ? { custom: own.custom } : {}), suggested: !!s && own.name === s.name && own.hex.toLowerCase() === s.hex.toLowerCase() };
   return s ? { name: s.name, hex: s.hex, suggested: true } : null;
 }
 /* every meaning's spool, in the menu's order: [{ key, meaning, scheme, name, hex, suggested }] */
@@ -124,7 +125,7 @@ export function rankSpools(key, owned = []) {
 /* ---- the visitor's defaults for new builds: `gen2-label-palette` = { v: 1, spools: {...}, body?, text? } ---- */
 export const LABEL_DEFAULTS_KEY = 'gen2-label-palette';
 const cleanOne = (s) => (s && typeof s === 'object' && typeof s.name === 'string' && s.name.trim() && s.name.length <= 80 &&
-  typeof s.hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.hex) ? { name: s.name.trim(), hex: s.hex } : null);
+  typeof s.hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.hex) ? carryCustom({ name: s.name.trim(), hex: s.hex }, s) : null);
 export function cleanDefaults(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== 1) return null;
   const spools = {};

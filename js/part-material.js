@@ -63,6 +63,10 @@ export const baseType = (key) => String(key).split(':')[0];
  */
 export function partMaterialSpec(key, ctx = {}) {
   const { holographicPlate = false, plateContact = false, label = null } = ctx;
+  /* the finish family: the caller's resolved one (colors/custom-filament.js finishOf - the catalog's, or a filament of the
+     visitor's own, which may be silk AND glitter), else the catalog's for the label, as before */
+  const cat = label ? finishOfLabel(label) : null;
+  const finish = ctx.finish || { silk: cat === 'silk', glitter: cat === 'glitter' };
 
   /* The holographic build plate transfers its own finish to the faceplate that
      was printed against it - polished where it made contact, ordinary elsewhere.
@@ -174,9 +178,9 @@ export function partMaterialSpec(key, ctx = {}) {
      anything this object does not state). The family comes from the catalog (`finish`), never from
      the label's words. `anisotropy` is the spec's ASK: the viewer zeroes it where it does not know
      which way the part grew, because a direction on a guessed axis is a print that does not exist. */
-  if (label && finishOfLabel(label) === 'silk') return { ...base, ...SILK_APPROX, silk: 'approx' };
+  if (finish.silk) return { ...base, ...SILK_APPROX, silk: 'approx', ...(finish.glitter ? { glitter: 'approx' } : {}) };   // silk with flakes draws both
   /* THE GLITTER FAMILY, ALSO BELOW THE PROFILE AND THE PLATE: an ask, like `anisotropy`. The viewer draws it (main.js, glitter.js);
      the plastic around the flakes keeps the base finish, so no scalar moves. */
-  if (label && finishOfLabel(label) === 'glitter') return { ...base, glitter: 'approx' };
+  if (finish.glitter) return { ...base, glitter: 'approx' };
   return base;
 }

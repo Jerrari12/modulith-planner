@@ -76,7 +76,7 @@ test('the holographic plate still wins over silk, and a profile would too', () =
   const [profiled] = Object.keys(FILAMENT_PROFILES);
   assert.equal(partMaterialSpec('Case', { label: profiled }).profile, profiled);
   const src = readFileSync(join(root, 'js', 'part-material.js'), 'utf8');
-  assert.ok(src.indexOf('if (profile) return') < src.indexOf("finishOfLabel(label) === 'silk'"), 'silk is tested before the profile');
+  assert.ok(src.indexOf('if (profile) return') > 0 && src.indexOf('if (profile) return') < src.indexOf('if (finish.silk) return'), 'silk is tested before the profile');
 });
 
 const resolveIncludes = (s) => s.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_, name) => {
@@ -183,9 +183,9 @@ test('main.js paints every finish through silkFinish and applyFinish, and patche
   /* the four places a finish reaches a live material: construction, the palette repaint, a unit's own pick, a look card */
   assert.equal(count(main, 'applyFinish(m, spec);'), 1, 'newPartMaterial no longer sets the finish through applyFinish');
   assert.match(main, /const repaint = \(type, mat\) => \{\s*mat\.color\.set\(activeHex\(type\)\);\s*applyFinish\(mat, finishFor\(type\)\);/);
-  assert.match(main, /const finishFor = key => silkFinish\(key, partMaterialSpec\(/);
+  assert.match(main, /const finishFor = key => specOf\(key, activeFilament\(key\)\);/);
   /* mkey: the look card's MATERIAL key, which is a cabinet door's own (main.js materialFor) */
-  assert.equal(count(main, 'applyFinish(m, silkFinish(key, partMaterialSpec(') + count(main, 'applyFinish(m, silkFinish(mkey, partMaterialSpec('), 2,
+  assert.equal(count(main, 'applyFinish(m, specOf(key, ov));') + count(main, 'applyFinish(m, specOf(mkey, picked ? f : null));'), 2,
     'a unit pick or a look card skips the silk finish');
   /* no path writes the scalars by hand any more (a stale anisotropy would survive it) - the planned clones copy their source */
   assert.equal(count(main, '.roughness = spec.roughness'), 1, 'a finish is written outside applyFinish');

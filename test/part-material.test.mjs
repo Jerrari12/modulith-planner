@@ -109,7 +109,9 @@ test('⚔ main.js no longer states the finish numbers itself', () => {
   const fn = main.slice(main.indexOf('function newPartMaterial'));
   const body = fn.slice(0, fn.indexOf('\n}\n') + 2);
 
-  assert.ok(/partMaterialSpec\(/.test(body), 'newPartMaterial does not call partMaterialSpec');
+  /* through specOf since 2026-12-08, the one place a filament becomes a spec */
+  assert.ok(/const spec = specOf\(key, activeFilament\(key\), plateContact\);/.test(body), 'newPartMaterial does not read its spec through specOf');
+  assert.ok(/const specOf = \(key, f, plateContact = plateContactKey\(key\)\) => \{[^}]*partMaterialSpec\(/.test(main), 'specOf does not call partMaterialSpec');
   for (const n of ['0.55', '0.05', '0.72', '0.14', '1.15', '0.8']) {
     assert.ok(!body.includes(n),
       `newPartMaterial still hard-codes ${n} - the spec is supposed to be its only source`);

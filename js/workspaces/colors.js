@@ -41,6 +41,7 @@ import { readOwned, writeOwned } from '../state/owned.js';
 import { STRIPE_COLOURS } from '../label-look.js';   // a stripe meaning's word (the label palette, 2026-10-28)
 import { simplify, worn as wornLook, byFilament, SUMMARY } from '../colors/simplify.js';   // `worn` is this file's palette helper
 import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial, brandRows, brandChips } from '../colors/materials.js';
+import { customOf } from '../colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
 import { finishClass, glitterClass, swatchStyle, sparkleOnScroll } from '../colors/swatch.js';   // a swatch's silk sheen, glitter specks and sparkle
 import { dE } from '../colors/colour.js';
 import { fNumbers, filamentsAtOnce, stripStep, filamentId, slotOfKey, MAX_STRIPS, STRIP_KEY, BACKER_KEY, STRIP_PALETTES } from '../chevron-mix.js';   // the Chevron strip colours (2026-11-23)
@@ -474,7 +475,7 @@ export function mountColors(stage, ctx) {
         const raw = JSON.parse(await f.text());
         const colors = raw.colors || raw;   // this app's file, or the Studio's palette export
         const clean = {};
-        for (const [k, v] of Object.entries(colors)) if (v && typeof v === 'object' && /^#[0-9a-f]{6}$/i.test(v.hex || '')) clean[k] = { name: String(v.name || v.hex), hex: v.hex, url: typeof v.url === 'string' ? v.url : FILAMENT_DB[0].url };
+        for (const [k, v] of Object.entries(colors)) if (v && typeof v === 'object' && /^#[0-9a-f]{6}$/i.test(v.hex || '')) clean[k] = { name: String(v.name || v.hex), hex: v.hex, ...(typeof v.url === 'string' ? { url: v.url } : {}), ...(v.custom ? { custom: v.custom } : {}) };   // no link is no link: until 2026-12-08 a link-less entry was given Polymaker's page; the stage's cleaner checks the rest (setPalette)
         if (!Object.keys(clean).length) { say('That file holds no colours this app understands.'); return; }
         lastLook = f.name.replace(/\.json$/i, '');
         commitColors('scheme', () => stage.setPalette({ colors: clean, on: true }));
@@ -1053,9 +1054,10 @@ export function mountColors(stage, ctx) {
     renderBrands();
     const pr = plateRow(key);
     if (pr) picker.appendChild(pr);
-    const buyUrl = w ? w.url : FILAMENT_DB[0].url;
+    const buyUrl = w ? (w.url || (byLabel.get(w.name) || {}).url) : FILAMENT_DB[0].url;   // a catalog color that came without its link (a shared look) buys at the catalog's page
     picker.appendChild(el('div.foot', {}, [
-      buyArea(buyUrl, w ? `Buy ${short(w.name)} →` : 'Shop filament →', w),
+      // a filament with no shop page (one of the visitor's own, or an uploaded color without a link) has nothing to buy here
+      w && !buyUrl ? el('span.nobuy', { text: customOf(w) ? 'Your own filament' : 'No shop link for this color' }) : buyArea(buyUrl, w ? `Buy ${short(w.name)} →` : 'Shop filament →', w),
       el('div.resets', {}, st.scope === 'unit'
         ? [el('button.key.sm', { text: 'Use build colour', title: `Drop this ${unitWord()}’s own ${regionOf(key).toLowerCase()} colour · it follows the build again`, disabled: !unitPick, onclick: () => commitColors('color-unit', () => stage.setOverride(uid, key, null)) })]
         : [el('button.key.sm', { text: isFeet(key) ? 'Reset to TPU95 Black' : 'Reset to instruction colour', title: isFeet(key) ? 'Every foot back to PolyFlex TPU95 Black, own colours included' : `Every ${typePlural(key).replace(/s$/, '')} ${regionOf(key).toLowerCase()} back to the kit’s colour, own colours included`, disabled: isFeet(key) ? !!w && w.name === 'Polymaker PolyFlex TPU95 Black' && !own : !w && !own, onclick: () => commitColors('color', () => { stage.setColor(key, null); if (own) stage.clearOverrides(null, key); }) })]),

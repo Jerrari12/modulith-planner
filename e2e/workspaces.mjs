@@ -11459,6 +11459,82 @@ test('the phone: the first run fits a 360 px screen - the setup sheet, the tip u
   await ctx.close();
 });
 
+/* A FILAMENT OF THE VISITOR'S OWN, ON THE MODEL (2026-12-08, js/colors/custom-filament.js; no form yet - the picks are made as
+   a control would make them). An entry's `custom` block decides its finish: silk wears the silk light and studio, a flake
+   wears the glitter program in the flake's color, and both together wear both. A catalog name never takes a block's finish.
+   The block rides in the build's link, so a fresh browser draws the same, and so does a reload. A custom TPU stays on the feet. */
+test('Colors: a filament of the visitor\'s own draws its silk, its flakes or both on the model, the catalog wins a borrowed name, and the link and a reload keep it', async () => {
+  const SILK = { name: 'My Silk Copper', hex: '#b8733a', custom: { v: 1, material: 'PLA', sheen: 'silk' } };
+  const GOLD = { name: 'Galaxy Night', hex: '#1b1d2b', custom: { v: 1, material: 'PETG', sheen: 'none', flake: 'gold' } };
+  const BOTH = { name: 'Silk Stardust', hex: '#2a5ad0', custom: { v: 1, material: 'PLA', sheen: 'silk', flake: '#33cc66' } };
+  const FAKE = { name: 'Panchroma Silk Gold', hex: '#c9a228', custom: { v: 1, material: 'PLA', sheen: 'none', flake: 'gold' } };   // a catalog silk's name, asking for glitter
+  const TPU = { name: 'My TPU Red', hex: '#c01819', custom: { v: 1, material: 'TPU', sheen: 'none' } };
+  const wearing = (page, hex) => page.evaluate((hex) => {
+    const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex), seen = new Map();
+    v.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.isMeshPhysicalMaterial && m.color.equals(want)) seen.set(m.uuid, m); });
+    return [...seen.values()].map((m) => { const d = m.defines || {}; return { silk: 'SILK_SHEEN' in d && 'SILK_ENV' in d, env: !!m.envMap, glitter: 'GLITTER' in d, tint: d.GLITTER_TINT || null, roughness: +m.roughness.toFixed(3) }; });
+  }, hex);
+  const drawn = (page, hex) => page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__; if (!v || !v.scene) return false; const want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n > 0; }, hex, { timeout: 30_000 });
+  const check = async (page, keys, where) => {
+    for (const f of [SILK, GOLD, BOTH, FAKE]) await drawn(page, f.hex).catch(() => assert.fail(`${where}: nothing wears ${f.name} (${f.hex}); keys ${JSON.stringify(keys)}`));
+    const silk = await wearing(page, SILK.hex), gold = await wearing(page, GOLD.hex), both = await wearing(page, BOTH.hex), fake = await wearing(page, FAKE.hex);
+    assert.ok(silk.length && silk.every((m) => m.silk && m.env && !m.glitter), `${where}: the custom silk: ${JSON.stringify(silk)}`);
+    assert.ok(gold.length && gold.every((m) => m.glitter && !m.silk && m.tint === 'vec3( 1.000, 0.780, 0.380 )' && m.roughness === 0.55), `${where}: the custom gold glitter: ${JSON.stringify(gold)}`);
+    assert.ok(both.length && both.every((m) => m.silk && m.env && m.glitter && /^vec3\( [\d.]+, 1\.000, [\d.]+ \)$/.test(m.tint || '')), `${where}: silk with green flakes: ${JSON.stringify(both)}`);
+    assert.ok(fake.length && fake.every((m) => m.silk && !m.glitter), `${where}: a catalog silk's name draws the catalog's silk, never the block's glitter: ${JSON.stringify(fake)}`);
+    assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Foot.name), TPU.name, `${where}: a TPU of the visitor's own stays on the feet`);
+  };
+  const id = 'e2ecustomfil01';
+  const { ctx, page, errors } = await open('colors', { query: `&done=off#build=${b64rec(lookRec(id))}` });
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  // four printed part types of this build, each picked build-wide as a control commits a pick (one store entry)
+  const keys = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, fc = v.filamentsInBuild(); const all = [...fc.filaments.flatMap((f) => f.keys), ...fc.unpicked.map((u) => u.key)]; return [...new Set(all.map((k) => k.split(':')[0]))].filter((k) => k !== 'Foot' && k !== 'Label'); });
+  assert.ok(keys.length >= 4, `this build prints fewer than four part types: ${JSON.stringify(keys)}`);
+  await page.evaluate(({ keys, fils, TPU }) => {
+    const v = window.__GEN2_VIEWER__, st = window.__GEN2_STORE__;
+    const pick = (fn) => { st.flush(); fn(); st.commit(() => {}, 'palette'); st.flush(); };
+    // a zone's own pick would hide the body's: clear this type's zones first, so every mesh of the type follows the body
+    for (const [i, f] of fils.entries()) { for (const k of Object.keys(v.customColors)) if (k.startsWith(keys[i] + ':')) pick(() => v.setColor(k, null)); pick(() => v.setColor(keys[i], f)); }
+    pick(() => v.setColor('Foot', TPU));
+  }, { keys, fils: [SILK, GOLD, BOTH, FAKE], TPU });
+  await check(page, keys, 'after the picks');
+  // what the palette holds: the block, cleaned, and no link; the borrowed catalog name has no block at all
+  const held = await page.evaluate((keys) => { const c = window.__GEN2_VIEWER__.customColors; return keys.slice(0, 4).map((k) => c[k]); }, keys);
+  assert.deepEqual(held[0], SILK);
+  assert.deepEqual(held[1], GOLD);
+  assert.deepEqual(held[2], BOTH);
+  assert.deepEqual(held[3], { name: FAKE.name, hex: FAKE.hex });
+  // the build's filament list: one row each, with the material the block names and the block itself
+  const rows = await page.evaluate(() => window.__GEN2_VIEWER__.filamentsInBuild().filaments.map((f) => ({ name: f.name, material: f.material, silk: f.silk, props: f.props, custom: f.custom || null })));
+  assert.deepEqual(rows.find((r) => r.name === GOLD.name), { name: GOLD.name, material: 'PETG', silk: false, props: ['SPARKLE'], custom: GOLD.custom });
+  assert.deepEqual(rows.find((r) => r.name === BOTH.name), { name: BOTH.name, material: 'PLA', silk: true, props: ['SILK', 'SPARKLE'], custom: BOTH.custom });
+  assert.equal(rows.find((r) => r.name === TPU.name).material, 'TPU');
+  assert.equal(rows.find((r) => r.name === FAKE.name).custom, null);
+  // the picker's foot for a filament with no shop page: words, not a Buy link to nowhere
+  await page.evaluate((name) => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => (x.querySelector('.fname') || {}).textContent === name); g.querySelector('.crow').click(); }, SILK.name);
+  await page.waitForSelector('#ws-picker .foot', { timeout: 15_000 });
+  const worn = await page.evaluate(() => { const f = document.querySelector('#ws-picker .foot'); return { nobuy: (f.querySelector('.nobuy') || {}).textContent || null, buy: (f.querySelector('a.buy') || {}).href || null }; });
+  assert.deepEqual(worn, { nobuy: 'Your own filament', buy: null });
+  // the link carries the look, blocks included
+  await page.evaluate(() => { const st = window.__GEN2_STORE__; st.flush(); });
+  const link = await page.evaluate(() => location.href);
+  const sent = await page.evaluate((h) => window.__GEN2_LINK__.record(h), new URL(link).hash);
+  assert.deepEqual(sent.look.colors[keys[0]], SILK, 'the address carries the block');
+  assert.deepEqual(sent.look.colors[keys[2]], BOTH);
+  assert.deepEqual(sent.look.colors[keys[3]], { name: FAKE.name, hex: FAKE.hex });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // a fresh browser opens the link and draws the same; and again after a reload
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p2 = await ctx2.newPage(); const errs2 = []; p2.on('pageerror', (e) => errs2.push(String(e)));
+  await p2.goto(link, { waitUntil: 'load', timeout: 90_000 }); await waitBoot(p2);
+  await check(p2, keys, 'a fresh browser on the link');
+  await p2.reload({ waitUntil: 'load', timeout: 90_000 }); await waitBoot(p2);
+  await check(p2, keys, 'after a reload');
+  assert.deepEqual(clean(errs2), []);
+  await ctx2.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

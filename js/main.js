@@ -15,6 +15,7 @@ import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
 import { FILAMENT_DB } from './filament-db.js';
 import { partMaterialSpec } from './part-material.js';
+import { customOf, carryCustom, entryOf, finishOf, finishKey, flakeTint, materialOf } from './colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
 import { applyLayerDetail, LAYER_DETAIL_DEFAULTS } from './vendor/layer-detail.js';
 import { lensDisk, lensShear, lightStride } from './lens.js';   // Very High's thin lens (the Done scene's bokeh); stamped in pages.yml
 import { PLATE_FINISHES, PLATE_LABELS, HOLO_OPACITY, plateFinishOf, createBedFinishUniforms, setBedFinish,
@@ -4447,8 +4448,8 @@ var glitterU = createGlitterUniforms({ amount: Number(new URLSearchParams(locati
 /* The spec as this viewer can draw it: no anisotropy where the build axis is unknown (a direction on a guessed axis is
    a print that does not exist - the relief's rule), and the comparison arms. Every path that paints a finish goes
    through here and then applyFinish, so a repaint can never leave a stale anisotropy behind. */
-function silkFinish(key, spec, label = null) {
-  if (glitterWanted(GLITTER_ARM, key, spec)) spec = { ...spec, glitter: 'approx', glitterTint: glitterTintOf(label) };
+function silkFinish(key, spec, label = null, flake = null) {
+  if (glitterWanted(GLITTER_ARM, key, spec)) spec = { ...spec, glitter: 'approx', glitterTint: glitterTintOf(label) || flakeTint(flake) };   // the catalog's tint, else the filament's own flake color
   if (!spec.silk) return spec;
   if (SILK_ARM === 'off') return spec.glitter ? { ...partMaterialSpec(key), glitter: spec.glitter, glitterTint: spec.glitterTint } : partMaterialSpec(key);
   if (SILK_ARM === 'iso' || !buildAxisForKey(key)) return { ...spec, anisotropy: 0 };
@@ -4495,9 +4496,7 @@ function copyFinish(dst, src) {
 
 function newPartMaterial(key) {
   const plateContact = plateContactKey(key);
-  const spec = silkFinish(key, partMaterialSpec(key, {
-    holographicPlate: plateActive(), plateContact, label: activeLabel(key),
-  }), activeLabel(key));
+  const spec = specOf(key, activeFilament(key), plateContact);
   const color = new THREE.Color(activeHex(key));
 
   if (spec.kind === 'physical') {
@@ -7113,10 +7112,10 @@ const lookMats = new Map();   // key|hex|label|alt -> a clone of the live materi
 function overrideMatFor(key, ov, zone, alt) {
   const type = key.split(':')[0];
   const base = (alt && !zone) ? altMatFor(type) : baseMatFor(type, zone);
-  const k = key + '|' + ov.hex + '|' + (ov.name || '') + (alt && !zone ? '|alt' : '');
+  const k = key + '|' + ov.hex + '|' + (ov.name || '') + '|' + finishKey(ov) + (alt && !zone ? '|alt' : '');
   if (!overrideMats[k]) {
     const m = cloneMaterial(base); m.color.set(ov.hex);
-    applyFinish(m, silkFinish(key, partMaterialSpec(key, { holographicPlate: plateActive(), plateContact: plateContactKey(key), label: ov.name || null }), ov.name || null));
+    applyFinish(m, specOf(key, ov));
     overrideMats[k] = m;
   }
   return overrideMats[k];
@@ -7236,9 +7235,10 @@ function stripsFor(inst, colors, over, on) {
 }
 /* each palette colour's own finish, read the way any part's is (overrideMatFor): the filament's spec on this material key, the
    plate's transfer and the silk axis included; an unpicked strip colour 1 (no name) the base's */
-function stripFins(inst, names) {
+const stripTag = (p) => filamentId(p.slots[0]) + '|' + p.fils.map(finishKey).join(',');   // the clone's key: two filaments of one color and another finish are two clones
+function stripFins(inst, fils) {
   const mkey = zoneKey(materialTypeOf(typeByNode[inst.cfg.node], inst.cfg.node), 'FACE');
-  return names.map((label) => silkFinish(mkey, partMaterialSpec(mkey, { holographicPlate: plateActive(), plateContact: plateContactKey(mkey), label: label || null }), label || null));
+  return fils.map((f) => specOf(mkey, f && f.name ? f : null));
 }
 /* the live palette's (a look being shown wears its own, as overrideFor reads it) */
 const liveStrips = (inst) => stripsFor(inst, previewLook ? previewLook.colors : customColors, previewLook ? previewLook.over : overrides, !!(previewLook || useCustom));
@@ -7249,7 +7249,7 @@ function materialFor(inst, highlighted, zone = '') {
   if (!p) return m;
   const pk = stripPartKey(inst), row = stripRowOf(pk);
   rollStrips(p.k, row, pk, inst.cfg.node);
-  return mixMatFor(m, row, p.k, p.hexes, filamentId(p.slots[0]), stripFins(inst, p.names));
+  return mixMatFor(m, row, p.k, p.hexes, stripTag(p), stripFins(inst, p.fils));
 }
 function materialForBase(inst, highlighted, zone = '') {
   const type = typeByNode[inst.cfg.node];
@@ -8220,14 +8220,23 @@ const LABEL_MATERIAL = new Map(FILAMENT_DB.flatMap((b) => {
   });
 }));
 const materialOfFilament = (name) => LABEL_MATERIAL.get(name) || { material: MATERIAL_WORDS.find((m) => wordsOf(name).includes(m)) || null, silk: /silk/i.test(name || ''), props: propsOf(name), brand: null, line: null, colourName: null };
+/* is this filament TPU: a catalog TPU, or one of the visitor's own that says so (a TPU spool the catalog lacks is still TPU) */
+const isTpu = (f) => !!f && (TPU_LABELS.has(f.name) || materialOf(f) === 'TPU');
+/* the same for an entry: one of the visitor's own answers from its block (its material - none for "Other" - and SILK or
+   SPARKLE from its finish, with no brand line), anything else by its name as before */
+const materialOfEntry = (f) => {
+  const c = customOf(f);
+  if (!c) return materialOfFilament(f && f.name);
+  return { material: c.material === 'Other' ? null : c.material, silk: c.sheen === 'silk', props: [c.sheen === 'silk' ? 'SILK' : null, c.flake ? 'SPARKLE' : null].filter(Boolean), brand: null, line: null, colourName: null };
+};
 function tpuFeet(colors) {
   if (!colors || typeof colors !== 'object') return colors;
-  if (!colors.Foot || !TPU_LABELS.has(colors.Foot.name)) colors.Foot = { ..._db(FEET_TPU) };
+  if (!isTpu(colors.Foot)) colors.Foot = { ..._db(FEET_TPU) };
   return colors;
 }
 function tpuFeetOver(over) {
   if (!over || typeof over !== 'object') return over;
-  for (const u of Object.keys(over)) { const m = over[u]; if (m && m.Foot && !TPU_LABELS.has(m.Foot.name)) { delete m.Foot; if (!Object.keys(m).length) delete over[u]; } }
+  for (const u of Object.keys(over)) { const m = over[u]; if (m && m.Foot && !isTpu(m.Foot)) { delete m.Foot; if (!Object.keys(m).length) delete over[u]; } }
   return over;
 }
 // The Classic faceplate's four zones, as one reusable block — Joey's
@@ -8657,17 +8666,26 @@ const activeHex = key => {
  * embed, which never loads a palette. Those views get the base finish plus layer detail. That is
  * the decision of 2026-09-07, and it is enforced here rather than anywhere else.
  */
-const activeLabel = key => {
+const activeFilament = key => {
   key = paletteKeyOf(key);   // as activeHex: a door's material wears the faceplate's filament
   const meaning = stripeMeaningOfKey(key);
-  if (meaning) return spoolFor(labelPalette, meaning).name;   // a meaning's stripe wears its spool (activeHex)
+  if (meaning) return spoolFor(labelPalette, meaning);   // a meaning's stripe wears its spool (activeHex)
   if (stripeHexOfKey(key)) return null;   // any other stripe wears its label's colour, not a filament (activeHex)
   const cc = previewLook ? previewLook.colors : customColors;   // as activeHex: a look being shown stands in for the palette
-  if ((previewLook || useCustom) && cc[key] && !colorLocked(key)) return cc[key].name || null;
+  if ((previewLook || useCustom) && cc[key] && !colorLocked(key)) return cc[key];
   if (stageTheme !== 'light' && DARK_STAGE_PALETTE[key]) return null;
   if (manifest.colors[key]) return null;
   const up = paletteParentOf(key);   // as activeHex
-  return up ? activeLabel(up) : null;
+  return up ? activeFilament(up) : null;
+};
+/* its label alone (a profile and the catalog's finish key by it). activeFilament is the ENTRY, which a filament of the
+   visitor's own needs: its finish is in its `custom` block, not in its name (colors/custom-filament.js) */
+const activeLabel = key => { const f = activeFilament(key); return (f && f.name) || null; };
+/* THE FINISH AN ENTRY DRAWS ON A KEY, the one place a filament becomes a spec: the catalog's family or the entry's own
+   (finishOf), the plate's transfer, the silk axis and the flake's color. `f` null is the base finish. */
+const specOf = (key, f, plateContact = plateContactKey(key)) => {
+  const label = (f && f.name) || null, fin = finishOf(f);
+  return silkFinish(key, partMaterialSpec(key, { holographicPlate: plateActive(), plateContact, label, finish: fin }), label, fin.flake);
 };
 
 /**
@@ -8680,9 +8698,7 @@ const activeLabel = key => {
  * something happens to rebuild the scene. The part would look right in the picker and wrong on the
  * model, which is the failure this whole transport exists to produce correctly.
  */
-const finishFor = key => silkFinish(key, partMaterialSpec(key, {
-  holographicPlate: plateActive(), plateContact: plateContactKey(key), label: activeLabel(key),
-}), activeLabel(key));
+const finishFor = key => specOf(key, activeFilament(key));
 
 function applyPalette() {
   /* ⚠ COLOUR AND FINISH, SINCE 2026-09-07. See finishFor. Roughness, metalness and (since 2026-10-28,
@@ -10601,18 +10617,18 @@ function lookMaterialFor(look, it) {
   const picked = !!(f && f.hex);   // a filament pick, named or not (altLerp's test is the pick, not its name)
   const hex = picked ? f.hex : identificationHex(key), label = picked ? (f.name || null) : null;
   const alt = !picked && it.alt && !it.zone;   // the identification palette lightens alternate tiles; a filament never does
-  const k = mkey + '|' + hex + '|' + (label || '') + (picked ? '' : '|id') + (alt ? '|alt' : '');
+  const k = mkey + '|' + hex + '|' + (label || '') + '|' + (picked ? finishKey(f) : '') + (picked ? '' : '|id') + (alt ? '|alt' : '');
   let m = lookMats.get(k);
   if (!m) {
     m = cloneMaterial((it.alt && !it.zone) ? altMatFor(mt) : baseMatFor(mt, it.zone));
     m.color.set(hex);
     if (alt) m.color.lerp(new THREE.Color('#ffffff'), ALT_LIGHTEN);
-    applyFinish(m, silkFinish(mkey, partMaterialSpec(mkey, { holographicPlate: plateActive(), plateContact: plateContactKey(mkey), label }), label));
+    applyFinish(m, specOf(mkey, picked ? f : null));
     lookMats.set(k, m);
   }
   // a Chevron face in the look's strip mix: its own arrangement, as the stage draws it (materialFor)
   const s = it.zone === 'FACE' && it.inst ? stripsFor(it.inst, colors, over, true) : null;
-  if (s) { const pk = stripPartKey(it.inst), row = stripRowOf(pk); rollStrips(s.k, row, pk, it.inst.cfg.node); return mixMatFor(m, row, s.k, s.hexes, filamentId(s.slots[0]), stripFins(it.inst, s.names)); }
+  if (s) { const pk = stripPartKey(it.inst), row = stripRowOf(pk); rollStrips(s.k, row, pk, it.inst.cfg.node); return mixMatFor(m, row, s.k, s.hexes, stripTag(s), stripFins(it.inst, s.fils)); }
   return m;
 }
 /* one card: { width, height, pixels (RGBA, GL rows bottom-up), ms: { draw, read }, programs }. `compare` also renders the
@@ -10728,10 +10744,10 @@ function refreshMaterials() {
 }
 function setOverride(uid, key, f) {   // one unit, one region: a filament, or null for "use the build colour"
   if (uid == null) return;
-  if (key === 'Foot' && f && !TPU_LABELS.has(f.name)) f = null;   // a unit's feet are TPU too (tpuFeet): anything else is the build's
+  if (key === 'Foot' && f && !isTpu(f)) f = null;   // a unit's feet are TPU too (tpuFeet): anything else is the build's
   previewLook = null;
   overrides[uid] = overrides[uid] || {};
-  if (f) overrides[uid][key] = { name: f.name, hex: f.hex, url: f.url }; else delete overrides[uid][key];
+  if (f) overrides[uid][key] = entryOf(f); else delete overrides[uid][key];
   if (!Object.keys(overrides[uid]).length) delete overrides[uid];
   useCustom = Object.keys(customColors).length > 0 || Object.keys(overrides).length > 0;
   saveColors(); applyPalette(); refreshMaterials();
@@ -10764,7 +10780,7 @@ function setLabelPalette(p) {
 function setColorStoreKey(key) { if (!key || key === COLOR_STORE_KEY) return; COLOR_STORE_KEY = key; persistColors(); }
 function setColor(key, f) {   // one region, build-wide: a filament { name, hex, url }, or null for the instruction colour; units' own picks stay
   previewLook = null;
-  if (f) customColors[key] = { name: f.name, hex: f.hex, url: f.url }; else delete customColors[key];
+  if (f) customColors[key] = entryOf(f); else delete customColors[key];
   if (key === 'Foot') tpuFeet(customColors);   // a reset, or a pick that is not TPU, is TPU black
   useCustom = Object.keys(customColors).length > 0 || Object.keys(overrides).length > 0;
   snapshotUserPalette(); saveColors(); applyPalette();
@@ -10788,7 +10804,7 @@ function setUseCustom(on) { previewLook = null; useCustom = !!on && (Object.keys
    gap), `backer` the Faceplate key's filament (undefined leaves it, null resets it). One palette write, one save. */
 function setStrips({ slots, backer } = {}) {
   previewLook = null;
-  const fil = (f) => ({ name: String(f.name || ''), hex: f.hex, ...(typeof f.url === 'string' && /^https?:\/\//.test(f.url) ? { url: f.url } : {}) });
+  const fil = (f) => entryOf({ ...f, name: String(f.name || '') });
   if (Array.isArray(slots)) {
     for (let i = 1; i <= MAX_STRIPS; i++) delete customColors[slotKey(i)];
     if (slots[0] && slots[0].hex) customColors[STRIP_KEY] = fil(slots[0]);
@@ -10900,7 +10916,8 @@ function filamentsInBuild(look = null) {
   const over = (look ? look.over : overrides) || {};
   const idHex = identificationHex;
   const fil = new Map(), loose = new Map();
-  const wear = (f, key) => { const id = f.name || f.hex; let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], ...materialOfFilament(f.name) }); if (!r.keys.includes(key)) r.keys.push(key); };
+  // a filament of the visitor's own is its name AND its color and block: two that share a name are two rows, never one wrong one
+  const wear = (f, key) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); };
   const bare = (key, hex, stripe = false) => { const id = stripe ? 'stripe:' + hex : key; if (!loose.has(id)) loose.set(id, { key, hex, stripe }); };
   for (const inst of instances.values()) {
     const t = typeByNode[inst.cfg.node]; if (!t || !inst.group || colorLocked(t)) continue;
@@ -10909,7 +10926,7 @@ function filamentsInBuild(look = null) {
     for (const z of zones) {
       const key = zoneKey(t, z);
       const meaning = stripeMeaningOfKey(key);
-      if (meaning) { const sp = spoolFor(labelPalette, meaning); wear({ name: sp.name, hex: sp.hex, url: urlFor(sp.name) }, key); continue; }
+      if (meaning) { const sp = spoolFor(labelPalette, meaning); wear({ name: sp.name, hex: sp.hex, url: urlFor(sp.name), custom: sp.custom }, key); continue; }
       const stripe = stripeHexOfKey(key);
       if (stripe) { bare(key, stripe, true); continue; }
       const o = on && uid != null ? over[uid] : null;
@@ -11888,7 +11905,7 @@ function cleanPalette(o) {
     if (!v || typeof v.hex !== 'string' || !/^#[0-9a-fA-F]{3,8}$/.test(v.hex)) continue;
     const e = { name: String(v.name || ''), hex: v.hex };
     if (typeof v.url === 'string' && /^https?:\/\//.test(v.url)) e.url = v.url;
-    out[k] = e;
+    out[k] = carryCustom(e, v);   // a filament of the visitor's own keeps its block, and then no link (colors/custom-filament.js)
   }
   return out;
 }

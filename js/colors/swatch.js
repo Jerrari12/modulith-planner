@@ -20,17 +20,31 @@
    ========================================================================= */
 import { finishOfLabel } from '../filament-db.js';
 import { GLITTER_TINTS } from '../glitter.js';
+import { finishOf, customOf } from './custom-filament.js';   // a filament of the visitor's own carries its finish in its entry (2026-12-08)
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 /** The class for the 12 px swatches, where silk's sheen does not read and a glint still does; '' for anything but glitter. */
-export const glitterClass = (name) => (finishOfLabel(name) === 'glitter' ? (GLITTER_TINTS[name] ? '.glitter.warm' : '.glitter') : '');
+/* EVERY FUNCTION HERE TAKES A NAME OR AN ENTRY ({ name | label, custom? }). A name alone is the catalog's finish, as before;
+   an entry of the visitor's own answers from its `custom` block through the same finishOf the model reads, so the swatch
+   and the model cannot disagree. Gold flakes wear the warm tile, as Galaxy Green's do. */
+const nameOf = (f) => (f && typeof f === 'object' ? f.name || f.label || '' : f);
+const fin = (f) => finishOf(f && typeof f === 'object' ? { name: nameOf(f), custom: f.custom } : f);
+export const glitterClass = (f) => { const x = fin(f); return x.glitter ? (GLITTER_TINTS[nameOf(f)] || x.flake === 'gold' ? '.glitter.warm' : '.glitter') : ''; };
 /** The class a swatch of this filament wears: `.silk`, `.glitter`, `.glitter.warm` or ''. */
-export const finishClass = (name) => (finishOfLabel(name) === 'silk' || String(name || '').split(' ').includes('Silk') ? '.silk' : glitterClass(name));
+/* silk AND flakes: the specks, since both draw on the one ::before and a glint is what tells the two apart at this size.
+   The word rule ("Silk" in a name the catalog lacks) stays for a plain entry, an old shared palette; an entry with its own
+   block says what it is and its name is only a name. */
+export const finishClass = (f) => {
+  const x = fin(f), g = glitterClass(f);
+  if (g) return g;
+  const own = f && typeof f === 'object' && customOf({ name: nameOf(f), custom: f.custom });
+  return x.silk || (!own && String(nameOf(f) || '').split(' ').includes('Silk')) ? '.silk' : '';
+};
 /** A swatch's inline style: its colour and, for glitter, its window on the tiles. */
-export function swatchStyle(name, hex) {
-  if (finishOfLabel(name) !== 'glitter') return `background:${hex}`;
-  const h = hash(name);
+export function swatchStyle(f, hex) {
+  if (!fin(f).glitter) return `background:${hex}`;
+  const h = hash(nameOf(f));
   return `background:${hex};--gx:${h % 64}px;--gy:${(h >>> 8) % 64}px`;
 }
 

@@ -158,15 +158,15 @@ export function stripSlots(colors) {
    their hexes, and each slot's palette index. A duplicate slot counts once, so the roll never puts one filament on two
    neighbouring strips. */
 export function stripPalette(slots, slot1 = null) {
-  const ids = [], hexes = [], names = [], idx = [];
+  const ids = [], hexes = [], names = [], fils = [], idx = [];
   slots.forEach((f, i) => {
     const g = f || (i === 0 ? slot1 : null);
     const id = filamentId(g) || '#none';
     let j = ids.indexOf(id);
-    if (j < 0) { j = ids.length; ids.push(id); hexes.push(g && g.hex ? g.hex : '#888888'); names.push((g && g.name) || null); }
+    if (j < 0) { j = ids.length; ids.push(id); hexes.push(g && g.hex ? g.hex : '#888888'); names.push((g && g.name) || null); fils.push(g || null); }
     idx.push(j);
   });
-  return { k: ids.length, hexes, names, idx };   // names: each palette colour's filament label (null unpicked), for its own finish
+  return { k: ids.length, hexes, names, fils, idx };   // names: each palette colour's filament label (null unpicked), for its own finish
 }
 
 /* the slicer's filament number per slot: the backer is F1; the strips take F2, F3 ... in slot order, one number per

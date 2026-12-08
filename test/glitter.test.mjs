@@ -194,14 +194,19 @@ test('main.js patches only behind the flag, every finish path passes the label, 
   assert.equal(count(main, "if (GLITTER_ARM) { setDefine(m, 'GLITTER', !!spec.glitter); setGlitterTint(m, spec.glitterTint || null); }"), 1);
   /* `mkey`: the look card reads its finish by the MATERIAL's key, which is a cabinet door's own (main.js materialFor); and since
      2026-11-23 each Chevron strip's own finish (main.js stripFins) */
-  assert.equal(count(main, 'silkFinish(key, partMaterialSpec(') + count(main, 'silkFinish(mkey, partMaterialSpec('), 3 + 2, 'a finish path was added or lost');
-  assert.equal(count(main, 'function silkFinish(key, spec, label = null)'), 1);
+  /* ONE place turns a filament into a spec since 2026-12-08 (main.js specOf: the entry's own finish and flake color go with
+     its label), and the five paths call it: construction, the repaint, a unit's pick, a look card, a Chevron strip */
+  assert.equal(count(main, 'silkFinish(key, partMaterialSpec(') + count(main, 'silkFinish(mkey, partMaterialSpec('), 1, 'a finish path beside specOf');
+  assert.equal(count(main, 'return silkFinish(key, partMaterialSpec(key, { holographicPlate: plateActive(), plateContact, label, finish: fin }), label, fin.flake);'), 1);
+  assert.equal(count(main, 'specOf('), 5, 'a finish path was added or lost');
+  assert.equal(count(main, 'function silkFinish(key, spec, label = null, flake = null)'), 1);
+  assert.equal(count(main, "glitterTint: glitterTintOf(label) || flakeTint(flake)"), 1, 'the catalog\'s tint first, then the filament\'s own flake color');
   /* ?glitterAmount=0 means no glitter, not the default (Sol 01a194a1), and ?silk=off must not take the glitter with it */
   assert.doesNotMatch(main, /get\('glitterAmount'\)[^\n]*\|\| 1/);
   assert.match(main, /SILK_ARM === 'off'\) return spec\.glitter \? \{ \.\.\.partMaterialSpec\(key\), glitter: spec\.glitter, glitterTint: spec\.glitterTint \}/);
   /* every caller hands the label over, or a repaint would drop the glitter the first paint gave */
   for (const line of main.split('\n').filter((l) => /silkFinish\(m?key, partMaterialSpec\(/.test(l) && l.trim().endsWith(');') )) {
-    assert.match(line, /, (label|label \|\| null|ov\.name \|\| null)\)\)?\)?;$/, line.trim());
+    assert.match(line, /, label, fin\.flake\);$/, line.trim());
   }
   assert.ok(pages.includes(`sed -i "s|'./glitter.js'|'./glitter.js?v=$V'|" js/main.js`), 'the deploy leaves the new import unstamped');
 });
