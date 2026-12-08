@@ -8622,11 +8622,11 @@ test('Colors: the filament list is one row a brand, Polymaker first, closed but 
     const rows = [...B.querySelectorAll('.bhead.brand')].map((r) => ({ brand: r.dataset.brand, open: r.getAttribute('aria-expanded') === 'true', chips: r.querySelectorAll('.bchips i').length, text: r.querySelector('.bname').textContent }));
     const kids = [...B.children];
     const typesOf = (brand) => { const out = []; let on = false; for (const k of kids) { if (k.classList.contains('brand')) on = k.dataset.brand === brand; else if (on && k.classList.contains('thead')) out.push(k.textContent); } return out; };
-    return { rows, heads: kids.filter((k) => k.classList.contains('bhead') && !k.classList.contains('brand')).map((k) => k.firstChild.textContent), swatches: B.querySelectorAll('.swatches .sw').length - (kids[0].textContent === 'In this build' ? kids[1].children.length : 0), all: (B.querySelector('.showall') || {}).textContent || null, elegoo: typesOf('Elegoo'), polymaker: typesOf('Polymaker'), active: [...B.querySelectorAll('.sw.active')].map((s) => s.getAttribute('aria-label')) };
+    return { rows, heads: kids.filter((k) => k.classList.contains('bhead') && !k.classList.contains('brand')).map((k) => k.firstChild.textContent), swatches: B.querySelectorAll('.swatches:not(.mineline) .sw').length - ((kids.find((k) => k.textContent === 'In this build') || {}).nextElementSibling?.children.length || 0),   /* the brands' swatches: not My filaments' line, not In this build's */ all: (B.querySelector('.showall') || {}).textContent || null, elegoo: typesOf('Elegoo'), polymaker: typesOf('Polymaker'), active: [...B.querySelectorAll('.sw.active')].map((s) => s.getAttribute('aria-label')) };
   });
   const a = await read();
   assert.deepEqual(a.rows.map((r) => r.brand), ['Polymaker', 'Elegoo', 'ERYONE', 'Polar Filament', 'Printed Solid', 'Prusament'], 'one row a brand: the pinned one, then A to Z');
-  assert.deepEqual(a.heads, ['In this build', 'Brands'], 'In this build first, then the brands');
+  assert.deepEqual(a.heads, ['My filaments', 'In this build', 'Brands'], 'My filaments first (2026-12-08), In this build, then the brands');
   assert.deepEqual(a.rows.filter((r) => r.open).map((r) => r.brand), ['Elegoo'], 'only the brand the case wears starts open');
   assert.ok(a.rows.filter((r) => !r.open).every((r) => r.chips >= 1 && r.chips <= 6) && a.rows.find((r) => r.brand === 'Polymaker').chips === 6, `a closed row shows up to six of its colours (${a.rows.map((r) => r.chips)})`);
   assert.match(a.rows[0].text, /^Polymaker · \d+PLAPETG$/, 'a row says its brand, its count and its materials');
@@ -9911,11 +9911,12 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const caseHeads = await heads();
   assert.deepEqual(caseHeads, [['Polymaker', ['PLA', 'PETG'], ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA', 'PETG']], ['Elegoo', ['PLA', 'PETG'], ['PLA', 'PETG']], ['ERYONE', ['PLA'], []], ['Polar Filament', ['PLA'], []], ['Printed Solid', ['PLA'], []], ['Prusament', ['PLA', 'PETG'], ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend', 'PETG']]], 'every brand but its TPU, each tagged with its materials, its lines as filament types (one row a brand since 2026-12-07)');
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .sw')].filter((e) => / TPU/.test(e.getAttribute('aria-label') || '')).length), 0, 'no TPU swatch for the case');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .sw:not(.addown)')].filter((e) => / TPU/.test(e.getAttribute('aria-label') || '')).length), 0, 'no TPU swatch for the case');
   // THE MATERIAL CHIPS (Joey, 2026-10-23: "a way to filter by material type when applicable"): a case's lines sell PLA and
   // PETG, so a row of All · PLA · PETG stands above the list, All pressed, 8 px between the chips (the planner's floor)
   const chips = () => page.evaluate(() => [...document.querySelectorAll('#ws-picker .mrow .mchip')].map((b) => [b.textContent.trim(), b.getAttribute('aria-pressed')]));
-  const swLabels = () => page.evaluate(() => [...document.querySelectorAll('#ws-picker .brands .sw')].map((e) => e.getAttribute('aria-label')));
+  // the filaments' swatches: the dashed + of My filaments is a door, not a filament (2026-12-08)
+  const swLabels = () => page.evaluate(() => [...document.querySelectorAll('#ws-picker .brands .sw:not(.addown)')].map((e) => e.getAttribute('aria-label')));
   assert.deepEqual(await chips(), [['All', 'true'], ['PLA', 'false'], ['PETG', 'false']], 'a case: a chip per material offered, All pressed');
   const gaps = await page.evaluate(() => { const r = [...document.querySelectorAll('#ws-picker .mrow .mchip')].map((b) => b.getBoundingClientRect()); return r.slice(1).map((b, i) => +(b.left - r[i].right).toFixed(1)); });
   assert.ok(gaps.length === 2 && gaps.every((g) => g >= 8), `8 px between the chips (${gaps.join(', ')})`);
@@ -9960,7 +9961,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   await page.waitForFunction(() => /only TPU is listed/.test(document.getElementById('ws-picker')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('the feet picker did not open with its note'));
   assert.deepEqual(await heads(), [['Polymaker', ['TPU'], ['TPU95', 'TPU90']]]);
   assert.equal(await page.locator('#ws-picker .mrow').count(), 0, 'the feet offer TPU alone: no material row');
-  const sws = await page.evaluate(() => [...document.querySelectorAll('#ws-picker .brands .sw')].map((e) => e.getAttribute('aria-label')));
+  const sws = await page.evaluate(() => [...document.querySelectorAll('#ws-picker .brands .sw:not(.addown)')].map((e) => e.getAttribute('aria-label')));
   assert.ok(sws.length === 11 && sws.every((n) => / TPU9/.test(n)), `only TPU swatches (In this build + 10): ${sws}`);
   // TPU95 Orange, then the reset: TPU95 Black
   await page.locator('#ws-picker .brands .sw[aria-label="Polymaker PolyFlex TPU95 Orange"]').first().click();
@@ -11533,6 +11534,220 @@ test('Colors: a filament of the visitor\'s own draws its silk, its flakes or bot
   await check(p2, keys, 'after a reload');
   assert.deepEqual(clean(errs2), []);
   await ctx2.close();
+});
+
+/* MY FILAMENTS AND THE FORM (2026-12-08; js/state/my-filaments.js, js/ui/filament-form.js). The one door is the dashed + tile
+   in the filament list's first group. The form shows its draft on the model without choosing it, refuses a name the built-in
+   list has, never applies a bad hex, and "Save and use" is the library write plus ONE undo step on the build. A saved
+   filament lists in every part's picker and after a reload; Edit can take this build's parts with it; Delete leaves the
+   build alone and offers Undo. The feet's form is TPU only. */
+test('Colors: add your own filament - the form previews without choosing, saves to My filaments and the part in one undo step, and Edit, Duplicate, Delete and Undo work', async () => {
+  const { ctx, page, errors } = await open('colors', { query: '&brands=default' });
+  const lib = () => page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments') || 'null'));
+  const wearing = (hex) => page.evaluate((hex) => {
+    const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex), seen = new Map();
+    v.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.isMeshPhysicalMaterial && m.color.equals(want)) seen.set(m.uuid, m); });
+    return [...seen.values()].map((m) => { const d = m.defines || {}; return { silk: 'SILK_SHEEN' in d, glitter: 'GLITTER' in d, tint: d.GLITTER_TINT || null }; });
+  }, hex);
+  const drawn = (hex) => page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n > 0; }, hex, { timeout: 15_000 });
+  const gone = (hex) => page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n === 0; }, hex, { timeout: 15_000 });
+  const openRow = async (word) => { await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: new RegExp(`^${word}$`) }) }).first().click(); await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 }); };
+  const caseBefore = await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Case || null);
+  await openRow('Case');
+  // the group is first, with the door and the empty line; nothing is stored yet
+  assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#ws-picker .brands'); return { first: b.firstElementChild.textContent, hint: (b.querySelector('.minehint') || {}).textContent, mine: b.querySelectorAll('.mine').length }; }),
+    { first: 'My filaments', hint: 'Don’t see your filament? Add your own.', mine: 0 });
+  assert.equal(await lib(), null);
+  await page.locator('#ws-picker .addown').click();
+  await page.waitForSelector('#ws-picker .cform .cname', { timeout: 15_000 });
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'cname', 'the form opens on its name');
+  assert.equal(await page.locator('#ws-picker .csave .key.primary').textContent(), 'Save and use on all cases');
+  // no name: nothing is saved and the form says why
+  await page.locator('#ws-picker .csave .key.primary').click();
+  assert.equal(await page.locator('#ws-picker #cf-name-msg').textContent(), 'Give the filament a name.');
+  assert.equal(await lib(), null);
+  // a name of the built-in list is refused, whatever its case, with a way out
+  await page.locator('#ws-picker .cname').fill('elegoo pla black');
+  assert.equal(await page.locator('#ws-picker #cf-name-msg').textContent(), 'That name is in the built-in list. Use that one');
+  await page.locator('#ws-picker .csave .link').click();
+  assert.equal(await lib(), null, 'Save without using does not save a built-in name');
+  await page.locator('#ws-picker .cname').fill('eSun Silk Blue');
+  assert.equal(await page.locator('#ws-picker #cf-name-msg').textContent(), '');
+  // a bad hex is said and never applied; a good one (3 digits, no #) is, to the model, as a preview
+  await page.locator('#ws-picker .chex').first().fill('#12zz');
+  assert.equal(await page.locator('#ws-picker #cf-hex-msg').textContent(), 'Enter a hex color, like #2E8FDC.');
+  await page.locator('#ws-picker .chex').first().fill('2f6edb');
+  await drawn('#2f6edb').catch(() => assert.fail('the draft color does not show on the model'));
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .crgb')].map((i) => i.value)), ['47', '110', '219'], 'R, G, B follow the hex');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), true);
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Case || null), caseBefore, 'a preview chooses nothing');
+  // R, G, B type back into the hex
+  await page.locator('#ws-picker .crgb').nth(2).fill('220');
+  assert.equal(await page.locator('#ws-picker .chex').first().inputValue(), '#2F6EDC');
+  // the keyboard moves the square: one step brighter is another hex, and the hex field follows
+  await page.locator('#ws-picker .cf-sv').first().focus(); await page.keyboard.press('ArrowDown');
+  const darker = await page.locator('#ws-picker .chex').first().inputValue();
+  assert.notEqual(darker, '#2F6EDC'); assert.match(darker, /^#[0-9A-F]{6}$/);
+  await page.locator('#ws-picker .chex').first().fill('#2f6edc');
+  // silk, then glitter with gold flakes: the draft wears both
+  await page.locator('#ws-picker .ctick input').nth(0).check();
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color('#2f6edc'); let ok = false; v.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.color && m.color.equals(want) && m.defines && 'SILK_SHEEN' in m.defines) ok = true; }); return ok; }, null, { timeout: 15_000 }).catch(() => assert.fail('the draft does not turn silk on the model'));
+  assert.equal(await page.evaluate(() => document.querySelector('#ws-picker .cflakebox').hidden), true, 'the glitter color waits for the tick');
+  await page.locator('#ws-picker .ctick input').nth(1).check();
+  assert.equal(await page.evaluate(() => document.querySelector('#ws-picker .cflakebox').hidden), false);
+  assert.equal(await page.evaluate(() => document.querySelector('#ws-picker .cflake [aria-pressed="true"]').dataset.flake), 'gold');
+  // Escape is the form's Back, from a field too: the list returns, the preview ends, nothing was saved
+  await page.locator('#ws-picker .cname').focus(); await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 });
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), false);
+  await gone('#2f6edc');
+  assert.equal(await lib(), null);
+  // again, to the end: Save and use
+  await page.locator('#ws-picker .addown').click();
+  await page.locator('#ws-picker .cname').fill('  eSun   Silk Blue ');
+  await page.locator('#ws-picker .chex').first().fill('#2f6edc');
+  await page.locator('#ws-picker .ctick input').nth(0).check();
+  await page.locator('#ws-picker .ctick input').nth(1).check();
+  await page.locator('#ws-picker .csave .key.primary').click();
+  await page.waitForSelector('#ws-picker .mine', { timeout: 15_000 });
+  const saved = await lib();
+  assert.deepEqual(saved.items.map(({ id, t, ...f }) => f), [{ name: 'eSun Silk Blue', hex: '#2f6edc', material: 'PLA', sheen: 'silk', flake: 'gold' }]);
+  const ENTRY = { name: 'eSun Silk Blue', hex: '#2f6edc', custom: { v: 1, material: 'PLA', sheen: 'silk', flake: 'gold' } };
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Case), ENTRY);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), false);
+  const worn = await wearing('#2f6edc');
+  assert.ok(worn.length && worn.every((m) => m.silk && m.glitter && m.tint === 'vec3( 1.000, 0.780, 0.380 )'), `the saved filament on the model: ${JSON.stringify(worn)}`);
+  // the list: it is in My filaments with the ring, and the panel groups the case under its name; the foot has no Buy
+  assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#ws-picker .mine .sw'); return { label: m.getAttribute('aria-label'), active: m.classList.contains('active'), glitter: m.classList.contains('glitter'), nobuy: (document.querySelector('#ws-picker .foot .nobuy') || {}).textContent }; }),
+    { label: 'eSun Silk Blue', active: true, glitter: true, nobuy: 'Your own filament' });
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('#ws-colors .fname')].some((e) => e.textContent === 'eSun Silk Blue')));
+  // ONE undo step: the build goes back, My filaments keeps the filament
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.keyboard.press('Escape');   // the picker closes; the page's own Ctrl+Z
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction((before) => JSON.stringify(window.__GEN2_VIEWER__.customColors.Case || null) === before, JSON.stringify(caseBefore), { timeout: 15_000 }).catch(() => assert.fail('one Undo does not put the case back'));
+  assert.equal((await lib()).items.length, 1);
+  // another part's list offers it; a pick wears the whole filament
+  await openRow('Drawer body');
+  await page.locator('#ws-picker .mine .sw').click();
+  await page.waitForFunction(() => { const c = window.__GEN2_VIEWER__.customColors.Drawer; return c && c.name === 'eSun Silk Blue'; }, null, { timeout: 15_000 });
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer), ENTRY);
+  // the search narrows the group like a brand
+  await page.locator('#ws-picker .search').fill('zzz');
+  assert.equal(await page.locator('#ws-picker .mine').count(), 0);
+  await page.locator('#ws-picker .search').fill('silk bl');
+  assert.equal(await page.locator('#ws-picker .mine').count(), 1);
+  await page.locator('#ws-picker .search').fill('');
+  // Edit: the form starts from the filament; the tick takes this build's parts with it
+  await page.locator('#ws-picker .minemore').click({ force: true });
+  await page.locator('#ws-picker .minemenu .key', { hasText: 'Edit' }).click();
+  await page.waitForSelector('#ws-picker .cform', { timeout: 15_000 });
+  assert.deepEqual(await page.evaluate(() => { const f = document.querySelector('#ws-picker .cform'); return { title: f.querySelector('.h2').textContent, name: f.querySelector('.cname').value, hex: f.querySelector('.chex').value, ticks: [...f.querySelectorAll('.cticks input')].map((i) => i.checked), also: (f.querySelector('.cfoot .ctick span') || {}).textContent, btn: f.querySelector('.csave').textContent }; }),
+    { title: 'Edit filament', name: 'eSun Silk Blue', hex: '#2F6EDC', ticks: [true, true], also: 'Also update the 1 part that uses it in this build', btn: 'Save changes' });
+  await page.locator('#ws-picker .chex').first().fill('#3b82f6');
+  await page.locator('#ws-picker .ctick input').nth(1).uncheck();
+  await page.locator('#ws-picker .csave .key.primary').click();
+  await page.waitForSelector('#ws-picker .mineundo', { timeout: 15_000 });
+  assert.deepEqual((await lib()).items.map(({ id, t, ...f }) => f), [{ name: 'eSun Silk Blue', hex: '#3b82f6', material: 'PLA', sheen: 'silk' }]);
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer), { name: 'eSun Silk Blue', hex: '#3b82f6', custom: { v: 1, material: 'PLA', sheen: 'silk' } }, 'the part that wore it took the edit');
+  assert.match(await page.locator('#ws-picker .mineundo').textContent(), /^eSun Silk Blue changed\. Undo$/);
+  // Undo of My filaments puts the list back; the build keeps its own copy
+  await page.locator('#ws-picker .mineundo .link').click();
+  assert.deepEqual((await lib()).items.map((i) => [i.hex, i.flake]), [['#2f6edc', 'gold']]);
+  assert.equal(await page.locator('#ws-picker .mineundo').count(), 0);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer.hex), '#3b82f6');
+  /* a build's copy that an edit left behind is its own filament (Sol 01a2561c): the drawer takes the list's filament, the list
+     then loses its glitter WITHOUT the tick, and the next Edit offers no tick - nothing in this build wears the item as it is */
+  await page.locator('#ws-picker .mine .sw').click();
+  await page.waitForFunction(() => (window.__GEN2_VIEWER__.customColors.Drawer.custom || {}).flake === 'gold', null, { timeout: 15_000 });
+  const editMine = async () => { await page.locator('#ws-picker .minemore').first().click({ force: true }); await page.locator('#ws-picker .minemenu .key', { hasText: 'Edit' }).click(); await page.waitForSelector('#ws-picker .cform', { timeout: 15_000 }); };
+  await editMine();
+  await page.locator('#ws-picker .cticks input').nth(1).uncheck();
+  await page.locator('#ws-picker .cfoot > .ctick input').uncheck();
+  // what is on screen is what is saved: an R of 300 is outlined, not applied, and Save waits for it
+  await page.locator('#ws-picker .crgb').nth(0).fill('300');
+  await page.locator('#ws-picker .csave .key.primary').click();
+  assert.equal(await page.locator('#ws-picker .cstatus').textContent(), 'R, G and B are whole numbers from 0 to 255.');
+  assert.equal((await lib()).items[0].flake, 'gold', 'nothing was saved');
+  await page.locator('#ws-picker .crgb').nth(0).fill('47');
+  // ... and so does a glitter color that is not a hex
+  await page.locator('#ws-picker .cticks input').nth(1).check();
+  await page.locator('#ws-picker .cflake [data-flake="other"]').click();
+  await page.locator('#ws-picker .cother .chex').fill('#12zz');
+  await page.locator('#ws-picker .csave .key.primary').click();
+  assert.equal(await page.locator('#ws-picker .cstatus').textContent(), 'Enter a hex color for the glitter, like #33CC66.');
+  assert.equal((await lib()).items[0].flake, 'gold');
+  await page.locator('#ws-picker .cticks input').nth(1).uncheck();
+  await page.locator('#ws-picker .csave .key.primary').click();
+  await page.waitForSelector('#ws-picker .mineundo', { timeout: 15_000 });
+  assert.deepEqual((await lib()).items.map(({ id, t, ...f }) => f), [{ name: 'eSun Silk Blue', hex: '#2f6edc', material: 'PLA', sheen: 'silk' }]);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer.custom.flake), 'gold', 'without the tick the build keeps its copy');
+  await editMine();
+  assert.equal(await page.locator('#ws-picker .cfoot > .ctick').count(), 0, 'the drawer wears the old copy, not this filament: no tick to take it along');
+  await page.locator('#ws-picker .cform .back').click();
+  await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 });
+  // Duplicate makes "(2)"; Delete removes one, says so with Undo, and leaves the build alone
+  await page.locator('#ws-picker .minemore').first().click({ force: true });
+  await page.locator('#ws-picker .minemenu .key', { hasText: 'Duplicate' }).click();
+  assert.deepEqual((await lib()).items.map((i) => i.name), ['eSun Silk Blue (2)', 'eSun Silk Blue']);
+  await page.locator('#ws-picker .minemore').nth(1).click({ force: true });
+  await page.locator('#ws-picker .minemenu .key', { hasText: 'Delete' }).click();
+  await page.waitForSelector('#ws-picker .mineundo', { timeout: 15_000 });
+  assert.deepEqual((await lib()).items.map((i) => i.name), ['eSun Silk Blue (2)']);
+  assert.equal(await page.locator('#ws-picker .mineundo').textContent(), 'eSun Silk Blue deleted. The 1 part that uses it keeps its color. Undo');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer.name), 'eSun Silk Blue');
+  await page.locator('#ws-picker .mineundo .link').click();
+  assert.deepEqual((await lib()).items.map((i) => i.name), ['eSun Silk Blue (2)', 'eSun Silk Blue']);
+  // a name already in My filaments is refused in the form
+  await page.locator('#ws-picker .addown').click();
+  await page.locator('#ws-picker .cname').fill('ESUN silk blue');
+  assert.equal(await page.locator('#ws-picker #cf-name-msg').textContent(), 'You already have a filament with that name.');
+  await page.locator('#ws-picker .cform .back').click();
+  // after a reload the list still holds them
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.reload({ waitUntil: 'load', timeout: 90_000 }); await waitBoot(page);
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await openRow('Case');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .mine .sw')].map((b) => b.getAttribute('aria-label'))), ['eSun Silk Blue (2)', 'eSun Silk Blue']);
+  // the feet: a PLA of the visitor's own does not list, and the form is TPU only
+  await page.evaluate(() => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => /TPU95 Black/.test((x.querySelector('.fname') || {}).textContent || '')); g.querySelector('.crow').click(); });
+  await page.waitForFunction(() => /TPU/.test((document.querySelector('#ws-picker .note.feet') || {}).textContent || ''), null, { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-picker .mine').count(), 0);
+  await page.locator('#ws-picker .addown').click();
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .cmats .mchip')].map((b) => [b.dataset.mat, b.disabled, b.getAttribute('aria-pressed')])),
+    [['PLA', true, 'false'], ['PETG', true, 'false'], ['TPU', false, 'true'], ['ASA', true, 'false'], ['ABS', true, 'false'], ['Other', true, 'false']]);
+  await page.locator('#ws-picker .cname').fill('My TPU Red');
+  await page.locator('#ws-picker .chex').first().fill('#c01819');
+  await page.locator('#ws-picker .csave .key.primary').click();
+  await page.waitForFunction(() => (window.__GEN2_VIEWER__.customColors.Foot || {}).name === 'My TPU Red', null, { timeout: 15_000 }).catch(() => assert.fail('a TPU of the visitor\'s own does not go on the feet'));
+  assert.equal(await page.locator('#ws-picker .mine').count(), 1, 'the feet\'s list holds the TPU and not the PLA');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('Colors on the phone: the form for a filament of your own fits the sheet, nothing wider than it, the gaps as specified', async () => {
+  const { ctx, page, errors } = await open('colors', { phone: true, query: '&brands=default' });
+  await page.evaluate(() => { const b = [...document.querySelectorAll('#ws-colors .crow')].find((x) => /^Case/.test(x.textContent)); b.scrollIntoView({ block: 'center' }); b.click(); });
+  await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 });
+  await page.locator('#ws-picker .addown').click();
+  await page.waitForSelector('#ws-picker .cform', { timeout: 15_000 });
+  await page.locator('#ws-picker .ctick input').nth(1).check();
+  await page.locator('#ws-picker .cflake [data-flake="other"]').click();
+  const m = await page.evaluate(() => {
+    const P = document.querySelector('#ws-picker').getBoundingClientRect(), f = document.querySelector('#ws-picker .cform');
+    const box = (e) => e.getBoundingClientRect();
+    const wide = [...f.querySelectorAll('button, input, .cf-sv, .cf-hue, label')].filter((e) => e.checkVisibility()).filter((e) => box(e).right > P.right + 0.5 || box(e).left < P.left - 0.5).map((e) => e.className || e.tagName);
+    const rowGap = (sel) => { const k = [...f.querySelectorAll(sel)].filter((e) => e.checkVisibility()); const out = []; for (let i = 1; i < k.length; i++) if (Math.abs(box(k[i]).top - box(k[i - 1]).top) < 2) out.push(Math.round(box(k[i]).left - box(k[i - 1]).right)); return out; };
+    return { wide, sv: Math.round(box(f.querySelector('.cf-sv')).height), mats: rowGap('.cmats .mchip'), flakes: rowGap('.cflake .mchip'), small: [...f.querySelectorAll('button, input[type="text"], input[type="number"]')].filter((e) => e.checkVisibility() && !e.classList.contains('link')).filter((e) => box(e).height < 30).map((e) => e.className) };
+  });
+  assert.deepEqual(m.wide, [], 'nothing reaches past the sheet');
+  assert.equal(m.sv, 72, 'the color square is short on a phone, so the model stays in view');
+  assert.ok(m.mats.length && m.mats.every((g) => g === 8), `8 px between the material chips: ${m.mats}`);
+  assert.ok(m.flakes.length && m.flakes.every((g) => g === 8), `8 px between the glitter colors: ${m.flakes}`);
+  assert.deepEqual(m.small, [], 'no control shorter than 30 px');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
 });
 
 /* the shards (see the top of the file): this process's share of the cases above, in file order */

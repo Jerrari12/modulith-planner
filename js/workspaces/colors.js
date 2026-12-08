@@ -41,7 +41,10 @@ import { readOwned, writeOwned } from '../state/owned.js';
 import { STRIPE_COLOURS } from '../label-look.js';   // a stripe meaning's word (the label palette, 2026-10-28)
 import { simplify, worn as wornLook, byFilament, SUMMARY } from '../colors/simplify.js';   // `worn` is this file's palette helper
 import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial, brandRows, brandChips } from '../colors/materials.js';
-import { customOf } from '../colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
+import { customOf, materialOf } from '../colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
+import { MY_MAX, readLibrary, addItem, updateItem, removeItem, duplicateItem, undoLast, refusal, toEntry } from '../state/my-filaments.js';   // My filaments, kept in this browser
+import { filamentForm } from '../ui/filament-form.js';   // the form for one
+import { colourWord } from '../colors/words.js';   // a color's word, for the form's screen-reader text
 import { finishClass, glitterClass, swatchStyle, sparkleOnScroll } from '../colors/swatch.js';   // a swatch's silk sheen, glitter specks and sparkle
 import { dE } from '../colors/colour.js';
 import { fNumbers, filamentsAtOnce, stripStep, filamentId, slotOfKey, MAX_STRIPS, STRIP_KEY, BACKER_KEY, STRIP_PALETTES } from '../chevron-mix.js';   // the Chevron strip colours (2026-11-23)
@@ -286,7 +289,7 @@ export function mountColors(stage, ctx) {
   const unitNo = () => { const i = store.state.placed.findIndex((p) => p.id === unitOfSel()); return i < 0 ? '' : ` (unit ${i + 1})`; };
   function pick(key, f) {
     if (f && ++st.picks === SHOWCASE_HINT_AFTER) showcaseHint();
-    const fil = f ? { name: f.label || f.name, hex: f.hex, url: f.url } : null;
+    const fil = f ? { name: f.label || f.name, hex: f.hex, url: f.url, custom: f.custom } : null;   // `custom`: a filament of the visitor's own (the stage's entryOf keeps a good block)
     if (st.scope === 'unit' && unitOfSel() != null) commitColors('color-unit', () => stage.setOverride(unitOfSel(), key, fil));
     else commitColors('color', () => stage.setColor(key, fil));
   }
@@ -404,7 +407,7 @@ export function mountColors(stage, ctx) {
     }
     const group = (cls, headKids, rows) => el('div.fgroup' + cls, {}, [el('div.fhead', {}, headKids), el('div.fparts.crows', {}, rows)]);
     for (const { f, rows } of groups.values()) list.appendChild(group('', [
-      el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex), 'aria-hidden': 'true' }),
+      el('i.sw' + finishClass(f), { style: swatchStyle(f, f.hex), 'aria-hidden': 'true' }),
       el('span.fname', { text: f.name, title: f.name }),
       el('button.key.sm.swapall', { text: 'Change everywhere', title: `Replace ${f.name} in every part that prints in it · one undo step`, 'aria-label': `Change ${f.name} everywhere`, onclick: () => openSwap(f.hex, f.name) }),
     ], rows));
@@ -941,7 +944,7 @@ export function mountColors(stage, ctx) {
     if (!picker.classList.contains('open')) { phone.open(picker); requestAnimationFrame(() => requestAnimationFrame(go)); } else go();
   } }), 'offer:polymaker:shown');
   function openPicker(key) { st.pickToken = (st.pickToken || 0) + 1; st.strips = false; st.key = key; st.swap = null; st.query = ''; st.mat = 'all'; renderAll(); if (phone) phone.open(picker); }   // the search and the material chip start afresh per region
-  function closePicker() { st.key = null; st.swap = null; st.strips = false; renderAll(); if (phone) phone.collapse(picker); if (st.scHintDue) { st.scHintDue = false; showcaseHint(); } }
+  function closePicker() { if (st.form) { cancelAnimationFrame(st.form.raf); st.form = null; stage.endPreview?.(); } st.key = null; st.swap = null; st.strips = false; renderAll(); if (phone) phone.collapse(picker); if (st.scHintDue) { st.scHintDue = false; showcaseHint(); } }
   /* THE SPOOL'S FILAMENT, EVERYWHERE (Joey 2026-10-26: "what if i could select a spool and change it's color, and doing so
      would replace everything in the build that used that same color, kind of a handy feature"). A spool in the room is a
      colour (done.js onSpool); what the build prints in it is every filament picked in that colour and every region still
@@ -976,14 +979,16 @@ export function mountColors(stage, ctx) {
     st.pickToken = (st.pickToken || 0) + 1; st.swap = t; st.key = null; st.strips = false; st.query = ''; st.mat = 'all'; renderAll(); if (phone) phone.open(picker);
   }
   if (new URLSearchParams(location.search).get('debug')) window.__GEN2_SPOOL_TAP__ = openSwap;   // the room's spool tap, for checks (done.js onSpool)
+  /* the palette with a spool's parts in another filament: every region that wore it, and its unpicked ones (swapTo; the form's draft) */
+  function swapLook(t, fil) {
+    const mine = (k, c) => c && t.names.includes(c.name) && isFeet(k) === t.feet;
+    const p = pal(), map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, mine(k, c) ? { ...fil } : c]));
+    return { colors: { ...map(p.colors), ...Object.fromEntries(t.bare.map((k) => [k, { ...fil }])) }, over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, map(o)])) };
+  }
   function swapTo(f) {
     const t = st.swap; if (!t) return;
-    const fil = { name: f.label || f.name, hex: f.hex, url: f.url };
-    const mine = (k, c) => c && t.names.includes(c.name) && isFeet(k) === t.feet;
-    commitColors('color', () => {
-      const p = pal(), map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, mine(k, c) ? { ...fil } : c]));
-      stage.setPalette({ colors: { ...map(p.colors), ...Object.fromEntries(t.bare.map((k) => [k, { ...fil }])) }, over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, map(o)])), on: true });
-    });
+    const fil = { name: f.label || f.name, hex: f.hex, url: f.url, ...(f.custom ? { custom: f.custom } : {}) };
+    commitColors('color', () => stage.setPalette({ ...swapLook(t, fil), on: true }));
     st.swap = swapTarget(fil.hex, t.only ? fil.name : null) || null;   // the picker stays on the spool, now in its new filament, for another try
     renderAll();
   }
@@ -1004,7 +1009,12 @@ export function mountColors(stage, ctx) {
     picker.scrollTop = at.picker;
   }
   function renderPickerBody() {
+    // the form belongs to the opening it was opened in: another region, spool or the strip panel closes it
+    if (st.form && st.form.token !== st.pickToken) { cancelAnimationFrame(st.form.raf); st.form = null; stage.endPreview?.(); }
+    // the form is built once and kept: while it is up a re-render leaves it exactly as it is (a half-typed name, the focus)
+    if (st.form && !picker.hidden && picker.firstElementChild === st.form.ui.node) return;
     picker.replaceChildren();
+    picker.classList.toggle('forming', !!st.form);
     const key = st.key, swap = st.swap;
     // the spool whose picker this is, lit in the room; and a region's row picked, the spool it prints in (Astra's review,
     // brought by Joey 2026-10-28: "selecting its row could also briefly highlight the corresponding spool")
@@ -1019,6 +1029,7 @@ export function mountColors(stage, ctx) {
       if (!offer.retired) { try { if (localStorage.getItem(OFFER_KEY)) offer.retired = true; } catch { /* storage that throws keeps this page's word */ } }
     }
     picker.hidden = false;
+    if (st.form) { picker.appendChild(st.form.ui.node); return; }
     if (st.strips) { renderStrips(); return; }
     if (swap) { renderSwap(swap); return; }
     const keys = stage.keysInBuild(); const k = keys.find((x) => x.key === key); const count = k ? k.count : 0; const own = k ? k.own : 0;
@@ -1050,7 +1061,12 @@ export function mountColors(stage, ctx) {
     ].filter(Boolean));   // append(null) writes the word "null" (it showed under the scope switch, 2026-10-17)
     const brands = el('div.brands');
     picker.appendChild(brands);
-    const renderBrands = () => fillBrands(brands, { tpu: isFeet(key), active: w ? w.name : null, onPick: (f) => pick(key, f), mat: st.mat });
+    /* for the form: the color to start from, the button's words, and the look with a draft on what this picker changes */
+    const unitScope = st.scope === 'unit' && uid != null;
+    const ownForm = { hex: stage.activeHex ? stage.activeHex(key) : null, perMove: !unitScope,
+      useLabel: unitScope ? `Save and use on this ${unitWord()}` : `Save and use on all ${typePlural(key)}`,
+      draft: (entry) => { const p = pal(); return unitScope ? { colors: p.on ? p.colors : {}, over: { ...(p.on ? p.over : {}), [uid]: { ...((p.on && p.over[uid]) || {}), [key]: entry } } } : { colors: { ...(p.on ? p.colors : {}), [key]: entry }, over: p.on ? p.over : {} }; } };
+    const renderBrands = () => fillBrands(brands, { tpu: isFeet(key), active: w ? w.name : null, onPick: (f) => pick(key, f), mat: st.mat, own: ownForm });
     renderBrands();
     const pr = plateRow(key);
     if (pr) picker.appendChild(pr);
@@ -1066,15 +1082,136 @@ export function mountColors(stage, ctx) {
 
   /* the filaments to pick from: those already in this build, then every brand's, TPU for the feet and only for them;
      `active` the one worn now, `onPick` what a swatch does, `mat` the material chip's (the region picker's; 'all' else) */
-  function fillBrands(brands, { tpu, active, onPick, mat = 'all' }) {
+  /* ---------------- a filament of the visitor's own: the form (2026-12-08) ----------------
+     It opens in the filament list's own place, like the strip panel: Back returns to the list where it was scrolled. The
+     form is built ONCE per opening and kept (a re-render of the picker puts the same node back), so a store change while
+     it is up never empties a half-typed name. The draft shows on the model through previewPalette, which is never saved and
+     never enters the history; every way out ends it. */
+  const myWhy = (why) => ({ name: 'You already have a filament with that name.', catalog: 'That name is in the built-in list.', full: `My filaments holds ${MY_MAX}. Delete one to add another.`,
+    storage: 'This browser would not save it to My filaments.', gone: 'That filament is no longer in My filaments.', invalid: 'Give it a name and a color.', nothing: 'Nothing to undo.' }[why] || 'That did not work.');
+  const catalogLabelOf = (name) => { const k = String(name).trim().toLowerCase(); for (const b of FILAMENT_DB) for (const c of b.colors) if (c.label.toLowerCase() === k) return c; return null; };
+  const entryOfFields = (f) => ({ name: f.name, hex: f.hex, custom: { v: 1, material: f.material, sheen: f.sheen, ...(f.flake ? { flake: f.flake } : {}) } });
+  /* the look with `entry` on what the form was opened for (own.draft), or with every part that wears `was` wearing it (an edit) */
+  function draftLook(form, entry) {
+    const p = pal();
+    if (form.was) {
+      const hit = (c) => wearsItem(c, form.was);
+      const map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, hit(c) ? { ...entry } : c]));
+      return { colors: map(p.colors), over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, map(o)])) };
+    }
+    return form.own.draft ? form.own.draft(entry) : null;
+  }
+  /* does this palette entry wear this list item, the same in EVERY field? A build's copy that an earlier edit left behind (the
+     same name and color, another finish or material) is its own filament and is not taken along (Sol 01a2561c) */
+  const wearsItem = (c, it) => { const m = c && customOf(c); return !!m && c.name === it.name && String(c.hex).toLowerCase() === it.hex && m.material === it.material && m.sheen === it.sheen && (m.flake || '') === (it.flake || ''); };
+  const usesOf = (it) => stage.filamentsInBuild().filaments.filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.length, 0);
+  function openForm({ tpu, onPick, own = {}, id = null }) {
+    const item = id ? readLibrary(storage()).items.find((it) => it.id === id) : null;
+    if (id && !item) { say(myWhy('gone')); return; }
+    const form = { token: st.pickToken, tpu, onPick, own, id, was: item ? { ...item } : null, scroll: picker.querySelector('.brands')?.scrollTop || 0, sheet: picker.scrollTop, raf: 0, ui: null };
+    const also = item ? usesOf(item) : 0;
+    form.ui = filamentForm({
+      title: item ? 'Edit filament' : 'Add your own filament', editing: !!item, also, feet: tpu, icon, word: (hex) => colourWord(hex),
+      initial: item || { hex: own.hex || '#2e8fdc', material: tpu ? 'TPU' : 'PLA' },
+      useLabel: item ? null : own.useLabel || null,
+      problem: (name) => {
+        const cat = catalogLabelOf(name);
+        if (cat) return { text: 'That name is in the built-in list.', action: (/TPU/.test((FILAMENT_DB.find((b) => b.colors.includes(cat)) || {}).line || '') === tpu) ? { label: 'Use that one', run: () => { closeForm(); onPick(cat); } } : null };
+        return refusal(readLibrary(storage()).items, { name, hex: '#000000' }, id) === 'name' ? { text: myWhy('name') } : null;
+      },
+      onPreview: (fields, commit) => {
+        // a unit's own pick is a cloned material per color: shown when a drag ends, not on every move of it
+        if (!commit && own.perMove === false) return;
+        cancelAnimationFrame(form.raf);
+        form.raf = requestAnimationFrame(() => { if (st.form !== form) return; const look = draftLook(form, entryOfFields({ ...fields, name: fields.name || 'New filament' })); if (look) stage.previewPalette(look); });
+      },
+      onSave: (fields, { use, also: alsoOn }) => {
+        const entry = entryOfFields(fields);
+        if (item) {
+          const r = updateItem(storage(), id, fields);
+          if (!r.ok) return myWhy(r.why);
+          closeForm();
+          // the parts of THIS build that wore it take the whole edited filament, as one undo step; other builds are never touched
+          if (alsoOn && also) commitColors('scheme', () => { const look = draftLook(form, entry); stage.setPalette({ ...look, on: true }); });
+          stage.track('colors:custom:edit'); say(`${fields.name} saved.`);
+          return null;
+        }
+        const r = addItem(storage(), fields);
+        if (!r.ok && !(r.why === 'storage' && use)) return myWhy(r.why);
+        if (r.ok) { try { navigator.storage?.persist?.(); } catch { /* best effort: nothing depends on it */ } }
+        closeForm();
+        stage.track('colors:custom:save');
+        stage.track('colors:custom:finish:' + ([fields.sheen === 'silk' ? 'silk' : '', fields.flake ? 'glitter' : ''].filter(Boolean).join('-') || 'none'));
+        if (use) { onPick({ label: entry.name, hex: entry.hex, custom: entry.custom }); stage.track('colors:custom:apply'); }
+        // the filament travels in the build's own palette and link either way, so a refused save still uses it
+        say(r.ok ? `${fields.name} saved to My filaments.` : 'Used in this build. This browser would not save it to My filaments.');
+        return null;
+      },
+      onBack: () => closeForm(),
+    });
+    st.form = form; st.mineMenu = null;
+    stage.track(item ? 'colors:custom:open:edit' : 'colors:custom:open');
+    renderAll();
+    if (phone) phone.refresh?.();
+    form.ui.focus();
+  }
+  function closeForm() {
+    const form = st.form; if (!form) return;
+    cancelAnimationFrame(form.raf);
+    st.form = null; stage.endPreview?.(); renderAll();
+    const b = picker.querySelector('.brands'); if (b) b.scrollTop = form.scroll;
+    picker.scrollTop = form.sheet;
+    picker.querySelector('.addown')?.focus({ preventScroll: true });
+  }
+
+  function fillBrands(brands, { tpu, active, onPick, mat = 'all', own = {} }) {
     brands.replaceChildren();
     const q2 = st.query.trim().toLowerCase();
     const p = pal();
+    /* MY FILAMENTS, FIRST (2026-12-08; state/my-filaments.js): the filaments the visitor added, and the ONE door to the form
+       (Joey: "we only need it once"): a dashed + tile, always there. A saved filament picks like any swatch; its ⋯ (shown on
+       hover or focus; a long press or a right click opens it too) gives Edit, Duplicate and Delete. Delete does not ask: the
+       line under the group says what went and offers Undo, and it is there again whenever the list opens, until the next
+       change to My filaments. The search and the material chip narrow the group as they narrow a brand; a TPU of the
+       visitor's own lists for the feet and only there. */
+    const lib = readLibrary(storage());
+    const mineAll = lib.items.filter((it) => (it.material === 'TPU') === tpu);
+    const mine = mineAll.filter((it) => (!q2 || it.name.toLowerCase().includes(q2)) && (mat === 'all' || it.material === mat));
+    const redraw = (focus) => { fillBrands(brands, { tpu, active, onPick, mat, own }); if (focus) brands.querySelector(focus)?.focus({ preventScroll: true }); };
+    brands.appendChild(el('div.bhead.minehead', {}, [el('span', {}, ['My filaments', mineAll.length ? el('i', { text: ` · ${mineAll.length}` }) : null].filter(Boolean))]));
+    brands.appendChild(el('div.swatches.mineline', {}, [
+      el('button.sw.addown', { type: 'button', title: 'Add your own filament', 'aria-label': 'Add your own filament', onclick: () => openForm({ tpu, onPick, own }) }, [icon('plus', { size: 14 })]),
+      ...mine.map((it) => {
+        const e = toEntry(it), menu = () => { st.mineMenu = st.mineMenu === it.id ? null : it.id; redraw(st.mineMenu ? '.minemenu button' : `.minemore[data-id="${it.id}"]`); };
+        return el('span.mine', {}, [
+          el('button.sw' + (active === it.name ? '.active' : '') + finishClass(e), { type: 'button', style: swatchStyle(e, it.hex), title: `${it.name} · ${it.material} · added by you`, 'aria-label': it.name, onclick: () => onPick({ label: it.name, hex: it.hex, custom: e.custom }), oncontextmenu: (ev) => { ev.preventDefault(); menu(); } }),
+          el('button.minemore', { type: 'button', 'data-id': it.id, title: `Edit, duplicate or delete ${it.name}`, 'aria-label': `Edit, duplicate or delete ${it.name}`, 'aria-expanded': String(st.mineMenu === it.id), onclick: menu }, ['⋯']),
+        ]);
+      }),
+    ]));
+    if (!lib.items.length) brands.appendChild(el('p.note.minehint', { text: 'Don’t see your filament? Add your own.' }));
+    const menuOf = st.mineMenu ? mine.find((it) => it.id === st.mineMenu) : null;
+    if (menuOf) {
+      brands.appendChild(el('div.minemenu', { role: 'group', 'aria-label': menuOf.name }, [
+        el('b', { text: menuOf.name }),
+        el('button.key.sm', { type: 'button', onclick: () => { st.mineMenu = null; openForm({ tpu, onPick, own, id: menuOf.id }); } }, [icon('pencil-simple', { size: 14 }), 'Edit']),
+        el('button.key.sm', { type: 'button', onclick: () => { const r = duplicateItem(storage(), menuOf.id); st.mineMenu = null; if (!r.ok) say(myWhy(r.why)); redraw('.mineline .mine .sw'); } }, [icon('copy', { size: 14 }), 'Duplicate']),
+        el('button.key.sm', { type: 'button', onclick: () => { const r = removeItem(storage(), menuOf.id); st.mineMenu = null; if (!r.ok) say(myWhy(r.why)); else stage.track('colors:custom:delete'); redraw('.mineundo button'); } }, [icon('trash', { size: 14 }), 'Delete']),
+      ]));
+    }
+    if (lib.last) {
+      const uses = stage.filamentsInBuild().filaments.filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
+      const text = lib.last.kind === 'delete' ? `${lib.last.name} deleted.${uses ? ` The ${n(uses, 'part')} that ${uses === 1 ? 'uses' : 'use'} it ${uses === 1 ? 'keeps its' : 'keep their'} color.` : ''}`
+        : lib.last.kind === 'edit' ? `${lib.last.name} changed.` : `Added ${lib.last.added}, replaced ${lib.last.replaced}.`;
+      brands.appendChild(el('p.note.mineundo', { role: 'status' }, [text, ' ', el('button.link', { type: 'button', text: 'Undo', title: 'Put My filaments back as it was before that change', onclick: () => { const r = undoLast(storage()); if (!r.ok) say(myWhy(r.why)); redraw('.addown'); } })]));
+    }
+
     const seen = new Map(); for (const c of Object.values(p.colors)) if (c && c.name && c.hex && !seen.has(c.name)) seen.set(c.name, c);
-    const inBuild = [...seen.values()].filter((c) => (!q2 || c.name.toLowerCase().includes(q2)) && TPU_LABELS.has(c.name) === tpu && (mat === 'all' || materialOfName(c.name) === mat));
+    const isTpuFil = (c) => TPU_LABELS.has(c.name) || materialOf(c) === 'TPU';   // a TPU of the visitor's own is TPU too
+    const inBuild = [...seen.values()].filter((c) => (!q2 || c.name.toLowerCase().includes(q2)) && isTpuFil(c) === tpu && (mat === 'all' || (materialOf(c) || materialOfName(c.name)) === mat));
     if (inBuild.length) {
       brands.appendChild(el('div.bhead', { text: 'In this build' }));
-      brands.appendChild(el('div.swatches', {}, inBuild.map((c) => el('button.sw' + (active === c.name ? '.active' : '') + finishClass(c.name), { style: swatchStyle(c.name, c.hex), title: `${c.name} · already in this build`, 'aria-label': c.name, onclick: () => onPick({ label: c.name, hex: c.hex, url: c.url }) }))));
+      brands.appendChild(el('div.swatches', {}, inBuild.map((c) => el('button.sw' + (active === c.name ? '.active' : '') + finishClass(c), { style: swatchStyle(c, c.hex), title: `${c.name} · already in this build`, 'aria-label': c.name, onclick: () => onPick({ label: c.name, hex: c.hex, url: c.url, custom: c.custom }) }))));
     }
     let any = inBuild.length > 0;
     /* THE BRANDS, ONE ROW EACH, CLOSED (2026-12-07; colors/materials.js brandRows): the pinned brand first and the rest A to
@@ -1092,7 +1229,7 @@ export function mountColors(stage, ctx) {
     if (st.brandsOpen && wornBrand && st.brandsFor !== st.pickToken) st.brandsOpen.add(wornBrand);
     st.brandsFor = st.pickToken;
     const isOpen = (r) => (q2 || rows.length === 1 ? true : st.brandsOpen ? st.brandsOpen.has(r.brand) : BRANDS_OPEN || r.brand === wornBrand);   // a list of one brand (the feet's TPU) is simply open
-    const again = () => fillBrands(brands, { tpu, active, onPick, mat });
+    const again = () => fillBrands(brands, { tpu, active, onPick, mat, own });
     if (rows.length > 1 && !q2) {
       const allOpen = rows.every(isOpen);
       brands.appendChild(el('div.bhead.ball', {}, [
@@ -1156,7 +1293,8 @@ export function mountColors(stage, ctx) {
   function renderSwap(t) {
     const name = swapName(t);
     const brands = el('div.brands');
-    const renderBrands = () => fillBrands(brands, { tpu: t.feet, active: t.names[0] || null, onPick: swapTo });
+    const own = { hex: t.hex, perMove: true, useLabel: 'Save and use on these parts', draft: (entry) => swapLook(t, entry) };
+    const renderBrands = () => fillBrands(brands, { tpu: t.feet, active: t.names[0] || null, onPick: swapTo, own });
     picker.append(...[
       el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Spool' }), ` · ${name}`]), el('button.x', { title: 'Close', 'aria-label': 'Close the picker', onclick: closePicker }, [icon('x', { size: 16 })])]),
       el('p.note.swapnote', {}, [el('i.sw' + glitterClass(t.names.length === 1 ? t.names[0] : null), { style: swatchStyle(t.names.length === 1 ? t.names[0] : null, t.hex), 'aria-hidden': 'true' }), `Prints ${regionWords(t.keys).toLowerCase()}. Pick a filament and all of it takes it, in one undo step.`]),
@@ -1550,6 +1688,7 @@ export function mountColors(stage, ctx) {
   signal.addEventListener('abort', () => clearTimeout(autoTimer));
   autoArm();
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && st.form) { e.preventDefault(); closeForm(); return; }   // from its fields too: Escape is the form's Back
     const tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === '\\') { root.hidden = !root.hidden; return; }
     if (e.key === 'Escape') {
