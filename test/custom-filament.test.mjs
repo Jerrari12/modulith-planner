@@ -141,14 +141,20 @@ test('the swatch reads the same finish as the model: an entry\'s own block, the 
   assert.equal(finishClass('Prusament Galaxy Green'), '.glitter.warm');
   assert.equal(finishClass('Some Silk Thing'), '.silk', 'an old shared palette\'s name keeps the word rule');
   assert.equal(finishClass({ name: 'Mine', custom: SILK }), '.silk');
-  assert.equal(finishClass({ name: 'Mine', custom: GOLD }), '.glitter.warm');
-  assert.equal(finishClass({ name: 'Mine', custom: { v: 1, flake: 'silver' } }), '.glitter');
-  assert.equal(finishClass({ name: 'Mine', custom: BOTH }), '.glitter', 'silk with flakes shows the specks');
+  // one of the visitor's own draws its specks in ITS flake color: the tinted tile, with --flake in its style
+  assert.equal(finishClass({ name: 'Mine', custom: GOLD }), '.glitter.tint');
+  assert.equal(finishClass({ name: 'Mine', custom: { v: 1, flake: 'silver' } }), '.glitter.tint');
+  assert.equal(finishClass({ name: 'Mine', custom: { v: 1, flake: 'white' } }), '.glitter.tint');
+  assert.equal(finishClass({ name: 'Mine', custom: BOTH }), '.glitter.tint', 'silk with flakes shows the specks');
+  assert.equal(finishClass('Prusament Galaxy Black'), '.glitter', 'the catalog keeps its drawn tiles');
   assert.equal(finishClass({ name: 'My Silk Copy', custom: { v: 1, material: 'PLA', sheen: 'none' } }), '', 'an entry with its own block says what it is');
   assert.equal(finishClass({ label: 'Panchroma Silk Gold' }), '.silk');
   assert.equal(glitterClass({ name: 'Mine', custom: SILK }), '');
   assert.equal(swatchStyle({ name: 'Mine', custom: SILK }, '#102030'), 'background:#102030');
-  assert.match(swatchStyle({ name: 'Mine', custom: GOLD }, '#102030'), /^background:#102030;--gx:\d+px;--gy:\d+px$/);
+  assert.match(swatchStyle({ name: 'Mine', custom: GOLD }, '#102030'), /^background:#102030;--gx:\d+px;--gy:\d+px;--flake:#ffd27a$/);
+  assert.match(swatchStyle({ name: 'Mine', custom: BOTH }, '#102030'), /;--flake:#3366cc$/, 'a free flake color, as cleaned');
+  assert.match(swatchStyle('Prusament Galaxy Green', '#426639'), /^background:#426639;--gx:\d+px;--gy:\d+px$/, 'a catalog glitter carries no --flake');
+  assert.doesNotMatch(swatchStyle({ name: 'Mine', custom: { v: 1, flake: 'red;background:url(x)' } }, '#102030'), /flake|url/, 'a bad flake is no flake at all');
   for (const none of [null, undefined, '']) assert.equal(finishClass(none), '');
 });
 

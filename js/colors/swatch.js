@@ -20,7 +20,7 @@
    ========================================================================= */
 import { finishOfLabel } from '../filament-db.js';
 import { GLITTER_TINTS } from '../glitter.js';
-import { finishOf, customOf } from './custom-filament.js';   // a filament of the visitor's own carries its finish in its entry (2026-12-08)
+import { finishOf, customOf, flakeCss } from './custom-filament.js';   // a filament of the visitor's own carries its finish in its entry (2026-12-08)
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -30,7 +30,9 @@ const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.im
    and the model cannot disagree. Gold flakes wear the warm tile, as Galaxy Green's do. */
 const nameOf = (f) => (f && typeof f === 'object' ? f.name || f.label || '' : f);
 const fin = (f) => finishOf(f && typeof f === 'object' ? { name: nameOf(f), custom: f.custom } : f);
-export const glitterClass = (f) => { const x = fin(f); return x.glitter ? (GLITTER_TINTS[nameOf(f)] || x.flake === 'gold' ? '.glitter.warm' : '.glitter') : ''; };
+/* a filament of the visitor's own draws its specks in ITS flake color: `.glitter.tint`, where the tiles are a mask over
+   `--flake` (swatchStyle sets it; app.css). The catalog's keep their two drawn tiles, white and Galaxy Green's warm. */
+export const glitterClass = (f) => { const x = fin(f); return !x.glitter ? '' : x.flake ? '.glitter.tint' : GLITTER_TINTS[nameOf(f)] ? '.glitter.warm' : '.glitter'; };
 /** The class a swatch of this filament wears: `.silk`, `.glitter`, `.glitter.warm` or ''. */
 /* silk AND flakes: the specks, since both draw on the one ::before and a glint is what tells the two apart at this size.
    The word rule ("Silk" in a name the catalog lacks) stays for a plain entry, an old shared palette; an entry with its own
@@ -44,8 +46,8 @@ export const finishClass = (f) => {
 /** A swatch's inline style: its colour and, for glitter, its window on the tiles. */
 export function swatchStyle(f, hex) {
   if (!fin(f).glitter) return `background:${hex}`;
-  const h = hash(nameOf(f));
-  return `background:${hex};--gx:${h % 64}px;--gy:${(h >>> 8) % 64}px`;
+  const h = hash(nameOf(f)), flake = flakeCss(fin(f).flake);   // flakeCss: a fixed word's color or a checked #rrggbb, never free text
+  return `background:${hex};--gx:${h % 64}px;--gy:${(h >>> 8) % 64}px` + (flake ? `;--flake:${flake}` : '');
 }
 
 export const SPARKLE_STEP_PX = 14;   // about a third of a swatch's travel: a glint holds that long, then the next

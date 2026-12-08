@@ -11535,6 +11535,23 @@ test('Colors: a filament of the visitor\'s own draws its silk, its flakes or bot
   const p2 = await ctx2.newPage(); const errs2 = []; p2.on('pageerror', (e) => errs2.push(String(e)));
   await p2.goto(link, { waitUntil: 'load', timeout: 90_000 }); await waitBoot(p2);
   await check(p2, keys, 'a fresh browser on the link');
+  /* THIS browser's list is empty: the build brought the filaments. The list of any part offers to keep each (three lines at
+     most); one click saves it whole, and a name the list already has in another color is kept beside it as "(2)" */
+  await p2.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await p2.evaluate((name) => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => (x.querySelector('.fname') || {}).textContent === name); g.querySelector('.crow').click(); }, SILK.name);
+  await p2.waitForSelector('#ws-picker .minekeep', { timeout: 15_000 });
+  const keeps = () => p2.evaluate(() => [...document.querySelectorAll('#ws-picker .minekeep')].map((x) => x.firstChild.textContent.trim()));
+  assert.deepEqual((await keeps()).sort(), [`${BOTH.name} came with this build.`, `${GOLD.name} came with this build.`, `${SILK.name} came with this build.`].sort(), 'each of the build\'s own filaments, and not the plain or the catalog-named one');
+  const keep = (name) => p2.locator('#ws-picker .minekeep', { hasText: name }).locator('.link').click();
+  await keep(SILK.name);
+  const mine2 = () => p2.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')).items.map(({ id, t, ...f }) => f));
+  assert.deepEqual(await mine2(), [{ name: SILK.name, hex: SILK.hex, material: 'PLA', sheen: 'silk' }]);
+  assert.equal((await keeps()).length, 2, 'what the list now holds is no longer offered');
+  assert.equal(await p2.locator('#ws-picker .mine .sw').count(), 1);
+  await p2.evaluate((name) => { const l = JSON.parse(localStorage.getItem('gen2-my-filaments')); l.items.push({ id: 'cccccccc01', name, hex: '#ffffff', material: 'PLA', sheen: 'none', t: 0 }); l.rev++; localStorage.setItem('gen2-my-filaments', JSON.stringify(l)); }, GOLD.name);
+  await keep(GOLD.name);
+  assert.deepEqual((await mine2()).map((f) => [f.name, f.hex, f.flake || '']), [[`${GOLD.name} (2)`, GOLD.hex, 'gold'], [SILK.name, SILK.hex, ''], [GOLD.name, '#ffffff', '']], 'a name taken by another color: kept beside it');
+  await p2.keyboard.press('Escape');
   await p2.reload({ waitUntil: 'load', timeout: 90_000 }); await waitBoot(p2);
   await check(p2, keys, 'after a reload');
   assert.deepEqual(clean(errs2), []);
@@ -11623,8 +11640,8 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   const worn = await wearing('#2f6edc');
   assert.ok(worn.length && worn.every((m) => m.silk && m.glitter && m.tint === 'vec3( 1.000, 0.780, 0.380 )'), `the saved filament on the model: ${JSON.stringify(worn)}`);
   // the list: it is in My filaments with the ring, and the panel groups the case under its name; the foot has no Buy
-  assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#ws-picker .mine .sw'); return { label: m.getAttribute('aria-label'), active: m.classList.contains('active'), glitter: m.classList.contains('glitter'), nobuy: (document.querySelector('#ws-picker .foot .nobuy') || {}).textContent }; }),
-    { label: 'eSun Silk Blue', active: true, glitter: true, nobuy: 'Your own filament' });
+  assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#ws-picker .mine .sw'); return { label: m.getAttribute('aria-label'), active: m.classList.contains('active'), glitter: m.classList.contains('glitter'), tint: m.classList.contains('tint'), flake: m.style.getPropertyValue('--flake'), mask: getComputedStyle(m, '::before').maskImage !== 'none' && getComputedStyle(m, '::before').backgroundColor, nobuy: (document.querySelector('#ws-picker .foot .nobuy') || {}).textContent }; }),
+    { label: 'eSun Silk Blue', active: true, glitter: true, tint: true, flake: '#ffd27a', mask: 'rgb(255, 210, 122)', nobuy: 'Your own filament' }, 'its specks are drawn in its own flake color');
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('#ws-colors .fname')].some((e) => e.textContent === 'eSun Silk Blue')));
   // ONE undo step: the build goes back, My filaments keeps the filament
   await page.evaluate(() => window.__GEN2_STORE__.flush());
@@ -11657,11 +11674,24 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   assert.deepEqual((await lib()).items.map(({ id, t, ...f }) => f), [{ name: 'eSun Silk Blue', hex: '#3b82f6', material: 'PLA', sheen: 'silk' }]);
   assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer), { name: 'eSun Silk Blue', hex: '#3b82f6', custom: { v: 1, material: 'PLA', sheen: 'silk' } }, 'the part that wore it took the edit');
   assert.match(await page.locator('#ws-picker .mineundo').textContent(), /^eSun Silk Blue changed\. Undo$/);
-  // Undo of My filaments puts the list back; the build keeps its own copy
+  // ONE UNDO FOR BOTH: that edit changed the list and this build's part together, so My filaments' Undo puts both back
   await page.locator('#ws-picker .mineundo .link').click();
   assert.deepEqual((await lib()).items.map((i) => [i.hex, i.flake]), [['#2f6edc', 'gold']]);
   assert.equal(await page.locator('#ws-picker .mineundo').count(), 0);
-  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer.hex), '#3b82f6');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.customColors.Drawer.hex === '#2f6edc', null, { timeout: 15_000 }).catch(() => assert.fail('My filaments\' Undo left the part in the edited filament'));
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer), ENTRY);
+  // ... and the other way: the same edit again, then the BUILD's Undo puts the list back with the part
+  await page.locator('#ws-picker .minemore').click({ force: true });
+  await page.locator('#ws-picker .minemenu .key', { hasText: 'Edit' }).click();
+  await page.waitForSelector('#ws-picker .cform', { timeout: 15_000 });
+  await page.locator('#ws-picker .chex').first().fill('#3b82f6');
+  await page.locator('#ws-picker .csave .key.primary').click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.customColors.Drawer.hex === '#3b82f6', null, { timeout: 15_000 });
+  assert.equal((await lib()).items[0].hex, '#3b82f6');
+  await page.evaluate(() => { window.__GEN2_STORE__.flush(); window.__GEN2_STORE__.undo(); });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.customColors.Drawer.hex === '#2f6edc', null, { timeout: 15_000 }).catch(() => assert.fail('the build\'s Undo did not put the part back'));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('gen2-my-filaments')).items[0].hex === '#2f6edc', null, { timeout: 15_000 }).catch(() => assert.fail('the build\'s Undo left My filaments on the edited filament'));
+  await page.waitForFunction(() => !document.querySelector('#ws-picker .mineundo'), null, { timeout: 15_000 });
   /* a build's copy that an edit left behind is its own filament (Sol 01a2561c): the drawer takes the list's filament, the list
      then loses its glitter WITHOUT the tick, and the next Edit offers no tick - nothing in this build wears the item as it is */
   await page.locator('#ws-picker .mine .sw').click();
@@ -11883,6 +11913,18 @@ test('Labels: the label filaments list offers the visitor\'s own filaments first
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), false);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')).items.map((i) => i.name)), ['Label Ink', 'Galaxy Night', 'My TPU Red']);
   assert.equal(await page.locator('#ws-labels .palette .cform').count(), 0);
+  // a STRIPE's draft shows on the stripe while the form is up, and chooses nothing: Back puts the stripe's own spool back
+  await page.locator('#ws-labels .palette button.prow[data-key="sky-blue"]').click();
+  await page.locator('#ws-labels .palette .pitem.addown').click();
+  await page.waitForSelector('#ws-labels .palette .cform .cname', { timeout: 15_000 });
+  await page.locator('#ws-labels .palette .cform .chex').first().fill('#aa2233');
+  await waitBandHex(page, 1, 'aa2233', 'the stripe\'s draft does not show on the stripe');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), true);
+  assert.deepEqual((await S(page)).labelPalette.spools['sky-blue'], NIGHT, 'a preview does not touch the record');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.filamentsInBuild().filaments.some((f) => f.hex === '#aa2233')), false, 'nor what the build prints');
+  await page.locator('#ws-labels .palette .cform .back').click();
+  await waitBandHex(page, 1, '1b1d2a', 'Back left the draft on the stripe');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), false);
   // "Save as my default for new builds" keeps the blocks, so a default in their own filament survives into the next build
   await page.locator('#ws-labels .palette .mydefaults').click();
   const def = await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-label-palette')));

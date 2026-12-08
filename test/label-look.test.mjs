@@ -149,7 +149,8 @@ test('activeHex / activeLabel (main.js, executed): a stripe wears its own colour
     const f = new Function('paletteKeyOf', 'paletteParentOf', 'stripeHexOfKey', 'useCustom', 'customColors', 'colorLocked', 'stageTheme', 'DARK_STAGE_PALETTE', 'manifest', 'previewLook',
       'stripeMeaningOfKey', 'spoolFor', 'labelPalette',
       // activeLabel is activeFilament's name since 2026-12-08, so it is declared with it
-      `${name === 'activeLabel' ? declAt(mainSrc, 'const activeFilament =') + '\n' : ''}${declAt(mainSrc, `const ${name} =`)} return ${name};`);
+      // spoolNow (2026-12-08): the spool a meaning's stripe wears now, a previewed one first; both read it
+      `${declAt(mainSrc, 'const spoolNow =')}\n${name === 'activeLabel' ? declAt(mainSrc, 'const activeFilament =') + '\n' : ''}${declAt(mainSrc, `const ${name} =`)} return ${name};`);
     return (...a) => f(paletteKeyOf, paletteParentOf, ...a);
   };
   const ctx = [stripeHexOfKey, true, { Label: { hex: '#123456', name: 'Some PLA' }, 'Label:STRIPE#56b4e9': { hex: '#000000', name: 'Black' }, 'Label:STRIPE@sky-blue': { hex: '#000000', name: 'Black' } },
@@ -169,6 +170,11 @@ test('activeHex / activeLabel (main.js, executed): a stripe wears its own colour
   assert.equal(make('activeHex')(...shown)('Label:STRIPE#56b4e9'), '#56b4e9', 'a stripe ignores a shown look too');
   assert.equal(activeHex('Label:STRIPE#56b4e9'), '#56b4e9', 'even a palette entry for the key cannot repaint a stripe');
   assert.equal(activeLabel('Label:STRIPE#56b4e9'), null, 'a stripe wears no filament (no filament finish)');
+  // a look being shown may bring a stripe's spool (previewPalette's `spools`): the stripe wears it, the record's palette untouched
+  const prev = [stripeHexOfKey, true, {}, () => false, 'light', {}, { colors: {} }, { colors: {}, over: {}, spools: { 'sky-blue': { name: 'Draft', hex: '#123456', custom: { v: 1, material: 'PLA', sheen: 'silk' } } } }, stripeMeaningOfKey, spoolFor, null];
+  assert.equal(make('activeHex')(...prev)('Label:STRIPE@sky-blue'), '#123456');
+  assert.equal(make('activeLabel')(...prev)('Label:STRIPE@sky-blue'), 'Draft');
+  assert.equal(make('activeHex')(...prev)('Label:STRIPE@red'), SUGGESTED_V1.red.hex, 'a meaning the preview does not name keeps the build\'s spool');
   assert.equal(activeHex('Label'), '#123456', 'the control: the body still follows the palette');
   assert.equal(activeHex('Label:TEXT'), '#123456', 'a zone with no pick still follows its body');
   assert.equal(activeLabel('Label'), 'Some PLA');

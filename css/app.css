@@ -695,6 +695,19 @@ html.ws-phone #ws-picker .bhead .showall { height: 36px; padding: 0 10px; font-s
   background-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); }
 #ws-colors .crow .sw.glitter::before, #ws-partcard .sw.glitter::before, #ws-shop .sw.glitter::before, #ws-gallery .frow .sw.glitter::before, #ws-simplify .chg .sw.glitter::before, #ws-colors .summary .sfil .sw.glitter::before, #ws-colors .fhead .sw.glitter::before, #ws-picker .note.swapnote .sw.glitter::before { background-size: 24px 24px, auto; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .sw.glitter:hover::before { animation: glint .75s steps(1) infinite; } }
+/* A FILAMENT OF THE VISITOR'S OWN (2026-12-08): its specks in its own flake color. The same two tiles, used as a MASK over
+   --flake (colors/swatch.js swatchStyle), so any color draws without another tile; they sit and move exactly as the drawn ones. */
+.sw.glitter.tint::before { background-image: none; background-color: var(--flake, #fff);
+  -webkit-mask-image: var(--glit-lit), var(--glit-steady); mask-image: var(--glit-lit), var(--glit-steady);
+  -webkit-mask-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); }
+#ws-colors .crow .sw.glitter.tint::before, #ws-partcard .sw.glitter.tint::before, #ws-shop .sw.glitter.tint::before, #ws-gallery .frow .sw.glitter.tint::before, #ws-simplify .chg .sw.glitter.tint::before, #ws-colors .summary .sfil .sw.glitter.tint::before, #ws-colors .fhead .sw.glitter.tint::before, #ws-picker .note.swapnote .sw.glitter.tint::before { -webkit-mask-size: 24px 24px, auto; mask-size: 24px 24px, auto; }
+@keyframes glintmask {
+  0% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); }
+  25% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 29px) calc(var(--gy) + var(--sy, 0px) + 7px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 29px) calc(var(--gy) + var(--sy, 0px) + 7px), var(--gx) var(--gy); }
+  50% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 5px) calc(var(--gy) + var(--sy, 0px) + 31px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 5px) calc(var(--gy) + var(--sy, 0px) + 31px), var(--gx) var(--gy); }
+  75% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 19px) calc(var(--gy) + var(--sy, 0px) + 13px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 19px) calc(var(--gy) + var(--sy, 0px) + 13px), var(--gx) var(--gy); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .sw.glitter.tint:hover::before { animation: glintmask .75s steps(1) infinite; } }
 @keyframes glint {
   0% { background-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); }
   25% { background-position: calc(var(--gx) + var(--sx, 0px) + 29px) calc(var(--gy) + var(--sy, 0px) + 7px), var(--gx) var(--gy); }

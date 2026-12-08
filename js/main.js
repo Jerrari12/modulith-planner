@@ -8634,7 +8634,7 @@ const activeHex = key => {
   // a label stripe in one of the six meanings prints in the build's spool for it, in every colour mode: it is the label's
   // own colour, which this build prints in a known spool (label-look.js stripePieceZone)
   const meaning = stripeMeaningOfKey(key);
-  if (meaning) return spoolFor(labelPalette, meaning).hex;
+  if (meaning) return spoolNow(meaning).hex;
   // any other stripe colour is the label's own, drawn as it is: the key carries it
   const stripe = stripeHexOfKey(key);
   if (stripe) return stripe;
@@ -8666,10 +8666,12 @@ const activeHex = key => {
  * embed, which never loads a palette. Those views get the base finish plus layer detail. That is
  * the decision of 2026-09-07, and it is enforced here rather than anywhere else.
  */
+/* the spool a meaning's stripe wears NOW: a look being shown may bring one (previewPalette's `spools`), else the build's */
+const spoolNow = (meaning) => (previewLook && previewLook.spools && previewLook.spools[meaning]) || spoolFor(labelPalette, meaning);
 const activeFilament = key => {
   key = paletteKeyOf(key);   // as activeHex: a door's material wears the faceplate's filament
   const meaning = stripeMeaningOfKey(key);
-  if (meaning) return spoolFor(labelPalette, meaning);   // a meaning's stripe wears its spool (activeHex)
+  if (meaning) return spoolNow(meaning);   // a meaning's stripe wears its spool (activeHex)
   if (stripeHexOfKey(key)) return null;   // any other stripe wears its label's colour, not a filament (activeHex)
   const cc = previewLook ? previewLook.colors : customColors;   // as activeHex: a look being shown stands in for the palette
   if ((previewLook || useCustom) && cc[key] && !colorLocked(key)) return cc[key];
@@ -10858,8 +10860,12 @@ const isStripPart = (instId) => { const inst = instances.get(instId); return !!(
 /* Show a look without choosing it (previewLook): checked like any outside palette, never saved, relayed or put in the
    history. The workspace that shows one ends it before it commits anything or unmounts; a real palette change ends it
    too. Returns whether a look was being shown. */
+/* `p.spools` (2026-12-08): label stripe spools shown the same way, { meaning: { name, hex, custom? } } - a draft of a
+   filament of the visitor's own on a stripe, before it is chosen. Cleaned as the record's label palette is; the record's
+   own palette is untouched, and what the build prints (filamentsInBuild) never reads a preview. */
 function previewPalette(p) {
-  previewLook = { colors: tpuFeet(cleanPalette(p && p.colors)), over: tpuFeetOver(cleanOverrides(p && p.over)) };
+  const sp = p && p.spools ? cleanLabelPalette({ v: 1, spools: p.spools }) : null;
+  previewLook = { colors: tpuFeet(cleanPalette(p && p.colors)), over: tpuFeetOver(cleanOverrides(p && p.over)), spools: sp ? sp.spools : null };
   applyPalette(); refreshMaterials();
 }
 function endPreview() {

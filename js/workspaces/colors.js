@@ -42,7 +42,7 @@ import { STRIPE_COLOURS } from '../label-look.js';   // a stripe meaning's word 
 import { simplify, worn as wornLook, byFilament, SUMMARY } from '../colors/simplify.js';   // `worn` is this file's palette helper
 import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial, brandRows, brandChips } from '../colors/materials.js';
 import { customOf, materialOf } from '../colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
-import { MY_MAX, FILE_MAX, FILE_NAME, readLibrary, addItem, updateItem, removeItem, duplicateItem, undoLast, refusal, toEntry, needsBackup, markExported, dismissReminder, exportFile, planImport, importOutcome, applyImport } from '../state/my-filaments.js';   // My filaments, kept in this browser
+import { MY_MAX, FILE_MAX, FILE_NAME, readLibrary, addItem, updateItem, removeItem, duplicateItem, undoLast, refusal, toEntry, fromEntry, holds, freeName, needsBackup, markExported, dismissReminder, exportFile, planImport, importOutcome, applyImport } from '../state/my-filaments.js';   // My filaments, kept in this browser
 import { filamentForm } from '../ui/filament-form.js';   // the form for one
 import { colourWord } from '../colors/words.js';   // a color's word, for the form's screen-reader text
 import { finishClass, glitterClass, swatchStyle, sparkleOnScroll } from '../colors/swatch.js';   // a swatch's silk sheen, glitter specks and sparkle
@@ -283,7 +283,12 @@ export function mountColors(stage, ctx) {
     if (LOOK.has(why)) store.flush();
     if (room && room.handle && room.handle.refreshSpools) room.handle.refreshSpools();   // the Room stage's spools wear the new colours (done.js makeSpools)
   }
-  const unsub = store.subscribe((state, why) => { if (why === 'adopt') return; renderAll(); });
+  const unsub = store.subscribe((state, why) => {
+    if (why === 'adopt') return;
+    // the build's Undo of an edit that took its parts along puts My filaments back too (relink's note)
+    if (why === 'undo' && st.editLink) { const l = st.editLink, lib = readLibrary(storage()); if (lib.rev === l.rev && lib.last && lib.last.kind === 'edit' && !usesOf(l.now) && usesOf(l.was)) { undoLast(storage()); st.editLink = null; } }
+    renderAll();
+  });
   const unitOfSel = () => { const info = st.sel ? stage.partInfo(st.sel.id) : null; return info && info.owner != null ? info.owner : null; };
   const unitWord = () => { const u = store.state.placed.find((p) => p.id === unitOfSel()); return FILL_WORD[u?.fill] || 'unit'; };
   const unitNo = () => { const i = store.state.placed.findIndex((p) => p.id === unitOfSel()); return i < 0 ? '' : ` (unit ${i + 1})`; };
@@ -1103,7 +1108,17 @@ export function mountColors(stage, ctx) {
   /* does this palette entry wear this list item, the same in EVERY field? A build's copy that an earlier edit left behind (the
      same name and color, another finish or material) is its own filament and is not taken along (Sol 01a2561c) */
   const wearsItem = (c, it) => { const m = c && customOf(c); return !!m && c.name === it.name && String(c.hex).toLowerCase() === it.hex && m.material === it.material && m.sheen === it.sheen && (m.flake || '') === (it.flake || ''); };
-  const usesOf = (it) => stage.filamentsInBuild().filaments.filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.length, 0);
+  /* THE LIST'S UNDO AND THE BUILD'S UNDO ARE ONE ACTION after an edit that took this build's parts along (st.editLink, kept
+     while the page is open): Undo in My filaments also puts those parts back, as one undo step of the build; the build's
+     own Undo of that step also puts the list back. So the list and the parts never disagree about that edit. */
+  function relink(from, to) {
+    const p = pal(), swap = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, wearsItem(c, from) ? toEntry(to) : c]));
+    if (!usesOf(from)) return;
+    commitColors('scheme', () => stage.setPalette({ colors: swap(p.colors), over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, swap(o)])), on: true }));
+  }
+  /* the parts this tab can take along: Colors regions. A label stripe's spool is the Labels tab's (the record's label palette),
+     so it is not counted in "the N parts" and not promised (Terra 01a2575d) */
+  const usesOf = (it) => stage.filamentsInBuild().filaments.filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.filter((k) => !/:STRIPE@/.test(k)).length, 0);
   function openForm({ tpu, onPick, own = {}, id = null }) {
     const item = id ? readLibrary(storage()).items.find((it) => it.id === id) : null;
     if (id && !item) { say(myWhy('gone')); return; }
@@ -1131,7 +1146,11 @@ export function mountColors(stage, ctx) {
           if (!r.ok) return myWhy(r.why);
           closeForm();
           // the parts of THIS build that wore it take the whole edited filament, as one undo step; other builds are never touched
-          if (alsoOn && also) commitColors('scheme', () => { const look = draftLook(form, entry); stage.setPalette({ ...look, on: true }); });
+          if (alsoOn && also) {
+            commitColors('scheme', () => { const look = draftLook(form, entry); stage.setPalette({ ...look, on: true }); });
+            // ONE UNDO FOR BOTH: this edit changed the list and the build together, so undoing either puts both back (editLink)
+            st.editLink = { rev: r.lib.rev, was: { ...item }, now: { ...r.item } };
+          } else st.editLink = null;
           stage.track('colors:custom:edit'); say(`${fields.name} saved.`);
           return null;
         }
@@ -1266,7 +1285,7 @@ export function mountColors(stage, ctx) {
       const uses = stage.filamentsInBuild().filaments.filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
       const text = lib.last.kind === 'delete' ? `${lib.last.name} deleted.${uses ? ` The ${n(uses, 'part')} that ${uses === 1 ? 'uses' : 'use'} it ${uses === 1 ? 'keeps its' : 'keep their'} color.` : ''}`
         : lib.last.kind === 'edit' ? `${lib.last.name} changed.` : `Added ${lib.last.added}, replaced ${lib.last.replaced}.`;
-      brands.appendChild(el('p.note.mineundo', { role: 'status' }, [text, ' ', el('button.link', { type: 'button', text: 'Undo', title: 'Put My filaments back as it was before that change', onclick: () => { const r = undoLast(storage()); if (!r.ok) say(myWhy(r.why)); redraw('.addown'); } })]));
+      brands.appendChild(el('p.note.mineundo', { role: 'status' }, [text, ' ', el('button.link', { type: 'button', text: 'Undo', title: 'Put My filaments back as it was before that change', onclick: () => { const link = st.editLink && st.editLink.rev === lib.rev ? st.editLink : null; const r = undoLast(storage()); if (!r.ok) say(myWhy(r.why)); else if (link) relink(link.now, link.was); st.editLink = null; redraw('.addown'); } })]));
     }
 
     const seen = new Map(); for (const c of Object.values(p.colors)) if (c && c.name && c.hex && !seen.has(c.name)) seen.set(c.name, c);
@@ -1275,6 +1294,17 @@ export function mountColors(stage, ctx) {
     if (inBuild.length) {
       brands.appendChild(el('div.bhead', { text: 'In this build' }));
       brands.appendChild(el('div.swatches', {}, inBuild.map((c) => el('button.sw' + (active === c.name ? '.active' : '') + finishClass(c), { style: swatchStyle(c, c.hex), title: `${c.name} · already in this build`, 'aria-label': c.name, onclick: () => onPick({ label: c.name, hex: c.hex, url: c.url, custom: c.custom }) }))));
+    }
+    /* A FILAMENT THAT CAME WITH THE BUILD (a shared link, a file, a cleared browser): it is the build's own copy and not in
+       this browser's list. One line each offers to keep it; a name the list already has in another color is kept beside it as "(2)". */
+    for (const c of inBuild.filter((x) => customOf(x) && !holds(lib, x)).slice(0, 3)) {
+      brands.appendChild(el('p.note.minekeep', {}, [`${c.name} came with this build. `, el('button.link', { type: 'button', text: 'Save to my filaments', onclick: () => {
+        const f = fromEntry(c); if (!f) return;
+        let r = addItem(storage(), f);
+        if (!r.ok && r.why === 'name') r = addItem(storage(), { ...f, name: freeName(f.name, readLibrary(storage()).items.map((it) => it.name), true) });
+        if (r.ok) stage.track('colors:custom:import');
+        say(r.ok ? `${r.item.name} saved to My filaments.` : myWhy(r.why)); redraw('.mineline .mine .sw');
+      } })]));
     }
     let any = inBuild.length > 0;
     /* THE BRANDS, ONE ROW EACH, CLOSED (2026-12-07; colors/materials.js brandRows): the pinned brand first and the rest A to

@@ -1001,9 +1001,9 @@ export function mountLabels(stage, ctx) {
     status(desc); renderAll();
   }
   /* the form for a filament of the visitor's own, in the row's list's place (js/ui/filament-form.js, the Colors tab's). The
-     body and the text show the draft on the model (previewPalette: never saved, never in the history); a stripe's spool is
-     the record's label palette, which has no preview, so its draft shows on the form's own swatch. Built once per opening
-     and kept across re-renders; every way out ends the preview. */
+     draft shows on the model for every row (previewPalette: never saved, never in the history): the body and the text as
+     Colors entries, a stripe through the preview's `spools`. Built once per opening and kept across re-renders; every way
+     out ends the preview. */
   function closeLabelForm() { const f = st.palForm; if (!f) return; cancelAnimationFrame(f.raf); st.palForm = null; stage.endPreview?.(); }
   function openLabelForm(key, cur) {
     const form = { key, raf: 0, ui: null };
@@ -1017,9 +1017,13 @@ export function mountLabels(stage, ctx) {
         return refusal(readLibrary(storage()).items, { name, hex: '#000000' }) === 'name' ? { text: 'You already have a filament with that name.' } : null;
       },
       onPreview: (fields) => {
-        if (!REGION[key]) return;
         cancelAnimationFrame(form.raf);
-        form.raf = requestAnimationFrame(() => { if (st.palForm !== form) return; const p = stage.palette(); stage.previewPalette({ colors: { ...(p.on ? p.colors : {}), [REGION[key]]: fieldsEntry({ ...fields, name: fields.name || 'New filament' }) }, over: p.on ? p.over : {} }); });
+        form.raf = requestAnimationFrame(() => {
+          if (st.palForm !== form) return;
+          const p = stage.palette(), draft = fieldsEntry({ ...fields, name: fields.name || 'New filament' }), on = p.on ? p.colors : {};
+          // the body and the text are Colors entries; a stripe's spool is shown through the stage's preview of a spool
+          stage.previewPalette(REGION[key] ? { colors: { ...on, [REGION[key]]: draft }, over: p.on ? p.over : {} } : { colors: on, over: p.on ? p.over : {}, spools: { [key]: draft } });
+        });
       },
       onSave: (fields, { use }) => {
         const r = addItem(storage(), fields);
