@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FILAMENT_DB } from '../js/filament-db.js';
-import { MATERIALS, lineMaterials, wordMaterial, colorMaterial, materialsIn, filterByMaterial, labelMaterials } from '../js/colors/materials.js';
+import { MATERIALS, lineMaterials, wordMaterial, colorMaterial, materialsIn, filterByMaterial, labelMaterials, lineType, brandRows, brandChips, PINNED_BRAND } from '../js/colors/materials.js';
 
 const isTpu = (b) => /TPU/.test(b.line);
 const CASE = FILAMENT_DB.filter((b) => !isTpu(b));   // what every picker but the feet's offers (colors.js: TPU for the feet alone)
@@ -92,4 +92,55 @@ test('label -> material over the catalogue: what the "In this build" row keys on
   assert.equal(by.get('Printed Solid Mystery Orange'), 'PLA');
   assert.equal(by.get('not a filament'), undefined);
   assert.equal([...by.values()].filter((m) => m === 'PETG').length, FILAMENT_DB.filter((b) => b.line === 'PETG').reduce((a, b) => a + b.colors.length, 0) + 1, 'the PETG labels: the Polymaker and Prusament lines and Elegoo’s one');
+});
+
+/* ONE ROW PER BRAND (2026-12-07): the filament list's brands, the pinned one first, their lines folded into filament types */
+test('a line reads as its type inside its brand: the trademark word goes, a plain line stays', () => {
+  assert.equal(lineType('Panchroma™ Silk PLA'), 'Silk PLA');
+  assert.equal(lineType('Panchroma™ PLA'), 'PLA');
+  assert.equal(lineType('PolyFlex™ TPU95'), 'TPU95');
+  assert.equal(lineType('PETG'), 'PETG');
+  assert.equal(lineType('Burnt Titanium PLA'), 'Burnt Titanium PLA');
+  assert.equal(lineType('rPLA'), 'rPLA');
+});
+
+test('the real catalogue as brand rows: Polymaker pinned, the rest A to Z, every colour once, types in their order', () => {
+  const CASE = FILAMENT_DB.filter((b) => !/TPU/.test(b.line)), FEET = FILAMENT_DB.filter((b) => /TPU/.test(b.line));
+  const rows = brandRows(CASE);
+  assert.equal(PINNED_BRAND, 'Polymaker');
+  assert.deepEqual(rows.map((r) => r.brand), ['Polymaker', 'Elegoo', 'ERYONE', 'Polar Filament', 'Printed Solid', 'Prusament'], 'the pinned brand, then alphabetical whatever the case of the letters');
+  const labels = rows.flatMap((r) => r.types.flatMap((t) => t.colors.map((c) => c.label)));
+  assert.equal(labels.length, CASE.reduce((n, b) => n + b.colors.length, 0), 'no colour lost or doubled');
+  assert.equal(new Set(labels).size, labels.length);
+  for (const r of rows) assert.equal(r.count, r.types.reduce((n, t) => n + t.colors.length, 0), `${r.brand}: the row's count is its colours`);
+  const types = Object.fromEntries(rows.map((r) => [r.brand, r.types.map((t) => t.type)]));
+  assert.deepEqual(types.Polymaker, ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA', 'PETG'], 'plain PLA first, its finishes, then PETG (the catalogue lists PETG third)');
+  assert.deepEqual(types.Prusament, ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend', 'PETG'], 'other PLA types after the named finishes, in the catalogue\'s order');
+  assert.deepEqual(types.Elegoo, ['PLA', 'PETG'], 'the line that sells two materials is split by each colour\'s own');
+  const elegoo = rows.find((r) => r.brand === 'Elegoo');
+  assert.deepEqual(elegoo.types.map((t) => t.colors.map((c) => c.label)), [['Elegoo PLA Black', 'Elegoo PLA Grey', 'Elegoo PLA Pink', 'Elegoo PLA Sky Blue'], ['Elegoo PETG Black']]);
+  assert.deepEqual(rows.find((r) => r.brand === 'Polymaker').materials, ['PLA', 'PETG']);
+  assert.deepEqual(rows.find((r) => r.brand === 'Polar Filament').materials, ['PLA']);
+  // the feet: TPU alone, one brand, its two hardnesses
+  assert.deepEqual(brandRows(FEET).map((r) => [r.brand, r.materials, r.types.map((t) => t.type)]), [['Polymaker', ['TPU'], ['TPU95', 'TPU90']]]);
+  // narrowed first, as the picker's chips do: a brand with nothing left has no row
+  assert.deepEqual(brandRows(filterByMaterial(CASE, 'PETG')).map((r) => [r.brand, r.types.map((t) => t.type)]), [['Polymaker', ['PETG']], ['Elegoo', ['PETG']], ['Prusament', ['PETG']]]);
+  assert.deepEqual(brandRows([]), []);
+  // a colour on a two-material line whose name says neither material is kept, under the line's own name
+  const odd = brandRows([{ brand: 'X', line: 'PLA / PETG', url: 'u', colors: [{ name: 'PLA Red', label: 'X PLA Red', hex: '#f00' }, { name: 'Mystery', label: 'X Mystery', hex: '#000' }] }]);
+  assert.deepEqual(odd[0].types.map((t) => [t.type, t.colors.map((c) => c.label)]), [['PLA', ['X PLA Red']], ['PLA / PETG', ['X Mystery']]]);
+  assert.equal(odd[0].count, 2);
+  assert.deepEqual(brandRows(CASE, 'Prusament').map((r) => r.brand)[0], 'Prusament', 'the pin is a parameter, not a habit of the sort');
+});
+
+test('a closed brand row shows six of its colours, spread over the whole range; a small brand shows what it has', () => {
+  const rows = brandRows(FILAMENT_DB.filter((b) => !/TPU/.test(b.line)));
+  const poly = rows.find((r) => r.brand === 'Polymaker'), chips = brandChips(poly);
+  assert.equal(chips.length, 6);
+  assert.equal(new Set(chips.map((c) => c.label)).size, 6, 'six different colours');
+  const typeOf = (c) => poly.types.find((t) => t.colors.includes(c)).type;
+  assert.ok(new Set(chips.map(typeOf)).size >= 3, `drawn from across its types, not its first six (${chips.map(typeOf).join(', ')})`);
+  assert.equal(brandChips(rows.find((r) => r.brand === 'ERYONE')).length, 1);
+  assert.equal(brandChips(rows.find((r) => r.brand === 'Elegoo')).length, 5);
+  assert.equal(brandChips(poly, 3).length, 3);
 });

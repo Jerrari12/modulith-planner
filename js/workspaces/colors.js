@@ -40,7 +40,7 @@ import { STYLES } from '../colors/styles.js';
 import { readOwned, writeOwned } from '../state/owned.js';
 import { STRIPE_COLOURS } from '../label-look.js';   // a stripe meaning's word (the label palette, 2026-10-28)
 import { simplify, worn as wornLook, byFilament, SUMMARY } from '../colors/simplify.js';   // `worn` is this file's palette helper
-import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial } from '../colors/materials.js';
+import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial, brandRows, brandChips } from '../colors/materials.js';
 import { finishClass, glitterClass, swatchStyle, sparkleOnScroll } from '../colors/swatch.js';   // a swatch's silk sheen, glitter specks and sparkle
 import { dE } from '../colors/colour.js';
 import { fNumbers, filamentsAtOnce, stripStep, filamentId, slotOfKey, MAX_STRIPS, STRIP_KEY, BACKER_KEY, STRIP_PALETTES } from '../chevron-mix.js';   // the Chevron strip colours (2026-11-23)
@@ -194,6 +194,7 @@ const matTags = (b) => el('span.mats', {}, materialsOf(b).map((m) => el('span.ma
 const MAT_OF = labelMaterials(FILAMENT_DB);   // label -> material: the picker's "In this build" row follows the material chip by it
 const materialOfName = (name) => (MAT_OF.has(name) ? MAT_OF.get(name) : wordMaterial(name));   // a palette can name a filament the catalogue lacks: its own words place it (Terra 01a16a51)
 const TPU_LABELS = new Set(FILAMENT_DB.filter((b) => /TPU/.test(b.line)).flatMap((b) => b.colors.map((c) => c.label)));
+const BRANDS_OPEN = (() => { try { return new URLSearchParams(location.search).get('brands') === 'open'; } catch { return false; } })();   // ?brands=open: every brand open, the list as it was before 2026-12-07
 const isFeet = (key) => String(key || '').split(':')[0] === 'Foot';
 const storage = () => { try { return localStorage; } catch { return null; } };   // a browser that blocks storage throws on the read itself
 
@@ -1074,14 +1075,46 @@ export function mountColors(stage, ctx) {
       brands.appendChild(el('div.swatches', {}, inBuild.map((c) => el('button.sw' + (active === c.name ? '.active' : '') + finishClass(c.name), { style: swatchStyle(c.name, c.hex), title: `${c.name} · already in this build`, 'aria-label': c.name, onclick: () => onPick({ label: c.name, hex: c.hex, url: c.url }) }))));
     }
     let any = inBuild.length > 0;
-    for (const brand of filterByMaterial(FILAMENT_DB.filter((b) => /TPU/.test(b.line) === tpu), mat)) {   // TPU for the feet and only for them, narrowed to the chip's material
-      const colors = q2 ? brand.colors.filter((f) => `${brand.brand} ${brand.line} ${f.label}`.toLowerCase().includes(q2)) : brand.colors;
-      if (q2 && !colors.length) continue;
+    /* THE BRANDS, ONE ROW EACH, CLOSED (2026-12-07; colors/materials.js brandRows): the pinned brand first and the rest A to
+       Z, a closed row showing six of its colours, its filament types as small headings inside it. The list was every
+       product line open at once: 216 swatches in one scroll for a case, and a customer still saw "only a couple options".
+       Closed rows put every brand on screen; "Show all colors" is the old list in one click, so nothing is further away
+       than that. The brand of the filament the part wears starts open. A search opens what it matches, as before.
+       ?brands=open starts them all open (the list as it was: the comparison arm, and the suite's default). */
+    const lines = filterByMaterial(FILAMENT_DB.filter((b) => /TPU/.test(b.line) === tpu), mat).map((b) => (q2 ? { ...b, colors: b.colors.filter((f) => `${b.brand} ${b.line} ${f.label}`.toLowerCase().includes(q2)) } : b)).filter((b) => b.colors.length);
+    const rows = brandRows(lines);
+    const wornBrand = active ? (FILAMENT_DB.find((b) => b.colors.some((c) => c.label === active)) || {}).brand : null;
+    /* the rows the visitor opened and closed are kept while the page is open, across pickers; but each picker, opened afresh,
+       shows the brand of the filament ITS part wears, whatever was closed before (Sol 01a253d0: a kept set hid the worn
+       filament of the next part). Closing it again in this opening holds. */
+    if (st.brandsOpen && wornBrand && st.brandsFor !== st.pickToken) st.brandsOpen.add(wornBrand);
+    st.brandsFor = st.pickToken;
+    const isOpen = (r) => (q2 || rows.length === 1 ? true : st.brandsOpen ? st.brandsOpen.has(r.brand) : BRANDS_OPEN || r.brand === wornBrand);   // a list of one brand (the feet's TPU) is simply open
+    const again = () => fillBrands(brands, { tpu, active, onPick, mat });
+    if (rows.length > 1 && !q2) {
+      const allOpen = rows.every(isOpen);
+      brands.appendChild(el('div.bhead.ball', {}, [
+        el('span', { text: 'Brands' }),
+        el('button.key.sm.showall', { text: allOpen ? 'Close all' : 'Show all colors', title: allOpen ? 'Close every brand' : `Open every brand: all ${rows.reduce((n, r) => n + r.count, 0)} colors in one list`, 'aria-pressed': String(allOpen), onclick: () => { st.brandsOpen = new Set(allOpen ? [] : rows.map((r) => r.brand)); again(); brands.querySelector('.showall')?.focus({ preventScroll: true }); } }),
+      ]));
+    }
+    for (const r of rows) {
       any = true;
-      const id = brand.brand + '|' + brand.line;
-      const open = q2 ? true : st.expanded ? st.expanded.has(id) : true;
-      brands.appendChild(el('button.bhead.toggle', { 'aria-expanded': String(open), onclick: () => { if (!st.expanded) st.expanded = new Set(FILAMENT_DB.map((b) => b.brand + '|' + b.line)); st.expanded[st.expanded.has(id) ? 'delete' : 'add'](id); fillBrands(brands, { tpu, active, onPick, mat }); } }, [el('span', {}, [brand.brand, el('i', { text: ` ${brand.line} · ${colors.length}` }), matTags(brand)]), el('span.chev', { text: open ? '▾' : '▸' })]));
-      if (open) brands.appendChild(el('div.swatches', {}, colors.map((f) => el('button.sw' + (active === f.label ? '.active' : '') + (f.pick ? '.pick' : '') + finishClass(f.label), { style: swatchStyle(f.label, f.hex), title: f.label + (f.pick ? (f.pickNote || ' · ★ Used by Jerrari') : ''), 'aria-label': f.label, onclick: () => onPick(f) }))));
+      const open = isOpen(r);
+      brands.appendChild(el('button.bhead.toggle.brand', { 'aria-expanded': String(open), 'data-brand': r.brand, title: `${r.brand} · ${n(r.count, 'color')}`, onclick: () => {
+        if (!st.brandsOpen) st.brandsOpen = new Set(rows.filter(isOpen).map((x) => x.brand));
+        st.brandsOpen[st.brandsOpen.has(r.brand) ? 'delete' : 'add'](r.brand); again();
+        [...brands.querySelectorAll('.bhead.brand')].find((x) => x.dataset.brand === r.brand)?.focus({ preventScroll: true });
+      } }, [
+        el('span.bname', {}, [r.brand, el('i', { text: ` · ${r.count}` }), el('span.mats', {}, r.materials.map((m) => el('span.mat.' + m.toLowerCase(), { text: m, title: m === 'TPU' ? 'TPU: flexible, for the feet' : m })))]),
+        open ? null : el('span.bchips', { 'aria-hidden': 'true' }, brandChips(r).map((f) => el('i' + finishClass(f.label).replace(/\.glitter.*$/, ''), { style: `background:${f.hex}` }))),
+        el('span.chev', { text: open ? '▾' : '▸' }),
+      ].filter(Boolean)));
+      if (!open) continue;
+      for (const ty of r.types) {
+        if (r.types.length > 1) brands.appendChild(el('div.thead', {}, [ty.type, el('i', { text: ` · ${ty.colors.length}` })]));
+        brands.appendChild(el('div.swatches', {}, ty.colors.map((f) => el('button.sw' + (active === f.label ? '.active' : '') + (f.pick ? '.pick' : '') + finishClass(f.label), { style: swatchStyle(f.label, f.hex), title: f.label + (f.pick ? (f.pickNote || ' · ★ Used by Jerrari') : ''), 'aria-label': f.label, onclick: () => onPick(f) }))));
+      }
     }
     if (!any) brands.appendChild(el('p.note', { text: 'No filaments match.' }));
     pickerSparkle.sync();

@@ -163,6 +163,10 @@ async function open(ws, { query = '', phone = false, context = null, visitor = f
      (?done=off); the room's own cases ask for it (?done=room), or open as a visitor does, with no flag at all */
   const roomy = visitor || /done=room/.test(query);
   if (!visitor && !/done=/.test(query)) query += '&done=off';
+  // the filament list's brands start closed (2026-12-07); a case about something else keeps the list it was written for, every
+  // brand open (?brands=open); the brand rows' own case, and a visitor's, open as a visitor does
+  // (before a #build= address when the case passes one: what follows the # is the address's, not the page's)
+  if (!visitor && !/brands=/.test(query)) query = query.includes('#') ? query.replace('#', '&brands=open#') : query + '&brands=open';
   // the final scene's mugs come from the build's link (done.js makeMugs); a case that does not ask for its own (?mugs=N, or
   // ?mugs=plan for the link's own) gets the room as it was composed: one mug at home, the notebook on the desk
   if (roomy && !/mugs=/.test(query)) query += '&mugs=home';
@@ -8588,6 +8592,80 @@ test('Colors: the one list puts every part under the filament it prints in; a pa
   await ctx.close();
 });
 
+/* THE FILAMENT LIST'S BRANDS (2026-12-07): one row a brand, the pinned one first and the rest A to Z, closed with six of
+   its colours on the row; the brand the part wears open; its lines as filament types inside it; "Show all colors" the
+   whole list in one click. The suite opens every other case with ?brands=open (open(), above): this one opens as a
+   visitor's browser does. */
+test('Colors: the filament list is one row a brand, Polymaker first, closed but for the brand the part wears; a row opens to its filament types, Show all colors opens every brand, a search opens what it matches, and a pick keeps the rows as they were', async () => {
+  const { ctx, page, errors } = await open('colors', { query: '&brands=default' });
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await settle(page, 800);
+  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
+  const read = () => page.evaluate(() => {
+    const B = document.querySelector('#ws-picker .brands');
+    const rows = [...B.querySelectorAll('.bhead.brand')].map((r) => ({ brand: r.dataset.brand, open: r.getAttribute('aria-expanded') === 'true', chips: r.querySelectorAll('.bchips i').length, text: r.querySelector('.bname').textContent }));
+    const kids = [...B.children];
+    const typesOf = (brand) => { const out = []; let on = false; for (const k of kids) { if (k.classList.contains('brand')) on = k.dataset.brand === brand; else if (on && k.classList.contains('thead')) out.push(k.textContent); } return out; };
+    return { rows, heads: kids.filter((k) => k.classList.contains('bhead') && !k.classList.contains('brand')).map((k) => k.firstChild.textContent), swatches: B.querySelectorAll('.swatches .sw').length - (kids[0].textContent === 'In this build' ? kids[1].children.length : 0), all: (B.querySelector('.showall') || {}).textContent || null, elegoo: typesOf('Elegoo'), polymaker: typesOf('Polymaker'), active: [...B.querySelectorAll('.sw.active')].map((s) => s.getAttribute('aria-label')) };
+  });
+  const a = await read();
+  assert.deepEqual(a.rows.map((r) => r.brand), ['Polymaker', 'Elegoo', 'ERYONE', 'Polar Filament', 'Printed Solid', 'Prusament'], 'one row a brand: the pinned one, then A to Z');
+  assert.deepEqual(a.heads, ['In this build', 'Brands'], 'In this build first, then the brands');
+  assert.deepEqual(a.rows.filter((r) => r.open).map((r) => r.brand), ['Elegoo'], 'only the brand the case wears starts open');
+  assert.ok(a.rows.filter((r) => !r.open).every((r) => r.chips >= 1 && r.chips <= 6) && a.rows.find((r) => r.brand === 'Polymaker').chips === 6, `a closed row shows up to six of its colours (${a.rows.map((r) => r.chips)})`);
+  assert.match(a.rows[0].text, /^Polymaker · \d+PLAPETG$/, 'a row says its brand, its count and its materials');
+  assert.deepEqual(a.elegoo, ['PLA · 4', 'PETG · 1'], 'the open brand\'s filament types, the two-material line split');
+  assert.equal(a.all, 'Show all colors');
+  assert.ok(a.active.includes('Elegoo PLA Black'), 'the filament the part wears is ringed');
+  // a row opens to its types
+  await page.locator('#ws-picker .bhead.brand[data-brand="Polymaker"]').click();
+  const b = await read();
+  assert.deepEqual(b.rows.filter((r) => r.open).map((r) => r.brand), ['Polymaker', 'Elegoo']);
+  assert.deepEqual(b.polymaker, ['PLA · 28', 'Silk PLA · 24', 'Translucent PLA · 9', 'Galaxy PLA · 6', 'PETG · 25']);
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.brand), 'Polymaker', 'the keyboard stays on the row that was pressed');
+  // a pick keeps the rows as they were (and the list where it was scrolled)
+  await page.locator('#ws-picker .sw[aria-label="Panchroma Blue"]').first().click();
+  await settle(page, 500);
+  const c = await read();
+  assert.deepEqual(c.rows.filter((r) => r.open).map((r) => r.brand), ['Polymaker', 'Elegoo'], 'a pick does not close or open a brand');
+  assert.ok(c.active.includes('Panchroma Blue'));
+  // Show all colors: every brand, the whole list; Close all puts them away
+  await page.locator('#ws-picker .showall').click();
+  const d = await read();
+  assert.ok(d.rows.every((r) => r.open), 'every brand open');
+  assert.equal(d.swatches, 218, 'the whole list for a case: every color that is not a TPU for the feet');
+  assert.equal(d.all, 'Close all');
+  await page.locator('#ws-picker .showall').click();
+  assert.ok((await read()).rows.every((r) => !r.open), 'Close all');
+  // a search opens what it matches and hides the rest
+  await page.locator('#ws-picker input.search').fill('galaxy');
+  await settle(page, 400);
+  const e = await read();
+  assert.deepEqual(e.rows.map((r) => [r.brand, r.open]), [['Polymaker', true], ['Prusament', true]], 'only the brands with a match, open');
+  assert.equal(e.all, null, 'no Show all while searching');
+  await page.locator('#ws-picker input.search').fill('');
+  await settle(page, 400);
+  assert.ok((await read()).rows.every((r) => !r.open), 'the rows come back as they were left');
+  // another part's list, opened afresh, shows the brand ITS filament is from, whatever was closed before (every row is closed here)
+  await page.locator('#ws-picker .x').click();
+  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Faceplate · Face$/ }) }).first().click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
+  const g = await read();
+  assert.deepEqual(g.rows.filter((r) => r.open).map((r) => r.brand), ['Printed Solid'], 'the faceplate face wears Printed Solid Mystery Orange: its brand is open, the rest as they were left');
+  assert.ok(g.active.includes('Printed Solid Mystery Orange'), 'so the worn filament is on screen, ringed');
+  // the feet: TPU alone, one brand, so it is simply open
+  await page.locator('#ws-picker .x').click();
+  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Foot$/ }) }).first().click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
+  const f = await read();
+  assert.deepEqual(f.rows.map((r) => [r.brand, r.open]), [['Polymaker', true]]);
+  assert.deepEqual(f.polymaker, ['TPU95 · 6', 'TPU90 · 4']);
+  assert.equal(f.all, null, 'one brand needs no Show all');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('Colors step 6 on the phone: Simplify is a sheet of its own; Apply closes it back to the Colors sheet with the count dropped', async () => {
   const { ctx, page, errors } = await open('colors', { phone: true });
   await page.waitForSelector('#ws-colors .simplify', { timeout: 30_000 });
@@ -9810,12 +9888,13 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   const TPU_BLACK = 'Polymaker PolyFlex TPU95 Black';
   const feet = () => page.evaluate(() => (window.__GEN2_VIEWER__.palette().colors.Foot || {}).name);
   assert.equal(await feet(), TPU_BLACK, 'the boot preset dresses the feet in TPU95 Black');
-  const heads = () => page.evaluate(() => [...document.querySelectorAll('#ws-picker .bhead.toggle')].map((h) => [h.querySelector('i').textContent.trim().split(' ·')[0], [...h.querySelectorAll('.mat')].map((m) => m.textContent)]));
+  // the brand rows (2026-12-07): [brand, its material tags, its filament types (none listed when it has one)]
+  const heads = () => page.evaluate(() => { const out = []; for (const k of document.querySelector('#ws-picker .brands').children) { if (k.classList.contains('brand')) out.push([k.dataset.brand, [...k.querySelectorAll('.mat')].map((m) => m.textContent), []]); else if (k.classList.contains('thead') && out.length) out[out.length - 1][2].push(k.firstChild.textContent); } return out; });
   // a case picker: a tag on every line, no TPU anywhere
   await page.locator('#ws-colors .crow').first().click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const caseHeads = await heads();
-  assert.deepEqual(caseHeads, [['Panchroma™ PLA', ['PLA']], ['Panchroma™ Silk PLA', ['PLA']], ['PETG', ['PETG']], ['Panchroma™ Translucent PLA', ['PLA']], ['Panchroma™ Galaxy PLA', ['PLA']], ['PLA / PETG', ['PLA', 'PETG']], ['PLA', ['PLA']], ['Burnt Titanium PLA', ['PLA']], ['PLA', ['PLA']], ['Galaxy PLA', ['PLA']], ['rPLA', ['PLA']], ['PLA', ['PLA']], ['PLA Blend', ['PLA']], ['PETG', ['PETG']]], 'every line but TPU, each tagged (the last PLA is Polar Filament, 2026-10-26; then Prusament Galaxy, 2026-11-01, and Prusament rPLA, PLA, PLA Blend and PETG, 2026-11-23)');
+  assert.deepEqual(caseHeads, [['Polymaker', ['PLA', 'PETG'], ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA', 'PETG']], ['Elegoo', ['PLA', 'PETG'], ['PLA', 'PETG']], ['ERYONE', ['PLA'], []], ['Polar Filament', ['PLA'], []], ['Printed Solid', ['PLA'], []], ['Prusament', ['PLA', 'PETG'], ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend', 'PETG']]], 'every brand but its TPU, each tagged with its materials, its lines as filament types (one row a brand since 2026-12-07)');
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .sw')].filter((e) => / TPU/.test(e.getAttribute('aria-label') || '')).length), 0, 'no TPU swatch for the case');
   // THE MATERIAL CHIPS (Joey, 2026-10-23: "a way to filter by material type when applicable"): a case's lines sell PLA and
   // PETG, so a row of All · PLA · PETG stands above the list, All pressed, 8 px between the chips (the planner's floor)
@@ -9828,7 +9907,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   // PETG narrows the list: the two lines that sell it (Elegoo down to its PETG colour), In this build down to its PETG, the chip pressed
   await page.locator('#ws-picker .mrow .mchip', { hasText: /^PETG$/ }).click();
   assert.deepEqual(await chips(), [['All', 'false'], ['PLA', 'false'], ['PETG', 'true']], 'PETG pressed, All released');
-  assert.deepEqual(await heads(), [['PETG', ['PETG']], ['PLA / PETG', ['PLA', 'PETG']], ['PETG', ['PETG']]], 'PETG: the three lines that sell it (Polymaker, Elegoo, Prusament since 2026-11-23), the others gone');
+  assert.deepEqual(await heads(), [['Polymaker', ['PETG'], []], ['Elegoo', ['PETG'], []], ['Prusament', ['PETG'], []]], 'PETG: the three brands that sell it, each down to its PETG, the others gone');
   const petg = await swLabels();
   assert.ok(petg.length > 0 && petg.length < allCount && petg.every((l) => /PETG/.test(l)), `every swatch left is PETG, In this build included (${petg.length} of ${allCount}): ${petg}`);
   const elegoo = petg.filter((l) => /^Elegoo/.test(l));
@@ -9848,7 +9927,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   await page.locator('#ws-picker .mrow .mchip', { hasText: /^PLA$/ }).focus();
   await page.keyboard.press('Space');
   assert.deepEqual(await page.evaluate(() => [document.activeElement.textContent.trim(), document.activeElement.getAttribute('aria-pressed')]), ['PLA', 'true'], 'Space presses the focused chip and keeps the focus on it');
-  assert.deepEqual(await heads(), [['Panchroma™ PLA', ['PLA']], ['Panchroma™ Silk PLA', ['PLA']], ['Panchroma™ Translucent PLA', ['PLA']], ['Panchroma™ Galaxy PLA', ['PLA']], ['PLA / PETG', ['PLA', 'PETG']], ['PLA', ['PLA']], ['Burnt Titanium PLA', ['PLA']], ['PLA', ['PLA']], ['Galaxy PLA', ['PLA']], ['rPLA', ['PLA']], ['PLA', ['PLA']], ['PLA Blend', ['PLA']]], 'PLA: every line but the PETG ones (the last PLA is Polar Filament, 2026-10-26; then Prusament Galaxy, 2026-11-01, and Prusament rPLA, PLA and PLA Blend, 2026-11-23)');
+  assert.deepEqual(await heads(), [['Polymaker', ['PLA'], ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA']], ['Elegoo', ['PLA'], []], ['ERYONE', ['PLA'], []], ['Polar Filament', ['PLA'], []], ['Printed Solid', ['PLA'], []], ['Prusament', ['PLA'], ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend']]], 'PLA: every brand down to its PLA types, the PETG gone');
   // a shared or uploaded palette can name a filament the catalogue does not know: its own words place it under a chip (Terra 01a16a51)
   await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const p = v.palette(); v.setPalette({ on: true, colors: { ...p.colors, Accent: { name: 'PETG Blue (custom)', hex: '#2f66b8' } }, over: p.over || {} }); });
   await page.locator('#ws-colors .crow').first().click();   // the case picker opened again: it reads the palette afresh and starts at All
@@ -9863,7 +9942,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   // PETG chip did not follow (a sticky chip would narrow the TPU lines to nothing: the 11 swatches prove the reset)
   await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Foot$/ }) }).first().click();
   await page.waitForFunction(() => /only TPU is listed/.test(document.getElementById('ws-picker')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('the feet picker did not open with its note'));
-  assert.deepEqual(await heads(), [['PolyFlex™ TPU95', ['TPU']], ['PolyFlex™ TPU90', ['TPU']]]);
+  assert.deepEqual(await heads(), [['Polymaker', ['TPU'], ['TPU95', 'TPU90']]]);
   assert.equal(await page.locator('#ws-picker .mrow').count(), 0, 'the feet offer TPU alone: no material row');
   const sws = await page.evaluate(() => [...document.querySelectorAll('#ws-picker .brands .sw')].map((e) => e.getAttribute('aria-label')));
   assert.ok(sws.length === 11 && sws.every((n) => / TPU9/.test(n)), `only TPU swatches (In this build + 10): ${sws}`);
@@ -10620,7 +10699,13 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
   await page.locator('#ws-colors .crow').first().click();
   await page.waitForSelector('#ws-picker .brands .sw');
   const top = () => page.evaluate(() => document.querySelector('#ws-picker .brands').scrollTop);
-  await page.evaluate(() => { const b = document.querySelector('#ws-picker .brands'); b.scrollTop = Math.min(900, b.scrollHeight - b.clientHeight - 10); });
+  // well down the list, and on a stretch that has a whole swatch in view: at 900 the brand rows (2026-12-07) put the window on
+  // a run of headings around the one-color brand, with a single swatch in it or none
+  await page.evaluate(() => {
+    const b = document.querySelector('#ws-picker .brands'); b.scrollTop = Math.min(900, b.scrollHeight - b.clientHeight - 10);
+    const whole = () => { const r = b.getBoundingClientRect(); return [...b.querySelectorAll('.sw')].filter((x) => { const q = x.getBoundingClientRect(); return q.top > r.top + 20 && q.bottom < r.bottom - 20; }).length; };
+    for (let i = 0; i < 200 && whole() < 1 && b.scrollTop + b.clientHeight < b.scrollHeight - 10; i++) b.scrollTop += 6;
+  });
   const before = await top();
   assert.ok(before > 200, `the list scrolled (${before})`);
   // a swatch in view, picked: the build changes and the list stays

@@ -38,3 +38,55 @@ export function filterByMaterial(groups, material) {
 
 /** label -> material over a whole catalogue: the "In this build" row's colours carry a label and no line. */
 export const labelMaterials = (db) => new Map(db.flatMap((b) => b.colors.map((c) => [c.label, colorMaterial(b.line, c)])));
+
+/* ONE ROW PER BRAND (Joey, 2026-12-07: "one brand row and then maybe sub categories based on filament type"; "I think
+   Polymaker would be a good brand to pin"). The filament list was one header per product line: fourteen for a case, seven
+   of them Polymaker's, and it grows by a row with every line added. Here the lines fold into their brand, and inside a
+   brand they are its filament TYPES: a line's own name with the brand's trademark word off ("Panchroma™ Silk PLA" is
+   "Silk PLA", "PolyFlex™ TPU95" is "TPU95"), and a line that sells two materials (Elegoo "PLA / PETG") is split by each
+   colour's own material. Pure and DOM-free: colors.js draws it, test/materials.test.mjs holds it. */
+
+/** A line's type heading: its name without a trademarked family word. */
+export const lineType = (line) => String(line).replace(/\S+™\s*/g, '').trim() || String(line);
+
+/* types inside a brand: plain PLA, then the PLA finishes in the order the catalog's biggest brand lists them, then any
+   other PLA, then PETG, then TPU; equal ranks keep the catalog's order */
+const TYPE_ORDER = ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA'];
+const typeRank = (t) => { const i = TYPE_ORDER.indexOf(t); return i >= 0 ? i : /TPU/.test(t) ? 300 : /PETG/.test(t) ? 200 : 100; };
+
+/** The brand pinned first (Joey's one direct affiliation, and well regarded); every other brand follows alphabetically. */
+export const PINNED_BRAND = 'Polymaker';
+
+/**
+ * Line groups ({ brand, line, url, colors }, as filterByMaterial returns them) folded into brand rows:
+ * [{ brand, count, materials, types: [{ type, colors, materials, url }] }], the pinned brand first, the rest A to Z.
+ * A type that two lines of one brand share (none today) is one heading with both lines' colours.
+ */
+export function brandRows(groups, pinned = PINNED_BRAND) {
+  const byBrand = new Map();
+  for (const g of groups) {
+    if (!byBrand.has(g.brand)) byBrand.set(g.brand, new Map());
+    const types = byBrand.get(g.brand);
+    const ms = lineMaterials(g.line);
+    // a two-material line is split by each colour's own material; a colour whose name says neither stays, under the line's own
+    // name, never dropped (Sol 01a253d0; none today: the catalogue test holds every colour to a material)
+    const parts = ms.length > 1 ? [...ms.map((m) => [m, g.colors.filter((c) => colorMaterial(g.line, c) === m), [m]]), [lineType(g.line), g.colors.filter((c) => !ms.includes(colorMaterial(g.line, c))), ms]] : [[lineType(g.line), g.colors, ms]];
+    for (const [type, colors, mats] of parts) {
+      if (!colors.length) continue;
+      if (!types.has(type)) types.set(type, { type, colors: [], materials: mats, url: g.url });
+      types.get(type).colors.push(...colors);
+    }
+  }
+  const rows = [...byBrand].map(([brand, types]) => {
+    const list = [...types.values()].map((t, i) => [t, i]).sort((a, b) => typeRank(a[0].type) - typeRank(b[0].type) || a[1] - b[1]).map(([t]) => t);
+    return { brand, count: list.reduce((n, t) => n + t.colors.length, 0), materials: MATERIALS.filter((m) => list.some((t) => t.materials.includes(m))), types: list };
+  }).filter((r) => r.count);
+  return rows.sort((a, b) => (b.brand === pinned) - (a.brand === pinned) || a.brand.localeCompare(b.brand, 'en', { sensitivity: 'base' }));
+}
+
+/** A closed brand row's chips: up to `n` of its colours, spread across the whole range, not its first few. */
+export function brandChips(row, n = 6) {
+  const all = row.types.flatMap((t) => t.colors);
+  if (all.length <= n) return all;
+  return Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)]);
+}
