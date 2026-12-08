@@ -3782,6 +3782,13 @@ const PLATE_POSE = {
      back on the plate lays the back cover's rear-facing surface down. */
   shelfInsert: [180, 0, 0],
   shelfLip: [180, 0, 0],
+  /* Joey, 2026-12-08 ("yes confirmed, turn on the print views"), the Glass Top Coffee Station Kit's two printed parts,
+     measured first against their release STLs (vault measurements.md, the faces at the bottom and top planes): the K-cup
+     Insert's STL lies deck down, the reverse of the installed part (2W: 15,781 mm2 down, 92 mm2 of leg tips up; installed
+     92 down, 15,781 up), so it flips like the shelf insert; the Glass Top Cover's STL lies as installed (4W: 9,610 down,
+     10,477 up in both). */
+  insert: [180, 0, 0],
+  coverGlass: [],
   backCover: [-90, 0, 0],
   /* Joey, 2026-08-31, the LAST family: "the side that faces back that makes
      contact with the wall, that back side prints face down on the bed for
@@ -3970,6 +3977,8 @@ export function plateRotForType(type, faceStyle, handleStyle, doorStyle) {
     : type === 'CaseExtender' ? 'caseExtender'
     : type === 'ShelfInsert' ? 'shelfInsert'
     : type === 'ShelfLip' ? 'shelfLip'
+    : type === 'Insert' ? 'insert'
+    : type === 'CoverGlass' ? 'coverGlass'
     : type === 'BackCover' ? 'backCover'
     : type === 'Bracket' ? 'bracket'
     : type === 'Accent' ? 'accent'

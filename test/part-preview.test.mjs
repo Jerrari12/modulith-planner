@@ -454,16 +454,15 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // The cabinet knobs joined them on 2026-11-24 (3D only): the knowledge pack has no print pose for them. The hinges
   // and latches joined them the same day and left on 2026-11-25, printed as their release STLs lay them out; the knobs
   // left on 2026-11-27, on their side as their release STLs lie (Joey).
-  // The Glass Top Coffee Station Kit's K-cup Inserts and Glass Top Covers joined them on 2026-12-07 (3D only): their
-  // release STLs slice as they lie (vault measurements.md), but no GLB-to-STL print pose is measured for them yet.
+  // The Glass Top Coffee Station Kit's K-cup Inserts and Glass Top Covers joined them on 2026-12-07 (3D only) and left on
+  // 2026-12-08, the insert deck down and the cover as installed, as their release STLs lie (Joey confirmed).
   const caps = [...resolved.values()].filter(r => !r.fail);
   assert.deepEqual(
     [...resolved].filter(([, r]) => !r.fail && !r.part.platePreview).map(([s]) => s).sort(),
-    ['240-glass-top-cover-2w', '240-glass-top-cover-4w', '240-k-cup-insert-2w', '240-k-cup-insert-4w',
-     'blockbar-handle-a', 'blockbar-handle-c', 'blockbar-handle-d',
+    ['blockbar-handle-a', 'blockbar-handle-c', 'blockbar-handle-d',
      'blockbar-handle-e', 'blockbar-handle-f',
      'crystal-handle-a', 'crystal-handle-b-wide'],
-    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles, and the coffee kit parts');
+    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles');
   // full census: 94 cases + 94 classic + 94 decor + 60 Gridfinity decor + 90
   // faceplates + 4 hardware + 24 covers + 20 foot rails + 24 under-table rails
   // + 22 case extenders + 22 shelf inserts + 4 shelf lips + 18 back covers + 3
@@ -473,7 +472,8 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // + 2 hinges and 2 latches (their release STLs' layout; 2026-11-25)
   // + 2 knobs (on their side, as their release STLs lie; 2026-11-27)
   // + 22 Classic Open Bin drawers (floor-down as exported, the standard Classic drawer's pose; 2026-12-04)
-  assert.equal(caps.filter(r => r.part.platePreview).length, 738, 'plate-capable slug count');
+  // + 2 K-cup Inserts (deck down) and 2 Glass Top Covers (as installed), as their release STLs lie (2026-12-08)
+  assert.equal(caps.filter(r => r.part.platePreview).length, 742, 'plate-capable slug count');
 
   // sweep EVERY plate-capable slug's plate boot (not just samples): the bare
   // print JOB (one body, or every member of a handed set), rotations matching
@@ -487,6 +487,7 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
       : /-cover-upper-/.test(s) ? [180, 0, 0]
       : /-under-table-rail-/.test(s) ? [180, 0, 0]
       : /-shelf-insert-|^shelf-lip-/.test(s) ? [180, 0, 0]
+      : /-k-cup-insert-/.test(s) ? [180, 0, 0]   // deck down, as its release STL lies (Joey, 2026-12-08); the Glass Top Cover prints as authored
       : /^faceplate-back-cover-|^wall-mount-bracket-/.test(s) ? [-90, 0, 0]
       : s === 'deco-handle' ? [180, 0, 0]
       : s === 'blockbar-handle-b' ? [90, 0, 0]

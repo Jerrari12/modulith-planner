@@ -3008,19 +3008,19 @@
     },
     "240-k-cup-insert-2w": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     },
     "240-k-cup-insert-4w": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     },
     "240-glass-top-cover-2w": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     },
     "240-glass-top-cover-4w": {
       "preview": true,
-      "platePreview": false
+      "platePreview": true
     }
   }
 }

@@ -6651,27 +6651,27 @@
     "collection": "240",
     "type": "Insert",
     "label": "K-cup Insert 240-2W",
-    "platePreview": false
+    "platePreview": true
   },
   "240-k-cup-insert-4w": {
     "node": "KCupInsert_240-4W",
     "collection": "240",
     "type": "Insert",
     "label": "K-cup Insert 240-4W",
-    "platePreview": false
+    "platePreview": true
   },
   "240-glass-top-cover-2w": {
     "node": "GlassTopCover_240-2W",
     "collection": "240",
     "type": "CoverGlass",
     "label": "Glass Top Cover 240-2W",
-    "platePreview": false
+    "platePreview": true
   },
   "240-glass-top-cover-4w": {
     "node": "GlassTopCover_240-4W",
     "collection": "240",
     "type": "CoverGlass",
     "label": "Glass Top Cover 240-4W",
-    "platePreview": false
+    "platePreview": true
   }
 }
