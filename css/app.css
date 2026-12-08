@@ -2063,7 +2063,7 @@ body.pd-dragging { cursor: grabbing; user-select: none; -webkit-user-select: non
 :is(#ws-picker, #ws-labels) .cform .cother { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: end; gap: 8px; }
 :is(#ws-picker, #ws-labels) .cform .cother .cf { padding-bottom: 4px; }
 :is(#ws-picker, #ws-labels) .cform .fdot { width: 10px; height: 10px; border-radius: 999px; border: 1px solid rgba(128,128,128,.5); }
-:is(#ws-picker, #ws-labels) .cform .fdot.gold { background: #ffd27a; } :is(#ws-picker, #ws-labels) .cform .fdot.silver { background: #dfe6f5; } :is(#ws-picker, #ws-labels) .cform .fdot.white { background: #ffffff; }
+:is(#ws-picker, #ws-labels) .cform .fdot.gold { background: #ffd27a; } :is(#ws-picker, #ws-labels) .cform .fdot.silver { background: #eef1f7; }
 :is(#ws-picker, #ws-labels) .cform .cfoot { gap: 8px; }
 :is(#ws-picker, #ws-labels) .cform .csave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 :is(#ws-picker, #ws-labels) .cform .key.primary { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--orange); background: var(--orange); color: #111; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

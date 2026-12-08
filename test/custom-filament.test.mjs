@@ -104,11 +104,10 @@ test('the model\'s spec: silk, glitter, and both together; with no finish handed
 });
 
 test('the flake\'s tint: white is the common one, gold shares Galaxy Green\'s program, a free color is normalised and in steps of 1/8', () => {
+  assert.equal(flakeTint('silver'), null, 'silver is the common near-white: the catalog\'s own glitter program, nothing new compiled');
   assert.equal(flakeTint('white'), null);
   assert.equal(flakeTint(null), null);
   assert.equal(flakeTint('gold'), glitterTintOf('Prusament Galaxy Green'));
-  assert.match(flakeTint('silver'), /^vec3\( \d\.\d{3}, \d\.\d{3}, \d\.\d{3} \)$/);
-  assert.notEqual(flakeTint('silver'), null);
   assert.deepEqual(flakeRgb('#ff0000'), [1, 0, 0]);
   assert.deepEqual(flakeRgb('#000000'), [0.125, 0.125, 0.125]);
   assert.deepEqual(flakeRgb('#050505'), [0.125, 0.125, 0.125], 'near-black cannot be normalised');
@@ -121,7 +120,7 @@ test('the flake\'s tint: white is the common one, gold shares Galaxy Green\'s pr
     seen.add(flakeTint(hex));
   }
   assert.ok(seen.size <= 9 * 9 * 3, `the free color made ${seen.size} programs`);
-  assert.equal(flakeCss('gold'), '#ffd27a'); assert.equal(flakeCss('#3366cc'), '#3366cc'); assert.equal(flakeCss(null), null); assert.equal(flakeCss('red;x'), null);
+  assert.equal(flakeCss('gold'), '#ffd27a'); assert.equal(flakeCss('silver'), '#eef1f7'); assert.equal(flakeCss('#3366cc'), '#3366cc'); assert.equal(flakeCss(null), null); assert.equal(flakeCss('red;x'), null);
 });
 
 test('finishKey and sameFilament tell two filaments of one name apart', () => {
@@ -165,4 +164,21 @@ test('a Chevron strip palette hands each color\'s entry on, so a strip can wear 
   assert.deepEqual(p.fils, [mine, plain]);
   assert.deepEqual(p.names, ['Mine', 'Elegoo PLA Black']);
   assert.deepEqual(stripPalette([null, plain], { hex: '#888888' }).fils, [{ hex: '#888888' }, plain]);
+});
+
+test('Silver and White are one: "white" is read as silver wherever it arrives, and the words on offer are Silver and Gold', async () => {
+  const { FLAKE_WORDS } = await import('../js/colors/custom-filament.js');
+  assert.deepEqual([...FLAKE_WORDS], ['silver', 'gold']);
+  assert.deepEqual(cleanCustom({ v: 1, flake: 'white' }), { v: 1, material: 'PLA', sheen: 'none', flake: 'silver' });
+  assert.deepEqual(cleanCustom({ v: 1, flake: 'silver' }), { v: 1, material: 'PLA', sheen: 'none', flake: 'silver' });
+  // a link or a file from the first day, and a saved stripe spool: every cleaner gives silver
+  const old = { name: 'Frost', hex: '#102030', custom: { v: 1, material: 'PLA', sheen: 'none', flake: 'white' } };
+  assert.equal(cleanFilament(old).custom.flake, 'silver');
+  assert.equal(cleanSpool(old).custom.flake, 'silver');
+  assert.equal(cleanDefaults({ v: 1, body: old }).body.custom.flake, 'silver');
+  assert.deepEqual(finishOf(old), { silk: false, glitter: true, flake: 'silver' });
+  assert.equal(sameFilament(old, { ...old, custom: { ...old.custom, flake: 'silver' } }), true, 'the two spellings are one filament');
+  assert.equal(finishKey(old), 'gsilver');
+  // the names of built-in properties are not flake words
+  for (const bad of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) assert.equal('flake' in cleanCustom({ v: 1, flake: bad }), false, bad);
 });

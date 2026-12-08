@@ -4,6 +4,11 @@
      { name: 'Sunlu Silk Copper', hex: '#b8733a', custom: { v: 1, material: 'PLA', sheen: 'silk' } }
      { name: 'Galaxy Night',      hex: '#1b1d2a', custom: { v: 1, material: 'PLA', sheen: 'none', flake: 'gold' } }
 
+   `flake` is 'silver', 'gold' or a '#rrggbb' of the visitor's own. SILVER AND WHITE ARE ONE (Joey, 2026-12-08: "merge into
+   silver"): on the model the two looked the same, because a flake's tint is brightened to full and two near-whites differ
+   only by a faint hue. 'white', which the first day's form offered, is read as 'silver' wherever it arrives (a saved list,
+   a link, a file), so nothing saved then opens differently.
+
    TWO INDEPENDENT FIELDS, NOT ONE FINISH WORD: `sheen` says silk or not, a `flake` being present says glitter, so a silk
    filament with glitter is both and needs no new format.
 
@@ -16,7 +21,8 @@
 import { FILAMENT_DB, finishOfLabel } from '../filament-db.js';
 
 export const CUSTOM_MATERIALS = Object.freeze(['PLA', 'PETG', 'TPU', 'ASA', 'ABS', 'Other']);
-export const FLAKE_WORDS = Object.freeze(['white', 'silver', 'gold']);
+export const FLAKE_WORDS = Object.freeze(['silver', 'gold']);
+const FLAKE_ALIAS = Object.freeze({ white: 'silver' });   // the first day's "White": the same flakes
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
 const plain = (v) => Object.prototype.toString.call(v) === '[object Object]';
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -32,7 +38,8 @@ export function cleanCustom(c) {
   if (!plain(c) || !own(c, 'v') || c.v !== 1) return null;
   const material = own(c, 'material') && CUSTOM_MATERIALS.includes(c.material) ? c.material : 'PLA';
   const out = { v: 1, material, sheen: own(c, 'sheen') && c.sheen === 'silk' ? 'silk' : 'none' };
-  const fl = own(c, 'flake') ? c.flake : null;
+  const raw = own(c, 'flake') ? c.flake : null;
+  const fl = typeof raw === 'string' && own(FLAKE_ALIAS, raw) ? FLAKE_ALIAS[raw] : raw;
   if (typeof fl === 'string') {
     if (FLAKE_WORDS.includes(fl)) out.flake = fl;
     else if (HEX6.test(fl)) out.flake = fl.toLowerCase();
@@ -93,14 +100,14 @@ export function sameFilament(a, b) {
    program per distinct tint. So the free color is QUANTISED to steps of 1/8 - near-equal picks share a program and the
    number of programs is bounded - after being normalised so its brightest channel is 1 (a tint colors the glint, it
    does not dim it). Black and near-black cannot be normalised; they are the darkest tint, dim flakes.
-   White is the common near-white (no define). Gold is Galaxy Green's, to the digit, so the two share a program.
-   Silver is a cool near-white, a value chosen by eye like the rest of glitter.js. */
-const TINTS = Object.freeze({ silver: [0.9, 0.93, 1], gold: [1, 0.78, 0.38] });
+   Silver is the common near-white: no define, so it shares the catalog's own glitter program and compiles nothing new.
+   Gold is Galaxy Green's, to the digit, so the two share a program. */
+const TINTS = Object.freeze({ gold: [1, 0.78, 0.38] });
 const glsl = (t) => `vec3( ${t.map((n) => n.toFixed(3)).join(', ')} )`;
 const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 /** The flake's tint as three numbers in linear light, or null for the common near-white. */
 export function flakeRgb(flake) {
-  if (!flake || flake === 'white') return null;
+  if (!flake || flake === 'silver' || flake === 'white') return null;
   if (TINTS[flake]) return TINTS[flake];
   if (typeof flake !== 'string' || !HEX6.test(flake)) return null;
   const lin = [1, 3, 5].map((i) => toLinear(parseInt(flake.slice(i, i + 2), 16) / 255));
@@ -112,5 +119,5 @@ export function flakeRgb(flake) {
 export const flakeTint = (flake) => { const t = flakeRgb(flake); return t ? glsl(t) : null; };
 
 /** The flake's color for a swatch's specks, as CSS: the word's own, the free color as it is, null for none. */
-const FLAKE_CSS = Object.freeze({ white: '#ffffff', silver: '#dfe6f5', gold: '#ffd27a' });
+const FLAKE_CSS = Object.freeze({ silver: '#eef1f7', white: '#eef1f7', gold: '#ffd27a' });
 export const flakeCss = (flake) => (!flake ? null : FLAKE_CSS[flake] || (HEX6.test(String(flake)) ? flake : null));

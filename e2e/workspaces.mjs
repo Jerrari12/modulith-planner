@@ -11618,6 +11618,8 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   await page.locator('#ws-picker .ctick input').nth(1).check();
   assert.equal(await page.evaluate(() => document.querySelector('#ws-picker .cflakebox').hidden), false);
   assert.equal(await page.evaluate(() => document.querySelector('#ws-picker .cflake [aria-pressed="true"]').dataset.flake), 'gold');
+  // Silver and White are one choice (Joey, 2026-12-08): they looked the same on the model
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .cflake .mchip')].map((b) => b.textContent)), ['Gold', 'Silver', 'Other']);
   // Escape is the form's Back, from a field too: the list returns, the preview ends, nothing was saved
   await page.locator('#ws-picker .cname').focus(); await page.keyboard.press('Escape');
   await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 });
@@ -11794,6 +11796,24 @@ test('Colors: My filaments - the backup reminder, Download, and an Upload that s
     { id: 'aaaaaaaa01', name: 'Galaxy Night', hex: '#1b1d2a', material: 'PETG', sheen: 'none', flake: 'gold', t: 2 },
     { id: 'aaaaaaaa02', name: 'eSun Blue', hex: '#2e8fdc', material: 'PLA', sheen: 'none', t: 1 }] };
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  /* the first day's form offered White flakes beside Silver; the two are one since (Joey, 2026-12-08). A list saved then, in a
+     browser of its own here, opens with that filament in Silver: its form presses Silver, and what Download writes says silver */
+  { const c0 = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+    await c0.addInitScript(() => { if (!localStorage.getItem('gen2-my-filaments')) localStorage.setItem('gen2-my-filaments', JSON.stringify({ v: 1, rev: 1, exportedRev: 1, dismissedRev: 0, items: [{ id: 'eeeeeeee01', name: 'Frost', hex: '#102030', material: 'PLA', sheen: 'none', flake: 'white', t: 1 }] })); });
+    const o = await open('colors', { context: c0, query: '&brands=default' });
+    await o.page.locator('#ws-colors .crow').filter({ has: o.page.locator('b', { hasText: /^Case$/ }) }).first().click();
+    await o.page.waitForSelector('#ws-picker .mine .sw', { timeout: 15_000 });
+    assert.equal(await o.page.evaluate(() => document.querySelector('#ws-picker .mine .sw').style.getPropertyValue('--flake')), '#eef1f7', 'its specks are silver');
+    await o.page.locator('#ws-picker .minemore').click({ force: true });
+    await o.page.locator('#ws-picker .minemenu .key', { hasText: 'Edit' }).click();
+    await o.page.waitForSelector('#ws-picker .cform', { timeout: 15_000 });
+    assert.deepEqual(await o.page.evaluate(() => { const f = document.querySelector('#ws-picker .cform'); return { glitter: f.querySelectorAll('.cticks input')[1].checked, pressed: f.querySelector('.cflake [aria-pressed="true"]').textContent, other: f.querySelector('.cother').hidden }; }), { glitter: true, pressed: 'Silver', other: true });
+    await o.page.locator('#ws-picker .cform .back').click();
+    const [d0] = await Promise.all([o.page.waitForEvent('download'), o.page.locator('#ws-picker .minedl').click()]);
+    const { readFileSync: rf } = await import('node:fs');
+    assert.deepEqual(JSON.parse(rf(await d0.path(), 'utf8')).items, [{ name: 'Frost', hex: '#102030', material: 'PLA', sheen: 'none', flake: 'silver' }]);
+    assert.deepEqual(clean(o.errors), []);
+    await c0.close(); }
   await ctx.addInitScript((v) => { if (!localStorage.getItem('gen2-my-filaments')) localStorage.setItem('gen2-my-filaments', v); }, JSON.stringify(START));
   const { page, errors } = await open('colors', { context: ctx, query: '&brands=default' });
   const lib = () => page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')));

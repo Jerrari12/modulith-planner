@@ -25,19 +25,20 @@ import { CUSTOM_MATERIALS, FLAKE_WORDS } from '../colors/custom-filament.js';
 import { finishClass, swatchStyle } from '../colors/swatch.js';
 
 export const NAME_SHOWN = 40;   // what fits the lists; the cleaners' cap of 80 is the hard one
-const FLAKE_LABEL = { gold: 'Gold', silver: 'Silver', white: 'White' };
-const FLAKE_ORDER = ['gold', 'silver', 'white'];
+const FLAKE_LABEL = { gold: 'Gold', silver: 'Silver' };
+const FLAKE_ORDER = ['gold', 'silver'];   // Silver and White are one choice (Joey, 2026-12-08): they looked the same on the model
 
 export function filamentForm(opts) {
   const { title, initial = {}, feet = false, useLabel = null, editing = false, also = 0, problem = () => null, word = null, icon = null, onPreview = () => {}, onSave = () => null, onBack = () => {} } = opts;
-  const freeFlake = initial.flake && !FLAKE_WORDS.includes(initial.flake) ? initial.flake : null;
+  const flake0 = initial.flake === 'white' ? 'silver' : initial.flake;   // the first day's "White" (the cleaners read it as silver too)
+  const freeFlake = flake0 && !FLAKE_WORDS.includes(flake0) ? flake0 : null;
   const f = {
     name: initial.name || '',
     hex: parseHex(initial.hex) || '#2e8fdc',
     material: feet ? 'TPU' : CUSTOM_MATERIALS.includes(initial.material) ? initial.material : 'PLA',
     silk: initial.sheen === 'silk',
     glitter: !!initial.flake,
-    flake: freeFlake ? 'other' : FLAKE_WORDS.includes(initial.flake) ? initial.flake : 'gold',
+    flake: freeFlake ? 'other' : FLAKE_WORDS.includes(flake0) ? flake0 : 'gold',
     flakeHex: freeFlake || '#33cc66',
   };
   let alsoOn = also > 0;

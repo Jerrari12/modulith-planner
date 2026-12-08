@@ -254,3 +254,10 @@ test('the Upload line counts what was written, when the list changed between the
   assert.deepEqual([r.added, r.left], [1, 1]);
   assert.deepEqual(readLibrary(s).last, { kind: 'upload', name: '', added: 1, replaced: 0 });
 });
+
+test('a filament saved with the first day\'s "white" flakes opens as silver, and a file that says white matches one that says silver', () => {
+  const s = mem({ [MY_KEY]: JSON.stringify({ v: 1, rev: 1, items: [{ id: 'dddddddd01', name: 'Frost', hex: '#102030', material: 'PLA', sheen: 'none', flake: 'white', t: 1 }] }) });
+  assert.equal(readLibrary(s).items[0].flake, 'silver');
+  const plan = planImport(readLibrary(s), JSON.stringify({ modulith: 'filaments', v: 1, items: [{ name: 'Frost', hex: '#102030', material: 'PLA', sheen: 'none', flake: 'white' }] }));
+  assert.deepEqual([plan.same, plan.differs.length, plan.fresh.length], [1, 0, 0]);
+});
