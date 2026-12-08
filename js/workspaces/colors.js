@@ -1062,14 +1062,13 @@ export function mountColors(stage, ctx) {
     const brands = el('div.brands');
     picker.appendChild(brands);
     /* for the form: the color to start from, the button's words, and the look with a draft on what this picker changes */
+    const pr = plateRow(key);   // the finish this part prints on: the list's last row, scrolling with it
     const unitScope = st.scope === 'unit' && uid != null;
     const ownForm = { hex: stage.activeHex ? stage.activeHex(key) : null, perMove: !unitScope,
       useLabel: unitScope ? `Save and use on this ${unitWord()}` : `Save and use on all ${typePlural(key)}`,
       draft: (entry) => { const p = pal(); return unitScope ? { colors: p.on ? p.colors : {}, over: { ...(p.on ? p.over : {}), [uid]: { ...((p.on && p.over[uid]) || {}), [key]: entry } } } : { colors: { ...(p.on ? p.colors : {}), [key]: entry }, over: p.on ? p.over : {} }; } };
-    const renderBrands = () => fillBrands(brands, { tpu: isFeet(key), active: w ? w.name : null, onPick: (f) => pick(key, f), mat: st.mat, own: ownForm });
+    const renderBrands = () => fillBrands(brands, { tpu: isFeet(key), active: w ? w.name : null, onPick: (f) => pick(key, f), mat: st.mat, own: ownForm, tail: pr });
     renderBrands();
-    const pr = plateRow(key);
-    if (pr) picker.appendChild(pr);
     const buyUrl = w ? (w.url || (byLabel.get(w.name) || {}).url) : FILAMENT_DB[0].url;   // a catalog color that came without its link (a shared look) buys at the catalog's page
     picker.appendChild(el('div.foot', {}, [
       // a filament with no shop page (one of the visitor's own, or an uploaded color without a link) has nothing to buy here
@@ -1164,7 +1163,10 @@ export function mountColors(stage, ctx) {
     picker.querySelector('.addown')?.focus({ preventScroll: true });
   }
 
-  function fillBrands(brands, { tpu, active, onPick, mat = 'all', own = {} }) {
+  /* `tail` (2026-12-08, Joey: "let Printed on scroll with the list"): a node that ends the list and scrolls with it - the
+     region picker's "Printed on" row. Pinned under the list it took about a third of the picker's height from the filaments,
+     and with My filaments above them one brand row was left in view on a 900 px window. */
+  function fillBrands(brands, { tpu, active, onPick, mat = 'all', own = {}, tail = null }) {
     brands.replaceChildren();
     const q2 = st.query.trim().toLowerCase();
     const p = pal();
@@ -1178,7 +1180,7 @@ export function mountColors(stage, ctx) {
     const lib = readLibrary(storage());
     const mineAll = lib.items.filter((it) => (it.material === 'TPU') === tpu);
     const mine = mineAll.filter((it) => (!q2 || it.name.toLowerCase().includes(q2)) && (mat === 'all' || it.material === mat));
-    const redraw = (focus) => { fillBrands(brands, { tpu, active, onPick, mat, own }); if (focus) brands.querySelector(focus)?.focus({ preventScroll: true }); };
+    const redraw = (focus) => { fillBrands(brands, { tpu, active, onPick, mat, own, tail }); if (focus) brands.querySelector(focus)?.focus({ preventScroll: true }); };
     /* Download and Upload stay on the title line at all times (a browser never says whether a download was kept, so a
        cancelled one is one click to repeat). The file holds the whole list; a saved build file holds only what that build wears. */
     const download = (focus) => {
@@ -1290,7 +1292,7 @@ export function mountColors(stage, ctx) {
     if (st.brandsOpen && wornBrand && st.brandsFor !== st.pickToken) st.brandsOpen.add(wornBrand);
     st.brandsFor = st.pickToken;
     const isOpen = (r) => (q2 || rows.length === 1 ? true : st.brandsOpen ? st.brandsOpen.has(r.brand) : BRANDS_OPEN || r.brand === wornBrand);   // a list of one brand (the feet's TPU) is simply open
-    const again = () => fillBrands(brands, { tpu, active, onPick, mat, own });
+    const again = () => fillBrands(brands, { tpu, active, onPick, mat, own, tail });
     if (rows.length > 1 && !q2) {
       const allOpen = rows.every(isOpen);
       brands.appendChild(el('div.bhead.ball', {}, [
@@ -1317,6 +1319,7 @@ export function mountColors(stage, ctx) {
       }
     }
     if (!any) brands.appendChild(el('p.note', { text: 'No filaments match.' }));
+    if (tail) brands.appendChild(tail);
     pickerSparkle.sync();
   }
   /* WHERE A DESKTOP'S CARD FLOATS: 12 px off the picker's left edge, as a hover hint sits beside its panel (hint.js), level with the

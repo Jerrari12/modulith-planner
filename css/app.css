@@ -983,6 +983,7 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 /* a part's own build plate finish (2026-10-26): the picker's "Printed on" row, above the foot, and the left panel's list of
    the parts that have one. 8 px between the row's pieces, the planner's spacing (memory: spacing-between-controls) */
 #ws-picker .platerow { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+#ws-picker .brands > .platerow { margin-top: 10px; padding-top: 10px; padding-bottom: 2px; }   /* the list's last row since 2026-12-08: it scrolls with the filaments */
 #ws-picker .platerow .prh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
 #ws-picker .platerow .prh span { color: var(--ink-3); font-size: 11px; text-align: right; }
 #ws-picker .platerow .plateback { align-self: flex-start; }

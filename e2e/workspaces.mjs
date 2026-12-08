@@ -11941,6 +11941,40 @@ test('Parts: the filament flow - the 3D flow beside the list, the phone\'s List 
   await ph.ctx.close();
 });
 
+/* "PRINTED ON" SCROLLS WITH THE LIST (Joey, 2026-12-08: "let Printed on scroll with the list"). It was pinned under the
+   filament list with Buy and Reset, and with My filaments above the brands one brand row was left in view on a short window.
+   Now it is the list's last row, whatever redraws the list; Buy and Reset stay pinned under it. */
+test('Colors: Printed on is the filament list\'s last row and scrolls with it - through a search, a brand opened and a pick - while Buy and Reset stay pinned', async () => {
+  const { ctx, page, errors } = await open('colors', { query: '&brands=default' });
+  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await page.waitForSelector('#ws-picker .platerow', { timeout: 15_000 });
+  const where = () => page.evaluate(() => { const P = document.querySelector('#ws-picker'), b = P.querySelector('.brands'), pr = P.querySelector('.platerow'), f = P.querySelector('.foot');
+    return { rows: P.querySelectorAll('.platerow').length, inList: pr.parentElement === b, last: b.lastElementChild === pr, footPinned: f.parentElement === P && !b.contains(f), footAfterList: !!(b.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING), listH: Math.round(b.clientHeight), scrolls: b.scrollHeight > b.clientHeight }; });
+  const a = await where();
+  assert.deepEqual({ rows: a.rows, inList: a.inList, last: a.last, footPinned: a.footPinned, footAfterList: a.footAfterList }, { rows: 1, inList: true, last: true, footPinned: true, footAfterList: true });
+  assert.ok(a.listH >= 250, `the list has the room the row gave back (it was about 190 px at 1280 x 800): ${a.listH} px`);
+  // every redraw of the list keeps it last: a search, the search cleared, a brand opened, a pick
+  await page.locator('#ws-picker .search').fill('blue');
+  assert.deepEqual((({ rows, last }) => ({ rows, last }))(await where()), { rows: 1, last: true });
+  await page.locator('#ws-picker .search').fill('zzzz');
+  assert.deepEqual((({ rows, last }) => ({ rows, last }))(await where()), { rows: 1, last: true }, 'under "No filaments match." too');
+  await page.locator('#ws-picker .search').fill('');
+  await page.locator('#ws-picker .bhead.brand[data-brand="Polymaker"]').click();
+  assert.deepEqual((({ rows, last }) => ({ rows, last }))(await where()), { rows: 1, last: true });
+  await page.locator('#ws-picker .sw[aria-label="Panchroma Blue"]').click();
+  await page.waitForFunction(() => (window.__GEN2_VIEWER__.customColors.Case || {}).name === 'Panchroma Blue', null, { timeout: 15_000 });
+  const c = await where();
+  assert.deepEqual({ rows: c.rows, inList: c.inList, last: c.last, footPinned: c.footPinned }, { rows: 1, inList: true, last: true, footPinned: true });
+  // it scrolls into view and still works: Smooth is one click
+  assert.equal(c.scrolls, true);
+  await page.locator('#ws-picker .platerow .seg', { hasText: 'Smooth' }).scrollIntoViewIfNeeded();
+  await page.locator('#ws-picker .platerow .seg', { hasText: 'Smooth' }).click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.ownPlateOf('Case') === 'smooth', null, { timeout: 30_000 }).catch(() => assert.fail('Printed on no longer sets the part\'s finish'));
+  assert.deepEqual((({ rows, last }) => ({ rows, last }))(await where()), { rows: 1, last: true });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything
