@@ -2120,3 +2120,5 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-flow .pf3-pop small { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
 #ws-flow .pf3-pill.qty.enlarged small { color: var(--ink-2); }   /* neutral: orange read as a warning (design review) */
 #ws-flow .pf3-pill.qty.one { opacity: .78; font-size: 11px; padding: 1px 6px; }
+#ws-flow .pf3-pill.dim { opacity: .28; }
+#ws-flow .pf3-labels .pf3-pill.dim { opacity: .28; }   /* above .qty.one: a dimmed lone x1 dims too */

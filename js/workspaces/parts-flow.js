@@ -10,7 +10,7 @@
  */
 import { el } from '../ui/dom.js';
 import { filamentFlow } from '../rules/filament-flow.js';
-import { layoutTopDown, TILE } from './flow-layout.js';
+import { layoutTopDown, TILE, chipNames } from './flow-layout.js';
 
 /* at 402 px tall (1100 x 700) about 285 px of drawing showed: too little to read. 520 wide since the parts became tiles (the
    named rows needed 560) */
@@ -143,7 +143,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   /* the 3D module (and three.js behind it) loads only when the 3D flow is first shown: a static import made every module that
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => openCardAt(i, r, null, shown), onEmpty: closeCard }); return flow3d; }));
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard }); return flow3d; }));
   pane.append(head, scroll, host3d, note);
   root.appendChild(pane);
 
@@ -151,7 +151,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      Enter on a tile opens it beside the tile - the name, the quantity and grams, what it prints in, and Show in list, which
      scrolls the Parts list to the row. Escape, a click elsewhere, a scroll or a redraw closes it. */
   let card = null, cardTile = null;
-  function closeCard() { if (card) { card.remove(); card = null; } if (cardTile) { cardTile.classList.remove('sel'); cardTile = null; } }
+  function closeCard() { const had = !!card; if (card) { card.remove(); card = null; } if (cardTile) { cardTile.classList.remove('sel'); cardTile = null; } if (had && flow3d) flow3d.focus(null); }   // the card's part was the 3D spotlight's
   function openCard(tile) { openCardAt(Number(tile.getAttribute('data-part')), tile.getBoundingClientRect(), tile); }
   /* the card for part i beside a screen rectangle (a tile's, or a 3D part's projected box) */
   function openCardAt(i, tr, tile = null, shown = null) {   // shown: { factor, dims } for a part the 3D flow draws enlarged
@@ -173,7 +173,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     pane.appendChild(card);
     if (tile) { cardTile = tile; tile.classList.add('sel'); }
     const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
-    const left = Math.max(8, tr.left - pr.left - cw - 10), top = Math.min(Math.max(8, tr.top - pr.top - 6), pane.clientHeight - ch - 8);
+    // beside its tile in the flat view; in the 3D flow, docked in the drawing's top-left corner, so it never covers the part it names
+    const in3d = !tile && mode === 'flow3d', hb = host3d.getBoundingClientRect();
+    const left = in3d ? hb.left - pr.left + 12 : Math.max(8, tr.left - pr.left - cw - 10);
+    const top = in3d ? hb.top - pr.top + 12 : Math.min(Math.max(8, tr.top - pr.top - 6), pane.clientHeight - ch - 8);
     Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
   }
   scroll.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard(); });
@@ -181,7 +184,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const t = e.target.closest && e.target.closest('[data-part]');
     if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(t); }
   });
-  pane.addEventListener('keydown', (e) => { if (e.key === 'Escape' && card) { const t = cardTile; closeCard(); if (t) t.focus(); } });
+  // Escape closes the card wherever focus is (a click on a 3D part or its pill leaves focus outside the pane)
+  const onKey = (e) => { if (e.key === 'Escape' && card) { const t = cardTile; closeCard(); if (t) t.focus(); } };
+  document.addEventListener('keydown', onKey);
   scroll.addEventListener('scroll', closeCard, { passive: true });
   const b3d = el('button', { text: '3D flow', title: 'Your spools, their filament flowing to every part, in 3D: drag to pan, scroll to zoom, click a part', onclick: () => setMode('flow3d') });
   const bTop = el('button', { text: 'Top-down', title: 'Each filament from its spool to the parts it prints, as wide as the grams it carries', onclick: () => setMode('top') });
@@ -221,7 +226,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const theme = document.documentElement.dataset.mode || 'light';
     // the 3D flow lays its floor out at one fixed width (it is framed by its camera, not by the pane); the flat view at the pane's
     const width = mode === 'flow3d' ? 1000 : Math.max(FIT_W - 24, pane.clientWidth - 24);
-    const geom = layoutTopDown(flow, { width, measure, label: labelOf });
+    // Top-down's spools named as the 3D flow's chips (design review #6); the full name stays in each spool's tooltip
+    const chips = chipNames(flow.filaments), chipOf = (fl) => chips[flow.filaments.indexOf(fl)] || labelOf(fl);
+    const geom = layoutTopDown(flow, { width, measure, label: chipOf });
     const spools = flow.spools;   // the list's own total (filamentUse), never re-added here
     head.replaceChildren(
       el('h2', { text: 'Filament flow' }),
@@ -258,6 +265,6 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   return {
     update, layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
     get mode() { return fits ? mode : 'assembly'; },
-    destroy() { gone = true; closeCard(); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
+    destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };
 }

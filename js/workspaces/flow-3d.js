@@ -211,11 +211,17 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     }
     // the bands and hairlines on the floor
     let lift = LIFT;
-    for (const h of plan.hairs) { const m = floorMesh(h.pts, material(D(h.hex)), lift); owned.push(m.geometry); world.add(m); lift += 0.06; }
+    for (const h of plan.hairs) { const m = floorMesh(h.pts, material(D(h.hex)), lift); m.userData.hair = h; owned.push(m.geometry); world.add(m); lift += 0.06; }
     for (const b of plan.bands) {
       const g = flow.groups[b.group];
       const bandMat = b.hex ? material(D(b.hex)) : g.multi && !b.floored ? material('#ffffff', { map: stripeTexture(g.ids.map((id) => D(filament.get(id).hex))) }) : material(mine.dark ? '#a1a1aa' : '#66676d');
       const m = b.floored ? dashedMesh(b.ab[0], b.ab[1], b.w, bandMat, lift) : floorMesh(b.pts, bandMat, lift);
+      m.userData.band = b;
+      if (b.share) {   // the part's strand along the trunk, shown only while that part is picked (THE SPOTLIGHT)
+        const sm = b.share.pts ? floorMesh(b.share.pts, material(b.hex ? D(b.hex) : (mine.dark ? '#d4d4d8' : '#4a4b50')), lift + 0.4) : dashedMesh(b.share.ab[0], b.share.ab[1], b.share.w, material(b.hex ? D(b.hex) : '#a1a1aa'), lift + 0.4);
+        sm.visible = false; sm.userData.shareOf = b.part; owned.push(sm.geometry); world.add(sm);
+      }
+      if (b.floored && b.ext != null) { const x = dashedMesh(b.ab[1], [b.ext, b.ab[1][1]], b.w, bandMat, lift); x.userData.band = b; owned.push(x.geometry); world.add(x); }   // its straight run to the second lane
       owned.push(m.geometry); world.add(m); lift += 0.06;
     }
     // the spools: true size, towers of four, the recommended extra a ghost
@@ -232,9 +238,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
           owned.push(o.geometry);
         }
         o.position.set(st.x, STACK * (lv + 0.5), st.z);
+        o.userData.spoolOf = t.id;
         world.add(o);
       }
     }
+    // a text summary for screen readers: the canvas itself says nothing (design review #5)
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `3D filament flow: ${flow.filaments.length} filament${flow.filaments.length === 1 ? '' : 's'} on ${flow.spools} spool${flow.spools === 1 ? '' : 's'}, ${Math.round(flow.grams)} g, to ${flow.parts.length} parts (${flow.pieces} pieces). Each part's pill opens its details.`);
     view.box.setFromObject(world);
     const c = view.box.getCenter(new THREE.Vector3()), sz = view.box.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.z);
     floor.scale.set(r * 3, r * 3, 1); floor.position.set(c.x, 0, c.z);
@@ -318,9 +328,16 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     // the group grams beside each node
     plan.nodes.forEach((nd, gi) => {
       const g = flow.groups[gi]; if (!nd || !(g.grams > 0)) return;
-      const el = pill(g.multi ? [`${gramsText(g.grams)} in all`, 'colour shares unknown'] : [gramsText(g.grams)], 'group');
-      const a = toScreen(new THREE.Vector3(nd.x - 40, 0, nd.z - nd.tw / 2 - 20)), b = toScreen(new THREE.Vector3(nd.x - 40, 0, nd.z + nd.tw / 2 + 20));
-      place(el, [[a.x, a.y - 12], [b.x, b.y + 12], [a.x - 70, a.y - 30], [b.x - 70, b.y + 30]]);
+      // "143 g · mixed" beside its band, not on it (design review #4); its card and the note say the shares are unknown
+      /* with one part picked, its group's label tells that part's share, the strand lit back to the spool (Joey: "that number
+         should definitely change"), not the trunk's total */
+      const picked = focus && focus.part != null && g.parts.includes(focus.part) ? flow.parts[focus.part] : null;
+      // the part's share against its trunk's total (Joey: "118g/1.318g?"), one unit at the end to keep it short
+      const el = pill([picked ? `${Math.round(picked.grams).toLocaleString('en-US')} / ${gramsText(g.grams)}` : g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)], 'group' + (picked ? ' share' : ''));
+      if (g.multi) el.title = 'Weighed whole: how much of each colour is not known';
+      el.dataset.group = String(gi);
+      const a = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z - nd.tw / 2 - 45)), b = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z + nd.tw / 2 + 45));
+      place(el, [[a.x, a.y - 12], [b.x, b.y + 12], [a.x - 70, a.y - 30], [b.x - 70, b.y + 30], [a.x - 140, a.y - 48], [b.x - 140, b.y + 48]]);
     });
     // each part's xN on the floor beside it, sliding out along the floor with a leader only when it must
     for (const p of parts) {
@@ -328,6 +345,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
       const el = pill([`×${fp.qty}`, ...(sub ? [sub] : [])], 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
       el.dataset.part = String(p.part);
+      // a keyboard way in to every part (design review #5): Enter or Space opens its card
+      el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
       const anchor = toScreen(new THREE.Vector3(p.box.max.x, 0, p.cz));
       const spots = [];
       for (let k = 0; k < 9; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 24 + k * 90, 0, p.cz)); spots.push([s.x, s.y, 'left']); }
@@ -364,13 +383,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   overlay.addEventListener('focusout', () => hidePop());
   overlay.addEventListener('keydown', (e) => {
     const c = e.target.closest && e.target.closest('.pf3-pill.chip');
-    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; } else showPop(c, true); }
-    if (e.key === 'Escape') { pinned = null; popEl.hidden = true; }
+    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; focusOn(null); } else { showPop(c, true); focusOn({ spool: c.dataset.spool }); } }
+    if (e.key === 'Escape') { pinned = null; popEl.hidden = true; focusOn(null); }
   });
   overlay.addEventListener('click', (e) => {
     const c = e.target.closest && e.target.closest('.pf3-pill.chip');
     if (!c) return;
-    if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; } else showPop(c, true);
+    if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; focusOn(null); } else { showPop(c, true); focusOn({ spool: c.dataset.spool }); }
   });
   /* after a redraw (a pan or zoom moves the chips), a pinned popover follows its chip */
   function refreshPop() {
@@ -378,6 +397,66 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const c = overlay.querySelector(`.pf3-pill.chip[data-spool="${CSS.escape(pinned)}"]`);
     if (c) showPop(c); else { pinned = null; popEl.hidden = true; }
   }
+
+  /* THE SPOTLIGHT (design review #1: a click opened the card, but nothing in the scene said what was picked). A part: it, its
+     branch, its group's trunk and hairlines, and the spools they come from stay lit; the rest dims. A spool chip: everything
+     that filament prints. Cleared by a click on the floor, Escape or closing the card. The parts share the stage's materials,
+     so a dimmed part wears a see-through copy (cached per material) and gets its own back after */
+  let focus = null;
+  const dimCache = new Map();
+  const dimOf = (m) => { let d = dimCache.get(m.uuid); if (!d) { d = m.clone(); d.transparent = true; d.opacity = 0.14; d.depthWrite = false; dimCache.set(m.uuid, d); } return d; };
+  function related() {
+    if (!focus || !input || !plan) return null;
+    const { flow } = input;
+    const r = { parts: new Set(), groups: new Set(), branches: new Set(), spools: new Set(), hairs: new Set() };
+    if (focus.part != null) {
+      const gi = flow.groups.findIndex((g) => g.parts.includes(focus.part)); if (gi < 0) return null;
+      r.parts.add(focus.part); r.groups.add(gi); r.branches.add(focus.part);
+      for (const id of flow.groups[gi].ids) { r.spools.add(id); r.hairs.add(`${gi}|${id}`); }
+    } else if (focus.spool != null) {
+      flow.groups.forEach((g, gi) => { if (!g.ids.includes(focus.spool)) return; r.groups.add(gi); for (const pi of g.parts) { r.parts.add(pi); r.branches.add(pi); } r.hairs.add(`${gi}|${focus.spool}`); });
+      r.spools.add(focus.spool);
+    }
+    return r;
+  }
+  function setDim(obj, dim) {
+    obj.traverse((m) => {
+      if (!m.material || Array.isArray(m.material) || m.material.colorWrite === false) return;
+      if (m.isLineSegments) { if (m.userData.opacity == null) m.userData.opacity = m.material.opacity; m.material.transparent = true; m.material.opacity = dim ? 0.08 : m.userData.opacity; return; }   // the original kept before the first dim (Sol 01a25304)
+      if (!m.isMesh) return;
+      if (m.userData.partOf != null && !m.userData.ownMat) {   // a part: swap to the shared material's see-through copy
+        if (dim && !m.userData.lit) { m.userData.lit = m.material; m.material = dimOf(m.material); }
+        else if (!dim && m.userData.lit) { m.material = m.userData.lit; m.userData.lit = null; }
+        return;
+      }
+      if (m.userData.baseOpacity == null) m.userData.baseOpacity = m.material.opacity;
+      m.material.transparent = dim || m.userData.baseOpacity < 1; m.material.opacity = dim ? Math.min(0.14, m.userData.baseOpacity) : m.userData.baseOpacity;
+      m.material.depthWrite = !dim && m.userData.baseOpacity >= 1; m.material.needsUpdate = true;
+    });
+  }
+  function applyFocus() {
+    const r = related();
+    for (const o of world.children) {
+      if (!r && o.userData.shareOf != null) { o.visible = false; continue; }
+      let lit = true;
+      if (r) {
+        if (o.userData.shareOf != null) { o.visible = !!(focus && focus.part === o.userData.shareOf); continue; }
+        // a picked part lights its own strand, not its group's whole trunk; a picked spool lights the trunks it feeds
+        if (o.userData.band) { const b = o.userData.band; lit = b.kind === 'trunk' ? r.groups.has(b.group) && focus.part == null : r.branches.has(b.part); }
+        else if (o.userData.hair) lit = r.hairs.has(`${o.userData.hair.group}|${o.userData.hair.id}`);
+        else if (o.userData.spoolOf != null) lit = r.spools.has(o.userData.spoolOf);
+        else { let pi = null; o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); if (pi != null) lit = r.parts.has(pi); }
+      }
+      setDim(o, !lit);
+    }
+    leaders.style.opacity = r ? '0.25' : '';
+    overlay.querySelectorAll('.pf3-pill').forEach((el) => {
+      let lit = true;
+      if (r) lit = el.dataset.part != null ? r.parts.has(Number(el.dataset.part)) : el.dataset.spool != null ? r.spools.has(el.dataset.spool) : el.dataset.group != null ? r.groups.has(Number(el.dataset.group)) : true;   // with a part picked, its group's label carries that part's share and stays lit
+      el.classList.toggle('dim', !lit);
+    });
+  }
+  function focusOn(sel) { focus = sel && (sel.part != null || sel.spool != null) ? sel : null; applyFocus(); draw(); }
 
   function screenBox(b) {
     const xs = [], ys = [];
@@ -398,7 +477,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); });
+    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); if (focus) applyFocus(); });
   }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -448,7 +527,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (hit && onPick) {
       const p = parts.find((q) => q.part === hit.object.userData.partOf), b = screenBox(p.box);
       onPick(p.part, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h }, displayInfo(p));
-    } else if (onEmpty) onEmpty();
+    } else { focusOn(null); pinned = null; popEl.hidden = true; if (onEmpty) onEmpty(); }
   });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -461,6 +540,10 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     draw();
   }, { passive: false });
   // an xN pill is a target too (Astra 01a2522d: a hidden part gets a selectable proxy)
+  overlay.addEventListener('keydown', (e) => {
+    const el = e.target.closest && e.target.closest('.pf3-pill.qty');
+    if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); }
+  });
   overlay.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('.pf3-pill.qty');
     if (!el || !onPick) return;
@@ -472,13 +555,17 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     canvas,
     async draw(next) {
       const first = !plan;
+      // a redraw starts unspotlit: the build may have changed under a picked part or spool (Sol 01a25304)
+      focus = null; pinned = null; popEl.hidden = true;
       input = next;
       resize();
       await build();
       if (input !== next) return;
+      applyFocus();
       if (first) frame(); else draw();
     },
     frame, resize,
-    destroy() { clear(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    focus: (sel) => focusOn(sel),
+    destroy() { clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }

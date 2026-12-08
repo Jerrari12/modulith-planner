@@ -199,7 +199,7 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
   }
   const hits = (r, list) => list.some((o) => r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y);
   const pills = [], rail = [];
-  const text = pillText || ((g) => (g.multi ? [`${gramsText(g.grams)} in all`, 'colour shares unknown'] : [gramsText(g.grams)]));
+  const text = pillText || ((g) => [g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)]);   // as the 3D flow says it (design review #4)
   flow.groups.forEach((g, gi) => {
     const nd = nodes[gi]; if (!nd || !(g.grams > 0)) return;
     const lines = text(g);
@@ -221,29 +221,46 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
    reads beside a case as it does on a desk. Width is still grams or a marked floor, every group still labelled.
    sizes[i]: the part's footprint as it will stand, { w: along the flow (x), d: across it (z) } in mm. */
 // the spools close to their parts (Joey: "the filament also looks very far away from the parts, could be closer")
-export const FLOOR = { GAP: 36, GROUP_GAP: 110, NODE_DX: 260, JOIN_DX: 470, SPOOL_X: 680, SPOOL_D: 200, TOWER_GAP: 26, BLOCK_GAP: 110, PER_TOWER: 4, MIN_W: 4, STRAND: 3, MAX_TRUNK: 300 };
-export function layoutFloor(flow, sizes) {
+export const FLOOR = { MIN_SLOT: 54, LANE_GAP: 70, PASS_MARGIN: 14, GAP: 36, GROUP_GAP: 110, NODE_DX: 260, JOIN_DX: 470, SPOOL_X: 680, SPOOL_D: 200, TOWER_GAP: 26, BLOCK_GAP: 110, PER_TOWER: 4, MIN_W: 4, STRAND: 3, MAX_TRUNK: 300 };
+export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   const F = FLOOR;
+  /* each part's slot: its depth (at least MIN_SLOT, so a small part's pill has room beside it) plus the gap. The scale depends
+     only on the slots (a branch within 0.8 of its own, a trunk within 0.75 of its group's and MAX_TRUNK), never on where the
+     slots go, so it is fixed before the parts are placed */
+  const slotOf = new Map(flow.parts.map((p, pi) => { const s = sizes[pi] || { w: 60, d: 60 }; return [pi, { w: s.w, d: s.d, slot: Math.max(s.d, F.MIN_SLOT) + F.GAP }]; }));
+  let scale = Infinity;
+  flow.groups.forEach((g) => { if (g.grams > 0) scale = Math.min(scale, F.MAX_TRUNK / g.grams, (0.75 * sum(g.parts.map((pi) => slotOf.get(pi).slot))) / g.grams); });
+  flow.parts.forEach((p, pi) => { if (p.grams > 0) scale = Math.min(scale, (0.8 * slotOf.get(pi).slot) / p.grams); });
+  if (!isFinite(scale)) scale = 0;
+  /* TWO LANES (design review #3: one long file left the pane's corners empty and every part small). Every second part of a
+     group stands in a second lane beyond the first; its branch reaches it through a gap left in the first lane exactly as
+     wide as the branch plus a margin, so no branch runs under a part. One lane where a group has a single part */
   const parts = [], groupZ = [];
   let z = 0;
   flow.groups.forEach((g, gi) => {
     if (gi) z += F.GROUP_GAP;
-    const zs = [];
-    for (const pi of g.parts) {
-      const s = sizes[pi] || { w: 60, d: 60 };
-      const slot = Math.max(s.d, 40) + F.GAP;
-      parts.push({ part: pi, group: gi, x: 0, z, cz: z + slot / 2, slot, w: s.w, d: s.d });
-      zs.push(z + slot / 2); z += slot;
-    }
+    const zs = [], two = lanes > 1 && g.parts.length > 1;
+    const laneB = two ? Math.max(...g.parts.filter((_, k) => k % 2 === 0).map((pi) => slotOf.get(pi).w)) + F.LANE_GAP : 0;
+    let zA = z, zB = z;
+    g.parts.forEach((pi, k) => {
+      const s = slotOf.get(pi);
+      if (!two || k % 2 === 0) {
+        parts.push({ part: pi, group: gi, lane: 0, x: 0, z: zA, cz: zA + s.slot / 2, slot: s.slot, w: s.w, d: s.d });
+        zs.push(zA + s.slot / 2); zA += s.slot;
+      } else {
+        const pass = Math.max(F.MIN_W, flow.parts[pi].grams * scale) + 2 * F.PASS_MARGIN;   // the gap its branch needs in lane A
+        let cz = zA + pass / 2;
+        if (cz - s.slot / 2 < zB) cz = zB + s.slot / 2;   // never into the lane-B part before it
+        zA = Math.max(zA, cz + pass / 2); zB = cz + s.slot / 2;
+        parts.push({ part: pi, group: gi, lane: 1, x: laneB, z: cz - s.slot / 2, cz, slot: s.slot, w: s.w, d: s.d, pass });
+        zs.push(cz);
+      }
+    });
+    z = Math.max(zA, zB);
     groupZ.push(sum(zs) / zs.length);
   });
   const partsBottom = z;
-  const slotOf = new Map(parts.map((p) => [p.part, p]));
-  // the scale: a branch no wider than most of its row, a trunk no wider than most of its group or MAX_TRUNK
-  let scale = Infinity;
-  flow.groups.forEach((g) => { if (g.grams > 0) scale = Math.min(scale, F.MAX_TRUNK / g.grams, (0.75 * sum(g.parts.map((pi) => slotOf.get(pi).slot))) / g.grams); });
-  for (const p of flow.parts) if (p.grams > 0) scale = Math.min(scale, (0.8 * slotOf.get(flow.parts.indexOf(p)).slot) / p.grams);
-  if (!isFinite(scale)) scale = 0;
+  const placed = new Map(parts.map((p) => [p.part, p]));
   const gw = (g) => g * scale;
   // the towers: each filament's block at the gram-weighted depth of what it feeds, pushed apart, pulled back up
   const feeds = new Map(flow.filaments.map((fl) => [fl.id, []]));
@@ -292,12 +309,22 @@ export function layoutFloor(flow, sizes) {
     const widths = ps.map((p) => Math.max(F.MIN_W, gw(p.grams)));
     const starts = spread(zc, widths);
     ps.forEach((p, k) => {
-      const slot = slotOf.get(g.parts[k]);
+      const slot = placed.get(g.parts[k]);
       const floored = gw(p.grams) < F.MIN_W;
       const item = { hex: color, ids: g.ids, group: gi, part: g.parts[k], kind: 'branch', floored, unpriced: p.unpriced };
-      const ab = [[nodeX, starts[k]], [-14, slot.cz]];
-      if (floored) bands.push({ ...item, ab, w: F.MIN_W });
-      else bands.push({ ...item, pts: ribbon(...ab, widths[k], widths[k]) });
+      /* its SHARE of the trunk (Joey: a picked part should light "a thinner line, basically continuing that single strand back to
+         the spool rather than the whole large mid section"): the trunk's path from its start to where this branch leaves the
+         node, as wide as this part's grams, shown only in the spotlight */
+      item.share = floored ? { ab: [from, [nodeX, starts[k]]], w: F.MIN_W } : { pts: ribbon(from, [nodeX, starts[k]], Math.min(F.STRAND, widths[k]), widths[k]), w: widths[k] };
+      /* a second-lane part: the branch curves to just before the first lane, then runs straight and level through its gap
+         (`ext`: where the straight run ends), so it never clips a first-lane part */
+      const end = slot.lane ? [-30, slot.cz] : [slot.x - 14, slot.cz];
+      const ab = [[nodeX, starts[k]], end], ext = slot.lane ? slot.x - 14 : null;
+      if (floored) bands.push({ ...item, ab, ext, w: F.MIN_W });
+      else {
+        const w = widths[k], pts = ribbon(...ab, w, w), n = pts.length / 2;
+        bands.push({ ...item, ext, pts: ext == null ? pts : [...pts.slice(0, n), [ext, slot.cz - w / 2], [ext, slot.cz + w / 2], ...pts.slice(n)] });
+      }
     });
     nodes.push({ x: nodeX, z: zc, tw });
   });

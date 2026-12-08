@@ -162,8 +162,23 @@ for (const [name, make] of [['the stock kit, colours off', () => filamentFlow(ki
     const sizes = flow.parts.map((p, i) => ({ w: 60 + (i % 5) * 30, d: i % 4 ? 90 : 30 }));
     const g = layoutFloor(flow, sizes);
     assert.deepEqual(g.parts.map((p) => p.part), flow.groups.flatMap((gr) => gr.parts));
-    for (const p of g.parts) assert.ok(p.slot >= sizes[p.part].d + FLOOR.GAP - 1e-9, 'a row is at least its part plus the gap');
-    for (let i = 1; i < g.parts.length; i++) assert.ok(g.parts[i].z >= g.parts[i - 1].z + g.parts[i - 1].slot - 1e-9, 'rows never overlap');
+    for (const p of g.parts) assert.ok(p.slot >= Math.max(sizes[p.part].d, FLOOR.MIN_SLOT) + FLOOR.GAP - 1e-9, 'a row is at least its part (or the minimum row) plus the gap');
+    // two lanes (design review #3): within a lane rows never overlap; a second-lane branch passes the first lane through a gap
+    // as wide as it, clear of every first-lane part of its group
+    for (const lane of [0, 1]) {
+      const ls = g.parts.filter((p) => p.lane === lane).sort((a, b) => a.z - b.z);
+      for (let i = 1; i < ls.length; i++) assert.ok(ls[i].z >= ls[i - 1].z + ls[i - 1].slot - 1e-9, `lane ${lane}: rows never overlap`);
+    }
+    for (const b of g.parts.filter((p) => p.lane === 1)) {
+      const w = Math.max(FLOOR.MIN_W, flow.parts[b.part].grams * g.scale);
+      assert.ok(b.pass >= w + 2 * FLOOR.PASS_MARGIN - 1e-9, 'the gap holds the branch and its margins');
+      for (const a of g.parts.filter((p) => p.lane === 0 && p.group === b.group)) {
+        const a0 = a.cz - a.d / 2, a1 = a.cz + a.d / 2, b0 = b.cz - w / 2, b1 = b.cz + w / 2;
+        assert.ok(b1 <= a0 + 1e-9 || b0 >= a1 - 1e-9, 'a second-lane branch never runs under a first-lane part');
+      }
+      assert.ok(b.x > Math.max(...g.parts.filter((p) => p.lane === 0 && p.group === b.group).map((p) => p.w)), 'the second lane beyond the first');
+    }
+    assert.ok(g.parts.filter((p) => p.lane === 0).every((p) => p.x === 0));
     for (const b of g.bands) {
       const grams = b.kind === 'trunk' ? flow.groups[b.group].grams : flow.parts[b.part].grams, want = grams * g.scale;
       if (b.floored) { assert.ok(want < FLOOR.MIN_W && b.ab && !b.pts); continue; }
@@ -185,4 +200,15 @@ test('spool chips: material and colour word; the brand only where two would read
   const f = (id, name, material) => ({ id, name, material });
   assert.deepEqual(chipNames([f('a', 'Elegoo PLA Black', 'PLA'), f('b', 'Polymaker PolyFlex TPU95 Black', 'TPU'), f('c', 'Printed Solid Mystery Orange', 'PLA'), f('d', 'Bambu PLA Black', 'PLA'), f('PLA', 'PLA', 'PLA'), { id: 'no-pick', noPick: true }]),
     ['PLA · Black (Elegoo)', 'TPU · Black', 'PLA · Mystery Orange', 'PLA · Black (Bambu)', 'PLA', 'Not picked']);
+});
+test('floor: a part\'s share of its trunk starts at the trunk and meets its branch at the split, as wide as the part\'s grams', () => {
+  const flow = stress4();
+  const g = layoutFloor(flow, flow.parts.map(() => ({ w: 120, d: 90 })));
+  for (const b of g.bands.filter((x) => x.kind === 'branch')) {
+    assert.ok(b.share, 'every branch has its share');
+    if (b.floored) { assert.ok(b.share.ab && b.share.w === FLOOR.MIN_W); continue; }
+    const n = b.share.pts.length / 2, end = Math.abs(b.share.pts[n][1] - b.share.pts[n - 1][1]);
+    assert.ok(Math.abs(end - flow.parts[b.part].grams * g.scale) < 1e-6, 'its width is the part\'s grams');
+    assert.ok(Math.abs(b.share.pts[n - 1][0] - g.nodeX) < 1e-6 && Math.abs(b.pts[0][0] - g.nodeX) < 1e-6, 'it ends where the branch begins');
+  }
 });
