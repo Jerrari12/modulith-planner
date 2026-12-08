@@ -210,6 +210,9 @@ jobs:
           sed -i "s|'./parts-flow.js'|'./parts-flow.js?v=$V'|" js/workspaces/parts.js
           sed -i "s|'../ui/dom.js'|'../ui/dom.js?v=$V'|; s|'../rules/filament-flow.js'|'../rules/filament-flow.js?v=$V'|; s|'./flow-layout.js'|'./flow-layout.js?v=$V'|" js/workspaces/parts-flow.js
           sed -i "s|'../catalog/print-grams.js'|'../catalog/print-grams.js?v=$V'|; s|'./filament-use.js'|'./filament-use.js?v=$V'|" js/rules/filament-flow.js
+          # the 3D flow (2026-12-07): the pane's 3D view, the planner's spool model, its floor plan
+          sed -i "s|'./flow-3d.js'|'./flow-3d.js?v=$V'|" js/workspaces/parts-flow.js
+          sed -i "s|'../scenes/spool.js'|'../scenes/spool.js?v=$V'|; s|'./flow-layout.js'|'./flow-layout.js?v=$V'|" js/workspaces/flow-3d.js
           sed -i "s|'../ui/icons.js'|'../ui/icons.js?v=$V'|; s|'../ui/dom.js'|'../ui/dom.js?v=$V'|; s|'../ui/topbar.js'|'../ui/topbar.js?v=$V'|; s|'../ui/toolbar.js'|'../ui/toolbar.js?v=$V'|" js/workspaces/assemble.js
           # the Done scene (2026-10-23): assemble.js imports it on demand, so its import() is stamped like a static one; the
           # module's own helper and the room assets it fetches (scenes/) are stamped inside it

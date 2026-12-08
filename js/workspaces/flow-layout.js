@@ -167,9 +167,10 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
     if (!g.ids.length) { nodes.push(null); return; }
     const color = g.multi ? null : spoolOf.get(g.ids[0]).hex;
     const from = g.multi ? [joinX, yc] : [spoolOf.get(g.ids[0]).exit[0], slotY(g.ids[0], gi)];
-    if (g.multi) for (const id of g.ids) hairs.push({ d: curve([spoolOf.get(id).exit[0], slotY(id, gi)], [joinX, yc]), hex: spoolOf.get(id).hex, group: gi, id });
+    // a line keeps its two ends (`ab`) beside its SVG path: the 3D flow builds its own ribbon from them
+    if (g.multi) for (const id of g.ids) { const ab = [[spoolOf.get(id).exit[0], slotY(id, gi)], [joinX, yc]]; hairs.push({ d: curve(...ab), ab, hex: spoolOf.get(id).hex, group: gi, id }); }
     // a trunk too light to draw to scale is the floored dashed line, like a floored branch (never a solid band it is not)
-    if (trunkFloored) bands.push({ d: curve(from, [nodeX, yc]), w: MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
+    if (trunkFloored) bands.push({ d: curve(from, [nodeX, yc]), ab: [from, [nodeX, yc]], w: MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
     else bands.push({ pts: ribbon(from, [nodeX, yc], g.multi ? STRAND * 2 : STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false });
     const parts = g.parts.map((pi) => flow.parts[pi]);
     const widths = parts.map((p) => Math.max(MIN_W, gw(p.grams)));
@@ -178,7 +179,7 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
       const row = rows.find((r) => r.part === g.parts[k]);
       const floored = gw(p.grams) < MIN_W;
       const item = { hex: color, ids: g.ids, group: gi, part: g.parts[k], kind: 'branch', floored, unpriced: p.unpriced };
-      if (floored) bands.push({ ...item, d: curve([nodeX, starts[k]], [partsX, row.cy]), w: MIN_W });
+      if (floored) bands.push({ ...item, d: curve([nodeX, starts[k]], [partsX, row.cy]), ab: [[nodeX, starts[k]], [partsX, row.cy]], w: MIN_W });
       else bands.push({ ...item, pts: ribbon([nodeX, starts[k]], [partsX, row.cy], widths[k], widths[k]) });
     });
     nodes.push({ x: nodeX, y: yc, tw });
@@ -210,4 +211,112 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
     else rail.push({ group: gi, lines, hex: g.multi ? null : spoolOf.get(g.ids[0]).hex, ids: g.ids });
   });
   return { width, height, scale, minW: MIN_W, partsX, nodeX, joinX, spools, bands, hairs, rows, pills, rail, groupY };
+}
+
+/* ---------------- FLOOR: the 3D flow's plan, in millimetres ----------------
+   Joey (2026-12-07), of the first 3D try, which stood the column layout up as it was: "those are way too small, looks quite
+   a bit different than this" (his isometric mockup). The column's fixed 38 px rows and long bands spread a 185 mm part over
+   a four-metre floor. Here every distance is real: each part's row is as deep as the part (turned so its long side runs
+   along the flow) plus a gap; the bands are short; the spools are true size (200 mm across, stacked four high), so a spool
+   reads beside a case as it does on a desk. Width is still grams or a marked floor, every group still labelled.
+   sizes[i]: the part's footprint as it will stand, { w: along the flow (x), d: across it (z) } in mm. */
+// the spools close to their parts (Joey: "the filament also looks very far away from the parts, could be closer")
+export const FLOOR = { GAP: 36, GROUP_GAP: 110, NODE_DX: 260, JOIN_DX: 470, SPOOL_X: 680, SPOOL_D: 200, TOWER_GAP: 26, BLOCK_GAP: 110, PER_TOWER: 4, MIN_W: 4, STRAND: 3, MAX_TRUNK: 300 };
+export function layoutFloor(flow, sizes) {
+  const F = FLOOR;
+  const parts = [], groupZ = [];
+  let z = 0;
+  flow.groups.forEach((g, gi) => {
+    if (gi) z += F.GROUP_GAP;
+    const zs = [];
+    for (const pi of g.parts) {
+      const s = sizes[pi] || { w: 60, d: 60 };
+      const slot = Math.max(s.d, 40) + F.GAP;
+      parts.push({ part: pi, group: gi, x: 0, z, cz: z + slot / 2, slot, w: s.w, d: s.d });
+      zs.push(z + slot / 2); z += slot;
+    }
+    groupZ.push(sum(zs) / zs.length);
+  });
+  const partsBottom = z;
+  const slotOf = new Map(parts.map((p) => [p.part, p]));
+  // the scale: a branch no wider than most of its row, a trunk no wider than most of its group or MAX_TRUNK
+  let scale = Infinity;
+  flow.groups.forEach((g) => { if (g.grams > 0) scale = Math.min(scale, F.MAX_TRUNK / g.grams, (0.75 * sum(g.parts.map((pi) => slotOf.get(pi).slot))) / g.grams); });
+  for (const p of flow.parts) if (p.grams > 0) scale = Math.min(scale, (0.8 * slotOf.get(flow.parts.indexOf(p)).slot) / p.grams);
+  if (!isFinite(scale)) scale = 0;
+  const gw = (g) => g * scale;
+  // the towers: each filament's block at the gram-weighted depth of what it feeds, pushed apart, pulled back up
+  const feeds = new Map(flow.filaments.map((fl) => [fl.id, []]));
+  flow.groups.forEach((g, gi) => { for (const id of g.ids) feeds.get(id)?.push({ gi, grams: g.parts.reduce((n, pi) => n + (flow.parts[pi].body[id] || 0), 0) }); });
+  const blocks = flow.filaments.map((fl) => {
+    const n = Math.max(fl.spools, fl.recommended), h = F.SPOOL_D;
+    const at = feeds.get(fl.id) || [], total = sum(at.map((a) => a.grams));
+    const wt = (a) => Math.max(a.grams, 0.1 * total, 1e-6);
+    const want = at.length ? sum(at.map((a) => groupZ[a.gi] * wt(a))) / sum(at.map(wt)) : partsBottom + h / 2;
+    return { fl, n, h, want };
+  }).sort((a, b) => a.want - b.want);
+  let bottom = 0;
+  for (const b of blocks) { b.z = Math.max(b.want - b.h / 2, bottom); bottom = b.z + b.h + F.BLOCK_GAP; }
+  const over = bottom - F.BLOCK_GAP - Math.max(partsBottom, 0);
+  if (over > 0) {
+    let lift = over;
+    for (let i = blocks.length - 1; i >= 0 && lift > 0; i--) {
+      const fl0 = i ? blocks[i - 1].z + blocks[i - 1].h + F.BLOCK_GAP : -Infinity;
+      const can = Math.min(lift, Math.max(0, blocks[i].z - fl0));
+      for (let j = i; j < blocks.length; j++) blocks[j].z -= can;
+      lift -= can;
+    }
+  }
+  const exitX = -F.SPOOL_X;
+  const towers = blocks.map((b) => {
+    const cz = b.z + b.h / 2, count = Math.ceil(b.n / F.PER_TOWER);
+    const stacks = Array.from({ length: count }, (_, t) => ({ x: exitX - F.SPOOL_D / 2 - t * (F.SPOOL_D + F.TOWER_GAP), z: cz, n: Math.min(F.PER_TOWER, b.n - t * F.PER_TOWER), first: t * F.PER_TOWER }));
+    return { id: b.fl.id, hex: b.fl.hex, z: b.z, h: b.h, cz, stacks, spools: b.fl.spools, total: b.n, exit: [exitX, cz] };
+  });
+  const towerOf = new Map(towers.map((t) => [t.id, t]));
+  const nodeX = -F.NODE_DX, joinX = -F.JOIN_DX;
+  const outflows = new Map(towers.map((t) => [t.id, []]));
+  flow.groups.forEach((g, gi) => { for (const id of g.ids) outflows.get(id)?.push(gi); });
+  const slotZ = (id, gi) => { const t = towerOf.get(id), list = outflows.get(id).slice().sort((a, b) => groupZ[a] - groupZ[b]); return t.exit[1] + (list.indexOf(gi) - (list.length - 1) / 2) * 14; };
+  const bands = [], hairs = [], nodes = [];
+  flow.groups.forEach((g, gi) => {
+    const zc = groupZ[gi];
+    if (!g.ids.length) { nodes.push(null); return; }
+    const tw = Math.max(F.MIN_W, gw(g.grams)), trunkFloored = gw(g.grams) < F.MIN_W;
+    const color = g.multi ? null : towerOf.get(g.ids[0]).hex;
+    const from = g.multi ? [joinX, zc] : [exitX, slotZ(g.ids[0], gi)];
+    if (g.multi) for (const id of g.ids) { const ab = [[exitX, slotZ(id, gi)], [joinX, zc]]; hairs.push({ ab, pts: ribbon(...ab, 5, 5), hex: towerOf.get(id).hex, group: gi, id }); }
+    if (trunkFloored) bands.push({ ab: [from, [nodeX, zc]], w: F.MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
+    else bands.push({ pts: ribbon(from, [nodeX, zc], g.multi ? F.STRAND * 2 : F.STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false });
+    const ps = g.parts.map((pi) => flow.parts[pi]);
+    const widths = ps.map((p) => Math.max(F.MIN_W, gw(p.grams)));
+    const starts = spread(zc, widths);
+    ps.forEach((p, k) => {
+      const slot = slotOf.get(g.parts[k]);
+      const floored = gw(p.grams) < F.MIN_W;
+      const item = { hex: color, ids: g.ids, group: gi, part: g.parts[k], kind: 'branch', floored, unpriced: p.unpriced };
+      const ab = [[nodeX, starts[k]], [-14, slot.cz]];
+      if (floored) bands.push({ ...item, ab, w: F.MIN_W });
+      else bands.push({ ...item, pts: ribbon(...ab, widths[k], widths[k]) });
+    });
+    nodes.push({ x: nodeX, z: zc, tw });
+  });
+  return { dir: 'floor', scale, minW: F.MIN_W, parts, towers, bands, hairs, nodes, groupZ, nodeX, joinX, exitX, depth: Math.max(partsBottom, bottom) };
+}
+
+/* THE SPOOL CHIP (Joey: the filament titles "eat up a ton of space"; Astra 01a252b5): the material and a colour word,
+   "PLA · Black", "TPU · Black"; the full name, grams and spools in a popover on hover, focus or a click. Two chips that would
+   read alike take the brand too. Colours off, the material alone */
+const MATERIAL_WORD = /^(PLA\+?|PETG|TPU\d*A?|ABS|ASA|PC|PA\d*|Nylon|PolyFlex|PolyTerra|PolyLite|Matte|Basic|HF|Silk\+?)$/i;
+export function chipNames(filaments) {
+  const base = filaments.map((fl) => {
+    if (fl.noPick) return { text: 'Not picked', brand: '' };
+    if (fl.id === fl.material) return { text: fl.material, brand: '' };
+    const words = String(fl.name).split(/\s+/);
+    let k = -1;
+    words.forEach((w, i) => { if (MATERIAL_WORD.test(w) && !/^silk/i.test(w)) k = i; });
+    const colour = (k >= 0 ? words.slice(k + 1) : words.slice(-2)).join(' ') || fl.name;
+    return { text: `${fl.material || 'PLA'} · ${colour}`, brand: words[0] || '' };
+  });
+  return base.map((b, i) => (base.some((o, j) => j !== i && o.text === b.text) && b.brand ? `${b.text} (${b.brand})` : b.text));
 }

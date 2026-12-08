@@ -699,6 +699,10 @@ export function mountParts(stage, ctx) {
     labelOf: (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name)),
     nameOf: (p) => rowName(p),
     thumbOf: (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; },
+    /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
+       render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
+    stage,
+    nodeOf: (p) => { const t = partThumb(p.name, p.variant); const hit = t && (stage.manifest?.parts || []).find((m) => m.img === t); return hit ? hit.node : null; },
     // a tile's card: Show in list scrolls the list to its row and marks it a moment (the flow's keys are the list's rowKey)
     onLocate: (key) => {
       const row = [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);

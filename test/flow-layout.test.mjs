@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { register } from 'node:module';
+// the view module imports the 3D flow, written against the import map's 'three': map it as the stage's own tests do
+register(new URL('./lib/three-resolve.mjs', import.meta.url));
 import { computeBom, bomRows } from '../js/rules/bom.js';
 import { sanitizeBuild } from '../js/rules/schema.js';
 import { filamentFlow } from '../js/rules/filament-flow.js';
@@ -32,6 +35,16 @@ function stress() {
   for (let i = 4; i < 16; i++) add(`Insert ${i}`, 1 + (i % 3), 15 + i * 9, [fil[i]]);
   add('Face 4W', 12, 60, [fil[0]], [fil[1], fil[2]]); add('Face 3W', 8, 45, [fil[3]], [fil[16]]); add('Label', 20, 1.2, [fil[17]], [fil[18]]);
   return filamentFlow(rows, { regionsOf: (r) => regions[r.name], filaments: fil, table });
+}
+/* the stock kit's shape with colours: black cases and drawers, faceplates in black + orange + silver, PETG locks, TPU feet */
+function stress4() {
+  const f = (name, hex, material = 'PLA') => ({ name, hex, url: null, material });
+  const black = f('Black', '#1a1a1a'), orange = f('Orange', '#e8703a'), silver = f('Silver', '#b4b2a9'), petg = f('PETG', '#d85a30', 'PETG'), tpu = f('TPU', '#444441', 'TPU');
+  const table = { 'Case 1W': [101, 101, null], 'Case 2W': [151, 151, null], 'Drawer 1W': [70.7, 70.7, null], 'Drawer 2W': [117.6, 117.6, null], 'Face 1W': [23.8, 23.8, null], 'Face 2W': [47.4, 47.4, null], QL: [null, 0.47, null], Foot: [null, null, 1.88] };
+  const reg = { 'Face 1W': [{ zone: '', filaments: [black], bare: null }, { zone: 'face', filaments: [orange], bare: null }, { zone: 'accent', filaments: [silver], bare: null }], QL: [{ zone: '', filaments: [petg], bare: null }], Foot: [{ zone: '', filaments: [tpu], bare: null }] };
+  reg['Face 2W'] = reg['Face 1W'];
+  const rows = [['Case 1W', 4], ['Case 2W', 1], ['Drawer 1W', 4], ['Drawer 2W', 1], ['Face 1W', 4], ['Face 2W', 1], ['QL', 10], ['Foot', 8]].map(([name, qty]) => ({ section: 'S', name, qty }));
+  return filamentFlow(rows, { regionsOf: (r) => reg[r.name] || [{ zone: '', filaments: [black], bare: null }], filaments: [black, orange, silver, petg, tpu], table });
 }
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
@@ -138,4 +151,38 @@ test('every part is one tile carrying its name, quantity and grams (the name is 
 test('branches leave a node side by side, filling exactly their widths', () => {
   const c = spread(100, [10, 4, 6]);
   assert.deepEqual(c, [95, 102, 107]);
+});
+
+/* THE 3D FLOW'S FLOOR (layoutFloor, millimetres; Joey 2026-12-07: "those are way too small", "the filament ... could be
+   closer"): the same promises as the flat views, on real sizes */
+import { layoutFloor, FLOOR, chipNames } from '../js/workspaces/flow-layout.js';
+for (const [name, make] of [['the stock kit, colours off', () => filamentFlow(kitRows('185-tabletop-3w2h'))], ['the four-filament multi-colour build', () => stress4()], ['the 20-filament stress case', () => stress()]]) {
+  test(`floor, ${name}: rows as deep as their parts, width is grams or floored, towers apart and true to the spool counts`, () => {
+    const flow = make();
+    const sizes = flow.parts.map((p, i) => ({ w: 60 + (i % 5) * 30, d: i % 4 ? 90 : 30 }));
+    const g = layoutFloor(flow, sizes);
+    assert.deepEqual(g.parts.map((p) => p.part), flow.groups.flatMap((gr) => gr.parts));
+    for (const p of g.parts) assert.ok(p.slot >= sizes[p.part].d + FLOOR.GAP - 1e-9, 'a row is at least its part plus the gap');
+    for (let i = 1; i < g.parts.length; i++) assert.ok(g.parts[i].z >= g.parts[i - 1].z + g.parts[i - 1].slot - 1e-9, 'rows never overlap');
+    for (const b of g.bands) {
+      const grams = b.kind === 'trunk' ? flow.groups[b.group].grams : flow.parts[b.part].grams, want = grams * g.scale;
+      if (b.floored) { assert.ok(want < FLOOR.MIN_W && b.ab && !b.pts); continue; }
+      const n = b.pts.length / 2, end = Math.abs(b.pts[n][1] - b.pts[n - 1][1]);
+      assert.ok(Math.abs(end - want) < 1e-6, `${b.kind}: ${end} vs ${want}`);
+      if (b.kind === 'branch') assert.ok(end <= 0.8 * g.parts.find((p) => p.part === b.part).slot + 1e-6, 'a branch fits its row');
+    }
+    for (let i = 1; i < g.towers.length; i++) assert.ok(g.towers[i].z >= g.towers[i - 1].z + g.towers[i - 1].h, 'towers never overlap');
+    for (const t of g.towers) {
+      const fl = flow.filaments.find((x) => x.id === t.id);
+      assert.equal(t.stacks.reduce((n, s) => n + s.n, 0), Math.max(fl.spools, fl.recommended), 'one spool per kg plus the recommended extra');
+      assert.ok(t.stacks.every((s) => s.n <= FLOOR.PER_TOWER));
+      assert.ok(t.exit[0] < g.nodeX && g.nodeX < 0, 'spools, then the split, then the parts at x = 0');
+    }
+    flow.groups.forEach((gr, gi) => { if (gr.ids.length) assert.ok(g.nodes[gi], `group ${gi} has its node`); });
+  });
+}
+test('spool chips: material and colour word; the brand only where two would read alike; colours off, the material', () => {
+  const f = (id, name, material) => ({ id, name, material });
+  assert.deepEqual(chipNames([f('a', 'Elegoo PLA Black', 'PLA'), f('b', 'Polymaker PolyFlex TPU95 Black', 'TPU'), f('c', 'Printed Solid Mystery Orange', 'PLA'), f('d', 'Bambu PLA Black', 'PLA'), f('PLA', 'PLA', 'PLA'), { id: 'no-pick', noPick: true }]),
+    ['PLA · Black (Elegoo)', 'TPU · Black', 'PLA · Mystery Orange', 'PLA · Black (Bambu)', 'PLA', 'Not picked']);
 });
