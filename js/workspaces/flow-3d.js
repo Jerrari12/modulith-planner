@@ -336,7 +336,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const picked = focus && focus.part != null && g.parts.includes(focus.part) ? flow.parts[focus.part] : null;
       // the part's share against its trunk's total (Joey: "118g/1.318g?"), one unit at the end to keep it short
       const el = pill([picked ? `${Math.round(picked.grams).toLocaleString('en-US')} / ${gramsText(g.grams)}` : g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)], 'group' + (picked ? ' share' : ''));
-      if (g.multi) el.title = 'Weighed whole: how much of each colour is not known';
+      if (g.multi) el.title = 'Weighed whole: how much of each color is not known';
       el.dataset.group = String(gi);
       const a = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z - nd.tw / 2 - 45)), b = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z + nd.tw / 2 + 45));
       place(el, [[a.x, a.y - 12], [b.x, b.y + 12], [a.x - 70, a.y - 30], [b.x - 70, b.y + 30], [a.x - 140, a.y - 48], [b.x - 140, b.y + 48]]);

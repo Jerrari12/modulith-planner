@@ -25,7 +25,10 @@ import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
 // the filament flow (Joey, 2026-12-07): the centre view's Top-down picture, behind ?partsflow=1 until he has seen it
-import { mountPartsFlow } from './parts-flow.js';
+import { mountPartsFlow, displayHex } from './parts-flow.js';
+// the Flow list (phone) and the figures behind it
+import { renderFlowList } from './flow-list.js';
+import { filamentFlow } from '../rules/filament-flow.js';
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;
@@ -305,6 +308,36 @@ export function mountParts(stage, ctx) {
   const PROGRESS_KEY = `gen2-parts-progress:${buildId}`;
   const st = { site: readStore(), tracking: false, progress: readProgress(), sel: null, wide: false };
   let flowView = null;   // the filament flow, mounted below with ?partsflow=1
+  /* THE FILAMENT FLOW's inputs, shared by the 3D pane (desktop) and the Flow list (phone): the list's own rows and palette, so
+     its figures are the Filament lines' (js/rules/filament-flow.js) */
+  const FLOW_ON = new URLSearchParams(location.search).get('partsflow') === '1';
+  const FLOW_SPOOL = { PLA: 'PLA · main filament', PETG: 'PETG', TPU: 'TPU' };
+  const flowLabelOf = (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name));
+  const flowThumbOf = (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; };
+  function flowInput() {
+    let filaments = null; if (pal) { try { filaments = stage.filamentsInBuild().filaments; } catch { filaments = null; } }
+    // with Track my build on, how many of a row are in hand (had + printed), so the flow fades what is done
+    const inHand = st.tracking ? (key) => { const q = st.progress[key]; return q ? (q.had || 0) + (q.made || 0) : 0; } : null;
+    return { rows: rows(), regionsOf: printLook, filaments, inHand };
+  }
+  /* Show in list: the list scrolled to the row, marked a moment (the flow's keys are the list's rowKey) */
+  function locateRow(key) {
+    const row = [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.remove('pf-flash'); void row.offsetWidth; row.classList.add('pf-flash');
+    setTimeout(() => row.classList.remove('pf-flash'), 1800);
+  }
+  /* THE FLOW LIST (phone, js/workspaces/flow-list.js): the sheet's second view, "List | Flow"; its state survives redraws */
+  const flState = { open: new Set(), spool: null, row: null };
+  function flowListEl() {
+    const input = flowInput();
+    const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
+    const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
+    const theme = document.documentElement.dataset.mode || 'light';
+    return renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done,
+      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); } }, flState, () => renderPanel());
+  }
 
   function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}').rows || {}; } catch { return {}; } }
   function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify({ tracking: st.tracking, rows: st.progress })); } catch { /* private mode */ } }
@@ -435,7 +468,18 @@ export function mountParts(stage, ctx) {
           onclick: () => { if (ctx.memo) ctx.memo.labelsView = 'plate'; ctx.switchTo('labels'); } }),
       ]),
     );
+    // the phone's List | Flow switch (the Flow list is the filament flow on a phone)
+    // right under the title, so the Flow list starts on the sheet's first screen; in Flow the list's own controls (store, tracking,
+    // exports) step aside (the UX review: on a phone ten controls came before the first row)
+    if (FLOW_ON && phone) {
+      const sw = el('div.row5', {}, [el('div.track.flowlistseg', { role: 'group', 'aria-label': 'Parts view' }, [['list', 'List'], ['flow', 'Flow']].map(([id, name]) =>
+        el('button.seg' + ((st.view || 'list') === id ? '.on' : ''), { text: name, 'aria-pressed': String((st.view || 'list') === id), onclick: () => { st.view = id; renderPanel(); } })))]);
+      const r1 = head.querySelector('.row1');
+      if (r1) r1.after(sw); else head.prepend(sw);
+      if (st.view === 'flow') head.querySelectorAll('.row2, .row3, .row4').forEach((n) => n.remove());
+    }
     panel.appendChild(head);
+    if (FLOW_ON && phone && st.view === 'flow') { const fb = el('div.body.flowbody'); fb.appendChild(flowListEl()); panel.appendChild(fb); return; }
     const body = el('div.body');
     const use = filamentNow(rs);
     body.append(...filamentBlock(use));
@@ -692,29 +736,16 @@ export function mountParts(stage, ctx) {
   stage.setDims(false);
   /* THE FILAMENT FLOW (?partsflow=1, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
      Filament lines'. Not on a phone (the Flow list comes later); elsewhere it shows only where the space allows */
-  const FLOW_SPOOL = { PLA: 'PLA · main filament', PETG: 'PETG', TPU: 'TPU' };
-  flowView = !phone && new URLSearchParams(location.search).get('partsflow') === '1' ? mountPartsFlow({
+  flowView = !phone && FLOW_ON ? mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
-    getInput: () => { let filaments = null; if (pal) { try { filaments = stage.filamentsInBuild().filaments; } catch { filaments = null; } } /* with Track my build on, how many of a row are in hand (had + printed), so the flow fades what is done (design review: ticking parts off) */
-      const inHand = st.tracking ? (key) => { const q = st.progress[key]; return q ? (q.had || 0) + (q.made || 0) : 0; } : null;
-      return { rows: rows(), regionsOf: printLook, filaments, inHand }; },
-    labelOf: (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name)),
-    nameOf: (p) => rowName(p),
-    thumbOf: (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; },
+    getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf,
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
     nodeOf: (p) => { const t = partThumb(p.name, p.variant); const hit = t && (stage.manifest?.parts || []).find((m) => m.img === t); return hit ? hit.node : null; },
-    // a tile's card: Show in list scrolls the list to its row and marks it a moment (the flow's keys are the list's rowKey)
-    onLocate: (key) => {
-      const row = [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
-      if (!row) return;
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      row.classList.remove('pf-flash'); void row.offsetWidth; row.classList.add('pf-flash');
-      setTimeout(() => row.classList.remove('pf-flash'), 1800);
-    },
+    onLocate: locateRow,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
-    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change colour', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
+    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
     isPhone,
   }) : null;
   renderPanel(); renderInspector(); renderDock(); safe();

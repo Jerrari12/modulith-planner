@@ -74,8 +74,8 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     const g = flow.groups[b.group];
     const fill = b.hex ? D(b.hex) : `url(#${uid}-mix-${b.group})`;
     const title = b.kind === 'trunk'
-      ? `${groupLabel(g)}: ${gramsText(g.grams)}${g.multi ? ' in all, colour shares unknown' : ''}`
-      : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}${g.multi ? ' (colour shares unknown)' : ''}`; })();
+      ? `${groupLabel(g)}: ${gramsText(g.grams)}${g.multi ? ' in all, color shares unknown' : ''}`
+      : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}${g.multi ? ' (color shares unknown)' : ''}`; })();
     // a floored line of a group of several filaments is neutral: drawn in one of them it read as that filament alone
     if (b.d) out.push(`<path class="pf-halo" d="${b.d}"/><path class="pf-floor${b.hex ? '' : ' pf-mixline'}" d="${b.d}"${b.hex ? ` stroke="${D(b.hex)}"` : ''} stroke-width="${b.w}"><title>${esc(title)} · drawn wider than to scale</title></path>`);
     else out.push(`<path class="pf-band" d="${poly(b.pts)}" fill="${fill}"><title>${esc(title)}</title></path>`);
@@ -166,7 +166,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       el('h3', { text: nameOf(p) }),
       el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}` }),
       el('div.prints', {}, [prints.length ? 'Prints in ' : 'No filament yet', ...prints.flatMap((fl, k) => [k ? ' + ' : null, el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)])].filter(Boolean)),
-      g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each colour is not known.' }) : null,
+      g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
       shown ? el('div.dim', { text: `Shown ${shown.factor.toFixed(1)}× life size to be visible. Actual size ${shown.dims.join(' × ')} mm.` }) : null,
       el('div.acts', {}, [
         onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
@@ -246,8 +246,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       mode === 'flow3d' ? 'Drag to pan, scroll to zoom, click a part or a filament for details.' : null,
       'Each band is as wide as the grams it carries (slicer estimates).',
       floored ? 'Dashed: too little to draw to scale; its grams are beside the part.' : null,
-      flow.groups.some((g) => g.multi) ? 'A part in several filaments is weighed whole: colour shares unknown.' : null,
-      flow.colours ? null : 'Pick colours to split this by filament: each one is a spool of its own.',
+      flow.groups.some((g) => g.multi) ? 'A part in several filaments is weighed whole: color shares unknown.' : null,
+      flow.colours ? null : 'Pick colors to split this by filament: each one is a spool of its own.',
       flow.optionalGrams >= 1 ? `Optional parts are left out (about ${gramsText(flow.optionalGrams)}).` : null,
     ].filter(Boolean).join(' ');
     // any redraw closes the card, even one whose drawing is unchanged: the card holds the row's key, which a commit can change

@@ -2124,3 +2124,42 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-flow .pf3-labels .pf3-pill.dim { opacity: .28; }   /* above .qty.one: a dimmed lone x1 dims too */
 #ws-flow .pf3-pill.qty.done { opacity: .5; }
 #ws-flow .pf-pop .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; } #ws-flow .pf-pop .acts:empty { display: none; }
+/* ---- the Flow list (the filament flow on a phone; js/workspaces/flow-list.js) ---- */
+#ws-parts .row5 .track { grid-template-columns: 1fr 1fr; }
+#ws-parts .flowbody { padding-left: 10px; }
+.pfl { display: flex; flex-direction: column; gap: 10px; }
+.pfl-spools { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; }
+.pfl-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hair); background: var(--menu-bg); color: var(--ink); font: 600 12px var(--font-ui); cursor: pointer; }
+.pfl-chip i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--pf-edge); }
+.pfl-chip .n { font: 500 11px var(--font-mono); color: var(--ink-2); }
+.pfl-chip.on { border-color: var(--orange); box-shadow: 0 0 0 2px rgba(255,106,26,.18); }
+.pfl-group { display: flex; flex-direction: column; }
+.pfl-group.dim { opacity: .35; }
+.pfl-head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.pfl-names { display: flex; flex-wrap: wrap; gap: 4px 10px; flex: 1; min-width: 0; }
+.pfl-tag { display: inline-flex; align-items: center; gap: 5px; font: 600 12px var(--font-ui); color: var(--ink); }
+.pfl-tag i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--pf-edge); }
+.pfl-sum { font: 500 11px var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.pfl-gut { position: relative; flex: none; width: 30px; align-self: stretch; display: flex; justify-content: flex-start; }
+.pfl-trunk { position: absolute; left: 4px; top: 0; bottom: 0; border-radius: 2px; opacity: .9; }
+.pfl-trunk.head { position: relative; top: auto; bottom: auto; height: 14px; align-self: flex-end; border-radius: 3px 3px 0 0; }
+.pfl-branch { position: absolute; left: 4px; right: 0; top: 50%; transform: translateY(-50%); border-radius: 0 2px 2px 0; }
+.pfl-branch.floored { background: none !important; border-top: 2px dashed var(--ink-3); height: 0 !important; }
+.pfl-rows { display: flex; flex-direction: column; }
+.pfl-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px 4px 0; border: none; background: none; color: var(--ink); text-align: left; cursor: pointer; border-radius: 8px; font: 13px var(--font-ui); }
+.pfl-row:hover, .pfl-row.sel { background: var(--well); }
+.pfl-row.done { opacity: .55; }
+.pfl-thumb { flex: none; width: 34px; height: 34px; border-radius: 7px; background: var(--well); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.pfl-thumb img { width: 32px; height: 32px; object-fit: contain; }
+.pfl-name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; }
+.pfl-qty { font: 700 12px var(--font-mono); }
+.pfl-g { font: 500 11px var(--font-mono); color: var(--ink-2); min-width: 48px; text-align: right; }
+.pfl-detail { margin: 0 0 6px 30px; padding: 8px 10px; border-radius: 8px; background: var(--well); font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+.pfl-detail .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin: 0 4px -1px 2px; border: 1px solid var(--pf-edge); }
+.pfl-detail .dim { color: var(--ink-3); }
+.pfl-detail button { align-self: flex-start; }
+.pfl-more { display: flex; align-items: center; gap: 8px; min-height: 40px; border: none; background: none; color: var(--ink-2); font: 600 12px var(--font-ui); cursor: pointer; text-align: left; padding: 0; }
+.pfl-note { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
+.pfl-row .pfl-gut, .pfl-more .pfl-gut { margin: -4px 0; }   /* the trunk runs through the rows' padding: one band down the group, no gaps */
+.pfl-more { padding: 4px 0; }
+.pfl-row .pfl-trunk, .pfl-more .pfl-trunk { border-radius: 0; }
