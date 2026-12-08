@@ -167,6 +167,9 @@ async function open(ws, { query = '', phone = false, context = null, visitor = f
   // brand open (?brands=open); the brand rows' own case, and a visitor's, open as a visitor does
   // (before a #build= address when the case passes one: what follows the # is the address's, not the page's)
   if (!visitor && !/brands=/.test(query)) query = query.includes('#') ? query.replace('#', '&brands=open#') : query + '&brands=open';
+  // and Build style's More options starts open (?more=open): the cases about stoppers, covers, feet and the top press those
+  // controls directly; the fold's own case, and a visitor's, open as a visitor does
+  if (!visitor && !/more=/.test(query)) query = query.includes('#') ? query.replace('#', '&more=open#') : query + '&more=open';
   // the final scene's mugs come from the build's link (done.js makeMugs); a case that does not ask for its own (?mugs=N, or
   // ?mugs=plan for the link's own) gets the room as it was composed: one mug at home, the notebook on the desk
   if (roomy && !/mugs=/.test(query)) query += '&mugs=home';
@@ -10561,8 +10564,8 @@ test('Build style: a cabinet build picks its door style - Cabinets group, Soon s
     const heads = [...lib.querySelectorAll('section > .h2')];
     return {
       groups: [...lib.querySelectorAll('.grp')].map((g) => g.textContent),
-      faceOn: [...lib.querySelectorAll('.faces button.face.on')].map((b) => b.textContent.replace('✦', '').trim()),
-      doors: [...lib.querySelectorAll('section.doors button.face')].map((b) => ({ t: b.textContent.replace('✦', '').replace('Soon', '').trim(), on: b.classList.contains('on'), dis: b.classList.contains('dis'), soon: !!b.querySelector('.soon') })),
+      faceOn: [...lib.querySelectorAll('.faces button.face.on')].map((b) => b.textContent.replace('CLUB', '').trim()),
+      doors: [...lib.querySelectorAll('section.doors button.face')].map((b) => ({ t: b.textContent.replace('CLUB', '').replace('Soon', '').trim(), on: b.classList.contains('on'), dis: b.classList.contains('dis'), soon: !!b.querySelector('.soon') })),
       match: lib.querySelector('section.doors .note.match')?.textContent || null,
       handles: heads.map((h) => h.childNodes[0].textContent).find((t) => /handle|knob/i.test(t)) || null,
       scope: lib.querySelector('.note.scope')?.textContent || null,
@@ -10571,13 +10574,13 @@ test('Build style: a cabinet build picks its door style - Cabinets group, Soon s
     };
   });
   const p0 = await panel();
-  assert.deepEqual(p0.groups, ['Drawers', 'Cabinets', 'Whole build'], 'the three groups');
+  assert.deepEqual(p0.groups, ['Drawers', 'Cabinets', 'Whole build', 'Drawers', 'Whole build'], 'the three groups, then the two inside More options (2026-12-08)');
   assert.ok(p0.faceOn.includes('Chevron'), `the Chevron faceplate tile is lit with a cabinet in the build (${JSON.stringify(p0.faceOn)})`);
   assert.deepEqual(p0.doors.map((d) => [d.t, d.on, d.dis, d.soon]), [['Essential', true, false, false], ['Chevron', false, false, false], ['EdgeLabel', false, true, true], ['Classic Pro', false, true, true], ['Classic', false, true, true]], 'the door tiles: Essential lit, Chevron open, three Soon');
   assert.match(p0.match || '', /Your Decor faceplates are Chevron\. Use Chevron doors to match/, 'the match offer');
   assert.equal(p0.handles, 'Handles and knobs', 'the shared handles section');
   assert.equal(p0.scope, 'Decor drawers and cabinet doors');
-  assert.ok(p0.tags.includes('Drawer type:all') && p0.tags.includes('Door style:all'), `set-all headings say so (${p0.tags.join(', ')})`);
+  assert.ok(p0.tags.every((t) => !t.endsWith(':all')), `no set-all tag on a heading since 2026-12-08: the intro says it once (${p0.tags.join(', ')})`);
   assert.ok(p0.qs >= 9, `every heading has its explanation (${p0.qs})`);
   // the explanation opens on a tap of its "?" and says what a back cover is
   const backCover = page.locator('#ws-lib section', { has: page.locator('h2:has-text("Back cover")') });
@@ -11971,6 +11974,65 @@ test('Colors: Printed on is the filament list\'s last row and scrolls with it - 
   await page.locator('#ws-picker .platerow .seg', { hasText: 'Smooth' }).click();
   await page.waitForFunction(() => window.__GEN2_VIEWER__.ownPlateOf('Case') === 'smooth', null, { timeout: 30_000 }).catch(() => assert.fail('Printed on no longer sets the part\'s finish'));
   assert.deepEqual((({ rows, last }) => ({ rows, last }))(await where()), { rows: 1, last: true });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* BUILD STYLE FOR A NEW VISITOR (2026-12-08, the review's second-ranked part). One plain line under each heading; "changes
+   every drawer" where a press does; what a choice costs where it is chosen; the Club said with its two ways in and real
+   store pages; and the choices a first build can leave alone folded under More options, whose closed row names each one.
+   The suite opens every other case with ?more=open (open(), above): this one opens as a visitor does. */
+test('Build style: plain lines, costs where they are chosen, the Club with its ways in, and More options folded with its summary', async () => {
+  const { ctx, page, errors } = await open('build', { query: '&more=closed' });
+  await page.click('#ws-lib .tabs .seg:has-text("Build style")');
+  const lib = () => page.evaluate(() => { const l = document.getElementById('ws-lib'); const vis = (n) => !!n && n.checkVisibility();
+    return { whys: [...l.querySelectorAll('.why')].filter(vis).map((n) => n.textContent), tags: [...l.querySelectorAll('.h2 .setsall')].filter(vis).map((n) => n.textContent),
+      club: [...l.querySelectorAll('.face .clubtag')].map((n) => n.parentNode.childNodes[1].textContent), line: l.querySelector('.clubline')?.textContent || null, card: l.querySelector('.clubcard')?.textContent || null,
+      cost: [...l.querySelectorAll('.cost')].filter(vis).map((n) => n.textContent), soon: l.querySelector('.soonseg')?.textContent, worn: l.querySelector('.worn')?.textContent, intro: l.querySelector('.intro')?.textContent,
+      more: [...l.querySelectorAll('.more .srow')].map((r) => r.querySelector('.k').textContent + ': ' + r.querySelector('.v').textContent), expanded: l.querySelector('.more')?.getAttribute('aria-expanded'), bodyShown: vis(l.querySelector('.morebody')), stoppers: vis([...l.querySelectorAll('h2')].find((h) => h.textContent.startsWith('Stoppers'))) }; });
+  let v = await lib();
+  assert.deepEqual(v.whys.slice(0, 3), ['Classic has its handle printed in. Decor takes a faceplate and a handle you can restyle.', 'The front of every Decor drawer. EdgeLabel and Classic Pro take printed labels.', 'Holds each drawer shut.']);
+  assert.deepEqual([v.tags, v.intro], [[], 'Every choice here applies to the whole build. Colors live in the Colors tab.'], 'the intro says once what every heading used to tag');
+  assert.equal(v.worn, 'Classic · free', 'one caption for the worn faceplate');
+  assert.deepEqual(v.club, ['EdgeLabel', 'Classic Pro', 'Chevron'], 'the three Club faceplates wear the tag');
+  assert.match(v.line, /^CLUB designs are paid\. How to get them$/);
+  assert.equal(v.card, null, 'no card while a free faceplate is worn');
+  assert.deepEqual(v.cost, ['To buy: 6 disc magnets (2 per drawer), 10×2 or 6×2 mm'], 'the magnets of the example build, counted, in plain words');
+  assert.equal(v.soon, 'Push-ClickSoon', 'the unreleased closure wears Soon, as an unreleased door does');
+  assert.deepEqual([v.expanded, v.bodyShown, v.stoppers], ['false', false, false], 'More options starts closed');
+  assert.deepEqual(v.more, ['Stoppers: All', 'Back cover: Off', 'Decor drawers: Standard', 'Side covers: On', 'Feet: Printed in TPU'], 'the closed fold lists every choice, and the filament the feet need');
+  // the line opens the card; a Club faceplate shows it by itself, with the stores that sell the series
+  await page.click('#ws-lib .clubline .lnk');
+  assert.match((await lib()).card, /^Club faceplates.*Join on Printables ↗Join on Thangs ↗Close$/);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Join on Printables ↗', 'focus goes into the card the press opened');
+  await page.click('#ws-lib .face:has-text("Chevron")');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.faceStyle === 'chevron' && !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-lib .clubcard a.buy'), null, { timeout: 90_000 }).catch(() => assert.fail('Chevron did not show its Club card'));
+  const links = () => page.evaluate(() => [...document.querySelectorAll('#ws-lib .clubcard a')].map((a) => [a.textContent, new URL(a.href).hostname, a.target, a.rel]));
+  assert.deepEqual(await links(), [['Join on Printables ↗', 'www.printables.com', '_blank', 'noopener'], ['Join on Thangs ↗', 'thangs.com', '_blank', 'noopener'], ['Buy Chevron on Printables ↗', 'www.printables.com', '_blank', 'noopener']], 'the Club on its two stores, the series on the chosen one');
+  assert.equal((await lib()).worn, 'Chevron · Club design');
+  assert.match((await lib()).card, /^Chevron is a Club design.*Or buy the Chevron faceplates on their own, on Printables, Thangs or Cults 3D\./, 'the stores named are the ones that sell it');
+  await page.click('#ws-lib .clubcard .lnk:has-text("other stores")');
+  assert.deepEqual((await links()).slice(2).map((l) => l[1]), ['www.printables.com', 'than.gs', 'cults3d.com'], 'and on the other two: Cults sells the series, with no Club there');
+  // the Parts list's download site decides which store comes first
+  await page.evaluate(() => localStorage.setItem('gen2-link-store', 'cults'));
+  await page.click('#ws-lib .tabs .seg:has-text("Add units")'); await page.click('#ws-lib .tabs .seg:has-text("Build style")');
+  assert.equal((await links())[2][1], 'cults3d.com', 'the chosen store first');
+  // the fold opens, says so, and what is in it works
+  await page.click('#ws-lib .more');
+  v = await lib();
+  assert.deepEqual([v.expanded, v.bodyShown, v.stoppers], ['true', true, true]);
+  assert.equal(await page.evaluate(() => document.activeElement?.className), 'more', 'focus stays on the fold');
+  assert.ok(v.cost.includes('Needs: TPU filament'), 'the feet say what they need');
+  assert.deepEqual(v.more, [], 'open, the sections in the fold speak for themselves');
+  await page.click('#ws-lib .morebody section:has(h2:has-text("Feet")) .seg:has-text("Buy adhesive")');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.feet === 'adhesive' && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  v = await lib();
+  assert.ok(v.bodyShown && v.cost.includes('To buy: adhesive rubber feet'), 'the fold stays open across the rebuild, and the cost follows the choice');
+  await page.click('#ws-lib .more');
+  assert.equal((await lib()).more[4], 'Feet: Adhesive, to buy', 'the closed list follows too');
+  await page.click('#ws-lib section:has(h2:has-text("Closures")) .seg:has-text("None")');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.every((u) => u.closure !== 'magnet') && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  assert.deepEqual((await lib()).cost, [], 'no magnets, nothing to buy');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

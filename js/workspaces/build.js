@@ -78,6 +78,41 @@ const STYLE_HINTS = {
   sidecovers: HINTS.sidecovers,
   feet: { title: 'Feet', text: 'Feet for a tabletop build, in the slots under the bottom row. Print them in TPU, or buy adhesive rubber feet instead: the same count, in the same spots.' },
 };
+/* ONE PLAIN LINE UNDER EACH HEADING (2026-12-08, the new-visitor review: every meaning sat behind a "?" or a hover, and a
+   hover does not exist on a phone). What the thing is, in a dozen words; the "?" keeps the longer note. */
+const STYLE_LINES = {
+  drawertype: 'Classic has its handle printed in. Decor takes a faceplate and a handle you can restyle.',
+  faceplate: 'The front of every Decor drawer. EdgeLabel and Classic Pro take printed labels.',
+  closures: 'Holds each drawer shut.',
+  stoppers: 'Stop a drawer pulling all the way out. Recommended.',
+  backcover: 'Closes the open front behind the faceplate.',
+  decordrawers: 'Standard, or a base for Gridfinity bins.',
+  doorstyle: 'The door on every cabinet. Essential is free.',
+  handles: 'One choice for every handle and knob.',
+  sidecovers: 'Panels on the build’s outer walls.',
+  feet: 'Under the bottom row of a tabletop build.',
+  topcover: 'What closes the top of the build.',
+};
+/* THE CLUB, SAID WHERE IT IS CHOSEN (Joey 2026-12-08: "if we have club here we need a clear path for the user to know how to
+   get these faceplates, like what does club mean and where do i go to get it?"). A Club design is paid: in the Club
+   membership (Printables or Thangs; "cults sells the series individually, no membership there"), or its series bought on
+   its own from any of the three stores. The join links are the end card's (index.html); a series' page is the Parts
+   list's own (data.js LINK_OVERRIDES through partLinks), keyed by the page title below. */
+const CLUB_JOIN = [['Printables', 'https://www.printables.com/@Jerrari#join.@Jerrari.893'], ['Thangs', 'https://thangs.com/designer/Jerrari/memberships']];
+const CLUB_SERIES = {
+  face: { edgelabel: 'GEN2 Decor - Faceplates - EdgeLabel Series', classicpro: 'GEN2 Decor - Faceplates - Classic Pro Series', chevron: 'GEN2 Decor - Faceplates - Chevron Series' },
+  door: { chevron: 'MODULITH Chevron Cabinet Doors' },
+};
+const STORE_KEY = 'gen2-link-store';   // the Parts list's download-site choice (parts.js), read so "buy it on its own" opens the same store
+// eslint-disable-next-line no-undef
+const PART_LINKS = typeof partLinks === 'function' ? partLinks : null;   // the catalog's link resolver, a classic-script global
+/* the pages a Club series is sold on by itself: the chosen store's first, real pages only (never a search) */
+function seriesStores(kind, key) {
+  const name = CLUB_SERIES[kind] && CLUB_SERIES[kind][key]; if (!name || !PART_LINKS) return [];
+  let list = []; try { list = (PART_LINKS(name).stores || []).filter((x) => x.exact); } catch { list = []; }
+  let pick = null; try { pick = localStorage.getItem(STORE_KEY); } catch { /* private mode */ }
+  return [...list.filter((x) => x.id === pick), ...list.filter((x) => x.id !== pick)];
+}
 /* door styles still being designed that the catalog has no id for yet (Joey 2026-11-23: Classic, Classic Pro and EdgeLabel
    doors are to come); a catalog id, when it is added, takes over the tile */
 const DOOR_SOON = [['classic', 'Classic']];
@@ -100,6 +135,8 @@ export function mountBuild(stage, ctx) {
     view: '3d', eraser: false, sel: null, selId: ctx.memo.buildSel ?? null, issuesOpen: false, stageErrors: null, peeking: null, menu: null, chosen: null, pulse: null,
     flexOn: flexPref(),   // the load check (2026-12-07): off by default, remembered per browser
     explained: new Set(),   // the Build style headings whose "?" note is open, kept across re-renders
+    moreOpen: new URLSearchParams(location.search).get('more') === 'open',   // Build style's "More options" fold (a harness opens it: ?more=open)
+    clubOpen: false, otherStores: null,   // the Club card opened from its line; the one series ("face:chevron") whose other stores are shown
   };
   /* product icons read the LIVE palette, so the tiles, the inspector thumbnail and the model agree */
   const hex = (key, fallback) => { try { return stage.activeHex(key) || fallback; } catch { return fallback; } };
@@ -790,29 +827,67 @@ export function mountBuild(stage, ctx) {
   /* the Build style tab, scrolled to one of its sections (the cabinet inspector's "Change in Build style") */
   function openStyleAt(cls) {
     st.collapsed = false; st.tab = 'style'; renderLib(); layout();
+    if (lib.querySelector('.morebody section.' + cls) && !st.moreOpen) { st.moreOpen = true; renderLib(); }   // a section in the fold: open it
     if (phone) phone.open(lib);
     requestAnimationFrame(() => lib.querySelector('section.' + cls)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
   function head(sec, key, title, { all = false, mixed = false } = {}) {
     const h = el('h2.h2', {}, [title]);
     if (mixed) h.appendChild(el('span.mixed', { text: 'Mixed', title: 'Not every unit is the same · a choice below sets them all' }));
-    else if (all) h.appendChild(el('span.setsall', { text: 'Sets all' }));
+    // no tag on a heading that sets every unit (the design critique, 2026-12-08: eight headings each repeating the intro's
+    // one sentence was noise, H8); the intro says it once, and Mixed above still marks the one case that needs saying
+    void all;
+    const line = STYLE_LINES[key] ? el('p.why', { text: STYLE_LINES[key] }) : null;
     const tip = STYLE_HINTS[key];
-    if (!tip) { sec.appendChild(h); return h; }
+    if (!tip) { sec.appendChild(h); if (line) sec.appendChild(line); return h; }
     const open = st.explained.has(key);
     const note = el('p.note.explain', { text: tip.text, hidden: !open });
     const q = el('button.qhelp', { type: 'button', text: '?', 'aria-label': `What is ${tip.title}?`, 'aria-expanded': String(open),
       onclick: () => { const on = note.hidden; note.hidden = !on; q.setAttribute('aria-expanded', String(on)); if (on) st.explained.add(key); else st.explained.delete(key); } });
     h.appendChild(q);
     attachHint(h, tip, lib);
-    sec.append(h, note);
+    sec.appendChild(h);
+    if (line) sec.appendChild(line);   // the plain line directly under its heading, the longer note after it (Sol 01a25721)
+    sec.appendChild(note);
     return h;
+  }
+  /* the Club's line and card under a row of tiles (faceplates, doors). `cur` is the style worn now: a Club one shows the
+     card by itself; otherwise one line says what the tag means and opens the card */
+  /* a panel rebuild drops the pressed button: focus goes to what the press revealed, or the button's replacement */
+  const refocus = (sel) => { renderLib(); const n = lib.querySelector(sel); if (n) { try { n.focus({ preventScroll: true }); } catch { /* an older browser */ } } };
+  function clubBox(sec, kind, cur, label) {
+    const isClub = !!CLUB[cur];
+    if (!isClub && !st.clubOpen) {
+      sec.appendChild(el('p.clubline', {}, [el('span.clubtag', { text: 'CLUB' }), ' designs are paid. ',
+        el('button.lnk', { type: 'button', text: 'How to get them', 'aria-expanded': 'false', onclick: () => { st.clubOpen = true; refocus('.clubcard a'); } })]));
+      return;
+    }
+    const what = kind === 'door' ? 'doors' : 'faceplates';
+    const stores = isClub ? seriesStores(kind, cur) : [];
+    const key = `${kind}:${cur}`, all = st.otherStores === key;   // "other stores" belongs to one series: another faceplate, or the doors' card, starts closed
+    // only the stores that really sell this series are named (Sol 01a25721); with no page known, the Parts list is where its row links
+    const names = stores.map((x) => x.label), where = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+    const card = el('div.clubcard', { role: 'group', 'aria-label': 'How to get Club designs' }, [
+      el('b', { text: isClub ? `${label} is a Club design` : `Club ${what}` }),
+      el('p', { text: 'Plan with it now. To print it you need its files, which are paid. Two ways to get them:' }),
+      el('ul', {}, [
+        el('li', {}, [el('b', { text: 'Join the Club' }), ' on Printables or Thangs: every Club design, plus early access.']),
+        el('li', {}, [el('b', { text: isClub ? `Or buy the ${label} ${what}` : 'Or buy one series' }), isClub ? (where ? ` on their own, on ${where}.` : ' on their own: the Parts list links their page.') : ' on its own. Pick a Club design above for its stores.']),
+      ]),
+      el('div.btns', {}, CLUB_JOIN.map(([name, url]) => el('a.join', { href: url, target: '_blank', rel: 'noopener', text: `Join on ${name} ↗`, onclick: () => { try { stage.track?.('club:join:' + name.toLowerCase()); } catch { /* counting only */ } } }))),
+      stores.length ? el('div.btns', {}, [
+        ...(all ? stores : stores.slice(0, 1)).map((x) => el('a.buy', { href: x.url, target: '_blank', rel: 'noopener', text: `Buy ${label} on ${x.label} ↗`, onclick: () => { try { stage.track?.('club:buy:' + x.id); } catch { /* counting only */ } } })),
+        stores.length > 1 && !all ? el('button.lnk', { type: 'button', text: 'other stores', onclick: () => { st.otherStores = key; refocus(`.${kind === 'door' ? 'doors ' : ''}clubcard a.buy:nth-of-type(2)`); } }) : null,
+      ].filter(Boolean)) : null,
+      !isClub ? el('button.lnk.close', { type: 'button', text: 'Close', onclick: () => { st.clubOpen = false; refocus('.clubline .lnk'); } }) : null,
+    ].filter(Boolean));
+    sec.appendChild(card);
   }
   function renderStyle() {
     const s = S();
     // nothing to style yet: the controls below act on the units the stage holds
     if (!s.placed.length) { lib.appendChild(el('p.intro', { text: 'Build style applies to every unit in your build. Place a unit first, then choose faceplates, handles and covers here.' })); lib.appendChild(el('button.key.sm', { text: 'Add units', onclick: () => { st.tab = 'add'; renderLib(); } })); return; }
-    lib.appendChild(el('p.intro', { text: 'Applies to every unit. Colors live in the Colors tab.' }));
+    lib.appendChild(el('p.intro', { text: 'Every choice here applies to the whole build. Colors live in the Colors tab.' }));
     const drawers = s.placed.filter((u) => u.fill === 'classic' || u.fill === 'decor');
     const cabinets = s.placed.filter((u) => u.fill === 'cabinet');
     const group = (name) => lib.appendChild(el('h3.grp', { text: name }));
@@ -833,13 +908,20 @@ export function mountBuild(stage, ctx) {
     faces.appendChild(el('div.faces', {}, stage.FACEPLATE_STYLES.map((x) => {
       const ok = avail.has(x.key) && drawers.some((u) => u.fill === 'decor');
       const b = el('button.face.key' + (!ok ? '.dis' : cur?.key === x.key ? '.on' : ''), {
-        'aria-disabled': ok ? null : 'true', title: ok ? `${FACE_LABEL[x.key] || x.label}${CLUB[x.key] ? ' · ✦ Club' : ' · Core, free'}` : 'Not in this collection, or no Decor drawers',
+        'aria-disabled': ok ? null : 'true', title: ok ? `${FACE_LABEL[x.key] || x.label}${CLUB[x.key] ? ' · Club, paid' : ' · Core, free'}` : 'Not in this collection, or no Decor drawers',
         onclick: ok ? async () => { await stage.applyFaceplateStyle(x); await adopt(); } : null,
       }, [ok ? preview(glyphEl(FACEK[x.key] || 'essential', 40, 26, colors), { fill: 'decor', w: 1, hh: 2, faceStyle: x.key, view: 'front' }, 'face') : glyphEl(FACEK[x.key] || 'essential', 40, 26, colors), FACE_LABEL[x.key] || x.label]);
-      if (CLUB[x.key]) b.appendChild(el('span.club', { text: '✦', title: 'Club' }));
+      if (CLUB[x.key]) b.appendChild(el('span.clubtag', { text: 'CLUB', title: 'A Club design · paid' }));
       return b;
     })));
-    faces.appendChild(el('p.note', { text: cur?.key === 'edgelabel' || cur?.key === 'classicpro' ? `${FACE_LABEL[cur.key]} takes printed labels.` : 'EdgeLabel and Classic Pro take printed labels.' }));
+    /* ONE CAPTION FOR THE WORN FACEPLATE (the design critique, 2026-12-08): the section had three grey lines stacked under
+       its tiles (what a faceplate is, which ones take labels, what CLUB means). Now the tiles are followed by what the worn
+       one is - free or Club, and that it takes printed labels when it does - and the Club's line or card */
+    if (drawers.some((u) => u.fill === 'decor') && cur?.key) {
+      const takes = cur.key === 'edgelabel' || cur.key === 'classicpro';
+      faces.appendChild(el('p.worn', {}, [el('b', { text: FACE_LABEL[cur.key] || cur.label }), CLUB[cur.key] ? ' · Club design' : ' · free', takes ? ' · takes printed labels' : '']));
+      clubBox(faces, 'face', cur.key, FACE_LABEL[cur.key] || cur.label || '');
+    }
     lib.appendChild(faces);
 
     const closures = drawers.map((u) => u.closure === 'magnet' ? 'magnet' : 'none');
@@ -849,11 +931,22 @@ export function mountBuild(stage, ctx) {
     cl.appendChild(el('div.track.seg3', { role: 'group' }, [
       el('button.seg' + (closureOn === 'none' ? '.on' : ''), { text: 'None', onclick: async () => { await stage.setAllClosure('none'); await adopt(); } }),
       el('button.seg' + (closureOn === 'magnet' ? '.on' : ''), { text: 'Magnets', title: 'Every drawer, and each one you add while all have them · 2 disc magnets per drawer (10×2 or 6×2 mm) · hardware store', onclick: async () => { await stage.setAllClosure('magnet'); await adopt(); } }),
-      el('button.seg', { text: 'Push-Click', disabled: true, title: 'Soon · not for wall builds' }),
+      el('button.seg.soonseg', { disabled: true, title: 'Not released yet · not for wall builds' }, ['Push-Click', el('span.soon', { text: 'Soon' })]),
     ]));
+    // what the choice adds to buy, where it is chosen: a pack of magnets matters more to a newcomer than a part count
+    const mags = closures.filter((c) => c === 'magnet').length * 2;
+    // a mixed build says which drawers it counts (Terra 01a25753: "(2 per drawer)" read as every drawer)
+    if (mags) cl.appendChild(el('p.cost', {}, [el('b', { text: 'To buy:' }), ` ${mags} disc magnets (${mags / 2 === closures.length ? '2 per drawer' : `2 for each of the ${n(mags / 2, 'drawer')} with magnets`}), 10×2 or 6×2 mm`]));
     lib.appendChild(cl);
 
+    /* MORE OPTIONS (2026-12-08): the choices a first build can leave alone, folded. Closed, the row says what each is set
+       to, and names anything that must be bought or needs its own filament, so a consequential default is never out of
+       sight (Sol 01a25245). The cabinets' doors and the handles stay above it: they are what the build looks like */
+    const more = el('div.morebody', { id: 'ws-style-more', hidden: !st.moreOpen });
+    const sum = [];   // the closed row's words, in the order the sections are built
+    more.appendChild(el('h3.grp', { text: 'Drawers' }));
     const removed = new Set(s.removedStoppers || []);
+    sum.push(['Stoppers', removed.size === 0 ? 'All' : 'Some or all off'], ['Back cover', s.backCover ? 'On' : 'Off']);
     const two = el('div.two');
     const stp = el('section');
     head(stp, 'stoppers', 'Stoppers');   // its own All / None already say it; a tag would not fit the half column
@@ -868,7 +961,7 @@ export function mountBuild(stage, ctx) {
       el('button.seg.sm' + (s.backCover ? '.on' : ''), { text: 'On', onclick: async () => { await stage.setBackCover(true); await adopt(); } }),
     ]));
     two.append(stp, bc);
-    lib.appendChild(two);
+    more.appendChild(two);
     /* the cover's one condition, where it is switched on (v2609: the standard drawer's tear-away front and the cover
        interfere, so the front comes out first; a Gridfinity drawer keeps its front and takes no cover). Gridfinity by
        the generator's own rule: a `variant` kept on a size with no Gridfinity drawer renders the standard drawer and
@@ -880,25 +973,26 @@ export function mountBuild(stage, ctx) {
       const words = [std ? "Take each drawer's tear-away front out first - left in, it and the cover interfere." : '',
         grid ? 'Not on the Gridfinity drawers: their tear-away front does the same job.' : '',
         chip ? 'Not on the chip drawers: their front is closed.' : ''].filter(Boolean).join(' ');
-      if (words) lib.appendChild(el('p.hint.bc-hint', { text: words }));
+      if (words) more.appendChild(el('p.hint.bc-hint', { text: words }));
     }
     const gridable = s.placed.filter((u) => u.fill === 'decor');
     if (gridable.length) {
       const vals = gridable.map((u) => u.variant === 'gridfinity' ? 'gridfinity' : 'standard');
       const on = vals.every((v) => v === vals[0]) ? vals[0] : null;
       const gv = el('section');
-      head(gv, 'decordrawers', 'Decor drawers', { all: true, mixed: !on });
+      head(gv, 'decordrawers', 'Decor drawers', { all: 'Decor drawer', mixed: !on });
       gv.appendChild(el('div.track.seg2', { role: 'group' }, [
         el('button.seg.sm' + (on === 'standard' ? '.on' : ''), { text: 'Standard', onclick: async () => { await stage.setAllVariant('standard'); await adopt(); } }),
         el('button.seg.sm' + (on === 'gridfinity' ? '.on' : ''), { text: 'Gridfinity', onclick: async () => { await stage.setAllVariant('gridfinity'); await adopt(); } }),
       ]));
-      lib.appendChild(gv);
+      more.appendChild(gv);
+      sum.push(['Decor drawers', on === 'gridfinity' ? 'Gridfinity' : on === 'standard' ? 'Standard' : 'Mixed']);
     }
 
     if (cabinets.length) {
       group('Cabinets');
       const doors = el('section.doors');
-      head(doors, 'doorstyle', 'Door style', { all: true });
+      head(doors, 'doorstyle', 'Door style', { all: 'cabinet' });
       const door = s.doorStyle || 'essential';
       const soonDoor = (id) => (G?.unreleased || []).includes('door:' + id);
       const DOOR_LABEL = Object.fromEntries((G?.doorStyles || []).map((d) => [d.id, d.label]));
@@ -910,10 +1004,10 @@ export function mountBuild(stage, ctx) {
         const soon = soonDoor(id), label = DOOR_LABEL[id] || id;
         const b = el('button.face.key' + (soon ? '.dis' : door === id ? '.on' : ''), {
           'aria-disabled': soon ? 'true' : null, 'aria-pressed': soon ? null : String(door === id),
-          title: soon ? `${label} doors · coming soon` : `${label} doors on every cabinet${CLUB[id] ? ' · ✦ Club, or buy the set separately' : ' · Core, free'}`,
+          title: soon ? `${label} doors · coming soon` : `${label} doors on every cabinet${CLUB[id] ? ' · Club, or buy the set separately' : ' · Core, free'}`,
           onclick: soon ? null : async () => { if (await stage.setDoorStyle(id)) await adopt(); },
         }, [soon ? glyphEl('cabinet', 40, 26, colors) : preview(glyphEl('cabinet', 40, 26, colors), { fill: 'cabinet', w: 1, hh: 2, doorStyle: id, view: 'front' }, 'face'), label]);
-        if (CLUB[id]) b.appendChild(el('span.club', { text: '✦', title: 'Club' }));
+        if (CLUB[id]) b.appendChild(el('span.clubtag', { text: 'CLUB', title: 'A Club design · paid' }));
         if (soon) b.appendChild(el('span.soon', { text: 'Soon' }));
         return b;
       });
@@ -923,14 +1017,17 @@ export function mountBuild(stage, ctx) {
       const match = cur?.key && cur.key !== door && ids.includes(cur.key) && !soonDoor(cur.key) && drawers.some((u) => u.fill === 'decor');
       if (match) doors.appendChild(el('p.note.match', {}, [`Your Decor faceplates are ${FACE_LABEL[cur.key] || cur.key}. `,
         el('button.lnk', { type: 'button', text: `Use ${DOOR_LABEL[cur.key]} doors to match`, onclick: async () => { if (await stage.setDoorStyle(cur.key)) await adopt(); } })]));
+      // the Club's card for a Club door worn now; the line when the faceplates above did not already say it
+      // (a free door on a build with no Decor drawer still gets the line: the faceplates' own is not drawn there, Sol 01a25721)
+      if (CLUB[door] || !drawers.some((u) => u.fill === 'decor')) clubBox(doors, 'door', door, DOOR_LABEL[door] || door);
       lib.appendChild(doors);
     }
 
-    group('Whole build');
     // handles and knobs: the faceplates' bolt-on handle and the cabinet doors' knob (1H) or handle (taller) are one choice,
     // build.handleStyle (generate.js, the door's grip), so the section names both when both are in the build
     const drawerHandles = cur?.hasHandle && drawers.some((u) => u.fill === 'decor');
     if (cur?.hasHandle || cabinets.length) {
+      group('Whole build');
       const hs = el('section');
       head(hs, 'handles', drawerHandles && cabinets.length ? 'Handles and knobs' : cabinets.length && !drawerHandles ? 'Door knobs and handles' : 'Handle series');
       if (drawerHandles && cabinets.length) hs.appendChild(el('p.note.scope', { text: 'Decor drawers and cabinet doors' }));
@@ -951,6 +1048,8 @@ export function mountBuild(stage, ctx) {
       el('button.seg.sm' + (s.sideCovers === false ? '.on' : ''), { text: 'Off', onclick: async () => { await stage.setSideCovers(false); await adopt(); } }),
       el('button.seg.sm' + (s.sideCovers !== false ? '.on' : ''), { text: 'On', onclick: async () => { await stage.setSideCovers(true); await adopt(); } }),
     ]), HINTS.sidecovers, lib));
+    more.appendChild(el('h3.grp', { text: 'Whole build' }));
+    sum.push(['Side covers', s.sideCovers === false ? 'Off' : 'On']);
     const two2 = el('div.two');
     two2.appendChild(sc);
     if (s.mount === 'tabletop') {
@@ -960,9 +1059,12 @@ export function mountBuild(stage, ctx) {
         el('button.seg.sm' + (s.feet !== 'adhesive' ? '.on' : ''), { text: 'Print TPU', onclick: async () => { await stage.setFeet('tpu'); await adopt(); } }),
         el('button.seg.sm' + (s.feet === 'adhesive' ? '.on' : ''), { text: 'Buy adhesive', onclick: async () => { await stage.setFeet('adhesive'); await adopt(); } }),
       ]));
+      // TPU is its own filament, adhesive feet are bought: said where it is chosen, and in the closed row
+      ft.appendChild(el('p.cost', {}, s.feet === 'adhesive' ? [el('b', { text: 'To buy:' }), ' adhesive rubber feet'] : [el('b', { text: 'Needs:' }), ' TPU filament']));
+      sum.push(['Feet', s.feet === 'adhesive' ? 'Adhesive, to buy' : 'Printed in TPU']);
       two2.appendChild(ft);
     }
-    lib.appendChild(two2);
+    more.appendChild(two2);
     /* the top cover (2026-11-25): the standard two-layer covers, or a Glass Top Cover with a tempered glass board on
        each top case. Shown wherever the frame exists at all (a tabletop build in its length); inside that, Glass is
        greyed with what this layout is missing. Glass reads as on only where the generator draws it (glassTopOk). */
@@ -982,8 +1084,15 @@ export function mountBuild(stage, ctx) {
         : on ? 'No stoppers under the glass' + (s.placed.filter((u) => u.y === Math.min(...s.placed.map((q) => q.y))).length > 1
             ? ', and the frames don’t tie the cases together across the top · only the foot rails do.' : '.')
           : 'Glass top: a printed frame and a tempered glass cutting board on each top case.' }));
-      lib.appendChild(tc);
+      more.appendChild(tc);
+      sum.push(['Top cover', on ? 'Glass, boards to buy' : 'Standard']);
     }
+    const fold = el('button.more', { type: 'button', 'aria-expanded': String(st.moreOpen), 'aria-controls': 'ws-style-more',
+      onclick: () => { st.moreOpen = !st.moreOpen; refocus('.more'); } },
+      // closed: each choice on its own row, name left and value right, so it scans as a list (the critique: five items in one
+      // run-on sentence over three lines); open, the sections below say it themselves
+      [el('span.words', {}, [el('b', { text: 'More options' }), ...(st.moreOpen ? [] : [el('span.sumlist', {}, sum.map(([k, v]) => el('span.srow', {}, [el('span.k', { text: k }), el('span.v', { text: v })])))])]), icon(st.moreOpen ? 'caret-up' : 'caret-down', { size: 18 })]);
+    lib.append(fold, more);
   }
 
   /* ---------------- inspector ---------------- */

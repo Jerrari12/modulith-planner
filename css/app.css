@@ -177,6 +177,45 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-lib section > .h2 { display: flex; align-items: center; gap: 6px; }
 #ws-lib .h2 .setsall, #ws-lib .h2 .mixed { font-size: 9px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); }
 #ws-lib .h2 .mixed { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-border); }
+/* Build style for a new visitor (2026-12-08): what a heading's press does said in words ("changes every drawer"), one plain
+   line under each heading, what a choice costs where it is chosen, the Club said with its ways in, and the choices a first
+   build can leave alone folded under More options */
+#ws-lib .h2 .setsall { padding: 0; background: none; font-size: 10px; font-weight: 600; letter-spacing: .02em; text-transform: none; color: var(--ink-2); }
+#ws-lib .why { margin: -4px 0 8px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+#ws-lib .cost { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }   /* plain words: amber is the planner's warning colour, and a purchase is not one */
+#ws-lib .cost b { color: var(--ink); }
+#ws-lib .worn { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+#ws-lib .worn b { color: var(--ink); }
+#ws-lib .seg.soonseg { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; line-height: 1.1; }
+#ws-lib .seg.soonseg .soon { position: static; font-size: 8px; letter-spacing: .06em; text-transform: uppercase; padding: 1px 4px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); }
+#ws-lib .h2 .qhelp { width: 24px; height: 24px; line-height: 22px; margin-top: -3px; margin-bottom: -3px; }   /* a 24 px target (it was 18) */
+#ws-lib .clubtag { display: inline-block; padding: 1px 5px; border-radius: 5px; background: var(--club); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .06em; vertical-align: 1px; }
+#ws-lib .face .clubtag { position: absolute; top: 4px; right: 4px; }
+#ws-lib .clubline { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+#ws-lib .clubline .lnk { font-weight: 600; white-space: nowrap; }
+#ws-lib .clubcard { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--club); background: color-mix(in srgb, var(--club) 10%, transparent); font-size: 12px; line-height: 1.45; }
+#ws-lib .clubcard > b { font-size: 13px; }
+#ws-lib .clubcard p, #ws-lib .clubcard ul { margin: 0; color: var(--ink-2); }
+#ws-lib .clubcard ul { padding-left: 16px; }
+#ws-lib .clubcard li b { color: var(--ink); }
+#ws-lib .clubcard .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#ws-lib .clubcard a { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+#ws-lib .clubcard a.join { background: var(--club); color: #fff; }
+#ws-lib .clubcard a.buy { border: 1px solid var(--hair); color: var(--ink); }
+#ws-lib .clubcard .lnk { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+#ws-lib .clubcard .lnk.close { align-self: flex-start; }
+#ws-lib .more { display: flex; align-items: flex-start; gap: 10px; width: 100%; margin-top: 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--hair); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+#ws-lib .more:hover { background: var(--track); }
+#ws-lib .more > .words { flex: 1; min-width: 0; }
+#ws-lib .more b { display: block; font-size: 13px; }
+#ws-lib .more .sumlist { display: grid; gap: 2px; margin-top: 6px; }
+#ws-lib .more .srow { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 1.4; }
+#ws-lib .more .srow .k { color: var(--ink-2); }
+#ws-lib .more .srow .v { color: var(--ink); font-weight: 600; text-align: right; }
+#ws-lib .more svg { flex: none; color: var(--ink-2); }
+#ws-lib .morebody { display: flex; flex-direction: column; gap: 14px; }
+[data-mode="dark"] #ws-lib .clubtag, [data-mode="dark"] #ws-lib .clubcard a.join { color: #0A0824; }   /* the dark theme's Club blue is a light one */
+#ws-lib .morebody[hidden] { display: none; }
 #ws-lib .h2 .qhelp { margin-left: auto; width: 18px; height: 18px; padding: 0; border-radius: 99px; border: 1px solid var(--hair); background: transparent; color: var(--ink-3); font-size: 11px; font-weight: 700; line-height: 16px; cursor: help; flex: none; }
 #ws-lib .h2 .qhelp[aria-expanded="true"] { color: var(--ink); border-color: var(--ink-3); }
 #ws-lib .note.explain { margin: -2px 2px 8px; line-height: 1.4; }
