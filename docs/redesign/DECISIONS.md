@@ -7551,3 +7551,28 @@ Joey, after a day with the flow on: "remove the assembly view from this tab comp
 - **Removed, on purpose:** the Assembly view on this tab, and with it clicking a unit for "This unit · parts" on a desktop. Build and Assemble still show the finished build. A phone is unchanged (its sheet has List | Flow, the build behind it), and `?partsflow=0` still shows the build.
 - **Also removed:** the rule that the flow stepped aside under 520 x 420 px. With no other view to fall back to, it always shows; in a very small window the list covers most of it.
 - **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257c8-5163-7d63-b48c-24baa780c95f`, route substantial: 2 returned, 1 confirmed and fixed (a spool chip with no free spot now falls back inside the clear area, not under the list). Discarded as known: under 160 px of clear area the frame has nowhere sensible to go.
+
+## 2026-12-08 · The filament flow has filters: Color and Part type
+
+Joey saw an interactive mockup and said "build as shown". He then asked for the UI/UX design skill "to further refine the filter menu", and for the vertical seam in Top-down to go.
+
+- **The chips:** two rows in the flow's bar. Color has one chip per filament with its grams. Part type has one chip per section of the list with its row count.
+- **The rule:** chips of one row are alternatives, and the two rows narrow each other (any picked color AND any picked type). `parts-flow.js` `matchOf`.
+- **The pictures fade, the lists narrow:** in the 3D flow and Top-down what is out fades in place and the view does not move. The Parts list and the phone's Flow list show only what is in, with "Showing N of M", the filter's names and Clear.
+- **Phone:** a Filter chip above the Flow list opens a sheet with the same chips and "Show N parts".
+- **Where the state lives:** one filter for the tab, in `parts.js` (`st.filter`). It is not saved: a reload starts unfiltered. A color or type the build no longer has drops out of it.
+- **Not built:** a "still to print" chip for Track my build (suggested with the mockup; Joey has not asked for it).
+
+**From the design critique** (design-skills:design-critique on the first build's screenshots):
+
+- A type chip's count is what it would give among the picked colors, and a chip that would give nothing steps back (dashed, dimmer) but still works. Before, "Drawers 2" beside a picked orange gave nothing with no warning.
+- A picked chip carries a tick. The orange outline alone was hard to tell from an orange filament's dot.
+- With nothing printed in, the bar says "No printed part matches · N rows in the list" (Hardware is bought, so it is never in the picture).
+- The list's line names the filter, because on a desktop the chips are over the picture, not beside the list.
+- A filament too light to weigh says "small amount", as the list does; "small" read as a size.
+- A chip row keeps to two lines and scrolls, so many filaments cannot grow the bar over the picture. Sheet chips are 44 px.
+- **Open with Joey:** a spool chip in the picture still spotlights (dims the rest) and a Color chip filters, which look alike. One could become the other.
+
+**The seam:** in Top-down a band's outline ran all the way round, so a line crossed where a trunk meets its branches. The outline now runs along a band's two long sides only (`flowSvg`, `.pf-edge`).
+
+**Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257d4-47b3-7f71-9c35-9604d5969e42`, route substantial: 4 returned, 3 confirmed and fixed ("Show in list" on a filtered-out part now clears the filter and shows the row; a ticked-off part keeps its fade while filtering; the phone's sheet takes and keeps keyboard focus). Discarded by design: a spotlight on a faded part lights it over the filter.

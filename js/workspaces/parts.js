@@ -304,7 +304,7 @@ export function mountParts(stage, ctx) {
   // progress is per BUILD: the kit this page opened with (kept in the address through every edit), else the record's own id
   const buildId = ctx.kitId || stage.manifest?.id || build?.buildId || 'build';
   const PROGRESS_KEY = `gen2-parts-progress:${buildId}`;
-  const st = { site: readStore(), tracking: false, progress: readProgress(), sel: null, wide: false };
+  const st = { site: readStore(), tracking: false, progress: readProgress(), sel: null, wide: false, filter: { colors: new Set(), types: new Set() } };
   let flowView = null;   // the filament flow, mounted below (off with ?partsflow=0)
   /* THE FILAMENT FLOW's inputs, shared by the 3D pane (desktop) and the Flow list (phone): the list's own rows and palette, so
      its figures are the Filament lines' (js/rules/filament-flow.js) */
@@ -324,23 +324,110 @@ export function mountParts(stage, ctx) {
   }
   /* Show in list: the list scrolled to the row, marked a moment (the flow's keys are the list's rowKey) */
   function locateRow(key) {
-    const row = [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
+    const find = () => [...panel.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
+    let row = find();
+    // the filter has the row out of the list (the card of a faded part): the filter gives way, so Show in list always shows it (Sol 01a257d4)
+    if (!row && filterOn()) { filterApi.clear(); row = find(); }
     if (!row) return;
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     row.classList.remove('pf-flash'); void row.offsetWidth; row.classList.add('pf-flash');
     setTimeout(() => row.classList.remove('pf-flash'), 1800);
   }
+  /* THE FILTER (Joey, 2026-12-08; js/workspaces/parts-flow.js matchOf): Color and Part type chips in the flow's bar (desktop)
+     and in the phone's Filter sheet. One state for the tab: the pictures fade what is out, this list and the Flow list show
+     only what is in. It needs the flow's modules (the filaments are the flow's), so with ?partsflow=0 there is none */
+  const flowNow = () => { const input = flowInput(); return { input, flow: FM.filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {}) }; };
+  const filterOn = () => !!FM && (st.filter.colors.size > 0 || st.filter.types.size > 0);
+
+  /* a color or a type the build no longer has drops out of the filter (a recolor, an undo), so no chip stays on unseen */
+  function pruneFilter(flow, rs) {
+    const ids = new Set(flow.filaments.map((x) => x.id)), secs = new Set(rs.map((r) => r.section));
+    for (const id of [...st.filter.colors]) if (!ids.has(id)) st.filter.colors.delete(id);
+    for (const t of [...st.filter.types]) if (!secs.has(t)) st.filter.types.delete(t);
+  }
+  /* is a LIST row in? Its type is its section; its colors are the flow's for that row, and for a row the flow leaves out
+     (an optional or unreleased printed part) what the flow would give it. Bought hardware wears no filament */
+  function rowFilter(flow, input) {
+    const byKey = new Map(flow.parts.map((p) => [p.key, p.ids])), f = st.filter;
+    const idsOf = (r) => { const k = rowKey(r); let ids = byKey.get(k); if (!ids) { ids = r.hardware ? [] : (FM.filamentFlow([{ ...r, optional: false, unreleased: false }], input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {}).parts[0] || { ids: [] }).ids; byKey.set(k, ids); } return ids; };
+    const colorOk = (r) => !f.colors.size || idsOf(r).some((id) => f.colors.has(id)), typeOk = (r) => !f.types.size || f.types.has(r.section);
+    return Object.assign((r) => typeOk(r) && colorOk(r), { idsOf, colorOk, typeOk });
+  }
+  /* what each chip would give (parts-flow.js filterRows): every type with its rows among the picked colors, the filaments a
+     row of the picked types wears, and how many rows the list shows */
+  function facets() {
+    const rs = rows(), { input, flow } = flowNow(), ok = rowFilter(flow, input);
+    const types = [], live = new Set();
+    for (const r of rs) {
+      let t = types[types.length - 1];
+      if (!t || t.name !== r.section) types.push(t = { name: r.section, count: 0 });
+      if (ok.colorOk(r)) t.count++;
+      if (ok.typeOk(r)) for (const id of ok.idsOf(r)) live.add(id);
+    }
+    return { types, liveColors: live, shown: rs.filter(ok).length };
+  }
+  let quiet = false;   // a filter change redraws this list and fades the flow in place (refilter), not rebuilds it
+  function filterChanged() { quiet = true; try { renderPanel(); } finally { quiet = false; } if (flowView) flowView.refilter(); }
+  const filterApi = {
+    get: () => st.filter, facets,
+    toggle: (kind, id) => { const s = st.filter[kind]; if (s.has(id)) s.delete(id); else s.add(id); filterChanged(); },
+    clear: () => { st.filter.colors.clear(); st.filter.types.clear(); filterChanged(); },
+  };
+  /* THE PHONE'S FILTER SHEET: the same two chip rows over a scrim, and a button that says how many parts it leaves */
+  /* It is a modal: focus moves into it, Tab stays in it, and closing returns focus to the Filter chip (Sol 01a257d4) */
+  let sheet = null;
+  function closeSheet() { if (!sheet) return; sheet.remove(); sheet = null; renderPanel(); const b = panel.querySelector('.pfl-bar .pf-fchip'); if (b) b.focus({ preventScroll: true }); }
+  function openSheet() {
+    if (!FM || sheet) return;
+    sheet = el('div', { id: 'ws-pfsheet', onclick: (e) => { if (e.target === sheet) closeSheet(); } });
+    const draw = () => {
+      const { flow } = flowNow(), theme = document.documentElement.dataset.mode || 'light', fc = facets();
+      const m = FM.matchOf(flow, st.filter), n = m ? m.size : flow.parts.length;
+      const tog = (kind, id) => { const s = st.filter[kind]; if (s.has(id)) s.delete(id); else s.add(id); draw(); };
+      // a redraw rebuilds the chips: focus goes back to the one that was pressed (the first chip when the sheet opens)
+      const at = Math.max(0, [...sheet.querySelectorAll('button')].indexOf(document.activeElement));
+      requestAnimationFrame(() => { if (!sheet) return; const bs = [...sheet.querySelectorAll('.pf-fchip')]; const b = bs[Math.min(at, bs.length - 1)]; if (b) b.focus({ preventScroll: true }); });
+      sheet.replaceChildren(el('div.box', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Filter the parts' }, [
+        el('h3', { text: 'Filter' }),
+        ...FM.filterRows({ flow, f: st.filter, types: fc.types, liveColors: fc.liveColors, D: (h) => FM.displayHex(h, theme), onToggle: tog }),
+        el('div.btns', {}, [
+          m ? el('button.key', { text: 'Clear', onclick: () => { st.filter.colors.clear(); st.filter.types.clear(); draw(); } }) : null,
+          el('button.key.go', { text: n ? `Show ${n} part${n === 1 ? '' : 's'}` : 'No printed part matches', onclick: closeSheet }),
+        ].filter(Boolean)),
+      ]));
+    };
+    draw();
+    root.appendChild(sheet);
+  }
+  addEventListener('keydown', (e) => {
+    if (!sheet) return;
+    if (e.key === 'Escape') { closeSheet(); return; }
+    if (e.key !== 'Tab') return;
+    const bs = [...sheet.querySelectorAll('button')]; if (!bs.length) return;
+    const first = bs[0], last = bs[bs.length - 1], inside = sheet.contains(document.activeElement);
+    if (e.shiftKey ? !inside || document.activeElement === first : !inside || document.activeElement === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  }, { signal });
+
   /* THE FLOW LIST (phone, js/workspaces/flow-list.js): the sheet's second view, "List | Flow"; its state survives redraws */
   const flState = { open: new Set(), spool: null, row: null };
   function flowListEl() {
     if (!FM) return el('div.pfl-wait', { text: flowFailed ? 'The flow did not load. Reload the page to try again.' : 'Loading the flow…' });
-    const { filamentFlow, renderFlowList, displayHex } = FM;
-    const input = flowInput();
-    const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
+    const { renderFlowList, displayHex, matchOf, matchGrams } = FM;
+    const { input, flow } = flowNow();
+    pruneFilter(flow, input.rows);
+    const match = matchOf(flow, st.filter), picked = st.filter.colors.size + st.filter.types.size;
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
     const theme = document.documentElement.dataset.mode || 'light';
-    return renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done,
+    // the Filter chip above the list (it opens the sheet); filtered, what the list now shows and a way back
+    const bar = el('div.pfl-bar', {}, [
+      el('button.pf-fchip' + (match ? '.on' : ''), { type: 'button', 'aria-haspopup': 'dialog', onclick: openSheet }, ['Filter', picked ? el('span.n', { text: String(picked) }) : null].filter(Boolean)),
+      match ? el('span.mono', { text: match.size ? `Showing ${match.size} of ${flow.parts.length} parts · ${gramsText(matchGrams(flow, match))}` : 'No printed part matches' }) : null,
+      match ? el('button.key.sm', { text: 'Clear', onclick: filterApi.clear }) : null,
+    ].filter(Boolean));
+    const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,
       onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); } }, flState, () => renderPanel());
+    list.prepend(bar);
+    return list;
   }
 
   function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}').rows || {}; } catch { return {}; } }
@@ -486,10 +573,17 @@ export function mountParts(stage, ctx) {
     if (FLOW_ON && phone && st.view === 'flow') { const fb = el('div.body.flowbody'); fb.appendChild(flowListEl()); panel.appendChild(fb); return; }
     const body = el('div.body');
     const use = filamentNow(rs);
+    // filtered (THE FILTER): only the rows that are in, and a line that says so with the way back. The Filament lines and the
+    // head's counts stay the whole build's
+    let shown = rs, by = '';
+    if (FM) { const { input, flow } = flowNow(); pruneFilter(flow, rs); if (filterOn()) { shown = rs.filter(rowFilter(flow, input)); by = FM.filterNames(flow, st.filter).join(', '); } }
+    // the line names what it is filtered by: on a desktop the chips are over the picture, not beside this list
+    if (shown !== rs) body.appendChild(el('div.pfilt', { role: 'status' }, [el('span.n', { text: `Showing ${shown.length} of ${rs.length}` }), el('span.dim', { text: by, title: by }), el('button.key.sm', { text: 'Clear', onclick: filterApi.clear })]));
     body.append(...filamentBlock(use));
+    if (shown !== rs && !shown.length) body.appendChild(el('p.note', { text: 'Nothing in this build matches these filters.' }));
     let last = null, group = null;
     const table = st.wide && st.tracking;
-    for (const r of rs) {
+    for (const r of shown) {
       if (r.section !== last) {
         last = r.section; body.appendChild(el('h3', { text: r.section })); group = el('div.rows' + (table ? '.table' : '')); body.appendChild(group);
         if (table) group.appendChild(el('div.thead', {}, [el('span'), el('span'), el('span', { text: 'Part' }), el('span', { text: 'Needed' }), el('span', { text: 'Already have' }), el('span', { text: 'Printed / bought' }), el('span', { text: 'Remaining' }), el('span')]));
@@ -507,7 +601,7 @@ export function mountParts(stage, ctx) {
     const urls = rs.flatMap((r) => { const l = hwLink(r); if (l) return [l.url]; const regions = printLook(r); return regions ? printRegions(regions).flatMap((p) => p.items.map((it) => it.url)).filter(Boolean) : []; }).concat(use.lines.map((l) => l.url).filter(Boolean));
     body.appendChild(el('p.foot', { text: [disclosureFor(urls), 'Any equivalent hardware works.'].filter(Boolean).join(' ') }));
     panel.appendChild(body);
-    if (flowView) flowView.update();   // the same rows and palette, drawn
+    if (flowView && !quiet) flowView.update();   // the same rows and palette, drawn
   }
   /* a row's badges, both layouts. A Club part is also sold on its own page (data.js doorStyles: "in the Club and for sale
      on their own", Joey 2026-11-20), so it carries FOR SALE beside CLUB (Joey, 2026-11-23, on the Chevron doors: "its club
@@ -761,6 +855,7 @@ export function mountParts(stage, ctx) {
       return node && list.some((x) => x.node === node) ? node : null;
     },
     onLocate: locateRow,
+    filter: filterApi,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
     cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
     isPhone,

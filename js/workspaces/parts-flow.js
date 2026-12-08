@@ -55,9 +55,46 @@ function fit(text, px, kind) {
   return s.trimEnd() + '…';
 }
 
-/* the drawing, as one SVG string. opts: { flow, geom, labelOf, nameOf, thumbOf, uid } */
-export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light' }) {
+/* THE FILTER (Joey, 2026-12-08: "build as shown", of the mockup). Two rows of chips, Color (one per filament, with its
+   grams) and Part type (one per section of the list, with its row count). Chips of one row are alternatives and the two rows
+   narrow each other: a part is in when it wears ANY picked color AND is of ANY picked type. `f` is { colors: Set of filament
+   ids, types: Set of section names }; with nothing picked there is no filter (null). In the pictures what is out FADES in
+   place, never hidden, so nothing jumps; the lists (the Parts list, the phone's Flow list) show only what is in. */
+export function matchOf(flow, f) {
+  if (!f || (!f.colors.size && !f.types.size)) return null;
+  const m = new Set();
+  flow.parts.forEach((p, i) => { if ((!f.colors.size || p.ids.some((id) => f.colors.has(id))) && (!f.types.size || f.types.has(p.section))) m.add(i); });
+  return m;
+}
+export const matchGrams = (flow, m) => [...m].reduce((n, i) => n + flow.parts[i].grams, 0);
+/* the picked chips' names, colors first, for the line that says what a list is filtered by */
+export function filterNames(flow, f) {
+  const names = chipNames(flow.filaments);
+  return [...flow.filaments.map((fl, i) => (f.colors.has(fl.id) ? names[i] : null)).filter(Boolean), ...f.types];
+}
+/* the two chip rows, for the flow's bar and the phone's Filter sheet. onToggle('colors' | 'types', id).
+   THE COUNTS ARE WHAT A CHIP WOULD GIVE (the design critique, 2026-12-08: a chip said "Drawers 2" and picking it beside an
+   orange gave nothing). types: [{ name, count }], count the list rows of that type among the picked colors; liveColors: the
+   filaments worn by a row of the picked types (null: all). A chip that would give nothing steps back (.zero) but still
+   works; a picked chip carries a tick, so "on" is not told by the orange outline alone (an orange filament's dot sits in it) */
+export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
+  const names = chipNames(flow.filaments);
+  const chip = (on, zero, kids, click) => el('button.pf-fchip' + (on ? '.on' : zero ? '.zero' : ''), { type: 'button', 'aria-pressed': String(on), title: !on && zero ? 'Nothing matches this with the other filter' : null, onclick: click }, [on ? el('span.tick', { 'aria-hidden': 'true', text: '✓' }) : null, ...kids].filter(Boolean));
+  return [
+    el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by color' }, [el('span.pf-flabel', { text: 'Color' }),
+      ...flow.filaments.map((fl, i) => chip(f.colors.has(fl.id), !!liveColors && !liveColors.has(fl.id), [el('i', { style: `background:${D(fl.hex)}` }), names[i], el('span.n', { text: fl.small ? 'small amount' : gramsText(fl.grams) })], () => onToggle('colors', fl.id)))]),
+    el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by part type' }, [el('span.pf-flabel', { text: 'Part type' }),
+      ...types.map((t) => chip(f.types.has(t.name), !t.count, [t.name, el('span.n', { text: String(t.count) })], () => onToggle('types', t.name)))]),
+  ];
+}
+
+/* the drawing, as one SVG string. opts: { flow, geom, labelOf, nameOf, thumbOf, uid, match } (match: the filter's parts, or null) */
+export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light', match = null }) {
   const out = [];
+  // what the filter leaves out fades: a part, its branch, a group none of whose parts is in, a spool that prints none of them
+  const inGroup = (gi) => !match || flow.groups[gi].parts.some((pi) => match.has(pi));
+  const inSpool = (id) => !match || flow.parts.some((p, pi) => match.has(pi) && p.ids.includes(id));
+  const fade = (on) => (on ? '' : ' pf-fade');
   const D = (hex) => displayHex(hex, mode);
   const defs = [];
   const poly = (pts) => 'M' + pts.map((p) => `${f1(p[0])},${f1(p[1])}`).join(' L') + ' Z';
@@ -71,7 +108,7 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
   });
   // the hairlines first, under the bands
   for (const h of geom.hairs) {
-    out.push(`<path class="pf-halo" d="${h.d}"/><path d="${h.d}" fill="none" stroke="${D(h.hex)}" stroke-width="1.4" stroke-linecap="round"><title>${esc(`${labelOf(filament.get(h.id))}: part of ${groupLabel(flow.groups[h.group])}`)}</title></path>`);
+    out.push(`<path class="pf-halo${fade(inGroup(h.group))}" d="${h.d}"/><path class="pf-hair${fade(inGroup(h.group))}" d="${h.d}" fill="none" stroke="${D(h.hex)}" stroke-width="1.4" stroke-linecap="round"><title>${esc(`${labelOf(filament.get(h.id))}: part of ${groupLabel(flow.groups[h.group])}`)}</title></path>`);
   }
   for (const b of geom.bands) {
     const g = flow.groups[b.group];
@@ -79,28 +116,32 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     const title = b.kind === 'trunk'
       ? `${groupLabel(g)}: ${gramsText(g.grams)}${g.multi ? ' in all, color shares unknown' : ''}`
       : (() => { const p = flow.parts[b.part]; return `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}${g.multi ? ' (color shares unknown)' : ''}`; })();
+    const fd = fade(b.kind === 'trunk' ? inGroup(b.group) : !match || match.has(b.part));
     // a floored line of a group of several filaments is neutral: drawn in one of them it read as that filament alone
-    if (b.d) out.push(`<path class="pf-halo" d="${b.d}"/><path class="pf-floor${b.hex ? '' : ' pf-mixline'}" d="${b.d}"${b.hex ? ` stroke="${D(b.hex)}"` : ''} stroke-width="${b.w}"><title>${esc(title)} · drawn wider than to scale</title></path>`);
-    else out.push(`<path class="pf-band" d="${poly(b.pts)}" fill="${fill}"><title>${esc(title)}</title></path>`);
+    if (b.d) out.push(`<path class="pf-halo${fd}" d="${b.d}"/><path class="pf-floor${b.hex ? '' : ' pf-mixline'}${fd}" d="${b.d}"${b.hex ? ` stroke="${D(b.hex)}"` : ''} stroke-width="${b.w}"><title>${esc(title)} · drawn wider than to scale</title></path>`);
+    /* NO SEAM WHERE A TRUNK MEETS ITS BRANCHES (Joey, 2026-12-08: "is it possible to remove this vertical seam?"): a band's
+       outline runs along its two long sides only, not across its ends. A ribbon's points are its top edge then its bottom edge
+       back (flow-layout.js ribbon), so the outline is those two halves as open lines over an unstroked fill */
+    else { const n = b.pts.length / 2, line = (pts) => 'M' + pts.map((q) => `${f1(q[0])},${f1(q[1])}`).join(' L'); out.push(`<path class="pf-band${fd}" d="${poly(b.pts)}" fill="${fill}"><title>${esc(title)}</title></path><path class="pf-edge${fd}" d="${line(b.pts.slice(0, n))} ${line(b.pts.slice(n))}"/>`); }
   }
   // the spools, side on, and their pills
   for (const s of geom.spools) {
-    const fl = filament.get(s.id);
+    const fl = filament.get(s.id), fs = fade(inSpool(s.id));
     for (const it of s.items) {
-      if (it.ghost) { out.push(`<rect class="pf-ghost" x="${f1(it.x)}" y="${f1(it.y)}" width="${it.w}" height="${it.h}" rx="2" stroke="${D(s.hex)}"><title>Recommended extra spool</title></rect>`); continue; }
-      out.push(`<g class="pf-spool"><rect x="${f1(it.x + 2)}" y="${f1(it.y + 3)}" width="${it.w - 4}" height="${it.h - 6}" fill="${D(s.hex)}"/>`
+      if (it.ghost) { out.push(`<rect class="pf-ghost${fs}" x="${f1(it.x)}" y="${f1(it.y)}" width="${it.w}" height="${it.h}" rx="2" stroke="${D(s.hex)}"><title>Recommended extra spool</title></rect>`); continue; }
+      out.push(`<g class="pf-spool${fs}"><rect x="${f1(it.x + 2)}" y="${f1(it.y + 3)}" width="${it.w - 4}" height="${it.h - 6}" fill="${D(s.hex)}"/>`
         + `<rect class="pf-flange" x="${f1(it.x)}" y="${f1(it.y)}" width="3" height="${it.h}" rx="1"/><rect class="pf-flange" x="${f1(it.x + it.w - 3)}" y="${f1(it.y)}" width="3" height="${it.h}" rx="1"/>`
         + `<line class="pf-wind" x1="${f1(it.x + 3)}" y1="${f1(it.y + it.h / 2)}" x2="${f1(it.x + it.w - 3)}" y2="${f1(it.y + it.h / 2)}"/></g>`);
     }
     const p = s.pill;
-    out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/><circle cx="${f1(p.x + 10)}" cy="${f1(p.y + 10)}" r="4" fill="${D(s.hex)}" class="pf-dot"/>`
+    out.push(`<g class="pf-pill${fs}"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/><circle cx="${f1(p.x + 10)}" cy="${f1(p.y + 10)}" r="4" fill="${D(s.hex)}" class="pf-dot"/>`
       + `<text class="pf-t1" x="${f1(p.x + 18)}" y="${f1(p.y + 14)}">${esc(fit(p.lines[0], p.w - 24, 'name'))}</text>`
       + p.lines.slice(1).map((t, i) => `<text class="pf-t2" x="${f1(p.x + 8)}" y="${f1(p.y + 26 + i * 12)}">${esc(fit(t, p.w - 14, 'sub'))}</text>`).join('')
       + `<title>${esc(`${labelOf(fl)}: ${p.lines.slice(1).join(', ')}`)}</title></g>`);
   }
   // the group gram labels at their nodes
   for (const p of geom.pills) {
-    out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/>`
+    out.push(`<g class="pf-pill${fade(p.group == null || inGroup(p.group))}"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/>`
       + p.lines.map((t, i) => `<text class="${i ? 'pf-t2' : 'pf-t1'}" x="${f1(p.x + p.w / 2)}" y="${f1(p.y + 14 + i * 13)}" text-anchor="middle">${esc(t)}</text>`).join('') + '</g>');
   }
   /* the parts: one tile per distinct row, its render with the quantity on a badge and its grams beside it; the name is the
@@ -113,7 +154,7 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     const grams = p.unpriced ? 'no estimate' : gramsText(p.grams);
     const said = `${nameOf(p)} ×${p.qty}: ${rowGrams(p)}`;
     // the whole row takes the click, not only the painted square and the text (the gap between them missed the tile)
-    out.push(`<g class="pf-tile" data-part="${r.part}" tabindex="0" role="button" aria-label="${esc(said)}">`
+    out.push(`<g class="pf-tile${fade(!match || match.has(r.part))}" data-part="${r.part}" tabindex="0" role="button" aria-label="${esc(said)}">`
       + `<rect class="pf-hit" x="${f1(x - 4)}" y="${f1(r.y)}" width="${f1(r.w + 4)}" height="${r.h}"/>`
       + `<rect class="pf-card" x="${f1(x)}" y="${f1(y)}" width="${s}" height="${s}" rx="8"/>`
       + (thumb ? `<image href="${esc(thumb)}" x="${f1(x + 2)}" y="${f1(y + 2)}" width="${s - 4}" height="${s - 4}" preserveAspectRatio="xMidYMid meet"/>` : '')
@@ -133,7 +174,9 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false, filter = null }) {
+  /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear() }, kept by the Parts tab,
+     which filters its own list by it and calls refilter() here when it changes */
   /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective") and Top-down */
   let mode = 'flow3d';
   let fits = false;
@@ -235,7 +278,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     return fits;
   }
   let last = '';
-  function update() {
+  /* `light`: only the filter changed (refilter), so the 3D scene is not rebuilt: it fades in place and the view stays put */
+  function update(light = false) {
     if (!layout()) return;
     const input = getInput();
     const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
@@ -249,9 +293,22 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const chips = chipNames(flow.filaments), chipOf = (fl) => chips[flow.filaments.indexOf(fl)] || labelOf(fl);
     const geom = layoutTopDown(flow, { width, measure, label: chipOf });
     const spools = flow.spools;   // the list's own total (filamentUse), never re-added here
+    const f = filter ? filter.get() : null, match = matchOf(flow, f), facets = filter ? filter.facets() : null;
+    /* nothing printed is in: say so, and where the rows are if the list has some (Hardware is bought, so it is never in the
+       picture) rather than "Showing 0 of 14 parts · 0 g" over a faded scene (the design critique) */
+    const none = match && !match.size ? `No printed part matches${facets.shown ? ` · ${facets.shown} row${facets.shown === 1 ? '' : 's'} in the list` : ''}` : null;
     head.replaceChildren(
       el('h2', { text: 'Filament flow' }),
-      el('span.mono', { text: `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${flow.pieces} in hand` : ''}` }),
+      // filtered, the figures are the filter's: how many of the parts are in, and their grams
+      el('span.mono', { 'aria-live': 'polite', text: none || (match ? `Showing ${match.size} of ${flow.parts.length} parts · ${gramsText(matchGrams(flow, match))}` : null)
+        || `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${flow.pieces} in hand` : ''}` }),
+      el('span.pf-tools', {}, [
+        match ? el('button.key.sm.pf-clear', { text: 'Clear filters', onclick: () => filter.clear() }) : null,
+        // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
+        mode === 'flow3d' ? el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }) : null,
+        mode === 'flow3d' ? el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }) : null,
+      ].filter(Boolean)),
+      ...(filter ? filterRows({ flow, f, types: facets.types, liveColors: facets.liveColors, D: (h) => displayHex(h, theme), onToggle: filter.toggle }) : []),
     );
     const floored = geom.bands.some((b) => b.floored);
     note.textContent = [
@@ -268,13 +325,11 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     current = flow;
     if (mode === 'flow3d') {
       layout();   // the bar and the note have their text now: the clear area between them is final before the first frame
-      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done }); });
-      // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
-      head.appendChild(el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }));
-      head.appendChild(el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }));
+      if (light && flow3d && flow3d.setMatch(match)) return;   // false until its first draw: then the full draw below
+      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, match }); });
       return;
     }
-    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme });
+    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme, match });
     if (svg !== last) { scroll.innerHTML = svg; last = svg; }
     layout();   // the bar and the note have their text now
   }
@@ -286,7 +341,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   let gone = false;
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits) { last = ''; update(); } });
   return {
-    update, layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
+    update: () => update(), refilter: () => update(true), layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
     get mode() { return fits ? mode : null; },
     destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };

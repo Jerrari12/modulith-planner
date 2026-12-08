@@ -21,7 +21,9 @@ const SHOW = 6;                  // rows a group shows before "N more"
 /* opts: { flow, labelOf(fl), nameOf(part), thumbOf(part) -> url | null, D(hex), gramsText, onShowInList(key) } plus state
    kept by the caller across redraws: { open: Set of group keys expanded, spool: id | null, row: part key | null } (keys, not
    indexes, so a changed build cannot open another part's details; a spool no longer in the build clears itself) */
-export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, done = null }, state, redraw) {
+/* `match` (the filter, js/workspaces/parts.js): a Set of part indexes, or null. A list shows what matches and leaves out the
+   rest (the 3D flow fades it instead, to keep its picture still); a group's band then carries only its matching rows */
+export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, done = null, match = null }, state, redraw) {
   const chips = chipNames(flow.filaments);
   const fl = new Map(flow.filaments.map((x, i) => [x.id, { ...x, chip: chips[i] }]));
   if (state.spool && !flow.filaments.some((x) => x.id === state.spool)) state.spool = null;
@@ -42,14 +44,18 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
     return b;
   })));
   const lit = (g) => !state.spool || g.ids.includes(state.spool);
-  for (const [gi, g] of flow.groups.entries()) {
+  for (const [gi, g0] of flow.groups.entries()) {
+    const kept = match ? g0.parts.filter((pi) => match.has(pi)) : g0.parts;
+    if (match && !kept.length) continue;
+    // the group as filtered: its matching rows and their grams (the whole group's stay in the header, "412 g of 851 g")
+    const g = match ? { ...g0, parts: kept, grams: kept.reduce((n, pi) => n + flow.parts[pi].grams, 0), whole: g0.grams } : g0;
     const key = g.key, open = state.open.has(key), on = lit(g);
     const sec = el('section.pfl-group' + (on ? '' : '.dim'));
     const head = el('div.pfl-head');
     const band = el('span.pfl-trunk.head', { style: `width:${trunkW(g.grams).toFixed(1)}px` }); paint(g, band);
     head.append(el('span.pfl-gut', {}, [band]),
       el('span.pfl-names', {}, g.ids.length ? g.ids.map((id) => el('span.pfl-tag', {}, [el('i', { style: `background:${D(fl.get(id).hex)}` }), fl.get(id).chip])) : [el('span.pfl-tag', { text: 'No estimate yet' })]),
-      el('span.pfl-sum', { text: `${g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)}${state.spool && on ? ` · ${g.parts.length} part${g.parts.length === 1 ? '' : 's'}` : ''}` }));
+      el('span.pfl-sum', { text: `${g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)}${g.whole != null && Math.round(g.whole) !== Math.round(g.grams) ? ` of ${gramsText(g.whole)}` : ''}${state.spool && on ? ` · ${g.parts.length} part${g.parts.length === 1 ? '' : 's'}` : ''}` }));
     sec.appendChild(head);
     const shown = open || g.parts.length <= SHOW + 1 ? g.parts : g.parts.slice(0, SHOW);
     const list = el('div.pfl-rows');
@@ -88,6 +94,7 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
     sec.appendChild(list);
     wrap.appendChild(sec);
   }
+  if (match && !wrap.querySelector('.pfl-group')) wrap.appendChild(el('p.pfl-none', { text: 'No printed part matches these filters.' }));
   wrap.appendChild(el('p.pfl-note', { text: 'Bands are as thick as the grams they carry (slicer estimates). Dashed: too little to draw to scale. Tap a filament to see what it prints.' }));
   return wrap;
 }

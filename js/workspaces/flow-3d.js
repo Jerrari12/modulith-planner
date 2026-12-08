@@ -580,6 +580,22 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     }
     return r;
   }
+  /* THE FILTER (Joey, 2026-12-08; parts-flow.js): `input.match` is the set of parts the Color and Part type chips leave in.
+     The rest FADE in place, never hidden, so the picture does not jump: a part outside it, its branch, a trunk none of whose
+     parts is in it, and a spool that prints none of them. Shaped as related()'s answer; a spotlight overrides it */
+  function matched() {
+    if (!input || !input.match || !plan) return null;
+    const { flow } = input, m = input.match;
+    const r = { parts: new Set(), groups: new Set(), branches: new Set(), spools: new Set(), hairs: new Set() };
+    flow.groups.forEach((g, gi) => {
+      for (const pi of g.parts) {
+        if (!m.has(pi)) continue;
+        r.parts.add(pi); r.branches.add(pi); r.groups.add(gi);
+        for (const id of flow.parts[pi].ids) { r.spools.add(id); r.hairs.add(`${gi}|${id}`); }
+      }
+    });
+    return r;
+  }
   function setDim(obj, dim, level = 0.14) {
     obj.traverse((m) => {
       if (!m.material || Array.isArray(m.material) || m.material.colorWrite === false) return;
@@ -597,7 +613,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     });
   }
   function applyFocus() {
-    const r = related();
+    const r = related() || matched();
     /* TICKING PARTS OFF (design review): with Track my build on, a part whose pieces are all in hand, and its branch, fade to
        about a third; a spotlight overrides it */
     const doneAll = (pi) => !!(input && input.done && input.done[pi] >= input.flow.parts[pi].qty);
@@ -607,11 +623,14 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (r) {
         if (o.userData.shareOf != null) { o.visible = !!(focus && focus.part === o.userData.shareOf); continue; }
         // a picked part lights its own strand, not its group's whole trunk; a picked spool lights the trunks it feeds
-        if (o.userData.band) { const b = o.userData.band; lit = b.kind === 'trunk' ? r.groups.has(b.group) && focus.part == null : r.branches.has(b.part); }
+        if (o.userData.band) { const b = o.userData.band; lit = b.kind === 'trunk' ? r.groups.has(b.group) && !(focus && focus.part != null) : r.branches.has(b.part); }
         else if (o.userData.hair) lit = r.hairs.has(`${o.userData.hair.group}|${o.userData.hair.id}`);
         else if (o.userData.spoolOf != null) lit = r.spools.has(o.userData.spoolOf);
         else { let pi = null; o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); if (pi != null) lit = r.parts.has(pi); }
       }
+      /* filtered, not spotlit: a part that is in but already in hand keeps its ticked-off fade (Sol 01a257d4: the filter
+         brought finished parts back to full brightness) */
+      if (r && !focus && lit) { let pi = o.userData.band ? (o.userData.band.kind === 'branch' ? o.userData.band.part : null) : null; if (pi == null && !o.userData.band && !o.userData.hair && o.userData.spoolOf == null) o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); if (pi != null && doneAll(pi)) { setDim(o, true, 0.33); continue; } }
       if (!r) { let pi = o.userData.band ? (o.userData.band.kind === 'branch' ? o.userData.band.part : null) : null; if (pi == null && !o.userData.band && !o.userData.hair && o.userData.spoolOf == null) o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); setDim(o, pi != null && doneAll(pi), 0.33); continue; }
       setDim(o, !lit);
     }
@@ -643,7 +662,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus) applyFocus(); });
+    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus || (input && input.match)) applyFocus(); });
   }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -786,6 +805,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
+    // the filter changed and nothing else did: fade or light in place, the scene and the view as they are
+    setMatch(m) { if (!input || !plan) return false; input.match = m || null; applyFocus(); draw(); return true; },
     destroy() { clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }

@@ -12019,6 +12019,91 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   await ph.ctx.close();
 });
 
+/* THE FLOW'S FILTERS (Joey, 2026-12-08: "build as shown", of the mockup): Color and Part type chips in the flow's bar. What is
+   out FADES in the picture and nothing moves; the Parts list shows only the rows that are in and names the filter; Clear
+   brings it all back. On a phone the Flow list's Filter chip opens a sheet with the same chips and "Show N parts".
+   js/workspaces/parts-flow.js matchOf / filterRows, parts.js THE FILTER; the rule itself is unit tested (test/flow-filter). */
+test('Parts: the flow\'s filters - a chip fades the picture in place and narrows the list, chips of a row add up, Clear restores; the phone\'s Filter sheet', async () => {
+  const { ctx, page, errors } = await open('parts');
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  await page.waitForSelector('#ws-flow .pf-frow .pf-fchip', { timeout: 30_000 });
+  await settle(page, 600);
+  const read = () => page.evaluate(() => {
+    const F = window.__GEN2_FLOW3D__;
+    const dim = (o) => { let d = false; o.traverse((m) => { if (m.isMesh && m.material && !Array.isArray(m.material) && m.material.transparent && m.material.opacity < 0.5) d = true; }); return d; };
+    const head = document.querySelector('#ws-flow .pf-head .mono').textContent, m = /^Showing (\d+) of (\d+) parts/.exec(head);
+    return { parts: F.parts.length, dimmed: F.parts.filter((q) => dim(q.obj)).length, rows: document.querySelectorAll('#ws-parts .prow').length, head, n: m ? +m[1] : null, of: m ? +m[2] : null,
+      line: document.querySelector('#ws-parts .pfilt')?.textContent || null, on: document.querySelectorAll('#ws-flow .pf-fchip.on').length,
+      view: JSON.stringify([F.view.zoom, F.view.target.toArray().map((v) => Math.round(v))]), clear: !!document.querySelector('#ws-flow .pf-clear') };
+  });
+  const type = (i) => page.locator('#ws-flow .pf-frow[aria-label="Filter by part type"] .pf-fchip').nth(i);
+  const before = await read();
+  assert.ok(before.parts >= 10 && before.dimmed === 0 && before.line === null && !before.clear, 'the control: nothing filtered: ' + JSON.stringify(before));
+  // one type: the picture fades the rest where it stands, the list shows that section's rows and names the filter
+  const name = (await type(0).textContent()).replace(/\s*\d+$/, '').replace(/^✓/, '');
+  await type(0).click(); await settle(page, 500);
+  const one = await read();
+  assert.ok(one.n > 0 && one.n < one.of && one.of === before.parts, 'the bar says how many parts are in: ' + one.head);
+  assert.equal(one.dimmed, one.parts - one.n, 'every part that is out is faded, and only those');
+  assert.equal(one.view, before.view, 'the picture did not move');
+  assert.ok(one.rows > 0 && one.rows < before.rows, `the list shows only the rows that are in (${one.rows} of ${before.rows})`);
+  assert.ok(new RegExp(`^Showing ${one.rows} of ${before.rows}`).test(one.line) && one.line.includes(name), 'the list says what it shows and by which filter: ' + one.line);
+  assert.equal(await type(0).getAttribute('aria-pressed'), 'true');
+  // a second type adds to the first
+  await type(1).click(); await settle(page, 500);
+  const two = await read();
+  assert.ok(two.n >= one.n && two.rows > one.rows && two.on === 2, 'two types are alternatives: ' + JSON.stringify([one.n, two.n, one.rows, two.rows]));
+  // Top-down fades its tiles the same way, every tile still drawn
+  await page.locator('#ws-tools .flowmode button', { hasText: 'Top-down' }).click(); await settle(page, 500);
+  const flat = await page.evaluate(() => ({ tiles: document.querySelectorAll('#ws-flow .pf-tile').length, faded: document.querySelectorAll('#ws-flow .pf-tile.pf-fade').length }));
+  assert.deepEqual(flat, { tiles: two.parts, faded: two.parts - two.n }, 'the flat drawing keeps every tile and fades what is out');
+  await page.locator('#ws-tools .flowmode button', { hasText: '3D flow' }).click(); await settle(page, 500);
+  // Clear filters: all of it back
+  await page.locator('#ws-flow .pf-clear').click(); await settle(page, 500);
+  const after = await read();
+  assert.deepEqual([after.dimmed, after.rows, after.line, after.on, after.clear], [0, before.rows, null, 0, false], 'Clear filters restores the picture and the list');
+  // a color and a type narrow each other: the type chips then count what the color leaves
+  await page.locator('#ws-flow .pf-frow[aria-label="Filter by color"] .pf-fchip').first().click(); await settle(page, 500);
+  const col = await read();
+  const counts = await page.evaluate(() => [...document.querySelectorAll('#ws-flow .pf-frow[aria-label="Filter by part type"] .pf-fchip .n')].map((n) => +n.textContent));
+  assert.equal(counts.reduce((a, b) => a + b, 0), col.rows, 'each type chip counts its rows among the picked color: together, the rows the list shows');
+  // a faded part's card still shows it in the list: the filter gives way (Sol 01a257d4: the action did nothing)
+  await page.locator('#ws-flow .pf3-pill.qty.dim:not(.off)').first().click({ timeout: 15_000 });
+  await page.locator('#ws-flow .pf-pop button', { hasText: 'Show in list' }).click({ timeout: 15_000 });
+  await page.waitForSelector('#ws-parts .prow.pf-flash', { timeout: 15_000 }).catch(() => assert.fail('Show in list on a filtered-out part did not reach its row'));
+  const shownAll = await read();
+  assert.deepEqual([shownAll.rows, shownAll.line, shownAll.on], [before.rows, null, 0], 'the filter gave way and the whole list is back');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+
+  const ph = await open('parts', { phone: true });
+  await ph.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 });
+  await ph.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
+  await ph.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
+  const all = await ph.page.locator('#ws-parts .pfl-row').count();
+  await ph.page.locator('#ws-parts .pfl-bar .pf-fchip').click();
+  await ph.page.waitForSelector('#ws-pfsheet .pf-fchip', { timeout: 15_000 });
+  const chipH = await ph.page.evaluate(() => Math.min(...[...document.querySelectorAll('#ws-pfsheet .pf-fchip')].map((c) => c.getBoundingClientRect().height)));
+  assert.ok(chipH >= 44, `every chip in the sheet a 44 px target (${chipH})`);
+  // a modal: focus is inside it, and stays on the chip pressed through its redraw
+  await ph.page.waitForFunction(() => !!document.activeElement?.closest('#ws-pfsheet'), null, { timeout: 15_000 }).catch(() => assert.fail('focus did not move into the Filter sheet'));
+  await ph.page.locator('#ws-pfsheet .pf-frow[aria-label="Filter by part type"] .pf-fchip').first().click();
+  await ph.page.waitForFunction(() => document.activeElement?.matches('#ws-pfsheet .pf-frow[aria-label="Filter by part type"] .pf-fchip.on'), null, { timeout: 15_000 }).catch(() => assert.fail('focus left the chip that was pressed'));
+  const go = await ph.page.locator('#ws-pfsheet .go').textContent();
+  const want = +(/^Show (\d+) part/.exec(go) || [])[1];
+  assert.ok(want > 0, 'the button says how many parts it will show: ' + go);
+  await ph.page.locator('#ws-pfsheet .go').click();
+  await ph.page.waitForFunction(() => !document.getElementById('ws-pfsheet'), null, { timeout: 15_000 });
+  const got = await ph.page.evaluate(() => ({ rows: document.querySelectorAll('#ws-parts .pfl-row').length, bar: document.querySelector('#ws-parts .pfl-bar .mono')?.textContent || '' }));
+  // a long group still folds its rows under "N more": what is on screen is at most the count, and the line states it
+  assert.ok(got.rows > 0 && got.rows <= want && got.rows < all && new RegExp(`^Showing ${want} of `).test(got.bar), 'the Flow list shows what the sheet said: ' + JSON.stringify(got));
+  await ph.page.locator('#ws-parts .pfl-bar .key').click();
+  await ph.page.waitForFunction((n) => document.querySelectorAll('#ws-parts .pfl-row').length === n, all, { timeout: 15_000 }).catch(() => assert.fail('Clear did not bring the rows back'));
+  assert.deepEqual(clean(ph.errors), []);
+  await ph.ctx.close();
+});
+
 /* "PRINTED ON" SCROLLS WITH THE LIST (Joey, 2026-12-08: "let Printed on scroll with the list"). It was pinned under the
    filament list with Buy and Reset, and with My filaments above the brands one brand row was left in view on a short window.
    Now it is the list's last row, whatever redraws the list; Buy and Reset stay pinned under it. */
