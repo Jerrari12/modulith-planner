@@ -12123,6 +12123,52 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await ph.ctx.close();
 });
 
+/* CHANGE COLOR STAYS ON THE PARTS TAB (Joey, 2026-12-08: the Colors picker on the right side of the Parts tab; he chose
+   moving the real picker into a module both tabs share, js/workspaces/color-picker.js). A part's card in the flow opens it
+   on that part type; the tab does not change; the picture is framed beside it; a pick recolors the build in one undo step,
+   and the list and the flow follow. The picker's own behaviour is the Colors cases' (they run against the same module). */
+test('Parts: a part\'s Change color opens the Colors picker on the right of the Parts tab - a pick recolors the part type in one undo step, the list and the flow follow, Escape closes it', async () => {
+  const { ctx, page, errors } = await open('parts');
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  await settle(page, 600);
+  await page.locator('#ws-flow .pf3-pill.qty:not(.off)').first().click();
+  await page.locator('#ws-flow .pf-pop button', { hasText: 'Change color' }).click({ timeout: 15_000 });
+  await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw:not(.addown)', { timeout: 15_000 }).catch(() => assert.fail('Change color did not open the picker on the Parts tab'));
+  await settle(page, 600);
+  const at = await page.evaluate(() => { const p = document.querySelector('#ws-picker').getBoundingClientRect();
+    return { ws: document.documentElement.dataset.ws, right: innerWidth - p.right, head: document.querySelector('#ws-picker .head').textContent,
+      seg: getComputedStyle(document.querySelector('#ws-picker .seg2')).display, list: !!document.querySelector('#ws-parts .prow'),
+      tags: document.querySelectorAll('#ws-flow .pf3-pill:not(.off)').length, tagsClear: [...document.querySelectorAll('#ws-flow .pf3-pill:not(.off)')].every((t) => t.getBoundingClientRect().right <= p.left) }; });
+  assert.equal(at.ws, 'parts', 'still on the Parts tab');
+  assert.ok(at.right <= 24 && at.list, 'the picker is on the right, the list still on the left: ' + JSON.stringify(at));
+  assert.match(at.head, /^Body · All /, 'it is on the part type\'s body, the build\'s: ' + at.head);
+  assert.equal(at.seg, 'none', 'no "Apply to" here: no part is picked on a model');
+  assert.ok(at.tags > 0 && at.tagsClear, `the flow is framed beside the picker (${at.tags} labels)`);
+  // a filament the build does not wear yet
+  const was = await page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette().colors));
+  const name = await page.evaluate(() => { const worn = new Set(Object.values(window.__GEN2_VIEWER__.palette().colors).map((c) => c.name));
+    const sw = [...document.querySelectorAll('#ws-picker .brands .sw:not(.addown):not(.active)')].find((x) => x.getAttribute('aria-label') && !worn.has(x.getAttribute('aria-label')));
+    sw.click(); return sw.getAttribute('aria-label'); });
+  const short = name.replace('Panchroma ', '');
+  await page.waitForFunction((n) => Object.values(window.__GEN2_VIEWER__.palette().colors).some((c) => c.name === n), name, { timeout: 15_000 }).catch(() => assert.fail(`the pick of ${name} did not reach the palette`));
+  // the list names it, the flow has its spool, and the picker stays open on it
+  await page.waitForFunction((n) => [...document.querySelectorAll('#ws-parts .printin')].some((x) => x.textContent.includes(n)), short, { timeout: 15_000 }).catch(() => assert.fail(`the list does not say "Print in ${short}"`));
+  await page.waitForFunction((n) => [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].some((x) => (x.getAttribute('aria-label') || '').startsWith(n)), short, { timeout: 30_000 }).catch(() => assert.fail(`the flow has no spool of ${short}`));
+  const open1 = await page.evaluate((n) => ({ ws: document.documentElement.dataset.ws, shown: !document.querySelector('#ws-picker').hidden, active: document.querySelector('#ws-picker .brands .sw.active')?.getAttribute('aria-label') }), name);
+  assert.deepEqual(open1, { ws: 'parts', shown: true, active: name }, 'the picker stays open on the pick, on the Parts tab');
+  // one undo step
+  await page.evaluate(() => window.__GEN2_STORE__.undo());
+  await page.waitForFunction((w) => JSON.stringify(window.__GEN2_VIEWER__.palette().colors) === w, was, { timeout: 15_000 }).catch(() => assert.fail('one Undo did not bring the palette back'));
+  // Escape closes it and the picture takes the room back
+  await page.locator('#ws-picker .head .x').focus();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the picker'));
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.ws), 'parts');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* "PRINTED ON" SCROLLS WITH THE LIST (Joey, 2026-12-08: "let Printed on scroll with the list"). It was pinned under the
    filament list with Buy and Reset, and with My filaments above the brands one brand row was left in view on a short window.
    Now it is the list's last row, whatever redraws the list; Buy and Reset stay pinned under it. */

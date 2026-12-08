@@ -7604,3 +7604,17 @@ Joey, after using the fading filter: "it would look better if it redrew the diag
 - **Removed, on purpose:** seeing the filtered-out parts faded in context, and opening a filtered-out part's card.
 - **Consult:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257e1-6c87-7e21-ba41-a8c854c42e6e`, route substantial: it chose the redraw with re-scaling and gave 8 requirements, all taken (the points above, plus new indexes for the filtered flow).
 - **Code review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a257e8-70ad-71e0-bd5e-55eb8627cb7a`, route routine: 3 returned, 0 confirmed. Discarded as intended: the view does not re-frame when a chip changes nothing shown; the two removals above.
+
+## 2026-12-08 · "Change color" stays on the Parts tab: the Colors picker is a shared module
+
+Joey asked that a part's "Change color" in the Parts tab open the Colors picker on the right side of the Parts tab, where it used to switch to the Colors tab. Offered a second, lighter picker or the real one moved, he chose moving the real one.
+
+- **The move:** the picker's code left `js/workspaces/colors.js` whole (about 800 lines: the `#ws-picker` aside, the brand list, My filaments and its form, the Buy foot and the Polymaker offer, the spool swap, Strip colours) for `js/workspaces/color-picker.js`, `createPicker(env)`. `env` is what stays each tab's own: its state object, the palette's undo steps, the unit a pick can be kept to, its phone chrome. The file's head lists it.
+- **Colors** calls it at the same place and behaves as before: the 99 e2e cases that touch Colors, the picker, filaments, spools, strips, looks or the offer pass against the moved code.
+- **Parts:** a part's card opens the picker on that part type's body. The tab does not change, the flow is framed beside the picker, a pick is one undo step, and the list and the flow follow. Escape or × closes it. Opening it closes the filter's panel: one panel on the right at a time.
+- **What Parts does not offer** (use the Colors tab): "This unit only" (no part is picked on a model here), the looks, the room's spools, Strip colours, and the "Printed on" row.
+- **Known limit:** the form for a filament of your own previews its draft on the build's model, which the Parts tab does not show, so on Parts the draft is not seen until it is saved.
+- **Not on a phone:** the phone's Flow list has no card with this action.
+- **Fallback:** a part whose color cannot be picked here (not in the build, or locked) still opens the Colors tab on it, as before.
+- **Deploy stamps:** `color-picker.js` imports `colors.js` back for the tab's words; both are stamped in `pages.yml`, so each stays one module instance.
+- **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257f6-1908-7961-a064-cc1fc1aae6a2`, route substantial: 2 returned, 0 confirmed. Both were the limits above, named in the prompt.

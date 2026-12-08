@@ -188,7 +188,9 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false, filter = null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
+  /* rightLimit(): the x where something of the tab's own begins on the right (its color picker, open), or null: the clear
+     area ends 12 px before it */
   /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear() }, kept by the Parts tab,
      which filters its own list by it and calls refilter() here when it changes */
   /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective") and Top-down */
@@ -286,7 +288,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      left between them (clear()) and runs on under everything */
   function rect() {
     const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { bottom: 130 }, dr = dock.getBoundingClientRect();
-    const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.bottom, 90) + 10), right = Math.round(innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
+    const lim = rightLimit();
+    const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.bottom, 90) + 10), right = Math.round(lim != null ? lim - 12 : innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
     return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
   }
   function clear() {
@@ -407,7 +410,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   let gone = false;
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits) { last = ''; update(); } });
   return {
-    update: () => update(), refilter: () => update(), layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
+    update: () => update(), refilter: () => update(),
+    closeFilter: () => { if (filterOpen) setFilterOpen(false); },
+    layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
     get mode() { return fits ? mode : null; },
     destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };

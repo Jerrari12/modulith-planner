@@ -21,6 +21,7 @@ import { layoutRules } from '../rules/layout.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { partName, noteText } from '../ui/names.js';   // shown names: "Case 185 · 2W-1H", the rows keep their GEN2 keys
 import { assetUrl } from '../config.js';
+import { createPicker } from './color-picker.js';   // the Colors tab's filament picker, opened here by a part's Change color (stamped in pages.yml)
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
@@ -365,6 +366,34 @@ export function mountParts(stage, ctx) {
       if (ok.typeOk(r)) for (const id of ok.idsOf(r)) live.add(id);
     }
     return { types, liveColors: live, shown: rs.filter(ok).length };
+  }
+  /* CHANGE COLOR STAYS ON THIS TAB (Joey, 2026-12-08: the Colors picker "on the right side" here, the real one moved into a
+     module both tabs share, js/workspaces/color-picker.js). A part's card opens the picker on that part type's body, as the
+     Colors tab's row would; a pick is one undo step (the store snapshots the palette with the build), and the list and the
+     flow redraw through the store's subscription below. Not on a phone: its Flow list has no card to open it from.
+     It was a trip to the Colors tab with that part's picker open (ctx.memo.colorsOpenKey), which is still the way when the
+     build cannot take a color for that part here. */
+  const pst = { key: null, sel: null, scope: 'all', query: '', mat: 'all', swap: null, strips: false, picks: 0 };   // the picker's own state (its fields are color-picker.js's)
+  const cpal = () => stage.palette();
+  const LOOK = new Set(['preset', 'scheme', 'strips']);   // a whole look is its own undo step (colors.js commitColors)
+  function commitColors(why, fn) {
+    if (ctx.ownPaletteKey) ctx.ownPaletteKey();
+    stage.endPreview?.();
+    if (LOOK.has(why)) ctx.store.flush();
+    fn(); ctx.store.commit(() => {}, why);
+    if (LOOK.has(why)) ctx.store.flush();
+  }
+  let picker = null;   // made after the phone's chrome, on a desktop with a store (below)
+  const pickerOpen = () => !!picker && !picker.picker.hidden;
+  function changeColor(key) {
+    const ok = picker && stage.keysInBuild().some((k) => k.key === key && !k.locked);
+    if (!ok) { if (ctx.memo && ctx.switchTo) { ctx.memo.colorsOpenKey = key; ctx.switchTo('colors'); } return; }
+    // the visitor's colours come on, as opening the Colors tab does: a pick must show
+    if (!cpal().on && Object.keys(cpal().colors).length) commitColors('colors-on', () => stage.setUseCustom(true));
+    if (flowView) flowView.closeFilter();   // one panel on the right at a time
+    picker.openPicker(key);
+    const first = picker.picker.querySelector('input.search, button');
+    if (first) first.focus({ preventScroll: true });
   }
   let quiet = false;   // a filter change redraws this list and fades the flow in place (refilter), not rebuilds it
   function filterChanged() { quiet = true; try { renderPanel(); } finally { quiet = false; } if (flowView) flowView.refilter(); }
@@ -857,9 +886,32 @@ export function mountParts(stage, ctx) {
     onLocate: locateRow,
     filter: filterApi,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
-    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
+    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Pick the filament this part prints in', run: () => changeColor(t) }] : []; },
+    // the picker, while it is open, takes the right side: the picture is framed beside it
+    rightLimit: () => (pickerOpen() ? picker.picker.getBoundingClientRect().left : null),
     isPhone,
   });
+  if (!phone && FLOW_ON && ctx.store) {
+    picker = createPicker({
+      stage, ctx, store: ctx.store, st: pst, root, say, pal: cpal,
+      worn: (key) => { const p = cpal(); return p.on && p.colors[key] ? p.colors[key] : null; },
+      commitColors,
+      pick: (key, f) => commitColors('color', () => stage.setColor(key, f ? { name: f.label || f.name, hex: f.hex, url: f.url, custom: f.custom } : null)),
+      unitOfSel: () => null, unitWord: () => 'unit', unitNo: () => '',   // no part is picked on a model here: a pick is the build's
+      plateRow: () => null, showcaseHint: () => {}, regionWords: () => '',
+      // the picker opened, closed or changed what it shows: itself, its offer card, and the picture's room beside it
+      renderAll: () => { picker.renderPicker(); picker.placeFloat(); if (flowView) flowView.layout(); },
+      phone: null,
+    });
+    addEventListener('resize', () => picker.placeFloat(), { signal });
+    // Escape is the form's Back, then the picker's close (as in Colors); the focus goes back to the picture
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !pickerOpen()) return;
+      if (pst.form) { e.preventDefault(); picker.closeForm(); return; }
+      if (/^(input|select|textarea)$/i.test(e.target.tagName || '') && e.target.value) return;   // a search box clears itself first
+      picker.closePicker();
+    }, { signal });
+  }
   // the flow's modules arrive after the first draw: the 3D pane mounts then (desktop), the Flow list redraws (phone)
   if (flowReady) flowReady.then(() => {
     if (signal.aborted) return;
@@ -873,7 +925,7 @@ export function mountParts(stage, ctx) {
   /* a commit while this tab is open is a palette change or an undo of one (the store restores the palette beside the
      record): the chips and the "Print in" lines follow it, in the list and in the inspector's rows (renderPanel reads the
      snapshot the inspector's rows resolve against, so it goes first) */
-  const unsub = ctx.store?.subscribe ? ctx.store.subscribe((state, why) => { if (why === 'adopt') return; build = ctx.store.serialize(); renderPanel(); renderInspector(); }) : null;
+  const unsub = ctx.store?.subscribe ? ctx.store.subscribe((state, why) => { if (why === 'adopt') return; if (picker) picker.afterStore(why); build = ctx.store.serialize(); renderPanel(); renderInspector(); if (picker) { picker.renderPicker(); picker.placeFloat(); } }) : null;
 
   return {
     onSelect(sel) { st.sel = sel; renderInspector(); if (phone) { if (sel) phone.open(insp); else phone.collapse(insp); phone.refresh(); safe(); } },

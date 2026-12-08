@@ -200,6 +200,12 @@ jobs:
           sed -i "s|'../ui/icons.js'|'../ui/icons.js?v=$V'|; s|'../ui/dom.js'|'../ui/dom.js?v=$V'|; s|'../ui/topbar.js'|'../ui/topbar.js?v=$V'|; s|'../ui/toolbar.js'|'../ui/toolbar.js?v=$V'|; s|'../ui/glyph.js'|'../ui/glyph.js?v=$V'|; s|'../rules/bom.js'|'../rules/bom.js?v=$V'|; s|'../rules/layout.js'|'../rules/layout.js?v=$V'|" js/workspaces/parts.js
           # the Parts list names the filament a part prints in (2026-10-18): it reads the Colors tab's words from its module
           sed -i "s|'./colors.js'|'./colors.js?v=$V'|" js/workspaces/parts.js
+          # the filament picker, shared by the Colors and the Parts tabs (2026-12-08): moved out of colors.js with what it imports.
+          # It imports colors.js back (the tab's words), under the same stamped URL as every other importer, so ONE instance
+          sed -i "s|'./color-picker.js'|'./color-picker.js?v=$V'|" js/workspaces/colors.js js/workspaces/parts.js
+          sed -i "s|'./colors.js'|'./colors.js?v=$V'|; s|'../ui/icons.js'|'../ui/icons.js?v=$V'|; s|'../ui/dom.js'|'../ui/dom.js?v=$V'|; s|'../ui/phone.js'|'../ui/phone.js?v=$V'|; s|'../filament-db.js'|'../filament-db.js?v=$V'|; s|'../chevron-mix.js'|'../chevron-mix.js?v=$V'|" js/workspaces/color-picker.js
+          sed -i "s|'../colors/materials.js'|'../colors/materials.js?v=$V'|; s|'../colors/custom-filament.js'|'../colors/custom-filament.js?v=$V'|; s|'../colors/words.js'|'../colors/words.js?v=$V'|; s|'../colors/swatch.js'|'../colors/swatch.js?v=$V'|; s|'../colors/colour.js'|'../colors/colour.js?v=$V'|" js/workspaces/color-picker.js
+          sed -i "s|'../state/my-filaments.js'|'../state/my-filaments.js?v=$V'|; s|'../ui/filament-form.js'|'../ui/filament-form.js?v=$V'|" js/workspaces/color-picker.js
           # the rows' part renders (2026-10-27) come from the parts host by config.js's assetUrl - the same stamped URL as
           # main.js's import, so one instance
           sed -i "s|'../config.js'|'../config.js?v=$V'|" js/workspaces/parts.js
