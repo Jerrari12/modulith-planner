@@ -7576,3 +7576,15 @@ Joey saw an interactive mockup and said "build as shown". He then asked for the 
 **The seam:** in Top-down a band's outline ran all the way round, so a line crossed where a trunk meets its branches. The outline now runs along a band's two long sides only (`flowSvg`, `.pf-edge`).
 
 **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257d4-47b3-7f71-9c35-9604d5969e42`, route substantial: 4 returned, 3 confirmed and fixed ("Show in list" on a filtered-out part now clears the filter and shows the row; a ticked-off part keeps its fade while filtering; the phone's sheet takes and keeps keyboard focus). Discarded by design: a spotlight on a faded part lights it over the filter.
+
+## 2026-12-08 · The flow's filter chips are a panel on the right, behind a Filter button
+
+Joey, the same evening, of the two chip rows in the flow's bar: "the filter menu eats up so much of our vertical realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen, otherwise it shrinks down the size and detail of the diagram".
+
+- **What changed:** the bar is one line again. It has a small Filter button, which carries the number of chips picked.
+- **The panel:** the button opens a panel down the right side of the clear area with the same chips, one a line, and closes it. Escape or its × closes it too.
+- **While it is open** it takes the clear area's right side, so the picture and its labels sit beside it, not under it. It stays open while chips are tried.
+- **Closed and filtered:** the bar still says "Showing N of M parts" and offers Clear filters.
+- **Supersedes** the chip rows in the bar from the entry above, and its "a chip row keeps to two lines" rule.
+- **Phone:** unchanged (the Filter chip and its sheet).
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a257dd-4b6e-7bc0-bf84-c7ef1c42bae2`, route routine: 1 returned, 0 confirmed. Discarded as wrong: "the button does nothing on a phone" (the pane is not mounted on a phone).

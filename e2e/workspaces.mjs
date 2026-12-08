@@ -12027,8 +12027,18 @@ test('Parts: the flow\'s filters - a chip fades the picture in place and narrows
   const { ctx, page, errors } = await open('parts');
   await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
     .catch(() => assert.fail('the 3D flow drew no parts'));
-  await page.waitForSelector('#ws-flow .pf-frow .pf-fchip', { timeout: 30_000 });
+  /* the chips are behind a small Filter button (Joey, 2026-12-08: the rows in the bar ate "so much of our vertical realestate"):
+     the bar is one line, and the panel the button opens runs down the right side */
+  await page.waitForSelector('#ws-flow .pf-filterbtn', { timeout: 30_000 });
   await settle(page, 600);
+  const shut = await page.evaluate(() => ({ chips: document.querySelectorAll('#ws-flow .pf-fchip').length, bar: document.querySelector('#ws-flow .pf-head').getBoundingClientRect().height }));
+  assert.ok(shut.chips === 0 && shut.bar <= 60, 'closed, no chip shows and the bar is one line: ' + JSON.stringify(shut));
+  await page.locator('#ws-flow .pf-filterbtn').click();
+  await page.waitForSelector('#ws-flow .pf-side .pf-frow .pf-fchip', { timeout: 15_000 });
+  await settle(page, 600);
+  const opened = await page.evaluate(() => { const s = document.querySelector('#ws-flow .pf-side').getBoundingClientRect(), tags = [...document.querySelectorAll('#ws-flow .pf3-pill:not(.off)')].map((t) => t.getBoundingClientRect().right);
+    return { bar: document.querySelector('#ws-flow .pf-head').getBoundingClientRect().height, right: innerWidth - s.right, left: s.left, tagsClear: tags.every((x) => x <= s.left) }; });
+  assert.ok(opened.bar === shut.bar && opened.right <= 24 && opened.tagsClear, 'open, the panel is on the right, the bar no taller, the labels beside it: ' + JSON.stringify(opened));
   const read = () => page.evaluate(() => {
     const F = window.__GEN2_FLOW3D__;
     const dim = (o) => { let d = false; o.traverse((m) => { if (m.isMesh && m.material && !Array.isArray(m.material) && m.material.transparent && m.material.opacity < 0.5) d = true; }); return d; };

@@ -82,9 +82,9 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
   const chip = (on, zero, kids, click) => el('button.pf-fchip' + (on ? '.on' : zero ? '.zero' : ''), { type: 'button', 'aria-pressed': String(on), title: !on && zero ? 'Nothing matches this with the other filter' : null, onclick: click }, [on ? el('span.tick', { 'aria-hidden': 'true', text: '✓' }) : null, ...kids].filter(Boolean));
   return [
     el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by color' }, [el('span.pf-flabel', { text: 'Color' }),
-      ...flow.filaments.map((fl, i) => chip(f.colors.has(fl.id), !!liveColors && !liveColors.has(fl.id), [el('i', { style: `background:${D(fl.hex)}` }), names[i], el('span.n', { text: fl.small ? 'small amount' : gramsText(fl.grams) })], () => onToggle('colors', fl.id)))]),
+      ...flow.filaments.map((fl, i) => chip(f.colors.has(fl.id), !!liveColors && !liveColors.has(fl.id), [el('i', { style: `background:${D(fl.hex)}` }), el('span.t', { text: names[i] }), el('span.n', { text: fl.small ? 'small amount' : gramsText(fl.grams) })], () => onToggle('colors', fl.id)))]),
     el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by part type' }, [el('span.pf-flabel', { text: 'Part type' }),
-      ...types.map((t) => chip(f.types.has(t.name), !t.count, [t.name, el('span.n', { text: String(t.count) })], () => onToggle('types', t.name)))]),
+      ...types.map((t) => chip(f.types.has(t.name), !t.count, [el('span.t', { text: t.name }), el('span.n', { text: String(t.count) })], () => onToggle('types', t.name)))]),
   ];
 }
 
@@ -191,7 +191,20 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
   const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
-  pane.append(scroll, host3d, head, note);
+  /* THE FILTER'S PANEL (Joey, 2026-12-08, of the chip rows in the bar: "the filter menu eats up so much of our vertical
+     realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen,
+     otherwise it shrinks down the size and detail of the diagram"). The bar keeps one line and a small Filter button; the
+     chips are a panel down the right side that the button opens and closes. It stays open while chips are tried, so the
+     picture is seen answering; closed, the button carries how many chips are picked and the bar says what is showing */
+  const side = el('aside.pf-side.glass', { 'aria-label': 'Filter the parts', hidden: true });
+  let filterOpen = false;
+  function setFilterOpen(on, focusBack = false) {
+    filterOpen = !!on; update(true);
+    const b = on ? side.querySelector('.pf-fchip') : focusBack ? head.querySelector('.pf-filterbtn') : null;
+    if (b) b.focus({ preventScroll: true });
+  }
+  side.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); setFilterOpen(false, true); } });
+  pane.append(scroll, host3d, head, side, note);
   root.prepend(pane);   // under the list, the bars and the dock (css: z-index -1 inside #ws)
 
   /* THE PART'S CARD (Joey: "if the user selects the part it can give the name or maybe that appears in a menu"): a click or
@@ -262,7 +275,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   }
   function clear() {
     const r = rect();
-    return { left: r.left, right: r.right, top: r.top + (head.offsetHeight || 0) + 8, bottom: r.bottom - (note.offsetHeight ? note.offsetHeight + 8 : 0) };
+    // the filter's panel, while it is open, takes the clear area's right side: the picture and its labels stay beside it
+    return { left: r.left, right: r.right - (filterOpen && !side.hidden ? side.offsetWidth + 10 : 0), top: r.top + (head.offsetHeight || 0) + 8, bottom: r.bottom - (note.offsetHeight ? note.offsetHeight + 8 : 0) };
   }
   function layout() {
     const r = rect();
@@ -271,6 +285,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     if (!fits) return false;
     Object.assign(head.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
     Object.assign(note.style, { left: `${r.left}px`, bottom: `${innerHeight - r.bottom}px`, maxWidth: `${r.width}px` });
+    { const top = r.top + (head.offsetHeight || 0) + 8, bottom = r.bottom - (note.offsetHeight ? note.offsetHeight + 8 : 0);
+      Object.assign(side.style, { right: `${Math.max(0, innerWidth - r.right)}px`, top: `${top}px`, maxHeight: `${Math.max(120, bottom - top)}px` }); }
     const c = clear();
     // the flat drawing scrolls under the bars: its padding starts it in the clear area
     Object.assign(scroll.style, { paddingLeft: `${c.left}px`, paddingTop: `${c.top}px`, paddingRight: `${Math.max(0, innerWidth - c.right)}px`, paddingBottom: `${Math.max(0, innerHeight - c.bottom)}px` });
@@ -304,12 +320,24 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
         || `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${flow.pieces} in hand` : ''}` }),
       el('span.pf-tools', {}, [
         match ? el('button.key.sm.pf-clear', { text: 'Clear filters', onclick: () => filter.clear() }) : null,
+        filter ? el('button.key.sm.pf-filterbtn' + (filterOpen ? '.on' : ''), { type: 'button', 'aria-expanded': String(filterOpen), title: filterOpen ? 'Close the filter' : 'Show only some colors or part types', onclick: () => setFilterOpen(!filterOpen, true) },
+          ['Filter', f.colors.size + f.types.size ? el('span.n', { text: String(f.colors.size + f.types.size) }) : null].filter(Boolean)) : null,
         // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
         mode === 'flow3d' ? el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }) : null,
         mode === 'flow3d' ? el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }) : null,
       ].filter(Boolean)),
-      ...(filter ? filterRows({ flow, f, types: facets.types, liveColors: facets.liveColors, D: (h) => displayHex(h, theme), onToggle: filter.toggle }) : []),
     );
+    // the panel's chips are rebuilt with every change: the chip that was pressed keeps the focus
+    side.hidden = !(filter && filterOpen);
+    if (!side.hidden) {
+      const was = side.contains(document.activeElement) ? [...side.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+      side.replaceChildren(
+        el('div.pf-shead', {}, [el('h3', { text: 'Filter' }), el('button.x', { type: 'button', title: 'Close', 'aria-label': 'Close the filter', onclick: () => setFilterOpen(false, true) }, ['×'])]),
+        ...filterRows({ flow, f, types: facets.types, liveColors: facets.liveColors, D: (h) => displayHex(h, theme), onToggle: filter.toggle }),
+        el('p.pf-snote', { text: 'What is out fades in the picture; the list shows only what is in.' }),
+      );
+      if (was >= 0) { const bs = side.querySelectorAll('button'); if (bs[was]) bs[was].focus({ preventScroll: true }); }
+    }
     const floored = geom.bands.some((b) => b.floored);
     note.textContent = [
       mode === 'flow3d' ? 'Scroll or pinch to zoom, drag to move, click a part, a section or a filament for details.' : null,
