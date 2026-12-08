@@ -2102,16 +2102,18 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
    The pane is placed by its script in the space between the list, the toolbar and the dock. Pills follow the dimension
    labels (viewer.css .dim-label): an opaque panel, a hairline, radius 7, so no filament or band behind them can swallow the
    text. Bands carry a thin edge and hairlines a halo so a silver or a black filament stays visible on either theme. */
-:root, [data-mode="light"] { --pf-edge: rgba(29,30,32,.32); --pf-halo: rgba(255,255,255,.9); --pf-flange: #3A3B40; --pf-wind: rgba(0,0,0,.18); }
-[data-mode="dark"] { --pf-edge: rgba(255,255,255,.46); --pf-halo: rgba(0,0,0,.6); --pf-flange: #A1A1AA; --pf-wind: rgba(0,0,0,.3); }
-#ws-flow { position: absolute; box-sizing: border-box; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; }
+:root, [data-mode="light"] { --pf-ground: #e9e7ef; --pf-edge: rgba(29,30,32,.32); --pf-halo: rgba(255,255,255,.9); --pf-flange: #3A3B40; --pf-wind: rgba(0,0,0,.18); }
+[data-mode="dark"] { --pf-ground: #26272b; --pf-edge: rgba(255,255,255,.46); --pf-halo: rgba(0,0,0,.6); --pf-flange: #A1A1AA; --pf-wind: rgba(0,0,0,.3); }
+/* THE FLOW IS THE TAB'S BACKGROUND (Joey, 2026-12-08: "not in a modal box but seamlessly the entire background"): it fills the
+   window under the list, the bars and the dock; its bar and its note float in the area they leave clear (parts-flow.js layout) */
+#ws-flow { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--pf-ground); }
 #ws-flow[hidden] { display: none; }
-#ws-flow.glass { background: var(--menu-bg); }   /* opaque: the build's colours glowing through the glass read as part of the picture */
-#ws-flow .pf-head { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px 10px; border-bottom: 1px solid var(--hair); }
+#ws-flow .pf-head { position: absolute; box-sizing: border-box; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 10px 16px; border-radius: 14px; z-index: 2; }
 #ws-flow .pf-head h2 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 800; font-stretch: 110%; }
 #ws-flow .pf-head .mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
-#ws-flow .pf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px; }
-#ws-flow .pf-note { margin: 0; padding: 8px 18px 12px; font-size: 12px; line-height: 1.4; color: var(--ink-2); border-top: 1px solid var(--hair); }
+#ws-flow .pf-scroll { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; }
+#ws-flow .pf-scroll .pf-svg { margin: 4px 12px; }
+#ws-flow .pf-note { position: absolute; box-sizing: border-box; margin: 0; padding: 6px 12px; border-radius: 10px; font-size: 12px; line-height: 1.4; color: var(--ink-2); background: color-mix(in srgb, var(--pf-ground) 82%, transparent); z-index: 2; pointer-events: none; }
 html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-tools .flowmode[hidden] { display: none; }
 #ws-tools .flowmode button { padding: 0 12px; }
@@ -2144,7 +2146,7 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-parts .prow.pf-flash { box-shadow: 0 0 0 2px var(--orange); transition: box-shadow var(--d-hover); }
 .pf-hit { fill: transparent; }
 /* the 3D flow (js/workspaces/flow-3d.js): the canvas fills the pane's drawing area; pills over it in the dimension labels' style */
-#ws-flow .pf3 { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#ws-flow .pf3 { position: absolute; inset: 0; overflow: hidden; }
 #ws-flow .pf3[hidden], #ws-flow .pf-scroll[hidden] { display: none; }
 #ws-flow .pf3-canvas { position: absolute; inset: 0; display: block; cursor: grab; touch-action: none; }
 #ws-flow .pf3-canvas:active { cursor: grabbing; }

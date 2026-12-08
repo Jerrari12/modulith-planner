@@ -1,10 +1,13 @@
-/* THE FILAMENT FLOW in the Parts tab (Joey, 2026-12-07; on for everyone 2026-12-08, off with ?partsflow=0). Checkpoint 1 of the plan in
- * D:\Claude - Output\parts-tab-ideas-2026-12-07\IDEAS.md: the Top-down view on real data. The 3D view of the finished build stays
- * one click away ("Assembly", Astra's acceptance condition: the built view and unit selection remain reachable).
+/* THE FILAMENT FLOW in the Parts tab (Joey, 2026-12-07; on for everyone 2026-12-08, off with ?partsflow=0). The plan is in
+ * D:\Claude - Output\parts-tab-ideas-2026-12-07\IDEAS.md.
  *
- * WHEN IT SHOWS (Joey: "decide by the space the view actually has"): the pane needs FIT_W x FIT_H px between the list, the
- * toolbar and the dock; with less (a phone, a narrow window, the list expanded) the tab keeps today's 3D view and the switch
- * is not offered. The Flow list, the phone's version, is a later checkpoint.
+ * IT IS THE TAB'S BACKGROUND (Joey, 2026-12-08: "remove the assembly view from this tab completely and make 3d flow and
+ * top-down the main views, not in a modal box but seamlessly the entire background"). The 3D flow or the Top-down drawing
+ * fills the window behind the list, the bars and the dock, framed in the area they leave clear; the finished build is not
+ * shown on this tab (Build and Assemble show it). Until then it was a glass pane between the panels with a third view,
+ * "Assembly", and it stepped aside when the pane was under FIT_W x FIT_H px.
+ *
+ * WHERE: everywhere but a phone, whose sheet covers the screen and has the Flow list (js/workspaces/flow-list.js) instead.
  *
  * Static at rest: the picture is redrawn only when the build, the colours, the list's width or the window change.
  */
@@ -131,12 +134,12 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
 export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false }) {
-  /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective"), Top-down, and the finished build (Assembly) */
+  /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective") and Top-down */
   let mode = 'flow3d';
   let fits = false;
   let current = null;   // the figures last drawn, for the card
-  const pane = el('section.glass', { id: 'ws-flow', 'aria-label': 'Filament flow' });
-  const head = el('div.pf-head');
+  const pane = el('section', { id: 'ws-flow', 'aria-label': 'Filament flow' });
+  const head = el('div.pf-head.glass');   // the one bar over the picture: its title, its figures, its view buttons
   const scroll = el('div.pf-scroll');
   const note = el('p.pf-note');
   const host3d = el('div.pf3');   // the 3D flow's canvas and its labels (js/workspaces/flow-3d.js), made on first use
@@ -145,8 +148,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
   const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
-  pane.append(head, scroll, host3d, note);
-  root.appendChild(pane);
+  pane.append(scroll, host3d, head, note);
+  root.prepend(pane);   // under the list, the bars and the dock (css: z-index -1 inside #ws)
 
   /* THE PART'S CARD (Joey: "if the user selects the part it can give the name or maybe that appears in a menu"): a click or
      Enter on a tile opens it beside the tile - the name, the quantity and grams, what it prints in, and Show in list, which
@@ -177,11 +180,11 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     ].filter(Boolean));
     pane.appendChild(card);
     if (tile) { cardTile = tile; tile.classList.add('sel'); }
-    const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
-    // beside its tile in the flat view; in the 3D flow, docked in the drawing's top-left corner, so it never covers the part it names
-    const in3d = !tile && mode === 'flow3d', hb = host3d.getBoundingClientRect();
-    const left = in3d ? hb.left - pr.left + 12 : Math.max(8, tr.left - pr.left - cw - 10);
-    const top = in3d ? hb.top - pr.top + 12 : Math.min(Math.max(8, tr.top - pr.top - 6), pane.clientHeight - ch - 8);
+    const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight, c = clear();
+    // beside its tile in the flat view; in the 3D flow, docked in the clear area's top-left corner, so it never covers the part it names
+    const in3d = !tile && mode === 'flow3d';
+    const left = in3d ? c.left + 12 : Math.max(c.left + 8, tr.left - pr.left - cw - 10);
+    const top = in3d ? c.top + 12 : Math.min(Math.max(c.top + 8, tr.top - pr.top - 6), c.bottom - ch - 8);
     Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
   }
   scroll.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard(); });
@@ -195,37 +198,45 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   scroll.addEventListener('scroll', closeCard, { passive: true });
   const b3d = el('button', { text: '3D flow', title: 'Your spools, their filament flowing to every part, in 3D: drag to pan, scroll to zoom, click a part', onclick: () => setMode('flow3d') });
   const bTop = el('button', { text: 'Top-down', title: 'Each filament from its spool to the parts it prints, as wide as the grams it carries', onclick: () => setMode('top') });
-  const bAsm = el('button', { text: 'Assembly', title: 'The finished build in 3D: click a unit for its parts', onclick: () => setMode('assembly') });
-  const switcher = el('div.chip.view.flowmode', { role: 'group', 'aria-label': 'Parts view' }, [b3d, bTop, bAsm]);
+  const switcher = el('div.chip.view.flowmode', { role: 'group', 'aria-label': 'Parts view' }, [b3d, bTop]);
   if (toolbarEl) toolbarEl.prepend(switcher);
 
-  const drawn = () => mode === 'top' || mode === 'flow3d';
-  function setMode(m) { mode = m; closeCard(); sync(); if (drawn()) update(); }
+  function setMode(m) { mode = m; closeCard(); sync(); update(); }
   function sync() {
-    const show = fits && drawn();
-    pane.hidden = !show;
+    pane.hidden = !fits;
     switcher.hidden = !fits;
     scroll.hidden = mode !== 'top'; host3d.hidden = mode !== 'flow3d';
-    document.documentElement.classList.toggle('ws-flow-top', show);
-    for (const [b, m] of [[b3d, 'flow3d'], [bTop, 'top'], [bAsm, 'assembly']]) { b.classList.toggle('on', mode === m); b.setAttribute('aria-pressed', String(mode === m)); }
+    document.documentElement.classList.toggle('ws-flow-top', fits);
+    for (const [b, m] of [[b3d, 'flow3d'], [bTop, 'top']]) { b.classList.toggle('on', mode === m); b.setAttribute('aria-pressed', String(mode === m)); }
   }
-  /* the space between the list, the toolbar and the dock, measured, so the rule holds at every width and with the list wide */
+  /* THE CLEAR AREA: the window between the list, the toolbar and the dock, measured (so it holds at every width and with the
+     list wide), in the pane's own px. The bar sits at its top and the note at its bottom; the picture is framed in what is
+     left between them (clear()) and runs on under everything */
   function rect() {
     const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { bottom: 130 }, dr = dock.getBoundingClientRect();
     const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.bottom, 90) + 10), right = Math.round(innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
-    return { left, top, width: right - left, height: bottom - top };
+    return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  }
+  function clear() {
+    const r = rect();
+    return { left: r.left, right: r.right, top: r.top + (head.offsetHeight || 0) + 8, bottom: r.bottom - (note.offsetHeight ? note.offsetHeight + 8 : 0) };
   }
   function layout() {
     const r = rect();
-    fits = !isPhone() && r.width >= FIT_W && r.height >= FIT_H;
-    Object.assign(pane.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    fits = !isPhone();
     sync();
-    if (flow3d && fits && mode === 'flow3d') flow3d.resize();
+    if (!fits) return false;
+    Object.assign(head.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
+    Object.assign(note.style, { left: `${r.left}px`, bottom: `${innerHeight - r.bottom}px`, maxWidth: `${r.width}px` });
+    const c = clear();
+    // the flat drawing scrolls under the bars: its padding starts it in the clear area
+    Object.assign(scroll.style, { paddingLeft: `${c.left}px`, paddingTop: `${c.top}px`, paddingRight: `${Math.max(0, innerWidth - c.right)}px`, paddingBottom: `${Math.max(0, innerHeight - c.bottom)}px` });
+    if (flow3d && mode === 'flow3d') { flow3d.setInsets({ left: c.left, top: c.top, right: innerWidth - c.right, bottom: innerHeight - c.bottom }); flow3d.resize(); }
     return fits;
   }
   let last = '';
   function update() {
-    if (!layout() || !drawn()) return;
+    if (!layout()) return;
     const input = getInput();
     const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
     const theme = document.documentElement.dataset.mode || 'light';
@@ -233,7 +244,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
     const progress = done ? { done: done.reduce((n, v) => n + v, 0) } : null;
     // the 3D flow lays its floor out at one fixed width (it is framed by its camera, not by the pane); the flat view at the pane's
-    const width = mode === 'flow3d' ? 1000 : Math.max(FIT_W - 24, pane.clientWidth - 24);
+    const width = mode === 'flow3d' ? 1000 : Math.max(FIT_W - 24, rect().width - 24);
     // Top-down's spools named as the 3D flow's chips (design review #6); the full name stays in each spool's tooltip
     const chips = chipNames(flow.filaments), chipOf = (fl) => chips[flow.filaments.indexOf(fl)] || labelOf(fl);
     const geom = layoutTopDown(flow, { width, measure, label: chipOf });
@@ -256,7 +267,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     closeCard();
     current = flow;
     if (mode === 'flow3d') {
-      ensure3d().then((v) => { if (v && current === flow && mode === 'flow3d' && !gone) v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done }); });
+      layout();   // the bar and the note have their text now: the clear area between them is final before the first frame
+      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done }); });
       // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
       head.appendChild(el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }));
       head.appendChild(el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }));
@@ -264,17 +276,18 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     }
     const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme });
     if (svg !== last) { scroll.innerHTML = svg; last = svg; }
+    layout();   // the bar and the note have their text now
   }
   sync();
   // the theme moves the drawing's extreme colours (displayHex), so a theme switch redraws it
-  const themeWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (fits && drawn()) update(); }) : null;
+  const themeWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (fits) update(); }) : null;
   if (themeWatch) themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
   // the pills are sized by measured text: measured before the web fonts arrive, they were sized for a fallback face
   let gone = false;
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits && drawn()) { last = ''; update(); } });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits) { last = ''; update(); } });
   return {
     update, layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
-    get mode() { return fits ? mode : 'assembly'; },
+    get mode() { return fits ? mode : null; },
     destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };
 }

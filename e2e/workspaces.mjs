@@ -11961,11 +11961,12 @@ test('Labels: the label filaments list offers the visitor\'s own filaments first
   await ctx.close();
 });
 
-/* THE FILAMENT FLOW (2026-12-08, Joey: "turn it on for everyone"): the Parts tab draws the 3D flow beside the list on a desktop -
+/* THE FILAMENT FLOW (2026-12-08, Joey: "turn it on for everyone"): the Parts tab draws the 3D flow as its whole background on a
+   desktop (Joey, the same day: "seamlessly the entire background", and no Assembly view) -
    the build's own parts, its spools, a band from each to what it prints - and on a phone the sheet offers List | Flow, Flow
    showing the Flow list. With ?partsflow=0 (the off switch) none of it shows and none of its code is fetched. js/workspaces/parts-flow.js, flow-3d.js,
    flow-list.js; the figures and layout are unit tested (test/filament-flow, flow-layout, flow-list). */
-test('Parts: the filament flow - the 3D flow beside the list, the phone\'s List | Flow; nothing of it with ?partsflow=0', async () => {
+test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone\'s List | Flow; nothing of it with ?partsflow=0', async () => {
   const off = await open('parts', { query: '&partsflow=0' });
   await off.page.waitForSelector('#ws-parts .prow', { state: 'attached', timeout: 30_000 });
   assert.equal(await off.page.locator('#ws-flow').count(), 0, 'no flow pane with ?partsflow=0');
@@ -11982,11 +11983,23 @@ test('Parts: the filament flow - the 3D flow beside the list, the phone\'s List 
     .catch(() => assert.fail('the 3D flow drew no parts'));
   const flow = await on.page.evaluate(() => {
     const F = window.__GEN2_FLOW3D__, pane = document.getElementById('ws-flow'), r = pane.getBoundingClientRect();
-    return { visible: r.width > 400 && r.height > 300 && getComputedStyle(pane).display !== 'none', canvas: !!pane.querySelector('canvas.pf3-canvas'),
+    const list = document.getElementById('ws-parts').getBoundingClientRect(), dock = document.getElementById('ws-dock').getBoundingClientRect();
+    const box = (n) => { const b = n.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+    const tags = [...pane.querySelectorAll('.pf3-pill:not(.off)')].map(box);
+    return { visible: getComputedStyle(pane).display !== 'none', fills: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight,
+      canvas: !!pane.querySelector('canvas.pf3-canvas'), canvasW: pane.querySelector('canvas.pf3-canvas').getBoundingClientRect().width,
+      // what lies over the picture is still on top of it: the list answers a click at its place, not the canvas
+      listOnTop: !!document.elementFromPoint(list.left + 60, list.top + 30)?.closest('#ws-parts'),
+      // every label stands in the area the list and the dock leave clear
+      tagsClear: tags.length > 0 && tags.every((b) => b.l >= list.right && b.b <= dock.top), tags: tags.length,
+      views: [...document.querySelectorAll('#ws-tools .flowmode button')].map((b) => b.textContent),
       parts: F.parts.length, towers: F.plan.towers.length, chips: pane.querySelectorAll('.pf3-pill.chip').length,
       rows: [...document.querySelectorAll('#ws-parts .prow')].length };
   });
-  assert.ok(flow.visible && flow.canvas, 'the flow pane and its canvas are on screen: ' + JSON.stringify(flow));
+  assert.ok(flow.visible && flow.canvas && flow.fills && flow.canvasW >= 1270, 'the flow is the whole background: ' + JSON.stringify(flow));
+  assert.ok(flow.listOnTop, 'the list lies over the flow and takes its own clicks');
+  assert.ok(flow.tagsClear, `the flow's labels stand clear of the list and the dock (${flow.tags})`);
+  assert.deepEqual(flow.views, ['3D flow', 'Top-down'], 'two views, and no Assembly');
   assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
   assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
   assert.deepEqual(clean(on.errors), []);

@@ -739,7 +739,8 @@ export function mountParts(stage, ctx) {
   if (steps && stage.cur !== steps) stage.goTo(steps, { animate: false });
   stage.setDims(false);
   /* THE FILAMENT FLOW (off with ?partsflow=0, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
-     Filament lines'. Not on a phone (the Flow list comes later); elsewhere it shows only where the space allows */
+     Filament lines'. It is the tab's whole background everywhere but a phone, which has the Flow list in its sheet; the
+     finished build is not shown here since 2026-12-08 (Joey), so "This unit · parts" opens only on a phone or with the flow off */
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
     getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf,

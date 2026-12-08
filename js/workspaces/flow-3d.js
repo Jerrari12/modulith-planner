@@ -132,6 +132,15 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   scene.add(floor);
 
   const view = { target: new THREE.Vector3(), zoom: 1, box: new THREE.Box3(), frameH: 1, fitH: 1, span: null, capped: false };
+  /* THE CLEAR AREA (Joey, 2026-12-08: the flow is "seamlessly the entire background", not a box): the canvas fills the window
+     and the list, the bars and the dock lie over it, so the plan is framed in the part of it they leave clear. `insets` are px
+     from the host's edges; the view's target is the point at the clear area's centre, and its height sets the scale */
+  let insets = { left: 0, top: 0, right: 0, bottom: 0 };
+  const clearArea = () => {
+    const W = host.clientWidth || 1, H = host.clientHeight || 1;
+    const w = Math.max(160, W - insets.left - insets.right), h = Math.max(160, H - insets.top - insets.bottom);
+    return { W, H, w, h, x: insets.left, y: insets.top, cx: insets.left + w / 2, cy: insets.top + h / 2 };
+  };
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
   if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; } };   // ?debug=1, as the stage's hook
 
@@ -272,8 +281,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     view.box.setFromObject(world);
     const c = view.box.getCenter(new THREE.Vector3()), sz = view.box.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.z);
     floor.scale.set(r * 3, r * 3, 1); floor.position.set(c.x, 0, c.z);
-    // the mat under everything, a margin past it, a few shades off the pane; the rim light behind the scene
-    mat.scale.set(sz.x + 260, sz.z + 260, 1); mat.position.set(c.x, 0.2, c.z);
+    // the mat under everything, a few shades off the panels; the rim light behind the scene
+    mat.scale.set(sz.x + 4e5, sz.z + 4e5, 1); mat.position.set(c.x, 0.2, c.z);   // past every edge of the window at any zoom: the mat IS the background
     mat.material.color.set(mine.dark ? 0x2e2f34 : 0xeceaf2);
     rim.position.set(c.x - r, r * 0.6, c.z - r); rim.target.position.copy(c); rim.intensity = mine.dark ? 1.4 : 0.5;
     sun.position.set(c.x - r * 0.5, r * 1.3, c.z - r * 0.35); sun.target.position.copy(c);
@@ -285,8 +294,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function placeCamera() {
     camera.position.copy(view.target).addScaledVector(ISO, 20000);
     camera.up.set(0, 1, 0); camera.lookAt(view.target);
-    const w = host.clientWidth || 1, h = host.clientHeight || 1, fh = view.frameH / view.zoom, fw = fh * (w / h);
-    Object.assign(camera, { left: -fw / 2, right: fw / 2, top: fh / 2, bottom: -fh / 2 });
+    // the frustum is the whole window's, off centre so the target lands at the clear area's centre
+    const a = clearArea(), per = (view.frameH / view.zoom) / a.h;
+    Object.assign(camera, { left: -a.cx * per, right: (a.W - a.cx) * per, top: a.cy * per, bottom: -(a.H - a.cy) * per });
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
   /* the view plane: a world point's x and y as the camera sees them (the camera never turns, so this is fixed) */
@@ -311,12 +321,12 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   const targetST = () => { const { d, p } = axisOf(), q = plane(view.target); return { s: q.x * d.x + q.y * d.y, t: q.x * p.x + q.y * p.y }; };
   const setST = (s, t) => { const { d, p } = axisOf(); setPlaneTarget(d.x * s + p.x * t, d.y * s + p.y * t); };
   // how far along the axis the pane shows: its height over how steeply the axis falls (capped by its width over the run)
-  const visAlong = () => { const { d } = axisOf(), fh = view.frameH / view.zoom, fw = fh * ((host.clientWidth || 1) / (host.clientHeight || 1)); return Math.min(fh / Math.max(0.2, Math.abs(d.y)), fw / Math.max(0.2, Math.abs(d.x))); };
+  const visAlong = () => { const { d } = axisOf(), c = clearArea(), fh = view.frameH / view.zoom, fw = fh * (c.w / c.h); return Math.min(fh / Math.max(0.2, Math.abs(d.y)), fw / Math.max(0.2, Math.abs(d.x))); };
   /* FRAME: the whole plan when it fits at a readable size (MAX_MM_PX); a bigger plan opens at that size on its start (the
      heaviest group, the top of the flow) and scrolls along its axis (`all` frames everything regardless: Fit all). Margins for
      the pills: more on the right (the xN labels) and the left (the spool labels) */
   function frame(all = false) {
-    const e = extentOf(view.box), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+    const e = extentOf(view.box), H = clearArea().h, aspect = clearArea().w / H;
     view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect);
     view.span = alongOf(view.box); view.zoom = 1;
     const a = view.span, wide = ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x));   // the plan's width across its run must fit
@@ -335,7 +345,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   }
   /* frame one box (a section bay, a part a keyboard brought into view): it fills the pane, but never closer than 1.2 m tall */
   function frameBox(b, pad = 1.25) {
-    const e = extentOf(b), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+    const e = extentOf(b), aspect = clearArea().w / clearArea().h;
     const fh = Math.max(1200, (e.y1 - e.y0) * pad, ((e.x1 - e.x0) * pad) / aspect);
     view.zoom = Math.max(zoomMin(), Math.min(8, view.frameH / fh));
     setPlaneTarget((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2);
@@ -394,7 +404,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const W = host.clientWidth, H = host.clientHeight;
     leaders.setAttribute('viewBox', `0 0 ${W} ${H}`); leaders.setAttribute('width', W); leaders.setAttribute('height', H);
     const placed = parts.map((p) => screenBox(p.box));   // the parts themselves are not covered
-    const free = (r) => r.x >= 2 && r.y >= 2 && r.x + r.w <= W - 2 && r.y + r.h <= H - 2 && !placed.some((o) => r.x < o.x + o.w + 3 && r.x + r.w + 3 > o.x && r.y < o.y + o.h + 2 && r.y + r.h + 2 > o.y);
+    // a label goes only in the clear area: under the list or a bar it would not be seen
+    const ca = clearArea(), X0 = ca.x, Y0 = ca.y, X1 = ca.x + ca.w, Y1 = ca.y + ca.h;
+    const free = (r) => r.x >= X0 + 2 && r.y >= Y0 + 2 && r.x + r.w <= X1 - 2 && r.y + r.h <= Y1 - 2 && !placed.some((o) => r.x < o.x + o.w + 3 && r.x + r.w + 3 > o.x && r.y < o.y + o.h + 2 && r.y + r.h + 2 > o.y);
     const at = (el, r) => { el.style.transform = `translate(${Math.round(r.x)}px, ${Math.round(r.y)}px)`; placed.push(r); return r; };
     /* try spots in order; the first free one wins, else the first on-screen one (marked crowded), so no label is ever dropped */
     /* a part's tag goes only where it is free (`strict`: Joey, "as long as they don't overlap or are too crowded"); without a
@@ -404,7 +416,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const rects = spots.map(([x, y, ax]) => ({ x: ax === 'right' ? x - w : ax === 'left' ? x : x - w / 2, y: y - h / 2, w, h }));
       let k = rects.findIndex(free);
       if (k < 0 && strict) return null;
-      if (k < 0) { k = 0; el.classList.add('crowded'); }
+      // no free spot: the first one inside the clear area, over whatever is there, before one under the list or a bar (Sol 01a257c8)
+      if (k < 0) { k = Math.max(0, rects.findIndex((r) => r.x >= X0 + 2 && r.y >= Y0 + 2 && r.x + r.w <= X1 - 2 && r.y + r.h <= Y1 - 2)); el.classList.add('crowded'); }
       const r = at(el, rects[k]);
       if (anchor && k > 0) line(anchor, { x: r.x + (spots[k][2] === 'right' ? r.w : 0), y: r.y + r.h / 2 });
       return r;
@@ -450,7 +463,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const pitch = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, bay.rows || bay.types);   // a row of the bay on screen (two lanes)
       const deep = pitch >= 30;
       if (deep) detail.add(bi);
-      if (Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > H) return;   // off the pane
+      if (Math.max(a.y, b.y) < Y0 || Math.min(a.y, b.y) > Y1) return;   // off the clear area
       const name = bay.section || 'Other parts';
       /* parts with no slicer estimate add nothing to the sum, so say so rather than "0 g" (Joey: "why are drawer inserts 0
          grams?": the K-cup inserts have no weight in the grams table yet) */
@@ -482,7 +495,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const mine = focus && focus.part === p.part, bi = bayOf.get(p.part);
       const off = () => { el.classList.add('off'); el.style.transform = `translate(${Math.round(anchor.x)}px, ${Math.round(anchor.y)}px)`; };
       // a tag whose part is off the pane, or in a bay seen from afar, stays off (the picked part's always tries)
-      if (!mine && ((bi != null && !detail.has(bi)) || anchor.x < -40 || anchor.x > W + 40 || anchor.y < -40 || anchor.y > H + 40)) { off(); continue; }
+      if (!mine && ((bi != null && !detail.has(bi)) || anchor.x < X0 - 40 || anchor.x > X1 + 40 || anchor.y < Y0 - 40 || anchor.y > Y1 + 40)) { off(); continue; }
       const spots = [];
       /* a part in a row (a big group's bay): its tag just in front of it or right beside it, never slid far with a leader
          across other parts (Joey: tags only "as long as they don't overlap or are too crowded"); else it waits for zoom */
@@ -519,10 +532,10 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const i = document.createElement('i'); i.style.background = d.hex; h.prepend(i);
     const sm = document.createElement('small'); sm.textContent = d.sub;
     popEl.append(h, sm); popEl.hidden = false;
-    const W = host.clientWidth, cr = chip.getBoundingClientRect(), hr = host.getBoundingClientRect(), pw = popEl.offsetWidth, ph = popEl.offsetHeight;
-    let x = cr.right - hr.left + 8; if (x + pw > W - 4) x = cr.left - hr.left - pw - 8;
-    const y = Math.min(Math.max(4, cr.top - hr.top + cr.height / 2 - ph / 2), host.clientHeight - ph - 4);
-    popEl.style.transform = `translate(${Math.round(Math.max(4, x))}px, ${Math.round(y)}px)`;
+    const ca = clearArea(), cr = chip.getBoundingClientRect(), hr = host.getBoundingClientRect(), pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+    let x = cr.right - hr.left + 8; if (x + pw > ca.x + ca.w - 4) x = cr.left - hr.left - pw - 8;
+    const y = Math.min(Math.max(ca.y + 4, cr.top - hr.top + cr.height / 2 - ph / 2), ca.y + ca.h - ph - 4);
+    popEl.style.transform = `translate(${Math.round(Math.max(ca.x + 4, x))}px, ${Math.round(y)}px)`;
   }
   const hidePop = () => { if (!pinned) popEl.hidden = true; };
   overlay.addEventListener('mouseover', (e) => { const c = e.target.closest && e.target.closest('.pf3-pill.chip'); if (c) showPop(c); });
@@ -656,7 +669,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     if (!drag.moved) return;
-    const per = (view.frameH / view.zoom) / host.clientHeight, [right, up] = axes();
+    const per = (view.frameH / view.zoom) / clearArea().h, [right, up] = axes();
     view.target.copy(drag.t).addScaledVector(right, -dx * per).addScaledVector(up, dy * per);
     clampView(); draw();
   });
@@ -702,7 +715,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (e.target.closest && e.target.closest('.pf-pop, .pf3-pop')) return;
     e.preventDefault();
     // every wheel in pixels: a line-mode wheel (Firefox) sends 3 where Chrome sends 100 (Terra 01a2578d)
-    const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? host.clientHeight : 1, per = (view.frameH / view.zoom) / (host.clientHeight || 1);
+    const ca = clearArea(), k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? ca.h : 1, per = (view.frameH / view.zoom) / ca.h;
     const sideways = !e.ctrlKey && !e.shiftKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
     if ((e.shiftKey && !e.ctrlKey) || sideways) {
       // Shift+wheel: a screen pixel of wheel moves the view a pixel down the plan's run (Shift turns a vertical wheel
@@ -714,10 +727,10 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       return;
     }
     const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left - rect.width / 2, py = e.clientY - rect.top - rect.height / 2;
-    const before = (view.frameH / view.zoom) / rect.height;
+    const px = e.clientX - rect.left - ca.cx, py = e.clientY - rect.top - ca.cy;   // from the view's target, the clear area's centre
+    const before = (view.frameH / view.zoom) / ca.h;
     const dy = e.deltaY * k; view.zoom = Math.min(8, Math.max(zoomMin(), view.zoom * Math.exp(-dy * (Math.abs(dy) < 40 ? 0.01 : 0.0015))));   // a pinch sends small steps, a wheel big ones
-    const after = (view.frameH / view.zoom) / rect.height, [right, up] = axes();
+    const after = (view.frameH / view.zoom) / ca.h, [right, up] = axes();
     view.target.addScaledVector(right, px * (before - after)).addScaledVector(up, -py * (before - after));   // zoom about the pointer
     clampView(); draw();
   }, { passive: false });
@@ -755,7 +768,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       applyFocus();
       if (first) frame();
       else {   // the plan may have grown or shrunk under the view: its extent and Fit all's state follow, the view stays put
-        const e = extentOf(view.box), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+        const e = extentOf(view.box), H = clearArea().h, aspect = clearArea().w / H;
         view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect); view.span = alongOf(view.box);
         const a = view.span, capH = Math.max(MAX_MM_PX * H, ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x)));
         if (onView) onView({ capped: view.fitH > capH + 1e-6 });
@@ -763,6 +776,15 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       }
     },
     frame, resize, frameBay,
+    /* the clear area's insets (px from the host's edges). The view keeps its scale and its target, which moves with the clear
+       area's centre; the scroll bar stands at the clear area's right edge */
+    setInsets(next) {
+      const n = { left: Math.max(0, next.left || 0), top: Math.max(0, next.top || 0), right: Math.max(0, next.right || 0), bottom: Math.max(0, next.bottom || 0) };
+      if (n.left === insets.left && n.top === insets.top && n.right === insets.right && n.bottom === insets.bottom) return;
+      insets = n;
+      Object.assign(track.style, { top: `${n.top + 8}px`, bottom: `${n.bottom + 8}px`, right: `${n.right + 4}px` });
+      if (plan) { clampView(); draw(); }
+    },
     focus: (sel) => focusOn(sel),
     destroy() { clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
