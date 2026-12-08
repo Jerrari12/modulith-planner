@@ -131,6 +131,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function clear() {
     for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); o.dispose(); } }
     for (const g of spoolGroups) disposeSpool(g);
+    // the see-through copies go with the scene they dimmed (Terra 01a2530c: kept across rebuilds, a stage material swap grew them)
+    for (const d of dimCache.values()) d.dispose(); dimCache.clear();
     owned = []; parts = []; spoolGroups = [];
     world.clear();
   }
@@ -343,7 +345,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     for (const p of parts) {
       const fp = flow.parts[p.part], floored = fp.grams * plan.scale < plan.minW;
       const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
-      const el = pill([`×${fp.qty}`, ...(sub ? [sub] : [])], 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
+      const have = input.done ? input.done[p.part] : 0, all = input.done && have >= fp.qty;
+      const el = pill([all ? `✓ ×${fp.qty}` : have ? `${have}/${fp.qty}` : `×${fp.qty}`, ...(sub ? [sub] : [])], (all ? 'done ' : '') + 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
       el.dataset.part = String(p.part);
       // a keyboard way in to every part (design review #5): Enter or Space opens its card
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
@@ -404,7 +407,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
      so a dimmed part wears a see-through copy (cached per material) and gets its own back after */
   let focus = null;
   const dimCache = new Map();
-  const dimOf = (m) => { let d = dimCache.get(m.uuid); if (!d) { d = m.clone(); d.transparent = true; d.opacity = 0.14; d.depthWrite = false; dimCache.set(m.uuid, d); } return d; };
+  const dimOf = (m, level = 0.14) => { const k = `${m.uuid}|${level}`; let d = dimCache.get(k); if (!d) { d = m.clone(); d.transparent = true; d.opacity = level; d.depthWrite = false; dimCache.set(k, d); } return d; };
   function related() {
     if (!focus || !input || !plan) return null;
     const { flow } = input;
@@ -419,23 +422,27 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     }
     return r;
   }
-  function setDim(obj, dim) {
+  function setDim(obj, dim, level = 0.14) {
     obj.traverse((m) => {
       if (!m.material || Array.isArray(m.material) || m.material.colorWrite === false) return;
-      if (m.isLineSegments) { if (m.userData.opacity == null) m.userData.opacity = m.material.opacity; m.material.transparent = true; m.material.opacity = dim ? 0.08 : m.userData.opacity; return; }   // the original kept before the first dim (Sol 01a25304)
+      if (m.isLineSegments) { if (m.userData.opacity == null) m.userData.opacity = m.material.opacity; m.material.transparent = true; m.material.opacity = dim ? Math.min(0.08, level) : m.userData.opacity; return; }   // the original kept before the first dim (Sol 01a25304)
       if (!m.isMesh) return;
       if (m.userData.partOf != null && !m.userData.ownMat) {   // a part: swap to the shared material's see-through copy
-        if (dim && !m.userData.lit) { m.userData.lit = m.material; m.material = dimOf(m.material); }
+        if (dim && m.userData.lit && m.userData.litLevel !== level) { m.material = m.userData.lit; m.userData.lit = null; }
+        if (dim && !m.userData.lit) { m.userData.lit = m.material; m.material = dimOf(m.material, level); m.userData.litLevel = level; }
         else if (!dim && m.userData.lit) { m.material = m.userData.lit; m.userData.lit = null; }
         return;
       }
       if (m.userData.baseOpacity == null) m.userData.baseOpacity = m.material.opacity;
-      m.material.transparent = dim || m.userData.baseOpacity < 1; m.material.opacity = dim ? Math.min(0.14, m.userData.baseOpacity) : m.userData.baseOpacity;
+      m.material.transparent = dim || m.userData.baseOpacity < 1; m.material.opacity = dim ? Math.min(level, m.userData.baseOpacity) : m.userData.baseOpacity;
       m.material.depthWrite = !dim && m.userData.baseOpacity >= 1; m.material.needsUpdate = true;
     });
   }
   function applyFocus() {
     const r = related();
+    /* TICKING PARTS OFF (design review): with Track my build on, a part whose pieces are all in hand, and its branch, fade to
+       about a third; a spotlight overrides it */
+    const doneAll = (pi) => !!(input && input.done && input.done[pi] >= input.flow.parts[pi].qty);
     for (const o of world.children) {
       if (!r && o.userData.shareOf != null) { o.visible = false; continue; }
       let lit = true;
@@ -447,6 +454,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         else if (o.userData.spoolOf != null) lit = r.spools.has(o.userData.spoolOf);
         else { let pi = null; o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); if (pi != null) lit = r.parts.has(pi); }
       }
+      if (!r) { let pi = o.userData.band ? (o.userData.band.kind === 'branch' ? o.userData.band.part : null) : null; if (pi == null && !o.userData.band && !o.userData.hair && o.userData.spoolOf == null) o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); setDim(o, pi != null && doneAll(pi), 0.33); continue; }
       setDim(o, !lit);
     }
     leaders.style.opacity = r ? '0.25' : '';

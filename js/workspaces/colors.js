@@ -1778,6 +1778,10 @@ export function mountColors(stage, ctx) {
     stage.camera.position.set(p.x, p.y, p.z); stage.controls.target.set(t.x, t.y, t.z); stage.camera.fov = fov; stage.camera.updateProjectionMatrix(); stage.controls.update(); stage.invalidateFrame();
   }
   if (back) panel.scrollTop = back.scroll;
+  /* ARRIVING TO CHANGE ONE PART'S COLOUR (the Parts tab's filament flow, 2026-12-07: a part's card offers "Change colour"):
+     its region's picker opens, when the build has that region and it takes a filament */
+  const openKey = ctx.memo && ctx.memo.colorsOpenKey;
+  if (openKey) { ctx.memo.colorsOpenKey = null; if (stage.keysInBuild().some((k) => k.key === openKey && !k.locked)) openPicker(openKey); }
 
   return {
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset

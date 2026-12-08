@@ -130,7 +130,7 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, isPhone = () => false }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false }) {
   /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective"), Top-down, and the finished build (Assembly) */
   let mode = 'flow3d';
   let fits = false;
@@ -168,7 +168,11 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       el('div.prints', {}, [prints.length ? 'Prints in ' : 'No filament yet', ...prints.flatMap((fl, k) => [k ? ' + ' : null, el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)])].filter(Boolean)),
       g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each colour is not known.' }) : null,
       shown ? el('div.dim', { text: `Shown ${shown.factor.toFixed(1)}× life size to be visible. Actual size ${shown.dims.join(' × ')} mm.` }) : null,
-      onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
+      el('div.acts', {}, [
+        onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
+        // the part's other actions (design review: actions live in the card, not a right-click menu nobody finds)
+        ...cardActions(p).map((a) => el('button.key.sm', { text: a.text, title: a.title || null, onclick: () => { closeCard(); a.run(); } })),
+      ]),
     ].filter(Boolean));
     pane.appendChild(card);
     if (tile) { cardTile = tile; tile.classList.add('sel'); }
@@ -224,6 +228,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const input = getInput();
     const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
     const theme = document.documentElement.dataset.mode || 'light';
+    // Track my build: each part's pieces in hand (capped at what it needs), and the total for the header
+    const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
+    const progress = done ? { done: done.reduce((n, v) => n + v, 0) } : null;
     // the 3D flow lays its floor out at one fixed width (it is framed by its camera, not by the pane); the flat view at the pane's
     const width = mode === 'flow3d' ? 1000 : Math.max(FIT_W - 24, pane.clientWidth - 24);
     // Top-down's spools named as the 3D flow's chips (design review #6); the full name stays in each spool's tooltip
@@ -232,7 +239,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const spools = flow.spools;   // the list's own total (filamentUse), never re-added here
     head.replaceChildren(
       el('h2', { text: 'Filament flow' }),
-      el('span.mono', { text: `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}` }),
+      el('span.mono', { text: `${flow.pieces} required pieces · ${flow.parts.length} parts · ${gramsText(flow.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${flow.pieces} in hand` : ''}` }),
     );
     const floored = geom.bands.some((b) => b.floored);
     note.textContent = [
@@ -248,7 +255,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     closeCard();
     current = flow;
     if (mode === 'flow3d') {
-      ensure3d().then((v) => { if (v && current === flow && mode === 'flow3d' && !gone) v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText }); });
+      ensure3d().then((v) => { if (v && current === flow && mode === 'flow3d' && !gone) v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done }); });
       head.appendChild(el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Frame the whole flow again', onclick: () => flow3d && flow3d.frame() }));
       return;
     }

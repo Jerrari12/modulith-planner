@@ -695,7 +695,9 @@ export function mountParts(stage, ctx) {
   const FLOW_SPOOL = { PLA: 'PLA · main filament', PETG: 'PETG', TPU: 'TPU' };
   flowView = !phone && new URLSearchParams(location.search).get('partsflow') === '1' ? mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
-    getInput: () => { let filaments = null; if (pal) { try { filaments = stage.filamentsInBuild().filaments; } catch { filaments = null; } } return { rows: rows(), regionsOf: printLook, filaments }; },
+    getInput: () => { let filaments = null; if (pal) { try { filaments = stage.filamentsInBuild().filaments; } catch { filaments = null; } } /* with Track my build on, how many of a row are in hand (had + printed), so the flow fades what is done (design review: ticking parts off) */
+      const inHand = st.tracking ? (key) => { const q = st.progress[key]; return q ? (q.had || 0) + (q.made || 0) : 0; } : null;
+      return { rows: rows(), regionsOf: printLook, filaments, inHand }; },
     labelOf: (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name)),
     nameOf: (p) => rowName(p),
     thumbOf: (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; },
@@ -711,6 +713,8 @@ export function mountParts(stage, ctx) {
       row.classList.remove('pf-flash'); void row.offsetWidth; row.classList.add('pf-flash');
       setTimeout(() => row.classList.remove('pf-flash'), 1800);
     },
+    // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
+    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change colour', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
     isPhone,
   }) : null;
   renderPanel(); renderInspector(); renderDock(); safe();

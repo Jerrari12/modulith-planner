@@ -2122,3 +2122,5 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-flow .pf3-pill.qty.one { opacity: .78; font-size: 11px; padding: 1px 6px; }
 #ws-flow .pf3-pill.dim { opacity: .28; }
 #ws-flow .pf3-labels .pf3-pill.dim { opacity: .28; }   /* above .qty.one: a dimmed lone x1 dims too */
+#ws-flow .pf3-pill.qty.done { opacity: .5; }
+#ws-flow .pf-pop .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; } #ws-flow .pf-pop .acts:empty { display: none; }
