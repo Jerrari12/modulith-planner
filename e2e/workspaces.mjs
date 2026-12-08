@@ -801,7 +801,9 @@ test('the Polymaker offer on a phone: a pill on the sheet\'s handle, clear of it
     'a phone\'s card wraps the foot\'s Buy and the Polymaker line under it: the commission said once, by the line');
   assert.deepEqual([lit.hx, lit.chev], [before.hx, before.chev], `the × and the caret where they were (${JSON.stringify({ before, lit })})`);
   assert.ok(lit.pill[2] + 6 <= lit.hx[0] && lit.ttl[2] <= lit.pill[0] && lit.ttl[2] - lit.ttl[0] >= 60, `the pill between the title and the ×, the title keeping room (${JSON.stringify(lit)})`);
-  const covered = await page.evaluate(() => { const s = document.querySelector('#ws-picker .sw[aria-label="Panchroma Black"]'), b = s.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== s; });
+  /* the TAPPED swatch is the brand list's, the last of that name: the pick also puts one in the In this build row above, which
+     the kept scroll may leave above the sheet's edge (it did once My filaments stood over it, 2026-12-08) */
+  const covered = await page.evaluate(() => { const s = [...document.querySelectorAll('#ws-picker .sw[aria-label="Panchroma Black"]')].pop(), b = s.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== s; });
   assert.equal(covered, false, 'the tapped swatch is not covered');
   await page.locator('#ws-picker .sheet-handle .hbadge').tap();
   await page.waitForFunction(() => { const s = document.querySelector('#ws-picker'), c = s.querySelector('.foot .offer'), h = s.querySelector('.sheet-handle'); if (!c) return false; const a = c.getBoundingClientRect(), sh = s.getBoundingClientRect(), hb = h.getBoundingClientRect(); return a.top >= hb.bottom - 1 && a.bottom <= sh.bottom + 1; }, null, { timeout: 10_000 })
