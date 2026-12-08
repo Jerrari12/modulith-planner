@@ -694,25 +694,29 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     return b;
   }
   function frameBay(bi) { const b = bayBox(bi); if (b) frameBox(b, 1.15); }
-  /* the wheel SCROLLS along the plan (Joey: "make it scrollable"); Ctrl+wheel, and a trackpad pinch (which arrives as one),
-     zooms about the pointer */
-  // on the pane, not the canvas: a wheel turned over a tag or a label scrolls too (the tags take pointer events)
+  /* the wheel ZOOMS about the pointer (Joey, 2026-12-08: "I'm not a fan of having to hold ctrl+scroll, i feel like scroll
+     should work by itself"), as a trackpad pinch does (it arrives as Ctrl+wheel); drag moves, and so does the scroll bar.
+     Shift+wheel still scrolls along the plan (it was the plain wheel from 2026-12-07 to 12-08) */
+  // on the pane, not the canvas: a wheel turned over a tag or a label zooms too (the tags take pointer events)
   host.addEventListener('wheel', (e) => {
     if (e.target.closest && e.target.closest('.pf-pop, .pf3-pop')) return;
     e.preventDefault();
-    if (!e.ctrlKey) {
-      // a screen pixel of wheel moves the view a pixel down the plan's run
-      const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? host.clientHeight : 1, per = (view.frameH / view.zoom) / (host.clientHeight || 1);
-      const across = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k, down = e.shiftKey && !e.deltaX ? 0 : e.deltaY * k;
+    // every wheel in pixels: a line-mode wheel (Firefox) sends 3 where Chrome sends 100 (Terra 01a2578d)
+    const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? host.clientHeight : 1, per = (view.frameH / view.zoom) / (host.clientHeight || 1);
+    const sideways = !e.ctrlKey && !e.shiftKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if ((e.shiftKey && !e.ctrlKey) || sideways) {
+      // Shift+wheel: a screen pixel of wheel moves the view a pixel down the plan's run (Shift turns a vertical wheel
+      // horizontal in some browsers: either way, along the plan). A sideways wheel or swipe pans across, as before
       const { d } = axisOf(), st = targetST();
-      setST(st.s + (down * per) / Math.max(0.2, Math.abs(d.y)), st.t + across * per);
+      if (sideways) setST(st.s, st.t + e.deltaX * k * per);
+      else setST(st.s + ((e.deltaY || e.deltaX) * k * per) / Math.max(0.2, Math.abs(d.y)), st.t);
       clampView(); draw();
       return;
     }
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left - rect.width / 2, py = e.clientY - rect.top - rect.height / 2;
     const before = (view.frameH / view.zoom) / rect.height;
-    view.zoom = Math.min(8, Math.max(zoomMin(), view.zoom * Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.0015))));   // a pinch sends small steps, a wheel big ones
+    const dy = e.deltaY * k; view.zoom = Math.min(8, Math.max(zoomMin(), view.zoom * Math.exp(-dy * (Math.abs(dy) < 40 ? 0.01 : 0.0015))));   // a pinch sends small steps, a wheel big ones
     const after = (view.frameH / view.zoom) / rect.height, [right, up] = axes();
     view.target.addScaledVector(right, px * (before - after)).addScaledVector(up, -py * (before - after));   // zoom about the pointer
     clampView(); draw();

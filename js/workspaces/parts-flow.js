@@ -244,7 +244,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     );
     const floored = geom.bands.some((b) => b.floored);
     note.textContent = [
-      mode === 'flow3d' ? 'Scroll or drag to move, Ctrl+scroll or pinch to zoom, click a part, a section or a filament for details.' : null,
+      mode === 'flow3d' ? 'Scroll or pinch to zoom, drag to move, click a part, a section or a filament for details.' : null,
       'Each band is as wide as the grams it carries (slicer estimates).',
       floored ? 'Dashed: too little to draw to scale; its grams are beside the part.' : null,
       flow.groups.some((g) => g.multi) ? 'A part in several filaments is weighed whole: color shares unknown.' : null,
