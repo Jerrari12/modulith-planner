@@ -742,7 +742,19 @@ export function mountParts(stage, ctx) {
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
-    nodeOf: (p) => { const t = partThumb(p.name, p.variant); const hit = t && (stage.manifest?.parts || []).find((m) => m.img === t); return hit ? hit.node : null; },
+    nodeOf: (p) => {
+      const list = stage.manifest?.parts || [], t = partThumb(p.name, p.variant);
+      const hit = t && list.find((m) => m.img === t);
+      if (hit) return hit.node;
+      /* rows with no render of their own, or one the manifest names differently, found by their node's name (the stress test,
+         2026-12-07: these drew as plain boxes): Essential faceplates share one photo, a door latch's set render is not the
+         side clip the stage shows, and K-cup inserts have no render */
+      let m, node = null;
+      if ((m = /^GEN2 Essential Decor Faceplate - (.+)$/.exec(p.name))) node = `Faceplate_Essential_${m[1].replace(/\./g, '')}`;
+      else if ((m = /^GEN2 Door Latch \(1H\) - (Left|Right)-Hinged Door$/.exec(p.name))) node = `CabinetLatch_Side_${m[1] === 'Left' ? 'R' : 'L'}`;
+      else if ((m = /^GEN2 (\d+) K-cup Insert - (\dW)$/.exec(p.name))) node = `KCupInsert_${m[1]}-${m[2]}`;
+      return node && list.some((x) => x.node === node) ? node : null;
+    },
     onLocate: locateRow,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
     cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },

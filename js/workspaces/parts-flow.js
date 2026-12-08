@@ -143,7 +143,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   /* the 3D module (and three.js behind it) loads only when the 3D flow is first shown: a static import made every module that
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard }); return flow3d; }));
+  let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
   pane.append(head, scroll, host3d, note);
   root.appendChild(pane);
 
@@ -243,7 +244,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     );
     const floored = geom.bands.some((b) => b.floored);
     note.textContent = [
-      mode === 'flow3d' ? 'Drag to pan, scroll to zoom, click a part or a filament for details.' : null,
+      mode === 'flow3d' ? 'Scroll or drag to move, Ctrl+scroll or pinch to zoom, click a part, a section or a filament for details.' : null,
       'Each band is as wide as the grams it carries (slicer estimates).',
       floored ? 'Dashed: too little to draw to scale; its grams are beside the part.' : null,
       flow.groups.some((g) => g.multi) ? 'A part in several filaments is weighed whole: color shares unknown.' : null,
@@ -256,7 +257,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     current = flow;
     if (mode === 'flow3d') {
       ensure3d().then((v) => { if (v && current === flow && mode === 'flow3d' && !gone) v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done }); });
-      head.appendChild(el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Frame the whole flow again', onclick: () => flow3d && flow3d.frame() }));
+      // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
+      head.appendChild(el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }));
+      head.appendChild(el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }));
       return;
     }
     const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme });

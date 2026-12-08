@@ -20,7 +20,10 @@ import { layoutFloor, FLOOR, chipNames } from './flow-layout.js';
 const SPOOL_K = FLOOR.SPOOL_D / 200;   // the spool model is 200 mm across
 const STACK = SPOOL.half * 2 * SPOOL_K + 12;   // mm between stacked spools: the drum's width and its flanges
 const LIFT = 0.8;                       // mm, a band above the floor (each a little more, so none fight)
-const ISO = new THREE.Vector3(1, 1.08, 1).normalize();   // spools upper left, the parts in a line running down to the left
+/* the view: spools at the left, the plan running DOWN the pane (Joey, 2026-12-07: "maybe we have to make it scrollable?").
+   From the old 45-degree corner the line of parts ran across the pane; turned this far, it runs down it, still in 3D */
+const ISO = new THREE.Vector3(0.36, 1.1, 1).normalize();
+const MAX_MM_PX = 4.5;   // the plan opens no smaller than this (the stock kit opens near 3.2 mm a px); a bigger plan scrolls
 /* SMALL PARTS (Joey: "should we scale small parts ... or keep them all true to size?"; Astra 01a252b5): a part whose longest
    side is under MIN_SHOW mm is drawn enlarged to it, and says so ("display 2.4x" in its pill, the factor and its real size in
    its card). The mesh only: its band and grams are never scaled. Provisional, to be tuned at overview zoom. */
@@ -94,7 +97,7 @@ function studio(renderer) {
 
 /* the 3D view in `host`. opts: { stage, spoolUrl, onPick(partIndex, rect), onEmpty() }. draw(input): { flow, nodeOf(part),
    labelOf(fl), D(hex), dark, gramsText } */
-export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null } = {}) {
+export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -108,7 +111,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   leaders.setAttribute('class', 'pf3-leaders');
   const overlay = document.createElement('div');
   overlay.className = 'pf3-labels';
-  host.append(canvas, leaders, overlay);
+  // the scroll bar: where the view is along a plan taller than the pane (a click or drag on it moves there)
+  const track = document.createElement('div');
+  track.className = 'pf3-scroll'; track.hidden = true;
+  const thumb = document.createElement('div'); thumb.className = 'thumb'; track.appendChild(thumb);
+  host.append(canvas, leaders, overlay, track);
 
   const scene = new THREE.Scene();
   scene.environment = studio(renderer);
@@ -124,7 +131,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(floor);
 
-  const view = { target: new THREE.Vector3(), zoom: 1, box: new THREE.Box3(), frameH: 1 };
+  const view = { target: new THREE.Vector3(), zoom: 1, box: new THREE.Box3(), frameH: 1, fitH: 1, span: null, capped: false };
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
   if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; } };   // ?debug=1, as the stage's hook
 
@@ -217,15 +224,25 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     for (const b of plan.bands) {
       const g = flow.groups[b.group];
       const bandMat = b.hex ? material(D(b.hex)) : g.multi && !b.floored ? material('#ffffff', { map: stripeTexture(g.ids.map((id) => D(filament.get(id).hex))) }) : material(mine.dark ? '#a1a1aa' : '#66676d');
-      const m = b.floored ? dashedMesh(b.ab[0], b.ab[1], b.w, bandMat, lift) : floorMesh(b.pts, bandMat, lift);
+      // a floored bus tail is a run of short dashes along the bus (flow-layout.js), merged into one mesh
+      const m = b.dashes ? floorMesh(b.dashes[0], bandMat, lift) : b.floored ? dashedMesh(b.ab[0], b.ab[1], b.w, bandMat, lift) : floorMesh(b.pts, bandMat, lift);
+      if (b.dashes) for (const d of b.dashes.slice(1)) { const dm = floorMesh(d, bandMat, 0); dm.userData.band = b; owned.push(dm.geometry); m.add(dm); }
       m.userData.band = b;
       if (b.share) {   // the part's strand along the trunk, shown only while that part is picked (THE SPOTLIGHT)
-        const sm = b.share.pts ? floorMesh(b.share.pts, material(b.hex ? D(b.hex) : (mine.dark ? '#d4d4d8' : '#4a4b50')), lift + 0.4) : dashedMesh(b.share.ab[0], b.share.ab[1], b.share.w, material(b.hex ? D(b.hex) : '#a1a1aa'), lift + 0.4);
-        sm.visible = false; sm.userData.shareOf = b.part; owned.push(sm.geometry); world.add(sm);
+        const shm = material(b.hex ? D(b.hex) : (mine.dark ? '#d4d4d8' : '#4a4b50'));
+        // a bus part's strand is several pieces: from the spool, round the corner, down the bus (flow-layout.js busOf)
+        const pieces = b.share.list ? b.share.list.map((pts) => floorMesh(pts, shm, lift + 0.4)) : [b.share.pts ? floorMesh(b.share.pts, shm, lift + 0.4) : dashedMesh(b.share.ab[0], b.share.ab[1], b.share.w, shm, lift + 0.4)];
+        for (const sm of pieces) { sm.visible = false; sm.userData.shareOf = b.part; owned.push(sm.geometry); world.add(sm); }
       }
       if (b.floored && b.ext != null) { const x = dashedMesh(b.ab[1], [b.ext, b.ab[1][1]], b.w, bandMat, lift); x.userData.band = b; owned.push(x.geometry); world.add(x); }   // its straight run to the second lane
       owned.push(m.geometry); world.add(m); lift += 0.06;
     }
+    // a big group's SECTION BAYS (flow-layout.js busOf): a region a shade off the mat under each; a click on it frames it
+    const bayMat = material(mine.dark ? '#37383e' : '#e3e1ea', { roughness: 0.95 });
+    (plan.bays || []).forEach((bay, bi) => {
+      const m = floorMesh([[bay.x0, bay.z0], [bay.x1, bay.z0], [bay.x1, bay.z1], [bay.x0, bay.z1]], bayMat, 0.4);
+      m.userData.bay = bi; owned.push(m.geometry); world.add(m);
+    });
     // the spools: true size, towers of four, the recommended extra a ghost
     for (const t of plan.towers) {
       const fl = filament.get(t.id);
@@ -267,20 +284,85 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     Object.assign(camera, { left: -fw / 2, right: fw / 2, top: fh / 2, bottom: -fh / 2 });
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
-  function frame() {
-    const b = view.box, pts = [];
-    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(new THREE.Vector3(x, y, z));
-    view.target.copy(b.getCenter(new THREE.Vector3())); view.zoom = 1; view.frameH = 1;
-    placeCamera();
+  /* the view plane: a world point's x and y as the camera sees them (the camera never turns, so this is fixed) */
+  const camQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ISO, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+  const camQi = camQ.clone().invert();
+  const plane = (v) => v.clone().applyQuaternion(camQi);
+  function extentOf(b) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const p of pts) { const q = p.clone().applyMatrix4(camera.matrixWorldInverse); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-    const aspect = (host.clientWidth || 1) / (host.clientHeight || 1);
-    // margins for the pills: wider on the right (the xN labels) and the left (the spool labels)
-    // more room below than above: the small parts' pills gather at the bottom of the line
-    view.frameH = Math.max((y1 - y0) * 1.24, ((x1 - x0) * 1.3) / aspect);
-    view.target.add(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2 - (y1 - y0) * 0.05, 0).applyQuaternion(camera.quaternion));
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const q = plane(new THREE.Vector3(x, y, z)); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    return { x0, x1, y0, y1 };
+  }
+  const setPlaneTarget = (x, y) => { const z = plane(view.target).z; view.target.set(x, y, z).applyQuaternion(camQ); };
+  /* THE PLAN'S AXIS: the screen direction the line of parts runs in (world +z as the camera sees it), and across it. A scroll
+     follows the plan, not the screen, so the parts stay centred however the view leans */
+  const axisOf = () => { const q = plane(new THREE.Vector3(0, 0, 1)); const d = new THREE.Vector2(q.x, q.y).normalize(); const pp = new THREE.Vector2(-d.y, d.x); if (pp.x < 0) pp.negate(); return { d, p: pp }; };
+  function alongOf(b) {
+    const { d, p } = axisOf(); let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const q = plane(new THREE.Vector3(x, y, z)), s = q.x * d.x + q.y * d.y, t = q.x * p.x + q.y * p.y; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    return { d, p, s0, s1, t0, t1 };
+  }
+  // the view's centre in axis terms, and back
+  const targetST = () => { const { d, p } = axisOf(), q = plane(view.target); return { s: q.x * d.x + q.y * d.y, t: q.x * p.x + q.y * p.y }; };
+  const setST = (s, t) => { const { d, p } = axisOf(); setPlaneTarget(d.x * s + p.x * t, d.y * s + p.y * t); };
+  // how far along the axis the pane shows: its height over how steeply the axis falls (capped by its width over the run)
+  const visAlong = () => { const { d } = axisOf(), fh = view.frameH / view.zoom, fw = fh * ((host.clientWidth || 1) / (host.clientHeight || 1)); return Math.min(fh / Math.max(0.2, Math.abs(d.y)), fw / Math.max(0.2, Math.abs(d.x))); };
+  /* FRAME: the whole plan when it fits at a readable size (MAX_MM_PX); a bigger plan opens at that size on its start (the
+     heaviest group, the top of the flow) and scrolls along its axis (`all` frames everything regardless: Fit all). Margins for
+     the pills: more on the right (the xN labels) and the left (the spool labels) */
+  function frame(all = false) {
+    const e = extentOf(view.box), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+    view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect);
+    view.span = alongOf(view.box); view.zoom = 1;
+    const a = view.span, wide = ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x));   // the plan's width across its run must fit
+    const capH = Math.max(MAX_MM_PX * H, wide);
+    view.capped = !all && view.fitH > capH + 1e-6;
+    if (onView) onView({ capped: view.fitH > capH + 1e-6 });
+    if (!view.capped) { view.frameH = view.fitH; setPlaneTarget((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2); draw(); return; }
+    view.frameH = capH;
+    setST(a.s0 + visAlong() * 0.46, (a.t0 + a.t1) / 2);
     draw();
   }
+  /* frame one box (a section bay, a part a keyboard brought into view): it fills the pane, but never closer than 1.2 m tall */
+  function frameBox(b, pad = 1.25) {
+    const e = extentOf(b), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+    const fh = Math.max(1200, (e.y1 - e.y0) * pad, ((e.x1 - e.x0) * pad) / aspect);
+    view.zoom = Math.max(zoomMin(), Math.min(8, view.frameH / fh));
+    setPlaneTarget((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2);
+    clampView(); draw();
+  }
+  const zoomMin = () => Math.min(0.6, view.frameH / (view.fitH * 1.05));
+  /* keep the view on the plan: a scroll or a drag stops where the plan ends, a margin past it */
+  /* the one scroll interval the clamp, the scroll bar and a click on it all use (Sol 01a25338): the view may run up to a
+     quarter-view past either end of the plan; null when the plan fits along its run */
+  function scrollRange() {
+    const a = view.span; if (!a) return null;
+    const V = visAlong(), len = a.s1 - a.s0;
+    if (V >= len) return null;
+    const m = Math.min(V / 4, (len - V) / 2);   // the margin past each end, shrinking to nothing as the plan comes to fit
+    return { lo: a.s0 + V / 2 - m, hi: a.s1 - V / 2 + m, V };
+  }
+  function clampView() {
+    const a = view.span; if (!a) return;
+    const r = scrollRange(), { s, t } = targetST();
+    setST(r ? Math.min(r.hi, Math.max(r.lo, s)) : (a.s0 + a.s1) / 2, Math.min(a.t1, Math.max(a.t0, t)));
+  }
+  /* the scroll bar: shown while the plan is longer than the view */
+  function updateTrack() {
+    const r = scrollRange(); if (!r) { track.hidden = true; return; }
+    track.hidden = false;
+    const H = track.clientHeight || host.clientHeight, th = Math.max(24, (r.V / (r.V + r.hi - r.lo)) * H);
+    const pos = Math.min(1, Math.max(0, (targetST().s - r.lo) / (r.hi - r.lo)));
+    thumb.style.height = `${th}px`;
+    thumb.style.transform = `translateY(${Math.round(pos * (H - th))}px)`;
+  }
+  function scrollTo(clientY) {
+    const r = scrollRange(); if (!r) return;
+    const b = track.getBoundingClientRect(), u = Math.min(1, Math.max(0, (clientY - b.top) / b.height));
+    setST(r.lo + u * (r.hi - r.lo), targetST().t);
+    clampView(); draw();
+  }
+  track.addEventListener('pointerdown', (ev) => { ev.preventDefault(); track.setPointerCapture(ev.pointerId); scrollTo(ev.clientY); const mv = (e2) => scrollTo(e2.clientY); const up = () => { track.removeEventListener('pointermove', mv); track.removeEventListener('pointerup', up); }; track.addEventListener('pointermove', mv); track.addEventListener('pointerup', up); });
 
   /* ---------- the labels: pills placed together each draw ---------- */
   const toScreen = (v) => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * host.clientWidth, y: (1 - p.y) / 2 * host.clientHeight }; };
@@ -292,6 +374,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     return el;
   }
   function labels() {
+    // the focused pill is rebuilt with the rest: note which it was, so focus comes back to its successor
+    const act = document.activeElement && overlay.contains(document.activeElement) ? document.activeElement : null;
+    const was = act ? { part: act.dataset.part, spool: act.dataset.spool, group: act.dataset.group, bay: act.dataset.bay } : null;
     overlay.replaceChildren(); leaders.replaceChildren();
     if (!input || !plan) return;
     const { flow, labelOf, gramsText } = input;
@@ -302,10 +387,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const free = (r) => r.x >= 2 && r.y >= 2 && r.x + r.w <= W - 2 && r.y + r.h <= H - 2 && !placed.some((o) => r.x < o.x + o.w + 3 && r.x + r.w + 3 > o.x && r.y < o.y + o.h + 2 && r.y + r.h + 2 > o.y);
     const at = (el, r) => { el.style.transform = `translate(${Math.round(r.x)}px, ${Math.round(r.y)}px)`; placed.push(r); return r; };
     /* try spots in order; the first free one wins, else the first on-screen one (marked crowded), so no label is ever dropped */
-    const place = (el, spots, anchor) => {
+    /* a part's tag goes only where it is free (`strict`: Joey, "as long as they don't overlap or are too crowded"); without a
+       spot it stays OFF, unseen but still a keyboard stop. Spools and group totals always show (Sol 01a25323) */
+    const place = (el, spots, anchor, strict = false) => {
       const w = el.offsetWidth, h = el.offsetHeight;
       const rects = spots.map(([x, y, ax]) => ({ x: ax === 'right' ? x - w : ax === 'left' ? x : x - w / 2, y: y - h / 2, w, h }));
       let k = rects.findIndex(free);
+      if (k < 0 && strict) return null;
       if (k < 0) { k = 0; el.classList.add('crowded'); }
       const r = at(el, rects[k]);
       if (anchor && k > 0) line(anchor, { x: r.x + (spots[k][2] === 'right' ? r.w : 0), y: r.y + r.h / 2 });
@@ -341,8 +429,31 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const a = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z - nd.tw / 2 - 45)), b = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z + nd.tw / 2 + 45));
       place(el, [[a.x, a.y - 12], [b.x, b.y + 12], [a.x - 70, a.y - 30], [b.x - 70, b.y + 30], [a.x - 140, a.y - 48], [b.x - 140, b.y + 48]]);
     });
-    // each part's xN on the floor beside it, sliding out along the floor with a leader only when it must
-    for (const p of parts) {
+    /* THE SECTION BAYS' labels (Sol 01a25323). Zoomed out, a bay is one label, "Drawers / 41 types · 9.2 kg", and its parts'
+       tags stay off; zoomed in until its rows are about a tag apart, the bay label shrinks to a heading and each part's own tag
+       comes back where it fits (Joey: "if we zoom in would we maybe want it to then split to show individual tags?") */
+    const detail = new Set(), bayOf = new Map();
+    (plan.bays || []).forEach((bay, bi) => {
+      for (const pi of bay.parts) bayOf.set(pi, bi);
+      const a = toScreen(new THREE.Vector3(bay.x0, 0, bay.z0)), b = toScreen(new THREE.Vector3(bay.x0, 0, bay.z1));
+      const pitch = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, bay.rows || bay.types);   // a row of the bay on screen (two lanes)
+      const deep = pitch >= 30;
+      if (deep) detail.add(bi);
+      if (Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > H) return;   // off the pane
+      const name = bay.section || 'Other parts';
+      const el = pill(deep ? [`${name} · ${gramsText(bay.grams)}`] : [name, `${bay.types} types · ${bay.pieces} pieces · ${gramsText(bay.grams)}`], 'bay' + (deep ? ' heading' : ''));
+      el.dataset.bay = String(bi); el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${name}: ${bay.types} types, ${bay.pieces} pieces, ${gramsText(bay.grams)}. Show this section`);
+      // in the strip at its top (flow-layout.js BAY_HEAD), clear of its parts; a little further in if something sits there
+      const at0 = toScreen(new THREE.Vector3(bay.x0 + 24, 0, bay.z0 + FLOOR.BAY_HEAD / 2 + 10));
+      const sp = [[at0.x, at0.y, 'left']];
+      for (let k = 1; k <= 6; k++) sp.push([at0.x + k * 40, at0.y, 'left'], [at0.x, at0.y + k * 22, 'left']);
+      place(el, sp);
+    });
+    /* each part's xN on the floor beside it, sliding out along the floor with a leader only when it must. The picked part
+       first, then the heaviest: where two tags want one spot, the bigger part keeps it */
+    const ordered = parts.slice().sort((p, q) => (focus && focus.part === q.part) - (focus && focus.part === p.part) || input.flow.parts[q.part].grams - input.flow.parts[p.part].grams);
+    for (const p of ordered) {
       const fp = flow.parts[p.part], floored = fp.grams * plan.scale < plan.minW;
       const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
       const have = input.done ? input.done[p.part] : 0, all = input.done && have >= fp.qty;
@@ -351,6 +462,10 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // a keyboard way in to every part (design review #5): Enter or Space opens its card
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
       const anchor = toScreen(new THREE.Vector3(p.box.max.x, 0, p.cz));
+      const mine = focus && focus.part === p.part, bi = bayOf.get(p.part);
+      const off = () => { el.classList.add('off'); el.style.transform = `translate(${Math.round(anchor.x)}px, ${Math.round(anchor.y)}px)`; };
+      // a tag whose part is off the pane, or in a bay seen from afar, stays off (the picked part's always tries)
+      if (!mine && ((bi != null && !detail.has(bi)) || anchor.x < -40 || anchor.x > W + 40 || anchor.y < -40 || anchor.y > H + 40)) { off(); continue; }
       const spots = [];
       for (let k = 0; k < 9; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 24 + k * 90, 0, p.cz)); spots.push([s.x, s.y, 'left']); }
       // a small part in a crowd: a lane just below or above its slide (the second lane of the sketches)
@@ -358,7 +473,12 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // and, in a tight cluster, the other side of the part and the floor below it
       const lft = toScreen(new THREE.Vector3(p.box.min.x - 20, 0, p.cz));
       for (let k = 0; k < 6; k++) spots.push([lft.x - k * 30, lft.y + k * 22, 'right'], [anchor.x + k * 26, anchor.y + 30 + k * 26, 'left']);
-      place(el, spots, anchor);
+      if (!place(el, spots, anchor, !mine)) off();
+    }
+    if (was) {
+      const sel = was.part != null ? `[data-part="${was.part}"]` : was.spool != null ? `[data-spool="${CSS.escape(was.spool)}"]` : was.group != null ? `[data-group="${was.group}"]` : was.bay != null ? `[data-bay="${was.bay}"]` : null;
+      const n = sel && overlay.querySelector(sel);
+      if (n) { n.classList.remove('off'); n.focus({ preventScroll: true }); }
     }
   }
   /* THE SPOOL CHIP'S DETAILS: a popover beside the chip on hover or focus, pinned by a click (touch's way in); the chip never
@@ -485,7 +605,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); if (focus) applyFocus(); });
+    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus) applyFocus(); });
   }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -513,7 +633,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (!drag.moved) return;
     const per = (view.frameH / view.zoom) / host.clientHeight, [right, up] = axes();
     view.target.copy(drag.t).addScaledVector(right, -dx * per).addScaledVector(up, dy * per);
-    draw();
+    clampView(); draw();
   });
   function hover(e) {
     if (!e || !input) return;
@@ -535,18 +655,52 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (hit && onPick) {
       const p = parts.find((q) => q.part === hit.object.userData.partOf), b = screenBox(p.box);
       onPick(p.part, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h }, displayInfo(p));
-    } else { focusOn(null); pinned = null; popEl.hidden = true; if (onEmpty) onEmpty(); }
+    } else {
+      // a click on a section bay frames it (Sol 01a25323: a section is a big target where its parts are small)
+      const bayHit = ray.intersectObjects(world.children.filter((o) => o.userData.bay != null), false)[0];
+      focusOn(null); pinned = null; popEl.hidden = true; if (onEmpty) onEmpty();
+      if (bayHit) frameBay(bayHit.object.userData.bay);
+    }
   });
-  canvas.addEventListener('wheel', (e) => {
+  function bayBox(bi) {
+    const bay = plan && plan.bays && plan.bays[bi]; if (!bay) return null;
+    const b = new THREE.Box3(new THREE.Vector3(bay.x0, 0, bay.z0), new THREE.Vector3(bay.x1, 60, bay.z1));
+    for (const p of parts) if (bay.parts.includes(p.part)) b.union(p.box);
+    return b;
+  }
+  function frameBay(bi) { const b = bayBox(bi); if (b) frameBox(b, 1.15); }
+  /* the wheel SCROLLS along the plan (Joey: "make it scrollable"); Ctrl+wheel, and a trackpad pinch (which arrives as one),
+     zooms about the pointer */
+  // on the pane, not the canvas: a wheel turned over a tag or a label scrolls too (the tags take pointer events)
+  host.addEventListener('wheel', (e) => {
+    if (e.target.closest && e.target.closest('.pf-pop, .pf3-pop')) return;
     e.preventDefault();
+    if (!e.ctrlKey) {
+      // a screen pixel of wheel moves the view a pixel down the plan's run
+      const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? host.clientHeight : 1, per = (view.frameH / view.zoom) / (host.clientHeight || 1);
+      const across = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k, down = e.shiftKey && !e.deltaX ? 0 : e.deltaY * k;
+      const { d } = axisOf(), st = targetST();
+      setST(st.s + (down * per) / Math.max(0.2, Math.abs(d.y)), st.t + across * per);
+      clampView(); draw();
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left - rect.width / 2, py = e.clientY - rect.top - rect.height / 2;
     const before = (view.frameH / view.zoom) / rect.height;
-    view.zoom = Math.min(8, Math.max(0.6, view.zoom * Math.exp(-e.deltaY * 0.0015)));
+    view.zoom = Math.min(8, Math.max(zoomMin(), view.zoom * Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.0015))));   // a pinch sends small steps, a wheel big ones
     const after = (view.frameH / view.zoom) / rect.height, [right, up] = axes();
     view.target.addScaledVector(right, px * (before - after)).addScaledVector(up, -py * (before - after));   // zoom about the pointer
-    draw();
+    clampView(); draw();
   }, { passive: false });
+  // a bay's label frames the bay
+  overlay.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('.pf3-pill.bay'); if (el) frameBay(Number(el.dataset.bay)); });
+  overlay.addEventListener('keydown', (e) => { const el = e.target.closest && e.target.closest('.pf3-pill.bay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); frameBay(Number(el.dataset.bay)); } });
+  /* a keyboard user tabbing to a tag that is off (its part scrolled away or in a far bay) brings that part into view */
+  overlay.addEventListener('focusin', (e) => {
+    const el = e.target.closest && e.target.closest('.pf3-pill.qty.off'); if (!el) return;
+    const p = parts.find((q) => q.part === Number(el.dataset.part)); if (!p) return;
+    frameBox(p.box.clone().expandByScalar(250), 1.4);   // off for want of room or out of view: either way, close in on it (Sol 01a25338)
+  });
   // an xN pill is a target too (Astra 01a2522d: a hidden part gets a selectable proxy)
   overlay.addEventListener('keydown', (e) => {
     const el = e.target.closest && e.target.closest('.pf3-pill.qty');
@@ -570,9 +724,16 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       await build();
       if (input !== next) return;
       applyFocus();
-      if (first) frame(); else draw();
+      if (first) frame();
+      else {   // the plan may have grown or shrunk under the view: its extent and Fit all's state follow, the view stays put
+        const e = extentOf(view.box), H = host.clientHeight || 1, aspect = (host.clientWidth || 1) / H;
+        view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect); view.span = alongOf(view.box);
+        const a = view.span, capH = Math.max(MAX_MM_PX * H, ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x)));
+        if (onView) onView({ capped: view.fitH > capH + 1e-6 });
+        clampView(); draw();
+      }
     },
-    frame, resize,
+    frame, resize, frameBay,
     focus: (sel) => focusOn(sel),
     destroy() { clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };

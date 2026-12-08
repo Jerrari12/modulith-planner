@@ -212,3 +212,69 @@ test('floor: a part\'s share of its trunk starts at the trunk and meets its bran
     assert.ok(Math.abs(b.share.pts[n - 1][0] - g.nodeX) < 1e-6 && Math.abs(b.pts[0][0] - g.nodeX) < 1e-6, 'it ends where the branch begins');
   }
 });
+
+/* A BIG GROUP (2026-12-07, the stress test's 114-part build; Joey: "yikes"): more than BUS_MIN parts take a bus down the
+   side of their section bays. The bus is as wide as the grams still to deliver, each branch a level band off its edge; the
+   bays hold their section's parts in the list's order, never overlap, and the stock kit keeps its fan. */
+function bigFlow(n = 30) {
+  const secs = ['Drawers', 'Cases & Extenders', 'Faceplates & Handles'];
+  const parts = Array.from({ length: n }, (_, i) => ({ key: `k${i}`, name: `P${i}`, section: secs[(i * 7) % 3], qty: 1 + (i % 3), grams: 20 + ((i * 37) % 300), unpriced: false, ids: ['a'], body: { a: 20 + ((i * 37) % 300) } }));
+  const grams = parts.reduce((s, p) => s + p.grams, 0);
+  return { filaments: [{ id: 'a', hex: '#222222', grams, spools: Math.ceil(grams / 1000), recommended: Math.ceil(grams / 1000), small: false }], parts,
+    groups: [{ key: '["a"]', ids: ['a'], multi: false, parts: parts.map((_, i) => i), grams }] };
+}
+test('floor, a big group: section bays in list order, apart, each around its own parts', () => {
+  const flow = bigFlow(), g = layoutFloor(flow, flow.parts.map((_, i) => ({ w: 80 + (i % 4) * 40, d: 60 + (i % 3) * 30 })));
+  assert.deepEqual(g.bays.map((b) => b.section), ['Drawers', 'Cases & Extenders', 'Faceplates & Handles'], 'one bay a section, in first-seen order');
+  assert.equal(g.bays.reduce((n, b) => n + b.parts.length, 0), flow.parts.length);
+  for (let i = 1; i < g.bays.length; i++) assert.ok(g.bays[i].z0 >= g.bays[i - 1].z1, 'bays never overlap');
+  for (const b of g.bays) {
+    for (const pi of b.parts) { const s = g.parts.find((p) => p.part === pi); assert.equal(flow.parts[pi].section, b.section); assert.ok(s.z >= b.z0 + FLOOR.BAY_HEAD - 1e-9 && s.z + s.slot <= b.z1 + 1e-9, 'a part inside its bay, below its label strip'); }
+    assert.equal(b.grams, b.parts.reduce((n, pi) => n + flow.parts[pi].grams, 0));
+    assert.equal(b.types, b.parts.length);
+  }
+});
+test('floor, a big group: the bus is as wide as the grams still to deliver; branches are level and peel off its edge', () => {
+  const flow = bigFlow(), g = layoutFloor(flow, flow.parts.map(() => ({ w: 100, d: 80 })));
+  const bus = g.bands.filter((b) => b.bus), branches = g.bands.filter((b) => b.kind === 'branch');
+  assert.equal(bus.length, flow.parts.length, 'a bus segment down to each branch');
+  const order = g.bays.flatMap((b) => b.parts);
+  let left = flow.groups[0].grams;
+  bus.forEach((seg, k) => {
+    const xs = seg.pts.map((p) => p[0]), width = Math.max(...xs) - Math.min(...xs);
+    assert.ok(Math.abs(width - Math.max(FLOOR.MIN_W, left * g.scale)) < 1e-6, `segment ${k}: ${width} vs ${left * g.scale}`);
+    left -= flow.parts[order[k]].grams;
+  });
+  for (const b of branches) {
+    const slot = g.parts.find((p) => p.part === b.part);
+    if (b.floored) { assert.equal(b.ab[0][1], slot.cz); assert.equal(b.ab[1][1], slot.cz); continue; }
+    const zs = b.pts.map((p) => p[1]), w = Math.max(...zs) - Math.min(...zs);
+    assert.ok(Math.abs(w - flow.parts[b.part].grams * g.scale) < 1e-6, 'a branch as wide as its grams');
+    assert.ok(Math.abs((Math.max(...zs) + Math.min(...zs)) / 2 - slot.cz) < 1e-6, 'level, at its part');
+    assert.ok(b.share && b.share.list.length === 3, 'its strand: from the spool, round the corner, down the bus');
+  }
+});
+test('floor: the stock kit keeps its fan (no bus, no bays), colours off too', () => {
+  const flow = filamentFlow(kitRows('185-tabletop-3w2h'));
+  const g = layoutFloor(flow, flow.parts.map(() => ({ w: 100, d: 80 })));
+  assert.equal(g.bays.length, 0);
+  assert.equal(g.bands.filter((b) => b.bus).length, 0);
+});
+test('floor, a big group of one section is one bay; a bus tail under the floor is dashed, never a solid claim (Sol 01a25338)', () => {
+  const flow = bigFlow(26);
+  for (const p of flow.parts) p.section = 'Drawers';
+  // one heavy part first, then light ones: the heavy one sets the scale so the bus's remainder falls under the floor
+  flow.parts[0].grams = 6000; flow.parts[0].body.a = 6000; flow.groups[0].grams = flow.parts.reduce((n, p) => n + p.grams, 0);
+  const g = layoutFloor(flow, flow.parts.map(() => ({ w: 100, d: 80 })));
+  assert.equal(g.bays.length, 1);
+  assert.equal(g.bays[0].parts.length, 26);
+  const bus = g.bands.filter((b) => b.bus);
+  let left = flow.groups[0].grams, dashed = 0;
+  bus.forEach((seg, k) => {
+    const under = left * g.scale < FLOOR.MIN_W;
+    assert.equal(!!seg.floored, under, `segment ${k}: floored exactly when under the floor`);
+    if (under) { dashed++; assert.ok(seg.dashes.length > 0 && !seg.pts); } else assert.ok(seg.pts);
+    left -= flow.parts[g.bays[0].parts[k]].grams;
+  });
+  assert.ok(dashed > 0, 'the case does reach the floor');
+});

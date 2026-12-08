@@ -221,7 +221,15 @@ export function layoutTopDown(flow, { width, measure = (t) => t.length * 7, labe
    reads beside a case as it does on a desk. Width is still grams or a marked floor, every group still labelled.
    sizes[i]: the part's footprint as it will stand, { w: along the flow (x), d: across it (z) } in mm. */
 // the spools close to their parts (Joey: "the filament also looks very far away from the parts, could be closer")
-export const FLOOR = { MIN_SLOT: 54, LANE_GAP: 70, PASS_MARGIN: 14, GAP: 36, GROUP_GAP: 110, NODE_DX: 260, JOIN_DX: 470, SPOOL_X: 680, SPOOL_D: 200, TOWER_GAP: 26, BLOCK_GAP: 110, PER_TOWER: 4, MIN_W: 4, STRAND: 3, MAX_TRUNK: 300 };
+export const FLOOR = { MIN_SLOT: 54, LANE_GAP: 70, PASS_MARGIN: 14, GAP: 36, GROUP_GAP: 110, NODE_DX: 260, JOIN_DX: 470, SPOOL_X: 680, SPOOL_D: 200, TOWER_GAP: 26, BLOCK_GAP: 110, PER_TOWER: 4, MIN_W: 4, STRAND: 3, MAX_TRUNK: 300,
+  BUS_MIN: 20, BUS_R: -40, BAY_GAP: 150, BAY_PAD: 40, BAY_HEAD: 120 };
+/* A BIG GROUP (the stress test, 2026-12-07: at 114 parts ~95 branches fanned from one node over ten metres, and Joey: "yikes").
+   A group of more than BUS_MIN parts (the stock kit's 18, colours off, keep their fan) takes a BUS: its trunk comes to the group's top corner, turns, and runs straight down
+   beside its parts, as wide as the grams still to deliver, each part's branch a short level band off its edge (the phone's
+   Flow list, laid on the floor). Its parts stand in SECTION BAYS (Drawers, Cases & Extenders, ...; Sol 01a25323), one bay per
+   BOM section in the order the list has them, a gap between bays; the widths stay on the plan's one scale. */
+const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export const busOf = (g) => g.ids.length > 0 && g.parts.length > FLOOR.BUS_MIN;
 export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   const F = FLOOR;
   /* each part's slot: its depth (at least MIN_SLOT, so a small part's pill has room beside it) plus the gap. The scale depends
@@ -235,16 +243,33 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   /* TWO LANES (design review #3: one long file left the pane's corners empty and every part small). Every second part of a
      group stands in a second lane beyond the first; its branch reaches it through a gap left in the first lane exactly as
      wide as the branch plus a margin, so no branch runs under a part. One lane where a group has a single part */
-  const parts = [], groupZ = [];
+  const parts = [], groupZ = [], groupTop = [], orders = [], bays = [];
   let z = 0;
   flow.groups.forEach((g, gi) => {
     if (gi) z += F.GROUP_GAP;
+    const bus = busOf(g), secs = [];
+    if (bus) for (const pi of g.parts) { const sc = flow.parts[pi].section || ''; if (!secs.includes(sc)) secs.push(sc); }
+    const bayed = secs.length > 0;   // a big group of one section is one bay (Sol 01a25338): its label, frame and tag gating
+    const order = bayed ? secs.flatMap((sc) => g.parts.filter((pi) => (flow.parts[pi].section || '') === sc)) : g.parts;
+    orders.push(order);
     const zs = [], two = lanes > 1 && g.parts.length > 1;
-    const laneB = two ? Math.max(...g.parts.filter((_, k) => k % 2 === 0).map((pi) => slotOf.get(pi).w)) + F.LANE_GAP : 0;
-    let zA = z, zB = z;
-    g.parts.forEach((pi, k) => {
+    // each bay starts in lane A: the lanes alternate within a bay
+    const laneOf = new Map();
+    { let j = 0, prev = null; for (const pi of order) { const sc = bayed ? flow.parts[pi].section || '' : null; if (sc !== prev) { j = 0; prev = sc; } laneOf.set(pi, two && j % 2 === 1 ? 1 : 0); j++; } }
+    const laneB = two ? Math.max(...order.filter((pi) => laneOf.get(pi) === 0).map((pi) => slotOf.get(pi).w)) + F.LANE_GAP : 0;
+    const top = z, W = bus ? Math.max(F.MIN_W, g.grams * scale) : 0;
+    if (bus) z += W + F.GAP;   // the parts start below the corner where the trunk turns down
+    let zA = z, zB = z, bay = null;
+    order.forEach((pi) => {
       const s = slotOf.get(pi);
-      if (!two || k % 2 === 0) {
+      if (bayed && (!bay || bay.section !== (flow.parts[pi].section || ''))) {
+        if (bay) { bay.z1 = Math.max(zA, zB); zA = zB = bay.z1 + F.BAY_GAP; }
+        bay = { group: gi, section: flow.parts[pi].section || '', parts: [], z0: Math.max(zA, zB) };
+        bays.push(bay);
+        zA = zB = bay.z0 + F.BAY_HEAD;   // a strip at the bay's top for its label, clear of parts and bands
+      }
+      if (bay) bay.parts.push(pi);
+      if (laneOf.get(pi) === 0) {
         parts.push({ part: pi, group: gi, lane: 0, x: 0, z: zA, cz: zA + s.slot / 2, slot: s.slot, w: s.w, d: s.d });
         zs.push(zA + s.slot / 2); zA += s.slot;
       } else {
@@ -256,8 +281,10 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
         zs.push(cz);
       }
     });
+    if (bay) bay.z1 = Math.max(zA, zB);
     z = Math.max(zA, zB);
-    groupZ.push(sum(zs) / zs.length);
+    groupZ.push(bus ? top + W / 2 : sum(zs) / zs.length);   // a bus group's spools sit by its top corner, where its trunk arrives
+    groupTop.push(top);
   });
   const partsBottom = z;
   const placed = new Map(parts.map((p) => [p.part, p]));
@@ -303,6 +330,32 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
     const color = g.multi ? null : towerOf.get(g.ids[0]).hex;
     const from = g.multi ? [joinX, zc] : [exitX, slotZ(g.ids[0], gi)];
     if (g.multi) for (const id of g.ids) { const ab = [[exitX, slotZ(id, gi)], [joinX, zc]]; hairs.push({ ab, pts: ribbon(...ab, 5, 5), hex: towerOf.get(id).hex, group: gi, id }); }
+    if (busOf(g)) {   // A BIG GROUP: the trunk to its top corner, then the bus down beside the parts (see busOf)
+      const zT = groupTop[gi], L = F.BUS_R - tw, strand = g.multi ? F.STRAND * 2 : F.STRAND;
+      const item = { hex: color, ids: g.ids, group: gi };
+      if (trunkFloored) bands.push({ ...item, ab: [from, [L, zT + tw / 2]], w: F.MIN_W, kind: 'trunk', floored: true });
+      else bands.push({ ...item, pts: ribbon(from, [L, zT + tw / 2], strand, tw), kind: 'trunk', floored: false });
+      let R = gw(g.grams), zPrev = zT;
+      for (const pi of orders[gi]) {
+        const p = flow.parts[pi], slot = placed.get(pi), w = gw(p.grams), floored = w < F.MIN_W, bw = Math.max(F.MIN_W, w);
+        const edge = L + Math.max(F.MIN_W, R), zEnd = slot.cz + bw / 2;
+        /* the bus's tail, once what is left is under the floor, is drawn at the floor and dashed like any floored band
+           (Sol 01a25338: a solid band there claimed grams it does not carry) */
+        if (R < F.MIN_W) { const dashes = []; for (let zz = zPrev; zz < zEnd; zz += 24) dashes.push(rect(L, zz, edge, Math.min(zEnd, zz + 12))); bands.push({ ...item, dashes, kind: 'trunk', bus: true, floored: true }); }
+        else bands.push({ ...item, pts: rect(L, zPrev, edge, zEnd), kind: 'trunk', bus: true, floored: false });
+        const end = slot.x - 14;
+        const b = { ...item, part: pi, kind: 'branch', floored, unpriced: p.unpriced };
+        /* its share, shown in the spotlight: its strand from the spool, round the corner and down the bus to its branch. Parts
+           peel off the bus's outer edge in order, so a part's strand keeps one place across the bus all the way down */
+        const sw = bw, off = Math.max(0, gw(g.grams) - R), sx1 = L + Math.max(F.MIN_W, R), sx0 = sx1 - sw;
+        b.share = { list: [ribbon(from, [L, zT + off + sw / 2], Math.min(F.STRAND, sw), sw), rect(L, zT + off, sx1, zT + off + sw), rect(sx0, zT + off, sx1, slot.cz + sw / 2)], w: sw };
+        if (floored) bands.push({ ...b, ab: [[edge, slot.cz], [end, slot.cz]], w: F.MIN_W });
+        else bands.push({ ...b, pts: rect(edge, slot.cz - bw / 2, end, slot.cz + bw / 2) });
+        R -= w; zPrev = zEnd;
+      }
+      nodes.push({ x: L, z: zT + tw / 2, tw, bus: true });
+      return;
+    }
     if (trunkFloored) bands.push({ ab: [from, [nodeX, zc]], w: F.MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
     else bands.push({ pts: ribbon(from, [nodeX, zc], g.multi ? F.STRAND * 2 : F.STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false });
     const ps = g.parts.map((pi) => flow.parts[pi]);
@@ -328,7 +381,15 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
     });
     nodes.push({ x: nodeX, z: zc, tw });
   });
-  return { dir: 'floor', scale, minW: F.MIN_W, parts, towers, bands, hairs, nodes, groupZ, nodeX, joinX, exitX, depth: Math.max(partsBottom, bottom) };
+  // each bay's region and figures: the floor it covers (beside the bus, past its parts' far edge) and what it holds
+  for (const b of bays) {
+    const ps = b.parts.map((pi) => placed.get(pi));
+    b.x0 = F.BUS_R + 12; b.x1 = Math.max(...ps.map((s) => s.x + s.w)) + F.BAY_PAD;
+    b.z0 -= F.BAY_PAD / 2; b.z1 += F.BAY_PAD / 2;
+    b.rows = Math.max(...[0, 1].map((ln) => b.parts.filter((pi) => placed.get(pi).lane === ln).length));
+    b.grams = sum(b.parts.map((pi) => flow.parts[pi].grams)); b.pieces = sum(b.parts.map((pi) => flow.parts[pi].qty)); b.types = b.parts.length;
+  }
+  return { dir: 'floor', scale, minW: F.MIN_W, parts, towers, bands, hairs, nodes, bays, groupZ, nodeX, joinX, exitX, depth: Math.max(partsBottom, bottom) };
 }
 
 /* THE SPOOL CHIP (Joey: the filament titles "eat up a ton of space"; Astra 01a252b5): the material and a colour word,
