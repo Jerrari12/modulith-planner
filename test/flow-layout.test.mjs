@@ -236,7 +236,24 @@ test('floor, a big group: section bays in list order, apart, each around its own
 });
 const spanOf = (pts, k) => { const v = pts.map((p) => p[k]); return Math.max(...v) - Math.min(...v); };
 const boxOf = (pts) => ({ x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])) });
-test('floor, a big group: rows across the floor; the bus and each row band as wide as the grams still to deliver; drops as wide as their part', () => {
+const rowGrams = (flow, row) => row.parts.reduce((n, pi) => n + flow.parts[pi].grams, 0);
+/* the bus of a side-fed group: its segments up from the join (nearest row first) and down from it, each as wide as what its
+   side still has to deliver; returns the rows above and below */
+function checkBus(flow, g) {
+  const node = g.nodes.find((n) => n && n.join), above = g.rows.filter((r) => r.z + r.w <= node.z), below = g.rows.filter((r) => r.z >= node.z);
+  assert.equal(above.length + below.length, g.rows.length, 'every row is above or below the join');
+  const up = g.bands.filter((b) => b.bus && !b.row && !b.join && b.up), down = g.bands.filter((b) => b.bus && !b.row && !b.join && !b.up);
+  assert.equal(up.length, above.length); assert.equal(down.length, below.length);
+  const side = (segs, list) => { let left = list.reduce((n, r) => n + rowGrams(flow, r), 0); segs.forEach((seg, k) => {
+    const want = left * g.scale;
+    assert.equal(!!seg.floored, want < FLOOR.MIN_W, `floored exactly when under the floor (${k})`);
+    if (!seg.floored) assert.ok(Math.abs(spanOf(seg.pts, 0) - want) < 1e-6, `bus ${k}: ${spanOf(seg.pts, 0)} vs ${want}`);
+    left -= rowGrams(flow, list[k]);
+  }); };
+  side(up, above.slice().reverse()); side(down, below);
+  return { node, above, below };
+}
+test('floor, a big group: rows across the floor, fed from the side at the middle; the bus runs both ways as wide as each side still delivers; drops as wide as their part', () => {
   const flow = bigFlow(), g = layoutFloor(flow, flow.parts.map((_, i) => ({ w: 150 + (i % 4) * 90, d: 80 + (i % 3) * 30 })));
   assert.ok(g.rows.length < flow.parts.length / 2, `rows hold several parts (${g.rows.length} rows for ${flow.parts.length})`);
   for (const row of g.rows) {
@@ -244,32 +261,53 @@ test('floor, a big group: rows across the floor; the bus and each row band as wi
     assert.ok(ps.length === 1 || ps[ps.length - 1].x + ps[ps.length - 1].w <= FLOOR.ROW_MAX + 1e-9, 'a row no wider than ROW_MAX');
     for (let i = 1; i < ps.length; i++) assert.ok(ps[i].x >= ps[i - 1].x + ps[i - 1].w + FLOOR.COL_GAP - 1e-9, 'parts in a row never overlap');
     for (const p of ps) assert.ok(p.z >= row.z + row.w, 'the parts of a row stand below its band');
+    let rl = rowGrams(flow, row);
+    g.bands.filter((b) => b.row && b.pts && boxOf(b.pts).z0 === row.z).forEach((rs, j) => { assert.ok(Math.abs(spanOf(rs.pts, 1) - Math.max(FLOOR.MIN_W, rl * g.scale)) < 1e-6, `row segment ${j}`); rl -= flow.parts[row.parts[j]].grams; });
   }
   for (let i = 1; i < g.rows.length; i++) assert.ok(g.rows[i].z >= g.rows[i - 1].top + g.rows[i - 1].d, 'rows never overlap');
-  const bus = g.bands.filter((b) => b.bus && !b.row && !b.lead && !b.elbow);
-  assert.equal(bus.length, g.rows.length, 'a bus segment down to each row');
-  let left = flow.groups[0].grams;
-  bus.forEach((seg, k) => {
-    assert.ok(Math.abs(spanOf(seg.pts, 0) - Math.max(FLOOR.MIN_W, left * g.scale)) < 1e-6, `bus ${k}`);
-    const rowG = g.rows[k].parts.reduce((n, pi) => n + flow.parts[pi].grams, 0);
-    // along the row, the band narrows by each part's grams
-    const segs = g.bands.filter((b) => b.row && b.pts && boxOf(b.pts).z0 === g.rows[k].z);
-    let rl = rowG;
-    segs.forEach((rs, j) => { assert.ok(Math.abs(spanOf(rs.pts, 1) - Math.max(FLOOR.MIN_W, rl * g.scale)) < 1e-6, `row ${k} segment ${j}`); rl -= flow.parts[g.rows[k].parts[j]].grams; });
-    left -= rowG;
-  });
+  const { node, above, below } = checkBus(flow, g);
+  assert.ok(above.length && below.length, 'the join has rows on both sides');
+  const top = g.rows[0].z, bottom = g.rows[g.rows.length - 1].top + g.rows[g.rows.length - 1].d;
+  assert.ok(Math.abs(node.z - (top + bottom) / 2) < (bottom - top) / 4, 'near the middle of the rows');
+  assert.ok(!g.bays.some((b) => node.z > b.z0 && node.z < b.z1), 'between two bays, on open floor');
   for (const b of g.bands.filter((x) => x.kind === 'branch')) {
-    const slot = g.parts.find((p) => p.part === b.part);
-    const bx = boxOf(b.floored ? b.dashes.flat() : b.pts);
+    const slot = g.parts.find((p) => p.part === b.part), bx = boxOf(b.floored ? b.dashes.flat() : b.pts);
     assert.ok(Math.abs(bx.z1 - slot.z) < 1e-6, 'a drop ends at its part');
     assert.ok(Math.abs((bx.x0 + bx.x1) / 2 - (slot.x + slot.w / 2)) < 1e-6, 'centred on its part');
     if (!b.floored) assert.ok(Math.abs(bx.x1 - bx.x0 - flow.parts[b.part].grams * g.scale) < 1e-6, 'as wide as its grams');
-    assert.ok(b.share && b.share.list.length === 5, 'its strand: spool, level run, elbow, bus, row');
-    assert.ok(Math.abs(slot.cz - slot.d / 2 - slot.z) < 1e-6, 'the part stands against its drop, whatever its depth (Sol 01a25368)');
-    const node = g.nodes.find((n) => n && n.bus), down = boxOf(b.share.list[3]);
+    assert.ok(Math.abs(slot.cz - slot.d / 2 - slot.z) < 1e-6, 'the part stands against its drop (Sol 01a25368)');
+    assert.ok(b.share && b.share.list.length === 4, 'its strand: from the spools, round the join, along the bus, along its row');
+    const down = boxOf(b.share.list[2]);
     assert.ok(down.x0 >= FLOOR.BUS_R - node.tw - 1e-6 && down.x1 <= FLOOR.BUS_R + 1e-6, 'its strand stays inside the bus');
     for (const o of g.parts) if (o.part !== b.part) assert.ok(bx.x1 <= o.x + 1e-9 || bx.x0 >= o.x + o.w - 1e-9 || bx.z1 <= o.z + 1e-9 || bx.z0 >= o.z + o.slot - 1e-9, 'a drop never crosses another part');
   }
+});
+test('floor, the spools of a big group stand at its side, centred on its join, two towers wide', () => {
+  const flow = bigFlow();
+  flow.filaments[0].spools = flow.filaments[0].recommended = 21;   // six towers of four
+  const g = layoutFloor(flow, flow.parts.map((_, i) => ({ w: 150 + (i % 4) * 90, d: 80 + (i % 3) * 30 })));
+  const t = g.towers.find((x) => x.id === 'a'), node = g.nodes.find((n) => n && n.join);
+  assert.equal(t.stacks.length, 6);
+  assert.equal(new Set(t.stacks.map((st) => st.x)).size, 2, 'two towers wide');
+  assert.equal(t.stacks.reduce((n, st) => n + st.n, 0), 21);
+  const zs = t.stacks.map((st) => st.z);
+  assert.ok(Math.abs((Math.min(...zs) + Math.max(...zs)) / 2 - node.z) < 1e-6, 'centred on the join, as the other colours on their parts');
+  const blockRight = Math.max(...t.stacks.map((st) => st.x)) + FLOOR.SPOOL_D / 2;
+  assert.ok(Math.abs(FLOOR.BUS_R - node.tw - FLOOR.BLOCK_X - blockRight) < 1e-6, 'just left of the bus');
+  assert.equal(g.bands.filter((b) => b.elbow || b.lead).length, 0, 'no corner at the top');
+  assert.equal(g.bands.filter((b) => b.join).length, 2, 'a turn up and a turn down');
+  for (const p of g.parts) for (const st of t.stacks) assert.ok(st.x + FLOOR.SPOOL_D / 2 <= p.x + 1e-9, 'no spool on a part');
+});
+test('floor: a far-column spool never stands in the spool block of a big group, even for a group laid out before it', () => {
+  const flow = bigFlow();
+  flow.filaments[0].spools = flow.filaments[0].recommended = 21;
+  flow.filaments.push({ id: 'b', hex: '#ff6a1a', grams: 50, spools: 1, recommended: 1, small: true });
+  flow.parts.push({ key: 'kb', name: 'B', section: 'Hardware', qty: 2, grams: 50, unpriced: false, ids: ['b'], body: { b: 50 } });
+  flow.groups.unshift({ key: '["b"]', ids: ['b'], multi: false, parts: [flow.parts.length - 1], grams: 50 });
+  const g = layoutFloor(flow, flow.parts.map(() => ({ w: 120, d: 90 })));
+  const boxes = (t) => t.stacks.map((st) => ({ x0: st.x - FLOOR.SPOOL_D / 2, x1: st.x + FLOOR.SPOOL_D / 2, z0: st.z - FLOOR.SPOOL_D / 2, z1: st.z + FLOOR.SPOOL_D / 2 }));
+  const head = g.towers.find((t) => t.head != null);
+  for (const other of g.towers.filter((t) => t !== head)) for (const a of boxes(head)) for (const b of boxes(other)) assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0, 'spools never overlap');
 });
 test('floor: the stock kit keeps its fan (no bus, no bays), colours off too', () => {
   const flow = filamentFlow(kitRows('185-tabletop-3w2h'));
@@ -280,21 +318,23 @@ test('floor: the stock kit keeps its fan (no bus, no bays), colours off too', ()
 test('floor, a big group of one section is one bay; a band under the floor is dashed, never a solid claim (Sol 01a25338)', () => {
   const flow = bigFlow(26);
   for (const p of flow.parts) p.section = 'Drawers';
-  // one heavy part first, then light ones: the heavy one sets the scale so the bus's remainder falls under the floor
   flow.parts.forEach((p, i) => { p.grams = i ? 30 : 6000; p.body.a = p.grams; }); flow.groups[0].grams = flow.parts.reduce((n, p) => n + p.grams, 0);
-  // parts as wide as a row, so each row holds one and the bus steps down part by part
+  // parts as wide as a row, so each row holds one and each side of the bus steps down part by part
   const g = layoutFloor(flow, flow.parts.map(() => ({ w: 1200, d: 80 })));
   assert.equal(g.rows.length, 26);
   assert.equal(g.bays.length, 1);
   assert.equal(g.bays[0].parts.length, 26);
-  const bus = g.bands.filter((b) => b.bus && !b.row && !b.lead && !b.elbow);
-  let left = flow.groups[0].grams, dashed = 0;
-  bus.forEach((seg, k) => {
-    const under = left * g.scale < FLOOR.MIN_W;
-    assert.equal(!!seg.floored, under, `segment ${k}: floored exactly when under the floor`);
-    if (under) { dashed++; assert.ok(seg.dashes.length > 0 && !seg.pts); } else assert.ok(seg.pts);
-    left -= g.rows[k].parts.reduce((n, pi) => n + flow.parts[pi].grams, 0);
-  });
-  assert.ok(dashed > 0, 'the case does reach the floor');
+  checkBus(flow, g);   // floored exactly when under the floor, both ways
+  assert.ok(g.bands.some((b) => b.bus && b.floored), 'the case does reach the floor');
   for (const b of g.bands.filter((x) => x.row)) assert.ok(b.floored ? b.dashes.length && !b.pts : b.pts && !b.dashes, 'row bands too');
+});
+test('floor: a join whose rows above are under the floor keeps its two turns apart (Terra 01a25389)', () => {
+  const flow = bigFlow(26);
+  for (const p of flow.parts) p.section = 'Drawers';
+  // the rows above the middle almost weightless, the rest heavy: the up turn is floored and must not overlap the down turn
+  flow.parts.forEach((p, i) => { p.grams = i < 13 ? 1 : 400; p.body.a = p.grams; }); flow.groups[0].grams = flow.parts.reduce((n, p) => n + p.grams, 0);
+  const g = layoutFloor(flow, flow.parts.map(() => ({ w: 1200, d: 80 })));
+  const up = g.bands.find((b) => b.join === 'up'), down = g.bands.find((b) => b.join === 'down');
+  const zMax = Math.max(...(up.pts || up.dashes.flat()).map((p) => p[1])), zMin = Math.min(...(down.pts || down.dashes.flat()).map((p) => p[1]));
+  assert.ok(zMax <= zMin + 1e-6, `the turns do not overlap (${zMax} vs ${zMin})`);
 });

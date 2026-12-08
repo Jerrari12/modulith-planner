@@ -325,7 +325,12 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (onView) onView({ capped: view.fitH > capH + 1e-6 });
     if (!view.capped) { view.frameH = view.fitH; setPlaneTarget((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2); draw(); return; }
     view.frameH = capH;
-    setST(a.s0 + visAlong() * 0.46, (a.t0 + a.t1) / 2);
+    /* a big group's spools stand beside its middle (flow-layout.js heads): the view opens on them and the join they feed,
+       where the flow starts; else on the plan's start */
+    const head = plan && plan.towers.find((t) => t.head != null);
+    let s0 = a.s0 + visAlong() * 0.46;
+    if (head) { const bx = head.stacks.reduce((n, st) => n + st.x, 0) / head.stacks.length, q = plane(new THREE.Vector3((bx + head.exit[0]) / 2, 0, head.cz)); s0 = q.x * a.d.x + q.y * a.d.y; }   // between the block and its join (Terra 01a25389)
+    setST(s0, (a.t0 + a.t1) / 2); clampView();
     draw();
   }
   /* frame one box (a section bay, a part a keyboard brought into view): it fills the pane, but never closer than 1.2 m tall */
@@ -412,7 +417,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const dot = document.createElement('i'); dot.style.background = input.D(fl.hex); el.prepend(dot);
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${labelOf(fl)}: ${sub}`);
       el.dataset.spool = t.id; el._details = { name: labelOf(fl), sub, hex: input.D(fl.hex) };
-      const st = t.stacks[t.stacks.length - 1];
+      // above the tower at the back (a big group's block, flow-layout.js towerGrid, has towers in front of it); else the last
+      const st = t.head != null ? t.stacks.reduce((m, x) => (x.z < m.z || (x.z === m.z && x.x > m.x) ? x : m)) : t.stacks[t.stacks.length - 1];
       const top = toScreen(new THREE.Vector3(st.x, STACK * st.n + 10, st.z));
       const side = toScreen(new THREE.Vector3(st.x - FLOOR.SPOOL_D / 2, 0, st.z));
       // above the tower, else beside it, else climbing up and out to the left until a spot is free
@@ -446,9 +452,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (deep) detail.add(bi);
       if (Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > H) return;   // off the pane
       const name = bay.section || 'Other parts';
-      const el = pill(deep ? [`${name} · ${gramsText(bay.grams)}`] : [name, `${bay.types} types · ${bay.pieces} pieces · ${gramsText(bay.grams)}`], 'bay' + (deep ? ' heading' : ''));
+      /* parts with no slicer estimate add nothing to the sum, so say so rather than "0 g" (Joey: "why are drawer inserts 0
+         grams?": the K-cup inserts have no weight in the grams table yet) */
+      const unpriced = bay.parts.filter((pi) => flow.parts[pi].unpriced).length;
+      const gText = unpriced === bay.parts.length ? 'no estimate' : unpriced ? `${gramsText(bay.grams)} + ${unpriced} without estimate` : gramsText(bay.grams);
+      const el = pill(deep ? [`${name} · ${gText}`] : [name, `${bay.types} types · ${bay.pieces} pieces · ${gText}`], 'bay' + (deep ? ' heading' : ''));
       el.dataset.bay = String(bi); el.tabIndex = 0; el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${name}: ${bay.types} types, ${bay.pieces} pieces, ${gramsText(bay.grams)}. Show this section`);
+      el.setAttribute('aria-label', `${name}: ${bay.types} types, ${bay.pieces} pieces, ${gText}. Show this section`);
       // in the strip at its top (flow-layout.js BAY_HEAD), clear of its parts; a little further in if something sits there
       const at0 = toScreen(new THREE.Vector3(bay.x0 + 24, 0, bay.z0 + FLOOR.BAY_HEAD / 2 + 10));
       const sp = [[at0.x, at0.y, 'left']];
