@@ -155,7 +155,7 @@ test('branches leave a node side by side, filling exactly their widths', () => {
 
 /* THE 3D FLOW'S FLOOR (layoutFloor, millimetres; Joey 2026-12-07: "those are way too small", "the filament ... could be
    closer"): the same promises as the flat views, on real sizes */
-import { layoutFloor, FLOOR, chipNames } from '../js/workspaces/flow-layout.js';
+import { layoutFloor, FLOOR, chipNames, RISE, riser } from '../js/workspaces/flow-layout.js';
 for (const [name, make] of [['the stock kit, colours off', () => filamentFlow(kitRows('185-tabletop-3w2h'))], ['the four-filament multi-colour build', () => stress4()], ['the 20-filament stress case', () => stress()]]) {
   test(`floor, ${name}: rows as deep as their parts, width is grams or floored, towers apart and true to the spool counts`, () => {
     const flow = make();
@@ -308,6 +308,49 @@ test('floor: a far-column spool never stands in the spool block of a big group, 
   const boxes = (t) => t.stacks.map((st) => ({ x0: st.x - FLOOR.SPOOL_D / 2, x1: st.x + FLOOR.SPOOL_D / 2, z0: st.z - FLOOR.SPOOL_D / 2, z1: st.z + FLOOR.SPOOL_D / 2 }));
   const head = g.towers.find((t) => t.head != null);
   for (const other of g.towers.filter((t) => t !== head)) for (const a of boxes(head)) for (const b of boxes(other)) assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0, 'spools never overlap');
+});
+/* a filament feeding two big groups (Joey, 2026-12-08: "fix the filament feeding two big groups"): its spools stand at the
+   first group's side, so its strand to the second, metres down, used to be one long slant. It is routed: level out of the
+   spool, a rounded corner, straight down its own lane of the corridor, a corner, level into the join. A short drop keeps its S */
+test('floor: a strand to a second big group runs level, straight down its own lane, and level into the join; a short one keeps its S', () => {
+  const flow = bigFlow(40);
+  flow.filaments.push({ id: 'b', hex: '#00a37a', grams: 400, spools: 1, recommended: 1, small: false });
+  const second = Array.from({ length: 25 }, (_, i) => ({ key: `m${i}`, name: `M${i}`, section: 'Faceplates & Handles', qty: 1, grams: 30, unpriced: false, ids: ['a', 'b'], body: { a: 15, b: 15 } }));
+  const m0 = flow.parts.length; flow.parts.push(...second);
+  flow.groups.push({ key: '["a","b"]', ids: ['a', 'b'], multi: true, parts: second.map((_, i) => m0 + i), grams: 750 });
+  const g = layoutFloor(flow, flow.parts.map((_, i) => ({ w: 150 + (i % 4) * 90, d: 80 + (i % 3) * 30 })));
+  const hair = g.hairs.find((h) => h.group === 1 && h.id === 'a');
+  const [A, B] = hair.ab;
+  assert.ok(Math.abs(B[1] - A[1]) > 3 * (B[0] - A[0]), `the case is a long drop (${Math.round(B[1] - A[1])} down, ${Math.round(B[0] - A[0])} across)`);
+  assert.ok(hair.lane > A[0] && hair.lane < B[0], 'its lane lies between the spool and the join');
+  const R = RISE.R, lo = Math.min(A[1], B[1]) + R + 1, hi = Math.max(A[1], B[1]) - R - 1;
+  // cut the outline with level lines between the corners: each crosses it exactly at the lane's two edges
+  const cuts = (z) => { const xs = []; hair.pts.forEach((p, i) => { const q = hair.pts[(i + 1) % hair.pts.length]; if ((p[1] - z) * (q[1] - z) < 0) xs.push(p[0] + ((z - p[1]) / (q[1] - p[1])) * (q[0] - p[0])); }); return xs.sort((u, v) => u - v); };
+  for (const t of [0.1, 0.5, 0.9]) {
+    const xs = cuts(lo + t * (hi - lo));
+    assert.equal(xs.length, 2, 'one strand at every depth between the corners');
+    assert.ok(Math.abs(xs[0] - (hair.lane - 2.5)) < 1e-6 && Math.abs(xs[1] - (hair.lane + 2.5)) < 1e-6, `vertical in its lane (${xs.map((x) => x.toFixed(1))} vs ${hair.lane})`);
+  }
+  // its two ends are level: every point within a corner's reach of an end sits within the corners' box, never slanting past
+  for (const p of hair.pts) assert.ok(p[0] >= A[0] - 1e-6 && p[0] <= B[0] + 1e-6, 'never outside the spool-to-join span');
+  for (const p of hair.pts.filter((q) => Math.abs(q[1] - A[1]) <= 2.5 + 1e-6 && q[0] < hair.lane - R)) assert.ok(Math.abs(p[1] - A[1]) <= 2.5 + 1e-6, 'level out of the spool');
+  // the other filament's strand to the same join is short and keeps its gentle S (no lane)
+  const near = g.hairs.find((h) => h.group === 1 && h.id === 'b');
+  assert.equal(near.lane, undefined, 'a short drop is not routed');
+  // two routed strands never share a lane
+  const r1 = riser([0, 0], [300, 3000], 0), r2 = riser([0, 0], [300, 3000], 1);
+  assert.ok(Math.abs(r1.x - r2.x) >= RISE.STEP - 1e-9, 'lanes step apart');
+  // a strand up the floor turns the other way, still level at both ends and vertical between (s = -1)
+  const up = riser([0, 3000], [300, 0], 0), zs = up.pts.map((p) => p[1]);
+  assert.ok(Math.min(...zs) >= -2.5 - 1e-6 && Math.max(...zs) <= 3000 + 2.5 + 1e-6, 'an upward strand stays within its span');
+  assert.ok(up.pts.filter((p) => p[1] > 1000 && p[1] < 2000).length === 0 && up.pts.some((p) => Math.abs(p[0] - up.x) <= 2.5 + 1e-6), 'straight in its lane');
+  // a narrow corridor holds as many lanes as fit; the next strand gets none (it keeps its S), never a shared lane
+  const lanes = []; for (let k = 0; ; k++) { const r = riser([0, 0], [250, 3000], k); if (!r) break; lanes.push(r.x); }
+  assert.ok(lanes.length >= 2 && new Set(lanes).size === lanes.length, `distinct lanes until the corridor is full (${lanes.length})`);
+  for (const x of lanes) assert.ok(x >= RISE.R && x <= 250 - RISE.R, 'every lane clear of both corners');
+  // a corner flush with the spool leaves no repeated point to pinch the outline
+  const flush = riser([0, 0], [RISE.X + RISE.R, 3000], 0);
+  for (let i = 1; i < flush.pts.length; i++) assert.ok(Math.hypot(flush.pts[i][0] - flush.pts[i - 1][0], flush.pts[i][1] - flush.pts[i - 1][1]) > 1e-9, 'no repeated outline point');
 });
 test('floor: the stock kit keeps its fan (no bus, no bays), colours off too', () => {
   const flow = filamentFlow(kitRows('185-tabletop-3w2h'));

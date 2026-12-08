@@ -254,6 +254,33 @@ const arcUp = (cx, cz, r0, r1, n = 18) => {
 };
 /* an outline (one edge, then the other reversed) cut into every other slice: a floored curve, dashed */
 const slices = (pts) => { const n = pts.length / 2 - 1, a = pts.slice(0, n + 1), b = pts.slice(n + 1).reverse(), out = []; for (let k = 0; k < n; k += 2) out.push([a[k], a[k + 1], b[k + 1], b[k]]); return out; };
+/* A LONG STRAND IS ROUTED, NOT SLANTED (Joey, 2026-12-08: "fix the filament feeding two big groups"). A spool block stands
+   level with what it mostly feeds - a big group's own block at that group's side - so its strand to another group further
+   down (or up) the floor was one S with level ends over metres: a near-vertical slant, drawn black on a dark floor across the
+   corridor. When the drop is long against the run, the strand instead leaves the spool level, turns down a rounded corner,
+   runs straight in its own lane of the corridor between the spools and the joins, and turns level into its join.
+   `riser` returns the strand's outline (one edge, the other reversed) and its lane's x, or null when the corridor has no lane
+   left for it (lane k would come closer than a corner to the spool): that strand keeps its S rather than share a lane (Terra
+   01a25771). Every join stands at the same x, so the corridor is one and its lanes are counted across the whole plan. */
+export const RISE = { R: 40, X: 90, STEP: 12, STEEP: 2 };   // corner radius; first lane, in from the join; lane pitch; drop:run that routes
+export function riser(A, B, k, w = 5, n = 12) {
+  const { R, X, STEP } = RISE, s = B[1] > A[1] ? 1 : -1;
+  const xr = Math.min(B[0] - R, B[0] - X - k * STEP);
+  if (xr < A[0] + R) return null;
+  const c = [[A[0], A[1]]];
+  for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI / 2; c.push([xr - R + R * Math.sin(t), A[1] + s * R * (1 - Math.cos(t))]); }
+  for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI / 2; c.push([xr + R - R * Math.cos(t), B[1] - s * R + s * R * Math.sin(t)]); }
+  c.push([B[0], B[1]]);
+  for (let i = c.length - 1; i > 0; i--) if (Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]) < 1e-6) c.splice(i, 1);   // a corner flush with an end: no zero-length step to pinch the outline
+  // each centre-line point offset by half the width along its normal (the tangent averaged over its two neighbours)
+  const left = [], right = [];
+  c.forEach((p, i) => {
+    const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    const nx = -dz / L, nz = dx / L;
+    left.push([p[0] + nx * w / 2, p[1] + nz * w / 2]); right.push([p[0] - nx * w / 2, p[1] - nz * w / 2]);
+  });
+  return { pts: left.concat(right.reverse()), x: xr };
+}
 export const busOf = (g) => g.ids.length > 0 && g.parts.length > FLOOR.BUS_MIN;
 /* A BIG GROUP'S SPOOLS STAND AT ITS SIDE, CENTRED ON IT (Joey: "two columns of spools as well if there becomes too many";
    "centered behind all of the black parts, i guess on the left side then? basically the same as we currently center the
@@ -424,13 +451,20 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   flow.groups.forEach((g, gi) => { for (const id of g.ids) outflows.get(id)?.push(gi); });
   const slotZ = (id, gi) => { const t = towerOf.get(id), list = outflows.get(id).slice().sort((a, b) => groupZ[a] - groupZ[b]); return t.exit[1] + (list.indexOf(gi) - (list.length - 1) / 2) * 14; };
   const bands = [], hairs = [], nodes = [];
+  let routed = 0;   // the corridor lanes taken by routed strands (see riser)
   flow.groups.forEach((g, gi) => {
     const zc = groupZ[gi];
     if (!g.ids.length) { nodes.push(null); return; }
     const tw = Math.max(F.MIN_W, gw(g.grams)), trunkFloored = gw(g.grams) < F.MIN_W;
     const color = g.multi ? null : towerOf.get(g.ids[0]).hex;
     const from = g.multi ? [joinX, zc] : [towerOf.get(g.ids[0]).exit[0], slotZ(g.ids[0], gi)];
-    if (g.multi) for (const id of g.ids) { const ab = [[towerOf.get(id).exit[0], slotZ(id, gi)], [joinX, zc]]; hairs.push({ ab, pts: ribbon(...ab, 5, 5), hex: towerOf.get(id).hex, group: gi, id }); }
+    if (g.multi) for (const id of g.ids) {
+      const ab = [[towerOf.get(id).exit[0], slotZ(id, gi)], [joinX, zc]], dx = ab[1][0] - ab[0][0], dz = Math.abs(ab[1][1] - ab[0][1]);
+      // a long drop takes a lane of its own (see riser); a short one keeps its gentle S
+      const r = dz > RISE.STEEP * dx ? riser(ab[0], ab[1], routed) : null;
+      if (r) { routed++; hairs.push({ ab, pts: r.pts, lane: r.x, hex: towerOf.get(id).hex, group: gi, id }); }
+      else hairs.push({ ab, pts: ribbon(...ab, 5, 5), hex: towerOf.get(id).hex, group: gi, id });
+    }
     if (heads.has(gi)) {   // A BIG GROUP FED FROM ITS SIDE: the trunk, the join (a turn up, a turn down), the bus both ways
       const h = heads.get(gi), W = tw, r = F.ELBOW_R, L = F.BUS_R - W, x0 = L - r, zE = h.zE, zA = zE - h.Wj / 2, zB = zE + h.Wj / 2;
       const item = { hex: color, ids: g.ids, group: gi }, ex = towerOf.get(g.ids[0]).exit;
