@@ -24,11 +24,9 @@ import { assetUrl } from '../config.js';
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
-// the filament flow (Joey, 2026-12-07): the centre view's Top-down picture, behind ?partsflow=1 until he has seen it
-import { mountPartsFlow, displayHex } from './parts-flow.js';
-// the Flow list (phone) and the figures behind it
-import { renderFlowList } from './flow-list.js';
-import { filamentFlow } from '../rules/filament-flow.js';
+/* the filament flow (Joey, 2026-12-07), behind ?partsflow=1 until he has seen it: its modules (parts-flow.js, flow-list.js,
+   rules/filament-flow.js) load with dynamic imports below, only with the flag, so without it nobody downloads them (the
+   merge review, Sol 01a256dd: parts.js is in app.js's static graph, so static imports cost every visitor ~26 KB gzip) */
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;
@@ -311,6 +309,9 @@ export function mountParts(stage, ctx) {
   /* THE FILAMENT FLOW's inputs, shared by the 3D pane (desktop) and the Flow list (phone): the list's own rows and palette, so
      its figures are the Filament lines' (js/rules/filament-flow.js) */
   const FLOW_ON = new URLSearchParams(location.search).get('partsflow') === '1';
+  let FM = null, flowFailed = false;   // the flow's modules, once loaded (or that they did not load)
+  const flowReady = FLOW_ON ? Promise.all([import('./parts-flow.js'), import('./flow-list.js'), import('../rules/filament-flow.js')])
+    .then(([a, b, c]) => { FM = { ...a, ...b, ...c }; }) : null;
   const FLOW_SPOOL = { PLA: 'PLA · main filament', PETG: 'PETG', TPU: 'TPU' };
   const flowLabelOf = (fl) => (fl.noPick ? 'No filament picked yet' : fl.id === fl.material ? FLOW_SPOOL[fl.material] || fl.material : short(fl.name));
   const flowThumbOf = (p) => { const t = partThumb(p.name, p.variant); return t ? assetUrl(t) : null; };
@@ -331,6 +332,8 @@ export function mountParts(stage, ctx) {
   /* THE FLOW LIST (phone, js/workspaces/flow-list.js): the sheet's second view, "List | Flow"; its state survives redraws */
   const flState = { open: new Set(), spool: null, row: null };
   function flowListEl() {
+    if (!FM) return el('div.pfl-wait', { text: flowFailed ? 'The flow did not load. Reload the page to try again.' : 'Loading the flow…' });
+    const { filamentFlow, renderFlowList, displayHex } = FM;
     const input = flowInput();
     const flow = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
@@ -736,7 +739,7 @@ export function mountParts(stage, ctx) {
   stage.setDims(false);
   /* THE FILAMENT FLOW (?partsflow=1, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
      Filament lines'. Not on a phone (the Flow list comes later); elsewhere it shows only where the space allows */
-  flowView = !phone && FLOW_ON ? mountPartsFlow({
+  const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
     getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf,
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
@@ -759,7 +762,16 @@ export function mountParts(stage, ctx) {
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
     cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Open Colors on this part', run: () => { ctx.memo.colorsOpenKey = t; ctx.switchTo('colors'); } }] : []; },
     isPhone,
-  }) : null;
+  });
+  // the flow's modules arrive after the first draw: the 3D pane mounts then (desktop), the Flow list redraws (phone)
+  if (flowReady) flowReady.then(() => {
+    if (signal.aborted) return;
+    if (!phone) { flowView = mountFlow(); flowView.update(); safe(); }
+    else if (st.view === 'flow') renderPanel();
+  }).catch((e) => {   // a phone on Flow says so rather than waiting for ever (Terra 01a25715)
+    console.warn('[parts] the filament flow did not load', e); flowFailed = true;
+    if (!signal.aborted && phone && st.view === 'flow') renderPanel();
+  });
   renderPanel(); renderInspector(); renderDock(); safe();
   /* a commit while this tab is open is a palette change or an undo of one (the store restores the palette beside the
      record): the chips and the "Print in" lines follow it, in the list and in the inspector's rows (renderPanel reads the

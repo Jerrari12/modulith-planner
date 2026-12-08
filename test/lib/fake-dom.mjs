@@ -1,7 +1,10 @@
 /* A FAKE PAGE for unit tests that build DOM with js/ui/dom.js el() (2026-12-08). The deploy's unit job installs no packages,
    so a test cannot import jsdom (run 48088509082 failed on exactly that). This is the least a builder needs: elements with
    classes, attributes, text and children, an inline style object, and querySelector(All) for compound selectors (tag, .class,
-   #id), a descendant space and a comma list. Nothing renders; listeners are recorded and never fire. */
+   #id), a descendant space and a comma list. Nothing renders; listeners are recorded and never fire.
+   NOT MODELLED (the merge review, Sol 01a256dd): appendChild never detaches a node from its old parent, assigning textContent
+   leaves the old children's parentNode set, and innerHTML is plain text, not parsed markup. A test that moves, removes or
+   re-parents nodes, or that writes HTML, cannot rely on this page. */
 class FakeText {
   constructor(text) { this.nodeType = 3; this.data = String(text); this.parentNode = null; }
   get textContent() { return this.data; }

@@ -11896,6 +11896,51 @@ test('Labels: the label filaments list offers the visitor\'s own filaments first
   await ctx.close();
 });
 
+/* THE FILAMENT FLOW (2026-12-08, Joey: "put it on main behind the flag"): with ?partsflow=1 the Parts tab draws the 3D flow beside
+   the list on a desktop - the build's own parts, its spools, a band from each to what it prints - and on a phone the sheet
+   offers List | Flow, Flow showing the Flow list. Without the flag none of it shows. js/workspaces/parts-flow.js, flow-3d.js,
+   flow-list.js; the figures and layout are unit tested (test/filament-flow, flow-layout, flow-list). */
+test('Parts: the filament flow behind ?partsflow=1 - the 3D flow beside the list, the phone\'s List | Flow; nothing of it without the flag', async () => {
+  const off = await open('parts');
+  await off.page.waitForSelector('#ws-parts .prow', { state: 'attached', timeout: 30_000 });
+  assert.equal(await off.page.locator('#ws-flow').count(), 0, 'no flow pane without the flag');
+  // and none of its code is downloaded: the modules load behind the flag (the merge review, Sol 01a256dd)
+  const flowFiles = await off.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name)
+    .filter((n) => /\/(parts-flow|flow-list|flow-layout|flow-3d|filament-flow)\.js/.test(n)));
+  assert.deepEqual(flowFiles, [], 'no flow module fetched without the flag');
+  assert.deepEqual(clean(off.errors), []);
+  await off.ctx.close();
+
+  const on = await open('parts', { query: '&partsflow=1' });
+  await on.page.waitForSelector('#ws-parts .prow', { state: 'attached', timeout: 30_000 });
+  await on.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  const flow = await on.page.evaluate(() => {
+    const F = window.__GEN2_FLOW3D__, pane = document.getElementById('ws-flow'), r = pane.getBoundingClientRect();
+    return { visible: r.width > 400 && r.height > 300 && getComputedStyle(pane).display !== 'none', canvas: !!pane.querySelector('canvas.pf3-canvas'),
+      parts: F.parts.length, towers: F.plan.towers.length, chips: pane.querySelectorAll('.pf3-pill.chip').length,
+      rows: [...document.querySelectorAll('#ws-parts .prow')].length };
+  });
+  assert.ok(flow.visible && flow.canvas, 'the flow pane and its canvas are on screen: ' + JSON.stringify(flow));
+  assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
+  assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
+  assert.deepEqual(clean(on.errors), []);
+  await on.ctx.close();
+
+  const ph = await open('parts', { phone: true, query: '&partsflow=1' });
+  await ph.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 })
+    .catch(() => assert.fail('no List | Flow switch on the phone'));
+  assert.equal(await ph.page.locator('#ws-flow').count(), 0, 'the phone has no 3D pane: the Flow list instead');
+  await ph.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
+  await ph.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
+  const list = await ph.page.evaluate(() => ({ rows: document.querySelectorAll('.pfl-row').length, chips: document.querySelectorAll('.pfl-chip').length,
+    groups: document.querySelectorAll('.pfl-group').length, minH: Math.min(...[...document.querySelectorAll('.pfl-row')].map((r) => r.getBoundingClientRect().height)) }));
+  assert.ok(list.rows >= 5 && list.chips >= 2 && list.groups >= 2, 'the Flow list: chips, groups, rows: ' + JSON.stringify(list));
+  assert.ok(list.minH >= 44, `every row a 44 px target (${list.minH})`);
+  assert.deepEqual(clean(ph.errors), []);
+  await ph.ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything
