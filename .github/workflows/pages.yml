@@ -193,6 +193,8 @@ jobs:
           # workspace also reads a color's word (colors/words.js) for the form's screen-reader text
           sed -i "s|'../state/my-filaments.js'|'../state/my-filaments.js?v=$V'|; s|'../ui/filament-form.js'|'../ui/filament-form.js?v=$V'|; s|'../colors/words.js'|'../colors/words.js?v=$V'|" js/workspaces/colors.js
           sed -i "s|'../colors/custom-filament.js'|'../colors/custom-filament.js?v=$V'|" js/state/my-filaments.js js/ui/filament-form.js
+          # the Labels workspace lists the visitor's own filaments and opens the same form (2026-12-08)
+          sed -i "s|'../state/my-filaments.js'|'../state/my-filaments.js?v=$V'|; s|'../ui/filament-form.js'|'../ui/filament-form.js?v=$V'|" js/workspaces/labels.js
           sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./color-field.js'|'./color-field.js?v=$V'|; s|'../colors/swatch.js'|'../colors/swatch.js?v=$V'|" js/ui/filament-form.js
           sed -i "s|'../rules/layout.js'|'../rules/layout.js?v=$V'|; s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/state/store.js
           sed -i "s|'../ui/icons.js'|'../ui/icons.js?v=$V'|; s|'../ui/dom.js'|'../ui/dom.js?v=$V'|; s|'../ui/topbar.js'|'../ui/topbar.js?v=$V'|; s|'../ui/toolbar.js'|'../ui/toolbar.js?v=$V'|; s|'../ui/glyph.js'|'../ui/glyph.js?v=$V'|; s|'../rules/bom.js'|'../rules/bom.js?v=$V'|; s|'../rules/layout.js'|'../rules/layout.js?v=$V'|" js/workspaces/parts.js

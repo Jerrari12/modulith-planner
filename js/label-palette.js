@@ -72,7 +72,7 @@ export function spoolsOf(pal) {
    the set (a tab left open across the deploy) still draws them; a missing slot takes v2's. */
 export function paletteOf(spools, set = 1) {
   const out = {}, base = SUGGESTED[set] || SUGGESTED_V1;
-  for (const k of LABEL_MEANINGS) { const s = (spools && spools[k]) || (set === 2 ? base[k] : null); if (s && s.name && s.hex) out[k] = { name: s.name, hex: s.hex }; }
+  for (const k of LABEL_MEANINGS) { const s = (spools && spools[k]) || (set === 2 ? base[k] : null); if (s && s.name && s.hex) out[k] = { name: s.name, hex: s.hex, ...(s.custom ? { custom: s.custom } : {}) }; }   // a filament of the visitor's own keeps its block (cleanSpool checks it)
   if (set === 2) return { v: 1, set: 2, spools: out };
   const same = LABEL_MEANINGS.every((k) => out[k] && out[k].name === base[k].name && out[k].hex === base[k].hex);
   return same || !Object.keys(out).length ? null : { v: 1, spools: out };
@@ -82,7 +82,7 @@ export const suggestedPalette = (set = 1) => paletteOf(SUGGESTED[set] || SUGGEST
 export const newBuildPalette = () => suggestedPalette(NEW_SET);
 /* the same six spools (name and hex) under two palettes */
 export function samePalette(a, b) {
-  return LABEL_MEANINGS.every((k) => { const x = spoolFor(a, k), y = spoolFor(b, k); return x.name === y.name && x.hex.toLowerCase() === y.hex.toLowerCase(); });
+  return LABEL_MEANINGS.every((k) => { const x = spoolFor(a, k), y = spoolFor(b, k); return x.name === y.name && x.hex.toLowerCase() === y.hex.toLowerCase() && JSON.stringify(x.custom || null) === JSON.stringify(y.custom || null); });   // a spool is its name, its color and, for one of the visitor's own, its block
 }
 
 /* THE WARNINGS (gentle; nothing is blocked): [{ kind, keys, value }], computed, never guessed -
@@ -114,12 +114,17 @@ export function warningText(w) {
 
 /* the picker's list for one meaning (or 'body' / 'text'): every catalog spool but TPU, the owned ones first, each group nearest
    first to the meaning's scheme colour (body and text: to their suggestion). [{ name, hex, url, owned, dE }] */
-export function rankSpools(key, owned = []) {
+/* `mine` (2026-12-08): the visitor's own filaments (state/my-filaments.js items), listed FIRST, nearest first, each marked
+   `mine` and carrying its `custom` block; a TPU of theirs is left out as the catalog's are (a label is not flexible) */
+export function rankSpools(key, owned = [], mine = []) {
   const target = schemeOf(key)?.hex || (SUGGESTED_BODY_TEXT[key] || {}).hex || '#808080';
   const have = new Set(owned);
-  return CATALOG.filter((c) => !/TPU/.test(c.label))
+  const own = mine.filter((m) => m.material !== 'TPU')
+    .map((m) => ({ name: m.name, hex: m.hex, url: null, owned: false, mine: true, custom: { v: 1, material: m.material, sheen: m.sheen, ...(m.flake ? { flake: m.flake } : {}) }, dE: dE(target, m.hex) }))
+    .sort((a, b) => a.dE - b.dE);
+  return [...own, ...CATALOG.filter((c) => !/TPU/.test(c.label))
     .map((c) => ({ name: c.label, hex: c.hex, url: c.url || null, owned: have.has(c.label), dE: dE(target, c.hex) }))
-    .sort((a, b) => (b.owned - a.owned) || (a.dE - b.dE));
+    .sort((a, b) => (b.owned - a.owned) || (a.dE - b.dE))];
 }
 
 /* ---- the visitor's defaults for new builds: `gen2-label-palette` = { v: 1, spools: {...}, body?, text? } ---- */

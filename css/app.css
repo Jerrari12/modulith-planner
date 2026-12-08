@@ -1978,43 +1978,43 @@ body.pd-dragging { cursor: grabbing; user-select: none; -webkit-user-select: non
 #ws-picker .minemenu b { flex: 1 1 100%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ws-picker .minemenu .key { display: inline-flex; align-items: center; gap: 6px; }
 #ws-picker .mineundo { margin: 0; }
-#ws-picker .mineundo .link, #ws-picker .cform .link { padding: 0; border: none; background: transparent; color: var(--orange); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-#ws-picker .mineundo .link:focus-visible, #ws-picker .cform .link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 3px; }
+#ws-picker .mineundo .link, :is(#ws-picker, #ws-labels) .cform .link { padding: 0; border: none; background: transparent; color: var(--orange); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+#ws-picker .mineundo .link:focus-visible, :is(#ws-picker, #ws-labels) .cform .link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 3px; }
 
-#ws-picker .cform { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-#ws-picker .cform .head .back { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-#ws-picker .cform .cbody { gap: 12px; }
-#ws-picker .cform .cgroup { display: flex; flex-direction: column; gap: 6px; }
-#ws-picker .cform .clabel { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
-#ws-picker .cform .cfield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-3); min-width: 0; }
-#ws-picker .cform .cfield.wide { gap: 6px; }
-#ws-picker .cform input[type="text"], #ws-picker .cform input[type="number"] { height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 9px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--ink); font: inherit; font-size: 13px; min-width: 0; width: 100%; }
-#ws-picker .cform input:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
-#ws-picker .cform input.bad { border-color: #e5484d; }
-#ws-picker .cform .crgb { -moz-appearance: textfield; appearance: textfield; padding: 0 4px; text-align: center; }
-#ws-picker .cform .crgb::-webkit-inner-spin-button, #ws-picker .cform .crgb::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#ws-picker .cform .cmsg { margin: 0; min-height: 0; font-size: 11px; line-height: 1.4; color: var(--ink-3); }
-#ws-picker .cform .cmsg:empty { display: none; }
-#ws-picker .cform input.bad + .cmsg, #ws-picker .cform .cstatus { color: var(--ink); }
-#ws-picker .cform .cmats, #ws-picker .cform .cflake { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-#ws-picker .cform .mchip:disabled { opacity: .4; cursor: default; }
-#ws-picker .cform .cvals { display: grid; grid-template-columns: 34px minmax(0, 2.1fr) repeat(3, minmax(0, 1.15fr)) auto; align-items: end; gap: 6px; }
-#ws-picker .cform .cvals input { padding: 0 3px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
-#ws-picker .cform .cprev { width: 34px; height: 34px; aspect-ratio: auto; border-radius: 9px; cursor: default; }
-#ws-picker .cform .cdrop { height: 34px; width: 34px; padding: 0; display: grid; place-items: center; }
-#ws-picker .cform .cticks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-#ws-picker .cform .ctick { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--ink); cursor: pointer; }
-#ws-picker .cform .ctick input { width: 16px; height: 16px; margin: 0; accent-color: var(--orange); }
-#ws-picker .cform .cflakebox { display: flex; flex-direction: column; gap: 6px; }
-#ws-picker .cform .cflakebox[hidden], #ws-picker .cform .cother[hidden] { display: none; }
-#ws-picker .cform .cother { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: end; gap: 8px; }
-#ws-picker .cform .cother .cf { padding-bottom: 4px; }
-#ws-picker .cform .fdot { width: 10px; height: 10px; border-radius: 999px; border: 1px solid rgba(128,128,128,.5); }
-#ws-picker .cform .fdot.gold { background: #ffd27a; } #ws-picker .cform .fdot.silver { background: #dfe6f5; } #ws-picker .cform .fdot.white { background: #ffffff; }
-#ws-picker .cform .cfoot { gap: 8px; }
-#ws-picker .cform .csave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-#ws-picker .cform .key.primary { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--orange); background: var(--orange); color: #111; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-#ws-picker .cform .key.primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+:is(#ws-picker, #ws-labels) .cform { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+:is(#ws-picker, #ws-labels) .cform .head .back { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+:is(#ws-picker, #ws-labels) .cform .cbody { gap: 12px; }
+:is(#ws-picker, #ws-labels) .cform .cgroup { display: flex; flex-direction: column; gap: 6px; }
+:is(#ws-picker, #ws-labels) .cform .clabel { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+:is(#ws-picker, #ws-labels) .cform .cfield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-3); min-width: 0; }
+:is(#ws-picker, #ws-labels) .cform .cfield.wide { gap: 6px; }
+:is(#ws-picker, #ws-labels) .cform input[type="text"], :is(#ws-picker, #ws-labels) .cform input[type="number"] { height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 9px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--ink); font: inherit; font-size: 13px; min-width: 0; width: 100%; }
+:is(#ws-picker, #ws-labels) .cform input:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+:is(#ws-picker, #ws-labels) .cform input.bad { border-color: #e5484d; }
+:is(#ws-picker, #ws-labels) .cform .crgb { -moz-appearance: textfield; appearance: textfield; padding: 0 4px; text-align: center; }
+:is(#ws-picker, #ws-labels) .cform .crgb::-webkit-inner-spin-button, :is(#ws-picker, #ws-labels) .cform .crgb::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+:is(#ws-picker, #ws-labels) .cform .cmsg { margin: 0; min-height: 0; font-size: 11px; line-height: 1.4; color: var(--ink-3); }
+:is(#ws-picker, #ws-labels) .cform .cmsg:empty { display: none; }
+:is(#ws-picker, #ws-labels) .cform input.bad + .cmsg, :is(#ws-picker, #ws-labels) .cform .cstatus { color: var(--ink); }
+:is(#ws-picker, #ws-labels) .cform .cmats, :is(#ws-picker, #ws-labels) .cform .cflake { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+:is(#ws-picker, #ws-labels) .cform .mchip:disabled { opacity: .4; cursor: default; }
+:is(#ws-picker, #ws-labels) .cform .cvals { display: grid; grid-template-columns: 34px minmax(0, 2.1fr) repeat(3, minmax(0, 1.15fr)) auto; align-items: end; gap: 6px; }
+:is(#ws-picker, #ws-labels) .cform .cvals input { padding: 0 3px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+:is(#ws-picker, #ws-labels) .cform .cprev { width: 34px; height: 34px; aspect-ratio: auto; border-radius: 9px; cursor: default; }
+:is(#ws-picker, #ws-labels) .cform .cdrop { height: 34px; width: 34px; padding: 0; display: grid; place-items: center; }
+:is(#ws-picker, #ws-labels) .cform .cticks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+:is(#ws-picker, #ws-labels) .cform .ctick { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--ink); cursor: pointer; }
+:is(#ws-picker, #ws-labels) .cform .ctick input { width: 16px; height: 16px; margin: 0; accent-color: var(--orange); }
+:is(#ws-picker, #ws-labels) .cform .cflakebox { display: flex; flex-direction: column; gap: 6px; }
+:is(#ws-picker, #ws-labels) .cform .cflakebox[hidden], :is(#ws-picker, #ws-labels) .cform .cother[hidden] { display: none; }
+:is(#ws-picker, #ws-labels) .cform .cother { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: end; gap: 8px; }
+:is(#ws-picker, #ws-labels) .cform .cother .cf { padding-bottom: 4px; }
+:is(#ws-picker, #ws-labels) .cform .fdot { width: 10px; height: 10px; border-radius: 999px; border: 1px solid rgba(128,128,128,.5); }
+:is(#ws-picker, #ws-labels) .cform .fdot.gold { background: #ffd27a; } :is(#ws-picker, #ws-labels) .cform .fdot.silver { background: #dfe6f5; } :is(#ws-picker, #ws-labels) .cform .fdot.white { background: #ffffff; }
+:is(#ws-picker, #ws-labels) .cform .cfoot { gap: 8px; }
+:is(#ws-picker, #ws-labels) .cform .csave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+:is(#ws-picker, #ws-labels) .cform .key.primary { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--orange); background: var(--orange); color: #111; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+:is(#ws-picker, #ws-labels) .cform .key.primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* the color field: a strength/brightness square over a hue strip */
 .cf { display: flex; flex-direction: column; gap: 8px; touch-action: none; }
@@ -2029,3 +2029,19 @@ body.pd-dragging { cursor: grabbing; user-select: none; -webkit-user-select: non
 html.ws-phone #ws-picker .cform .cf-sv { height: 72px; }   /* Joey's S23 sheet is 378 px tall: the square is short there */
 html.ws-phone #ws-picker .cform { flex: none; }
 html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
+
+/* the same form in the Labels tab's filament rows: the chips it borrows from the picker, and its own door in the list */
+#ws-labels .cform .mchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--key-border); background: var(--key-bg); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#ws-labels .cform .mchip.on { border-color: var(--orange); background: var(--key-on-bg); box-shadow: var(--key-on-shadow); }
+#ws-labels .cform .mchip:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+#ws-labels .cform .head { display: flex; align-items: center; gap: 8px; }
+#ws-labels .cform .head .h2 { margin: 0; flex: 1; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 700; }
+#ws-labels .cform .cbody { display: flex; flex-direction: column; overflow: visible; }
+#ws-labels .cform .foot { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+#ws-labels .cform .sw.cprev { border: 1px solid rgba(128,128,128,.35); }
+#ws-labels .palette .ppick.forming { padding: 10px; }
+#ws-labels .palette .pitem.addown .sw.plus { display: grid; place-items: center; background: transparent; border: 1.5px dashed var(--ink-3); }
+/* the Labels panel is narrower than the picker: the hex box takes more of the row so "#2A3B9C" is not cut */
+#ws-labels .cform .cvals { grid-template-columns: 30px minmax(0, 2.6fr) repeat(3, minmax(0, 1fr)) 30px; gap: 4px; }
+#ws-labels .cform .cvals input { font-size: 11px; padding: 0 2px; }
+#ws-labels .cform .cprev, #ws-labels .cform .cdrop { width: 30px; height: 34px; }

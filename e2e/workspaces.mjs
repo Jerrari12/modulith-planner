@@ -11822,6 +11822,78 @@ test('Colors: My filaments - the backup reminder, Download, and an Upload that s
   await ctx.close();
 });
 
+/* THE VISITOR'S OWN FILAMENTS IN LABELS (2026-12-08; Joey: "label stripes need to be able to use the filaments the user has").
+   Every Label filaments row's list starts with "Add your own filament", then their saved ones tagged "added by you", then
+   the built-in list, where an owned one is tagged "owned" (it said "yours"). A stripe's spool, the body and the text all take
+   one, block and all: the stripe wears its glitter, the record and the defaults carry it, and a reload keeps it. */
+test('Labels: the label filaments list offers the visitor\'s own filaments first, a stripe and the text take one with its finish, and the form adds one from the row', async () => {
+  const MINE = { v: 1, rev: 2, exportedRev: 2, dismissedRev: 0, items: [
+    { id: 'bbbbbbbb01', name: 'Galaxy Night', hex: '#1b1d2a', material: 'PETG', sheen: 'none', flake: 'gold', t: 2 },
+    { id: 'bbbbbbbb02', name: 'My TPU Red', hex: '#c01819', material: 'TPU', sheen: 'none', t: 1 }] };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(([mine, owned]) => { if (!localStorage.getItem('gen2-my-filaments')) { localStorage.setItem('gen2-my-filaments', mine); localStorage.setItem('gen2-owned', owned); } }, [JSON.stringify(MINE), JSON.stringify({ v: 1, labels: ['Panchroma Aqua Blue'] })]);
+  const { page, errors } = await open('labels', { context: ctx, query: '&done=off' + hashOfRec(paletteRec('e2elabmine1')) });
+  await page.waitForSelector('#ws-labels .spine', { timeout: 30_000 });
+  await waitBands(page);
+  await toStep(page, 'print');
+  await page.locator('#ws-labels .palette button.prow[data-key="sky-blue"]').click();
+  await page.waitForSelector('#ws-labels .palette .pitem.addown', { timeout: 15_000 });
+  const items = () => page.evaluate(() => [...document.querySelectorAll('#ws-labels .palette .pitem')].map((b) => [b.children[1].textContent, (b.querySelector('.own') || {}).textContent || '']));
+  const list = await items();
+  assert.deepEqual(list.slice(0, 3), [['Add your own filament', ''], ['Galaxy Night', 'added by you'], ['Panchroma Aqua Blue', 'owned']], 'the door, the visitor\'s own, then the built-in list with the owned one first');
+  assert.equal(list.some(([n]) => n === 'My TPU Red'), false, 'a TPU of the visitor\'s own is not a label filament');
+  assert.equal(list.some(([, tag]) => tag === 'yours'), false);
+  // the search narrows their own as it narrows the rest
+  await page.locator('#ws-labels .palette .ppick input.search').fill('galaxy n');
+  assert.deepEqual((await items()).map(([n]) => n), ['Add your own filament', 'Galaxy Night']);
+  // the Metric stripe takes it: the record's spool carries the block, and the stripe wears the color and the gold flakes
+  const NIGHT = { name: 'Galaxy Night', hex: '#1b1d2a', custom: { v: 1, material: 'PETG', sheen: 'none', flake: 'gold' } };
+  await page.locator('#ws-labels .palette .pitem[title="Galaxy Night"]').click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.labelPalette?.spools?.['sky-blue']?.name === 'Galaxy Night', null, { timeout: 15_000 }).catch(() => assert.fail('the pick did not reach the record'));
+  assert.deepEqual((await S(page)).labelPalette.spools['sky-blue'], NIGHT);
+  await waitBandHex(page, 1, '1b1d2a', 'the Metric stripe did not repaint in the visitor\'s own filament');
+  const band = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const lab = [...v.instances.values()].find((i) => i.cfg.node === 'Label_EdgeLabel' && v.instances.get(i.cfg.rides)?.cfg.owner === 1);
+    const m = lab.group.children[0].children.find((x) => x.name === 'LabelPiece' && x.userData.labelPiece === 'band').material; return { glitter: 'GLITTER' in (m.defines || {}), tint: (m.defines || {}).GLITTER_TINT || null }; });
+  assert.deepEqual(band, { glitter: true, tint: 'vec3( 1.000, 0.780, 0.380 )' }, 'the stripe wears its spool\'s flakes');
+  const row = await page.evaluate(() => { const f = window.__GEN2_VIEWER__.filamentsInBuild().filaments.find((x) => x.keys.includes('Label:STRIPE@sky-blue')); return f && { name: f.name, material: f.material, custom: f.custom }; });
+  assert.deepEqual(row, { name: 'Galaxy Night', material: 'PETG', custom: NIGHT.custom });
+  // the text row: the form opens in the list's place, shows its draft on the model, and Save and use puts it on the words
+  await page.locator('#ws-labels .palette button.prow[data-key="text"]').click();
+  await page.locator('#ws-labels .palette .pitem.addown').click();
+  await page.waitForSelector('#ws-labels .palette .cform .cname', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-labels .palette .cform .csave .key.primary').textContent(), 'Save and use for the label text');
+  await page.locator('#ws-labels .palette .cform .cname').fill('Label Ink');
+  await page.locator('#ws-labels .palette .cform .chex').first().fill('#2a3b9c');
+  await page.locator('#ws-labels .palette .cform .cticks input').nth(0).check();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.previewing && window.__GEN2_VIEWER__.activeHex('Label:TEXT') === '#2a3b9c', null, { timeout: 15_000 }).catch(() => assert.fail('the draft does not show on the label text'));
+  const textBefore = await page.evaluate(() => window.__GEN2_VIEWER__.customColors['Label:TEXT'] || null);
+  // the form fits the panel
+  const fit = await page.evaluate(() => { const P = document.querySelector('#ws-labels .palette').getBoundingClientRect(); return [...document.querySelectorAll('#ws-labels .cform button, #ws-labels .cform input, #ws-labels .cform .cf-sv')].filter((e) => e.checkVisibility()).filter((e) => { const b = e.getBoundingClientRect(); return b.right > P.right + 0.5 || b.left < P.left - 0.5; }).map((e) => e.className); });
+  assert.deepEqual(fit, [], 'nothing of the form reaches past the panel');
+  await page.locator('#ws-labels .palette .cform .csave .key.primary').click();
+  const INK = { name: 'Label Ink', hex: '#2a3b9c', custom: { v: 1, material: 'PLA', sheen: 'silk' } };
+  await page.waitForFunction(() => (window.__GEN2_VIEWER__.customColors['Label:TEXT'] || {}).name === 'Label Ink', null, { timeout: 15_000 }).catch(() => assert.fail('Save and use did not reach the label text'));
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors['Label:TEXT']), INK);
+  assert.notDeepEqual(textBefore, INK);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), false);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')).items.map((i) => i.name)), ['Label Ink', 'Galaxy Night', 'My TPU Red']);
+  assert.equal(await page.locator('#ws-labels .palette .cform').count(), 0);
+  // "Save as my default for new builds" keeps the blocks, so a default in their own filament survives into the next build
+  await page.locator('#ws-labels .palette .mydefaults').click();
+  const def = await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-label-palette')));
+  assert.deepEqual(def.spools['sky-blue'], NIGHT);
+  assert.deepEqual(def.text, INK);
+  // a reload: the address carries the stripe's spool and the text, blocks included
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.reload({ waitUntil: 'load', timeout: 90_000 }); await waitBoot(page);
+  await waitBands(page);
+  assert.deepEqual((await S(page)).labelPalette.spools['sky-blue'], NIGHT);
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors['Label:TEXT']), INK);
+  await waitBandHex(page, 1, '1b1d2a', 'after a reload the stripe lost the visitor\'s own filament');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

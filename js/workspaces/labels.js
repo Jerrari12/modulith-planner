@@ -25,6 +25,8 @@ import { labelPreviewUrl, previewNeeds, previewReady } from '../label-preview.js
 import { LABEL_MEANINGS, SUGGESTED_BODY_TEXT, CATALOG, spoolsOf, spoolFor, paletteOf, samePalette, paletteWarnings, warningText, rankSpools, urlFor,
   readLabelDefaults, writeLabelDefaults, paletteOfDefaults, setOf, suggestedPalette } from '../label-palette.js';
 import { readOwned } from '../state/owned.js';
+import { MY_MAX, readLibrary, addItem, refusal } from '../state/my-filaments.js';   // the visitor's own filaments (2026-12-08); stamped in pages.yml
+import { filamentForm } from '../ui/filament-form.js';
 // the parts drawer (M3, 2026-11-05): compartment labels into this list, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { attachHint, hideHint, scene, appear, moveTo, blink } from '../ui/hint.js';
 import { partPicker, armWait, STUDIO, STUDIO_ORIGIN, newSession } from '../ui/partpicker.js';   // the Part Picker modal and the Studio it points at (2026-11-07)
@@ -988,7 +990,7 @@ export function mountLabels(stage, ctx) {
   const storage = () => { try { return localStorage; } catch { return null; } };
   const CATALOG_LABELS = new Set(CATALOG.map((c) => c.label));
   // the body or the text as a spool: the build's Colors pick, or null when the Colors palette is off or has none
-  const regionSpool = (key) => { const p = stage.palette(); const c = p && p.on && p.colors ? p.colors[key] : null; return c && c.name && c.hex ? { name: c.name, hex: c.hex } : null; };
+  const regionSpool = (key) => { const p = stage.palette(); const c = p && p.on && p.colors ? p.colors[key] : null; return c && c.name && c.hex ? { name: c.name, hex: c.hex, ...(c.custom ? { custom: c.custom } : {}) } : null; };
   const REGION = { body: 'Label', text: 'Label:TEXT' };
   const REGION_WORD = { body: 'Label body', text: 'Label text' };
   const meaningWord = (key) => REGION_WORD[key] || spoolsOf(null).find((r) => r.key === key).meaning;
@@ -998,14 +1000,50 @@ export function mountLabels(stage, ctx) {
     store.flush();
     status(desc); renderAll();
   }
+  /* the form for a filament of the visitor's own, in the row's list's place (js/ui/filament-form.js, the Colors tab's). The
+     body and the text show the draft on the model (previewPalette: never saved, never in the history); a stripe's spool is
+     the record's label palette, which has no preview, so its draft shows on the form's own swatch. Built once per opening
+     and kept across re-renders; every way out ends the preview. */
+  function closeLabelForm() { const f = st.palForm; if (!f) return; cancelAnimationFrame(f.raf); st.palForm = null; stage.endPreview?.(); }
+  function openLabelForm(key, cur) {
+    const form = { key, raf: 0, ui: null };
+    const fieldsEntry = (f) => ({ name: f.name, hex: f.hex, custom: { v: 1, material: f.material, sheen: f.sheen, ...(f.flake ? { flake: f.flake } : {}) } });
+    const what = REGION[key] ? REGION_WORD[key].toLowerCase() : `${meaningWord(key)} stripes`;
+    form.ui = filamentForm({
+      title: 'Add your own filament', icon, initial: { hex: cur && cur.hex, material: 'PLA' }, useLabel: `Save and use for the ${what}`,
+      problem: (name) => {
+        const k = String(name).trim().toLowerCase(), cat = CATALOG.find((c) => c.label.toLowerCase() === k);
+        if (cat) return { text: 'That name is in the built-in list.', action: /TPU/.test(cat.label) ? null : { label: 'Use that one', run: () => { closeLabelForm(); st.palPick = null; setSpool(key, { name: cat.label, hex: cat.hex, url: cat.url || null }); } } };
+        return refusal(readLibrary(storage()).items, { name, hex: '#000000' }) === 'name' ? { text: 'You already have a filament with that name.' } : null;
+      },
+      onPreview: (fields) => {
+        if (!REGION[key]) return;
+        cancelAnimationFrame(form.raf);
+        form.raf = requestAnimationFrame(() => { if (st.palForm !== form) return; const p = stage.palette(); stage.previewPalette({ colors: { ...(p.on ? p.colors : {}), [REGION[key]]: fieldsEntry({ ...fields, name: fields.name || 'New filament' }) }, over: p.on ? p.over : {} }); });
+      },
+      onSave: (fields, { use }) => {
+        const r = addItem(storage(), fields);
+        if (!r.ok && !(r.why === 'storage' && use)) return ({ name: 'You already have a filament with that name.', catalog: 'That name is in the built-in list.', full: `My filaments holds ${MY_MAX}. Delete one in the Colors tab to add another.`, storage: 'This browser would not save it to My filaments.' }[r.why] || 'Give it a name and a color.');
+        closeLabelForm();
+        stage.track('colors:custom:save');
+        // the filament travels in the build's own palette either way, so a refused save still uses it, and says so (Terra 01a25638)
+        if (use) { st.palPick = null; setSpool(key, fieldsEntry(fields)); stage.track('colors:custom:apply'); if (!r.ok) { status('Used in this build. This browser would not save it to My filaments.', true); renderAll(); } }
+        else { status(`${fields.name} saved to My filaments.`); renderAll(); }
+        return null;
+      },
+      onBack: () => { closeLabelForm(); renderAll(); },
+    });
+    st.palForm = form; stage.track('colors:custom:open');
+    renderAll(); form.ui.focus();
+  }
   function setSpool(key, sp) {
     if (REGION[key]) {
       if (ctx.ownPaletteKey) ctx.ownPaletteKey();   // the build's own palette key before the first colour write (colors.js commitColors)
-      store.flush(); stage.setColor(REGION[key], { name: sp.name, hex: sp.hex, url: sp.url || urlFor(sp.name) }); store.commit(() => {}, 'palette'); store.flush();
+      store.flush(); stage.endPreview?.(); stage.setColor(REGION[key], { name: sp.name, hex: sp.hex, url: sp.url || urlFor(sp.name), custom: sp.custom }); store.commit(() => {}, 'palette'); store.flush();   // `custom`: one of the visitor's own (the stage keeps a good block and then no link)
       status(`${REGION_WORD[key]}: ${sp.name}.`); renderAll(); return;
     }
     const spools = Object.fromEntries(LABEL_MEANINGS.map((k) => [k, spoolFor(S().labelPalette, k)]));
-    spools[key] = { name: sp.name, hex: sp.hex };
+    spools[key] = { name: sp.name, hex: sp.hex, ...(sp.custom ? { custom: sp.custom } : {}) };
     paletteCommit(paletteOf(spools, setOf(S().labelPalette)), `${meaningWord(key)} prints in ${sp.name}.`);   // the build's own suggestion set
   }
   /* the visitor's defaults, applied to this build: the six spools into the record, the body and text onto the Colors palette,
@@ -1013,7 +1051,7 @@ export function mountLabels(stage, ctx) {
   function useDefaultsHere(d) {
     if (ctx.ownPaletteKey && (d.body || d.text)) ctx.ownPaletteKey();
     store.flush();
-    for (const k of ['body', 'text']) if (d[k]) stage.setColor(REGION[k], { name: d[k].name, hex: d[k].hex, url: urlFor(d[k].name) });
+    for (const k of ['body', 'text']) if (d[k]) stage.setColor(REGION[k], { name: d[k].name, hex: d[k].hex, url: urlFor(d[k].name), custom: d[k].custom });
     store.commit((x) => { x.labelPalette = paletteOfDefaults(d, setOf(x.labelPalette)); }, 'label-palette');
     store.flush();
     status('This build uses your label filaments.'); renderAll();
@@ -1058,7 +1096,7 @@ export function mountLabels(stage, ctx) {
     const row = (key, sp, suggested) => {
       const open = st.palPick === key, w = word2(key);
       const label = [el('span.sw', { style: `--sw:${sp.hex}` }), el('span.mean', { text: w }), el('span.spoolcol', {}, [el('span.spool', { text: sp.name }), suggested ? el('span.dim.sugg', { text: 'suggested' }) : null])];
-      const head = el('button.prow.pick' + (open ? '.on' : ''), { 'data-key': key, 'aria-expanded': String(open), 'aria-label': `${w}: ${sp.name}. Change the spool`, onclick: () => { st.palPick = open ? null : key; st.palQ = ''; renderAll(); } }, label);
+      const head = el('button.prow.pick' + (open ? '.on' : ''), { 'data-key': key, 'aria-expanded': String(open), 'aria-label': `${w}: ${sp.name}. Change the spool`, onclick: () => { closeLabelForm(); st.palPick = open ? null : key; st.palQ = ''; renderAll(); } }, label);
       const out = [head, ...notesFor(key).map((t) => el('p.pnote', { 'data-key': key, text: t }))];
       if (open) out.push(pickerFor(key, sp));
       return out;
@@ -1086,7 +1124,7 @@ export function mountLabels(stage, ctx) {
     // back to the suggestions of the build's OWN set: a build born on v2 keeps v2, an older one v1 (never moved to newer ones)
     if (!samePalette(pal, suggestedPalette(setOf(pal)))) acts.appendChild(el('button.key.sm.suggested', { title: 'The suggested spools for the six stripe colours (the body and the text stay as they are)', onclick: () => paletteCommit(suggestedPalette(setOf(pal)), 'The stripes use the suggested filaments.') }, ['Use the suggested filaments']));
     acts.appendChild(el('button.key.sm.mydefaults', { title: 'Kept in this browser. New builds start with these; a build you already have keeps its own.', onclick: () => {
-      const def = { v: 1, spools: Object.fromEntries(rows.map((r) => [r.key, { name: r.name, hex: r.hex }])) };
+      const def = { v: 1, spools: Object.fromEntries(rows.map((r) => [r.key, { name: r.name, hex: r.hex, ...(r.custom ? { custom: r.custom } : {}) }])) };
       for (const k of ['body', 'text']) { const o = regionSpool(REGION[k]); if (o) def[k] = o; }
       const st0 = storage();
       status(st0 && writeLabelDefaults(st0, def) ? 'New builds will start with these label filaments.' : 'This browser cannot keep defaults (private mode?).', !st0); renderAll();
@@ -1097,11 +1135,20 @@ export function mountLabels(stage, ctx) {
       const pk = el('div.ppick');
       const q = el('input.search', { type: 'search', value: st.palQ || '', placeholder: 'Search filaments', 'aria-label': `Search filaments for ${word2(key)}`, autocomplete: 'off' });
       const items = el('div.pitems');
+      /* THE VISITOR'S OWN FILAMENTS, FIRST (2026-12-08; Joey: "label stripes need to be able to use the filaments the user has, it
+         can't force them to use a color they don't have"): "Add your own filament" opens the same form the Colors tab opens,
+         then their saved ones tagged "added by you", then the built-in list, where one ticked as owned is tagged "owned"
+         (until now "yours", which the two could have been mistaken for). */
+      if (st.palForm && st.palForm.key === key) { pk.classList.add('forming'); pk.appendChild(st.palForm.ui.node); return pk; }
       const fill = () => {
         const t = (st.palQ || '').trim().toLowerCase();
-        const all = rankSpools(key, owned).filter((c) => !t || c.name.toLowerCase().includes(t)).slice(0, t ? 60 : 24);
-        items.replaceChildren(...all.map((c) => el('button.pitem' + (c.name === cur.name ? '.on' : ''), { 'aria-pressed': String(c.name === cur.name), title: c.name, onclick: () => { st.palPick = null; setSpool(key, c); } },
-          [el('span.sw', { style: `--sw:${c.hex}` }), el('span', { text: c.name }), c.owned ? el('span.dim.own', { text: 'yours' }) : null])));
+        const mine = readLibrary(storage()).items;
+        const all = rankSpools(key, owned, mine).filter((c) => !t || c.name.toLowerCase().includes(t));
+        const shown = [...all.filter((c) => c.mine), ...all.filter((c) => !c.mine).slice(0, t ? 60 : 24)];
+        items.replaceChildren(
+          el('button.pitem.addown', { type: 'button', onclick: () => openLabelForm(key, cur) }, [el('span.sw.plus', { 'aria-hidden': 'true' }, [icon('plus', { size: 12 })]), el('span', { text: 'Add your own filament' })]),
+          ...shown.map((c) => el('button.pitem' + (c.name === cur.name ? '.on' : ''), { 'aria-pressed': String(c.name === cur.name), title: c.name, onclick: () => { st.palPick = null; setSpool(key, c); } },
+            [el('span.sw', { style: `--sw:${c.hex}` }), el('span', { text: c.name }), c.mine ? el('span.dim.own', { text: 'added by you' }) : c.owned ? el('span.dim.own', { text: 'owned' }) : null])));
       };
       q.addEventListener('input', () => { st.palQ = q.value; fill(); });
       fill();
