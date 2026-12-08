@@ -42,7 +42,7 @@ import { STRIPE_COLOURS } from '../label-look.js';   // a stripe meaning's word 
 import { simplify, worn as wornLook, byFilament, SUMMARY } from '../colors/simplify.js';   // `worn` is this file's palette helper
 import { lineMaterials, materialsIn, filterByMaterial, labelMaterials, wordMaterial, brandRows, brandChips } from '../colors/materials.js';
 import { customOf, materialOf } from '../colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
-import { MY_MAX, readLibrary, addItem, updateItem, removeItem, duplicateItem, undoLast, refusal, toEntry } from '../state/my-filaments.js';   // My filaments, kept in this browser
+import { MY_MAX, FILE_MAX, FILE_NAME, readLibrary, addItem, updateItem, removeItem, duplicateItem, undoLast, refusal, toEntry, needsBackup, markExported, dismissReminder, exportFile, planImport, importOutcome, applyImport } from '../state/my-filaments.js';   // My filaments, kept in this browser
 import { filamentForm } from '../ui/filament-form.js';   // the form for one
 import { colourWord } from '../colors/words.js';   // a color's word, for the form's screen-reader text
 import { finishClass, glitterClass, swatchStyle, sparkleOnScroll } from '../colors/swatch.js';   // a swatch's silk sheen, glitter specks and sparkle
@@ -1174,11 +1174,38 @@ export function mountColors(stage, ctx) {
        line under the group says what went and offers Undo, and it is there again whenever the list opens, until the next
        change to My filaments. The search and the material chip narrow the group as they narrow a brand; a TPU of the
        visitor's own lists for the feet and only there. */
+    if (st.mineUp && st.mineUp.token !== st.pickToken) st.mineUp = null;   // an upload's summary belongs to the list it was opened in
     const lib = readLibrary(storage());
     const mineAll = lib.items.filter((it) => (it.material === 'TPU') === tpu);
     const mine = mineAll.filter((it) => (!q2 || it.name.toLowerCase().includes(q2)) && (mat === 'all' || it.material === mat));
     const redraw = (focus) => { fillBrands(brands, { tpu, active, onPick, mat, own }); if (focus) brands.querySelector(focus)?.focus({ preventScroll: true }); };
-    brands.appendChild(el('div.bhead.minehead', {}, [el('span', {}, ['My filaments', mineAll.length ? el('i', { text: ` · ${mineAll.length}` }) : null].filter(Boolean))]));
+    /* Download and Upload stay on the title line at all times (a browser never says whether a download was kept, so a
+       cancelled one is one click to repeat). The file holds the whole list; a saved build file holds only what that build wears. */
+    const download = (focus) => {
+      const now = readLibrary(storage()); if (!now.items.length) return;
+      const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(exportFile(now), null, 2)], { type: 'application/json' })), download: FILE_NAME });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      markExported(storage(), now.rev); stage.track('colors:custom:download'); redraw(focus);
+    };
+    const upload = () => {
+      const input = el('input', { type: 'file', accept: '.json,application/json' });
+      input.addEventListener('change', async () => {
+        const f = input.files[0]; if (!f) return;
+        if (f.size > FILE_MAX) { say('That file is too large to be a filaments file.'); return; }
+        let text = ''; try { text = await f.text(); } catch { say('That file could not be read.'); return; }
+        const plan = planImport(readLibrary(storage()), text);
+        if (!plan.ok) { say(plan.why === 'size' ? 'That file is too large to be a filaments file.' : 'That is not a filaments file. Download makes one.'); return; }
+        st.mineUp = { plan, replace: new Set(), file: f.name, token: st.pickToken }; st.mineMenu = null; redraw('.mineup .key');
+      });
+      input.click();
+    };
+    brands.appendChild(el('div.bhead.minehead', {}, [
+      el('span', {}, ['My filaments', mineAll.length ? el('i', { text: ` · ${mineAll.length}` }) : null].filter(Boolean)),
+      el('span.minefile', {}, [
+        el('button.key.sm.minedl', { type: 'button', disabled: !lib.items.length, title: lib.items.length ? `Download your ${n(lib.items.length, 'filament')} as a file, to keep or move to another browser` : 'Nothing to download yet', 'aria-label': 'Download my filaments', onclick: () => download('.minedl') }, [icon('download-simple', { size: 14 })]),
+        el('button.key.sm.mineul', { type: 'button', title: 'Upload a filaments file you downloaded here', 'aria-label': 'Upload my filaments', onclick: upload }, [icon('upload-simple', { size: 14 })]),
+      ]),
+    ]));
     brands.appendChild(el('div.swatches.mineline', {}, [
       el('button.sw.addown', { type: 'button', title: 'Add your own filament', 'aria-label': 'Add your own filament', onclick: () => openForm({ tpu, onPick, own }) }, [icon('plus', { size: 14 })]),
       ...mine.map((it) => {
@@ -1190,6 +1217,40 @@ export function mountColors(stage, ctx) {
       }),
     ]));
     if (!lib.items.length) brands.appendChild(el('p.note.minehint', { text: 'Don’t see your filament? Add your own.' }));
+    /* THE UPLOAD, BEFORE IT IS WRITTEN: one summary of what the file would do, a choice for each filament that differs from
+       one of the same name here, and a button that says what will happen. Cancel changes nothing. */
+    if (st.mineUp) {
+      const up = st.mineUp, out = importOutcome(lib.items, up.plan, up.replace);
+      const parts = [up.plan.fresh.length ? `${up.plan.fresh.length} new` : null, up.plan.same ? `${up.plan.same} already here` : null, up.plan.differs.length ? `${up.plan.differs.length} ${up.plan.differs.length === 1 ? 'differs' : 'differ'}` : null].filter(Boolean);
+      const total = out.added + out.replaced + out.left;
+      const does = !total ? null : out.left ? `Add ${out.added} of ${out.added + out.left}${out.replaced ? `, replace ${out.replaced}` : ''}` : out.replaced ? (out.added ? `Add ${out.added}, replace ${out.replaced}` : `Replace ${out.replaced}`) : `Add ${n(out.added, 'filament')}`;
+      const done = () => { st.mineUp = null; };
+      brands.appendChild(el('div.mineup', { role: 'group', 'aria-label': 'Upload my filaments' }, [
+        el('b', { text: parts.length ? parts.join(' · ') : 'No filaments in that file.' }),
+        ...up.plan.differs.map((f) => { const on = up.replace.has(f.name.toLowerCase()); const set = (v) => { up.replace[v ? 'add' : 'delete'](f.name.toLowerCase()); redraw(`.mineup [data-name="${CSS.escape(f.name)}"] [aria-pressed="true"]`); };
+          return el('div.updiff', { 'data-name': f.name }, [
+            el('span.upname', {}, [el('i.sw' + finishClass({ name: f.name, custom: toEntry(f).custom }), { style: swatchStyle({ name: f.name, custom: toEntry(f).custom }, f.hex), 'aria-hidden': 'true' }), f.name]),
+            el('span.track.seg2', { role: 'group', 'aria-label': `${f.name} is here already, and differs` }, [
+              el('button.seg.sm' + (on ? '' : '.on'), { type: 'button', text: 'Keep both', 'aria-pressed': String(!on), title: 'Keep yours and add the file’s as a second one, numbered (2)', onclick: () => set(false) }),
+              el('button.seg.sm' + (on ? '.on' : ''), { type: 'button', text: 'Replace', 'aria-pressed': String(on), title: 'Yours takes the file’s color, material and finish', onclick: () => set(true) }),
+            ]),
+          ]); }),
+        out.left ? el('p.note', { text: `My filaments holds ${MY_MAX}. ${out.left} of these will not fit.` }) : null,
+        up.plan.catalog.length ? el('p.note', { text: `${up.plan.catalog.length === 1 ? '1 is' : `${up.plan.catalog.length} are`} in the built-in list already and ${up.plan.catalog.length === 1 ? 'is' : 'are'} left out: ${up.plan.catalog.slice(0, 4).join(', ')}${up.plan.catalog.length > 4 ? '…' : ''}.` }) : null,
+        up.plan.skipped ? el('p.note', { text: `${up.plan.skipped} could not be read and ${up.plan.skipped === 1 ? 'is' : 'are'} left out.` }) : null,
+        el('div.upacts', {}, [
+          does ? el('button.key.sm.primary', { type: 'button', text: does, onclick: () => { const r = applyImport(storage(), up.plan, [...up.replace]); done(); if (!r.ok) say(myWhy(r.why)); else stage.track('colors:custom:upload'); redraw(r.ok ? '.mineundo button' : '.mineul'); } }) : null,
+          el('button.key.sm', { type: 'button', text: does ? 'Cancel' : 'Close', onclick: () => { done(); redraw('.mineul'); } }),
+        ].filter(Boolean)),
+      ].filter(Boolean)));
+    }
+    /* THE REMINDER: while the list has changes no file holds. Never a pop-up, never on a timer; Download or Dismiss puts it
+       away until the next change. Nothing here claims a backup exists. */
+    if (needsBackup(lib) && !st.mineUp) brands.appendChild(el('p.note.minebackup', {}, [
+      'Saved in this browser only. Download your filaments so a cleared browser doesn’t lose them. A saved build file keeps only the filaments that build uses. ',
+      el('button.link', { type: 'button', text: 'Download', onclick: () => download('.minedl') }), ' ',
+      el('button.link.quiet', { type: 'button', text: 'Dismiss', title: 'Hide this until My filaments changes again', onclick: () => { dismissReminder(storage()); redraw('.addown'); } }),
+    ]));
     const menuOf = st.mineMenu ? mine.find((it) => it.id === st.mineMenu) : null;
     if (menuOf) {
       brands.appendChild(el('div.minemenu', { role: 'group', 'aria-label': menuOf.name }, [

@@ -11750,6 +11750,78 @@ test('Colors on the phone: the form for a filament of your own fits the sheet, n
   await ctx.close();
 });
 
+/* MY FILAMENTS, KEPT SAFE (2026-12-08; Joey: "remind them that we recommend they save their filament library"). While the list
+   has changes no file holds, one line says so, with Download and Dismiss; either puts it away until the next change. Download
+   writes the whole list as a file. Upload reads one back: nothing is written until the visitor has seen the summary and
+   pressed its button, a filament that differs is kept beside or replaced by choice, and the line after it offers Undo. */
+test('Colors: My filaments - the backup reminder, Download, and an Upload that shows what it will do before it writes', async () => {
+  const START = { v: 1, rev: 3, exportedRev: 0, dismissedRev: 0, items: [
+    { id: 'aaaaaaaa01', name: 'Galaxy Night', hex: '#1b1d2a', material: 'PETG', sheen: 'none', flake: 'gold', t: 2 },
+    { id: 'aaaaaaaa02', name: 'eSun Blue', hex: '#2e8fdc', material: 'PLA', sheen: 'none', t: 1 }] };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  await ctx.addInitScript((v) => { if (!localStorage.getItem('gen2-my-filaments')) localStorage.setItem('gen2-my-filaments', v); }, JSON.stringify(START));
+  const { page, errors } = await open('colors', { context: ctx, query: '&brands=default' });
+  const lib = () => page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')));
+  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await page.waitForSelector('#ws-picker .minebackup', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-picker .minebackup').textContent(), 'Saved in this browser only. Download your filaments so a cleared browser doesn’t lose them. A saved build file keeps only the filaments that build uses. Download Dismiss');
+  // Dismiss hides it and claims no backup; the next change brings it back
+  await page.locator('#ws-picker .minebackup .link.quiet').click();
+  assert.equal(await page.locator('#ws-picker .minebackup').count(), 0);
+  assert.deepEqual((({ rev, exportedRev, dismissedRev }) => ({ rev, exportedRev, dismissedRev }))(await lib()), { rev: 3, exportedRev: 0, dismissedRev: 3 });
+  await page.locator('#ws-picker .minemore').first().click({ force: true });
+  await page.locator('#ws-picker .minemenu .key', { hasText: 'Duplicate' }).click();
+  await page.waitForSelector('#ws-picker .minebackup', { timeout: 15_000 });
+  // Download: the file holds the three filaments and nothing else, and the line goes away
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#ws-picker .minedl').click()]);
+  assert.equal(dl.suggestedFilename(), 'modulith-filaments.json');
+  const { readFileSync } = await import('node:fs');
+  const file = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+  assert.deepEqual(file, { modulith: 'filaments', v: 1, items: [
+    { name: 'Galaxy Night (2)', hex: '#1b1d2a', material: 'PETG', sheen: 'none', flake: 'gold' },
+    { name: 'Galaxy Night', hex: '#1b1d2a', material: 'PETG', sheen: 'none', flake: 'gold' },
+    { name: 'eSun Blue', hex: '#2e8fdc', material: 'PLA', sheen: 'none' }] });
+  assert.equal(await page.locator('#ws-picker .minebackup').count(), 0);
+  assert.equal((await lib()).exportedRev, (await lib()).rev);
+  // a file that is not one is refused in words, and nothing changes
+  const give = async (name, text) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#ws-picker .mineul').click()]); await fc.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text, 'utf8') }); };
+  const before = JSON.stringify(await lib());
+  await give('colors.json', JSON.stringify({ gen2Colors: 1, colors: {} }));
+  await page.waitForFunction(() => /not a filaments file/.test((document.querySelector('#ws-toast') || {}).textContent || ''), null, { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-picker .mineup').count(), 0);
+  assert.equal(JSON.stringify(await lib()), before);
+  // an Upload: one new, one already here, one that differs, one built-in name, one unreadable
+  await give('mine.json', JSON.stringify({ modulith: 'filaments', v: 1, items: [
+    { name: 'Sunlu Silk Copper', hex: '#b8733a', material: 'PLA', sheen: 'silk' },
+    { name: 'eSun Blue', hex: '#2e8fdc', material: 'PLA', sheen: 'none' },
+    { name: 'Galaxy Night', hex: '#000011', material: 'PETG', sheen: 'none', flake: 'silver' },
+    { name: 'Elegoo PLA Black', hex: '#111111' }, { name: 'broken', hex: 'red' }] }));
+  await page.waitForSelector('#ws-picker .mineup', { timeout: 15_000 });
+  const summary = () => page.evaluate(() => { const u = document.querySelector('#ws-picker .mineup'); return { head: u.querySelector('b').textContent, notes: [...u.querySelectorAll('.note')].map((p) => p.textContent), diff: [...u.querySelectorAll('.updiff')].map((d) => [d.querySelector('.upname').textContent, d.querySelector('[aria-pressed="true"]').textContent]), acts: [...u.querySelectorAll('.upacts .key')].map((b) => b.textContent) }; });
+  assert.deepEqual(await summary(), { head: '1 new · 1 already here · 1 differs', notes: ['1 is in the built-in list already and is left out: Elegoo PLA Black.', '1 could not be read and is left out.'], diff: [['Galaxy Night', 'Keep both']], acts: ['Add 2 filaments', 'Cancel'] });
+  assert.equal(JSON.stringify(await lib()), before, 'the summary writes nothing');
+  // the choice changes what the button says
+  await page.locator('#ws-picker .updiff .seg', { hasText: 'Replace' }).click();
+  assert.deepEqual((await summary()).acts, ['Add 1, replace 1', 'Cancel']);
+  // Cancel changes nothing
+  await page.locator('#ws-picker .upacts .key', { hasText: 'Cancel' }).click();
+  assert.equal(await page.locator('#ws-picker .mineup').count(), 0);
+  assert.equal(JSON.stringify(await lib()), before);
+  // again, and through: replaced in place, the new one first, and a line with Undo
+  await give('mine.json', JSON.stringify({ modulith: 'filaments', v: 1, items: [{ name: 'Sunlu Silk Copper', hex: '#b8733a', material: 'PLA', sheen: 'silk' }, { name: 'Galaxy Night', hex: '#000011', material: 'PETG', sheen: 'none', flake: 'silver' }] }));
+  await page.waitForSelector('#ws-picker .mineup', { timeout: 15_000 });
+  await page.locator('#ws-picker .updiff .seg', { hasText: 'Replace' }).click();
+  await page.locator('#ws-picker .upacts .key.primary').click();
+  await page.waitForSelector('#ws-picker .mineundo', { timeout: 15_000 });
+  assert.deepEqual((await lib()).items.map((i) => [i.id === 'aaaaaaaa01' ? 'same id' : '', i.name, i.hex, i.flake || '']), [['', 'Sunlu Silk Copper', '#b8733a', ''], ['', 'Galaxy Night (2)', '#1b1d2a', 'gold'], ['same id', 'Galaxy Night', '#000011', 'silver'], ['', 'eSun Blue', '#2e8fdc', '']]);
+  assert.equal(await page.locator('#ws-picker .mineundo').textContent(), 'Added 1, replaced 1. Undo');
+  assert.equal(await page.locator('#ws-picker .minebackup').count(), 1, 'an Upload is not a backup of what the list holds now');
+  await page.locator('#ws-picker .mineundo .link').click();
+  assert.deepEqual((await lib()).items.map((i) => [i.name, i.hex]), [['Galaxy Night (2)', '#1b1d2a'], ['Galaxy Night', '#1b1d2a'], ['eSun Blue', '#2e8fdc']], 'Undo puts the replaced filament back');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

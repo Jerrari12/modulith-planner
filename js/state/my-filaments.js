@@ -166,12 +166,14 @@ export function undoLast(storage) {
 /* THE BACKUP REMINDER. A browser never tells a page whether a download was kept, so nothing here claims a backup exists:
    after Download the line goes away until the next change, and Dismiss hides it until the next change too. */
 export const needsBackup = (lib) => lib.items.length > 0 && lib.rev > lib.exportedRev && lib.rev > lib.dismissedRev;
-const stamp = (storage, field) => {
+const stamp = (storage, field, rev = null) => {
   const lib = readLibrary(storage);
-  const out = { ...lib, [field]: lib.rev };
+  const out = { ...lib, [field]: Number.isInteger(rev) ? Math.min(rev, lib.rev) : lib.rev };
   return write(storage, out) ? { ok: true, lib: cleanLibrary(out) } : { ok: false, why: 'storage', lib };
 };
-export const markExported = (storage) => stamp(storage, 'exportedRev');
+/* `rev`: the count of the list the file was made from, so a change another tab made after the file was written is not
+   marked as saved (Terra 01a2562f) */
+export const markExported = (storage, rev = null) => stamp(storage, 'exportedRev', rev);
 export const dismissReminder = (storage) => stamp(storage, 'dismissedRev');
 
 /** The palette entry a list item makes: { name, hex, custom }, with no link (a filament of the visitor's own has none). */
@@ -187,4 +189,60 @@ export function fromEntry(entry) {
 export function holds(lib, entry) {
   const f = fromEntry(entry);
   return !!f && lib.items.some((it) => nameKey(it.name) === nameKey(f.name) && it.hex === f.hex && it.material === f.material && it.sheen === f.sheen && (it.flake || '') === (f.flake || ''));
+}
+
+/* THE FILE (Joey, 2026-12-07: "remind them that we recommend they save their filament library ... to their local computer").
+   Download writes { modulith: 'filaments', v: 1, items: [{ name, hex, material, sheen, flake? }] }: no ids, no dates.
+   Upload reads one back in two steps, so nothing is written until the visitor has seen what will happen:
+   - planImport(lib, text) reads the text (at most FILE_MAX, plain objects only, every item through cleanFields) and sorts
+     its filaments: `fresh` (no filament of that name here), `same` (here already, alike in every field), `differs` (the
+     name is here with another color, material or finish), `catalog` (a built-in name: skipped and named), `skipped` (unreadable);
+   - importOutcome(items, plan, replace) is what the list would hold: a fresh one is added, a differing one REPLACES the
+     item of its name when its name is in `replace`, else it is kept beside it as "name (2)"; what does not fit MY_MAX is
+     counted in `left`, never dropped unsaid;
+   - applyImport(storage, plan, replace) re-reads, applies that to what is there now and writes once, keeping the step back. */
+export const FILE_MAX = 256 * 1024;
+export const FILE_NAME = 'modulith-filaments.json';
+const sameFields = (a, b) => a.hex === b.hex && a.material === b.material && a.sheen === b.sheen && (a.flake || '') === (b.flake || '');
+export function exportFile(lib) {
+  return { modulith: 'filaments', v: 1, items: lib.items.map((it) => ({ name: it.name, hex: it.hex, material: it.material, sheen: it.sheen, ...(it.flake ? { flake: it.flake } : {}) })) };
+}
+export function planImport(lib, text) {
+  if (typeof text !== 'string' || text.length > FILE_MAX) return { ok: false, why: 'size' };
+  let raw; try { raw = JSON.parse(text); } catch { return { ok: false, why: 'parse' }; }
+  if (!plain(raw) || raw.modulith !== 'filaments' || raw.v !== 1 || !Array.isArray(raw.items)) return { ok: false, why: 'format' };
+  const plan = { ok: true, fresh: [], differs: [], same: 0, skipped: 0, catalog: [] }, seen = new Set();
+  for (const r of raw.items) {
+    if (plain(r) && own(r, 'name') && typeof r.name === 'string' && r.name.trim() && r.name.length <= MY_NAME_MAX && isCatalogLabel(r.name)) { plan.catalog.push(r.name.trim()); continue; }
+    const f = cleanFields(r);
+    if (!f || seen.has(nameKey(f.name))) { plan.skipped++; continue; }   // a second filament of one name in the file: the first is the file's
+    seen.add(nameKey(f.name));
+    const here = lib.items.find((it) => nameKey(it.name) === nameKey(f.name));
+    if (!here) plan.fresh.push(f); else if (sameFields(here, f)) plan.same++; else plan.differs.push(f);
+  }
+  return plan;
+}
+export function importOutcome(items, plan, replace = [], now = 0) {
+  const out = items.map((it) => ({ ...it })), swap = new Set([...replace].map(nameKey)), front = [];
+  let added = 0, replaced = 0, left = 0;
+  const total = () => out.length + front.length;
+  for (const f of [...plan.fresh, ...plan.differs]) {
+    const i = out.findIndex((it) => nameKey(it.name) === nameKey(f.name));
+    if (i >= 0 && sameFields(out[i], f)) continue;   // it arrived in another tab meanwhile
+    if (i >= 0 && swap.has(nameKey(f.name))) { out[i] = { ...out[i], ...f, flake: f.flake, t: now }; if (!f.flake) delete out[i].flake; replaced++; continue; }
+    if (total() >= MY_MAX) { left++; continue; }
+    const name = i >= 0 ? freeName(f.name, [...out, ...front].map((it) => it.name), true) : f.name;
+    front.push({ id: newId(), ...f, name, t: now }); added++;
+  }
+  return { items: [...front, ...out], added, replaced, left };
+}
+export function applyImport(storage, plan, replace = [], now = Date.now()) {
+  let res = null;
+  const lib = readLibrary(storage);
+  const probe = importOutcome(lib.items, plan, replace, now);
+  if (!probe.added && !probe.replaced) return { ok: false, why: 'nothing', lib, added: 0, replaced: 0, left: probe.left };
+  // the line under the list says what WAS written: the counts are the re-read's, not the probe's (Terra 01a2562f)
+  const last = { kind: 'upload', name: '', added: probe.added, replaced: probe.replaced };
+  const r = change(storage, (items) => { res = importOutcome(items, plan, replace, now); last.added = res.added; last.replaced = res.replaced; return res.items; }, last);
+  return r.ok ? { ...r, added: res.added, replaced: res.replaced, left: res.left } : { ...r, added: 0, replaced: 0, left: 0 };
 }

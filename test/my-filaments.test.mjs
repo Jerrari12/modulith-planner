@@ -156,3 +156,101 @@ test('toEntry makes the palette entry every cleaner keeps whole; fromEntry and h
   assert.equal(holds(readLibrary(s), { ...e, hex: '#000000' }), false, 'the same name in another color is another filament');
   assert.equal(holds(readLibrary(s), { ...e, custom: { ...e.custom, flake: 'silver' } }), false);
 });
+
+/* ---- the file: Download and Upload ---- */
+import { exportFile, planImport, importOutcome, applyImport, FILE_MAX } from '../js/state/my-filaments.js';
+
+test('the file holds the filaments and nothing else, and reading it back into the same list changes nothing', () => {
+  const s = mem(); addItem(s, BLUE); addItem(s, NIGHT);
+  const file = exportFile(readLibrary(s));
+  assert.deepEqual(file, { modulith: 'filaments', v: 1, items: [NIGHT, { ...BLUE, hex: '#2e8fdc' }] });
+  const plan = planImport(readLibrary(s), JSON.stringify(file));
+  assert.deepEqual({ fresh: plan.fresh.length, differs: plan.differs.length, same: plan.same, skipped: plan.skipped }, { fresh: 0, differs: 0, same: 2, skipped: 0 });
+  const before = s.raw();
+  assert.equal(applyImport(s, plan).why, 'nothing');
+  assert.deepEqual(s.raw(), before, 'nothing to add is no write at all');
+});
+
+test('a hostile or broken file is refused with a reason, and a bad item is skipped and counted', () => {
+  const lib = readLibrary(mem());
+  assert.equal(planImport(lib, 'x'.repeat(FILE_MAX + 1)).why, 'size');
+  assert.equal(planImport(lib, '{').why, 'parse');
+  for (const bad of ['null', '[]', '{"modulith":"filaments","v":2,"items":[]}', '{"modulith":"colors","v":1,"items":[]}', '{"modulith":"filaments","v":1,"items":{}}', '{"gen2Colors":1}']) assert.equal(planImport(lib, bad).why, 'format', bad);
+  const plan = planImport(lib, JSON.stringify({ modulith: 'filaments', v: 1, items: [BLUE, { name: 'bad hex', hex: 'red' }, { name: 'x'.repeat(81), hex: '#000000' }, 7, null, { ...BLUE, hex: '#000000' }, { name: 'Elegoo PLA Black', hex: '#111111' }] }).replace('"name":"bad hex"', '"__proto__":{"sheen":"silk"},"name":"bad hex"'));
+  assert.deepEqual(plan.fresh.map((f) => f.name), ['eSun Blue']);
+  assert.equal(plan.skipped, 5, 'a bad hex, an over-long name, a number, a null, and a second filament of one name');
+  assert.deepEqual(plan.catalog, ['Elegoo PLA Black']);
+});
+
+test('upload: a new one is added, one that differs is replaced or kept beside as "(2)" by choice, and Undo puts the list back', () => {
+  const s = mem(); addItem(s, BLUE, 1); addItem(s, NIGHT, 2);
+  const blueId = readLibrary(s).items.find((i) => i.name === 'eSun Blue').id;
+  const file = JSON.stringify({ modulith: 'filaments', v: 1, items: [COPPER, { ...NIGHT, hex: '#000011', flake: 'silver' }, { ...BLUE, hex: '#2e8fdc' }, { name: ' ESUN blue ', hex: '#ff0000' }] });
+  const plan = planImport(readLibrary(s), file);
+  assert.deepEqual({ fresh: plan.fresh.map((f) => f.name), differs: plan.differs.map((f) => f.name), same: plan.same, skipped: plan.skipped }, { fresh: ['Sunlu Silk Copper'], differs: ['Galaxy Night'], same: 1, skipped: 1 });
+  // what each choice would do, before anything is written
+  assert.deepEqual((({ added, replaced, left }) => ({ added, replaced, left }))(importOutcome(readLibrary(s).items, plan, [])), { added: 2, replaced: 0, left: 0 });
+  assert.deepEqual((({ added, replaced, left }) => ({ added, replaced, left }))(importOutcome(readLibrary(s).items, plan, ['galaxy night'])), { added: 1, replaced: 1, left: 0 });
+  assert.equal(readLibrary(s).items.length, 2, 'a plan writes nothing');
+  // keep both
+  const kept = applyImport(s, plan, [], 9);
+  assert.deepEqual([kept.ok, kept.added, kept.replaced], [true, 2, 0]);
+  assert.deepEqual(readLibrary(s).items.map((i) => [i.name, i.hex]), [['Sunlu Silk Copper', '#b8733a'], ['Galaxy Night (2)', '#000011'], ['Galaxy Night', '#1b1d2a'], ['eSun Blue', '#2e8fdc']]);
+  assert.deepEqual(readLibrary(s).last, { kind: 'upload', name: '', added: 2, replaced: 0 });
+  assert.equal(needsBackup(readLibrary(s)), true, 'an Upload is not a backup of what the list now holds');
+  undoLast(s);
+  assert.deepEqual(readLibrary(s).items.map((i) => i.name), ['Galaxy Night', 'eSun Blue']);
+  // replace: the item keeps its id and its place, and takes every field (the flake too)
+  const nightId = readLibrary(s).items[0].id;
+  const rep = applyImport(s, plan, ['Galaxy Night'], 9);
+  assert.deepEqual([rep.added, rep.replaced], [1, 1]);
+  assert.deepEqual(readLibrary(s).items.map(({ t, ...i }) => i), [{ id: readLibrary(s).items[0].id, ...COPPER }, { id: nightId, ...NIGHT, hex: '#000011', flake: 'silver' }, { id: blueId, ...BLUE, hex: '#2e8fdc' }]);
+  // replacing a glitter filament with one that has none drops the flake
+  const plain2 = planImport(readLibrary(s), JSON.stringify({ modulith: 'filaments', v: 1, items: [{ name: 'Galaxy Night', hex: '#000011', material: 'PETG', sheen: 'none' }] }));
+  applyImport(s, plain2, ['Galaxy Night']);
+  assert.equal('flake' in readLibrary(s).items.find((i) => i.name === 'Galaxy Night'), false);
+});
+
+test('upload past 50: what fits is added, the rest is counted, and nothing already here is pushed out', () => {
+  const s = mem();
+  for (let i = 0; i < MY_MAX - 2; i++) addItem(s, { name: 'F' + i, hex: '#000000' });
+  const plan = planImport(readLibrary(s), JSON.stringify({ modulith: 'filaments', v: 1, items: [0, 1, 2, 3, 4].map((i) => ({ name: 'N' + i, hex: '#111111' })) }));
+  const r = applyImport(s, plan);
+  assert.deepEqual([r.added, r.left], [2, 3]);
+  const names = readLibrary(s).items.map((i) => i.name);
+  assert.equal(names.length, MY_MAX);
+  assert.deepEqual(names.slice(0, 2), ['N0', 'N1']);
+  assert.ok(names.includes('F0') && names.includes('F' + (MY_MAX - 3)));
+});
+
+test('upload re-reads: a filament another tab added after the plan was made is not added twice', () => {
+  const s = mem(); addItem(s, BLUE);
+  const plan = planImport(readLibrary(s), JSON.stringify({ modulith: 'filaments', v: 1, items: [COPPER] }));
+  addItem(s, COPPER);   // the other tab
+  assert.equal(applyImport(s, plan).why, 'nothing');
+  assert.deepEqual(readLibrary(s).items.map((i) => i.name), ['Sunlu Silk Copper', 'eSun Blue']);
+});
+
+test('Download marks the list the file was made from: a change made after it is still unsaved', () => {
+  const s = mem(); addItem(s, BLUE);
+  const made = readLibrary(s).rev;        // the file is written from this list
+  addItem(s, COPPER);                     // another tab, before the mark
+  markExported(s, made);
+  assert.equal(readLibrary(s).exportedRev, made);
+  assert.equal(needsBackup(readLibrary(s)), true);
+  markExported(s, 999);
+  assert.equal(readLibrary(s).exportedRev, readLibrary(s).rev, 'never ahead of the list');
+});
+
+test('the Upload line counts what was written, when the list changed between the summary and the button', () => {
+  const s = mem();
+  for (let i = 0; i < MY_MAX - 2; i++) addItem(s, { name: 'F' + i, hex: '#000000' });
+  const plan = planImport(readLibrary(s), JSON.stringify({ modulith: 'filaments', v: 1, items: [{ name: 'N0', hex: '#111111' }, { name: 'N1', hex: '#111111' }] }));
+  assert.equal(importOutcome(readLibrary(s).items, plan).added, 2, 'the summary promised two');
+  // another tab takes one of the two free places just before the write: storage that changes between the two reads
+  let reads = 0;
+  const racy = { getItem: (k) => { if (++reads === 2) addItem(s, { name: 'Other tab', hex: '#222222' }); return s.getItem(k); }, setItem: s.setItem };
+  const r = applyImport(racy, plan);
+  assert.deepEqual([r.added, r.left], [1, 1]);
+  assert.deepEqual(readLibrary(s).last, { kind: 'upload', name: '', added: 1, replaced: 0 });
+});

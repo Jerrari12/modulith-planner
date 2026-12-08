@@ -1957,6 +1957,23 @@ body.pd-dragging { cursor: grabbing; user-select: none; -webkit-user-select: non
 #ws-picker .minemore:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
 @media (hover: none) { #ws-picker .minemore { opacity: 1; } }   /* no hover to reveal it: a touch screen shows it (a long press opens the menu too) */
 #ws-picker .minehint { margin: 0; }
+#ws-picker .bhead.minehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#ws-picker .minefile { display: inline-flex; gap: 8px; }
+#ws-picker .minefile .key { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+#ws-picker .minefile .key:disabled { opacity: .4; cursor: default; }
+#ws-picker .minebackup { margin: 0; }
+#ws-picker .minebackup .link, #ws-picker .mineup .link { padding: 0; border: none; background: transparent; color: var(--orange); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+#ws-picker .minebackup .link.quiet { color: var(--ink-3); margin-left: 8px; }
+#ws-picker .minebackup .link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 3px; }
+#ws-picker .mineup { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--hair); }
+#ws-picker .mineup b { font-size: 12px; }
+#ws-picker .mineup .note { margin: 0; }
+#ws-picker .mineup .updiff { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#ws-picker .mineup .upname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ws-picker .mineup .upname .sw { width: 14px; height: 14px; flex: none; border-radius: 4px; cursor: default; }
+#ws-picker .mineup .track { flex: none; }
+#ws-picker .mineup .upacts { display: flex; flex-wrap: wrap; gap: 8px; }
+#ws-picker .mineup .key.primary { border-color: var(--orange); background: var(--orange); color: #111; font-weight: 700; }
 #ws-picker .minemenu { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px; border-radius: 10px; border: 1px solid var(--hair); }
 #ws-picker .minemenu b { flex: 1 1 100%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ws-picker .minemenu .key { display: inline-flex; align-items: center; gap: 6px; }
