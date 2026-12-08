@@ -155,14 +155,18 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
      few shades off the pane, a rim light from behind picks out silhouettes, and a part whose colour is within reach of the
      pane's own takes a faint outline of its creases (one EdgesGeometry per shared geometry, cached) */
   const edgeCache = new Map();
-  function outlineIfLost(obj, dark) {
+  /* `quiet`: a part standing in a section bay, on a floor already lighter than it (Joey, of the big plans: "the outlined
+     effect on the black parts is making it kind of hard to see them"): the bay's floor carries the silhouette, so only its
+     sharpest creases, faintly */
+  function outlineIfLost(obj, dark, quiet = false) {
     obj.traverse((m) => {
       if (!m.isMesh || !m.material || Array.isArray(m.material) || !m.material.color) return;
       const L = lum(m.material.color);
       if (dark ? L > 0.06 : L < 0.7) return;
-      let eg = edgeCache.get(m.geometry.uuid);
-      if (!eg) { eg = new THREE.EdgesGeometry(m.geometry, 38); edgeCache.set(m.geometry.uuid, eg); }
-      const line = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: dark ? 0xa1a1aa : 0x55565c, transparent: true, opacity: dark ? 0.5 : 0.45 }));
+      const angle = quiet ? 60 : 38, key = `${m.geometry.uuid}|${angle}`;
+      let eg = edgeCache.get(key);
+      if (!eg) { eg = new THREE.EdgesGeometry(m.geometry, angle); edgeCache.set(key, eg); }
+      const line = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: dark ? 0xa1a1aa : 0x55565c, transparent: true, opacity: quiet ? 0.14 : dark ? 0.5 : 0.45 }));
       line.raycast = () => {}; owned.push(line.material);
       m.add(line);
     });
@@ -215,8 +219,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       m.traverse((c) => { c.userData.partOf = pl.part; });
       world.add(m);
       const box = new THREE.Box3().setFromObject(m);
-      parts.push({ obj: m, part: pl.part, box, cz: pl.cz, display: m.userData.display || 1, real: m.userData.real || null });
-      if (mine.dark != null) outlineIfLost(m, mine.dark);
+      parts.push({ obj: m, part: pl.part, box, cz: pl.cz, row: pl.row, display: m.userData.display || 1, real: m.userData.real || null });
+      if (mine.dark != null) outlineIfLost(m, mine.dark, pl.row != null);
     }
     // the bands and hairlines on the floor
     let lift = LIFT;
@@ -238,7 +242,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       owned.push(m.geometry); world.add(m); lift += 0.06;
     }
     // a big group's SECTION BAYS (flow-layout.js busOf): a region a shade off the mat under each; a click on it frames it
-    const bayMat = material(mine.dark ? '#37383e' : '#e3e1ea', { roughness: 0.95 });
+    // in dark mode the bay floor is a clear step lighter than the mat, so dark parts read as shapes against it
+    const bayMat = material(mine.dark ? '#4a4b53' : '#dedce6', { roughness: 0.95 });
     (plan.bays || []).forEach((bay, bi) => {
       const m = floorMesh([[bay.x0, bay.z0], [bay.x1, bay.z0], [bay.x1, bay.z1], [bay.x0, bay.z1]], bayMat, 0.4);
       m.userData.bay = bi; owned.push(m.geometry); world.add(m);
@@ -457,7 +462,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const fp = flow.parts[p.part], floored = fp.grams * plan.scale < plan.minW;
       const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
       const have = input.done ? input.done[p.part] : 0, all = input.done && have >= fp.qty;
-      const el = pill([all ? `✓ ×${fp.qty}` : have ? `${have}/${fp.qty}` : `×${fp.qty}`, ...(sub ? [sub] : [])], (all ? 'done ' : '') + 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
+      const q = all ? `✓ ×${fp.qty}` : have ? `${have}/${fp.qty}` : `×${fp.qty}`;
+      // a part in a row has one line, "×1 · 67 g", to fit the gap in front of it
+      const el = pill(p.row != null ? [sub ? `${q} · ${sub}` : q] : [q, ...(sub ? [sub] : [])], (all ? 'done ' : '') + 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
       el.dataset.part = String(p.part);
       // a keyboard way in to every part (design review #5): Enter or Space opens its card
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
@@ -467,12 +474,20 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // a tag whose part is off the pane, or in a bay seen from afar, stays off (the picked part's always tries)
       if (!mine && ((bi != null && !detail.has(bi)) || anchor.x < -40 || anchor.x > W + 40 || anchor.y < -40 || anchor.y > H + 40)) { off(); continue; }
       const spots = [];
-      for (let k = 0; k < 9; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 24 + k * 90, 0, p.cz)); spots.push([s.x, s.y, 'left']); }
-      // a small part in a crowd: a lane just below or above its slide (the second lane of the sketches)
-      for (let k = 0; k < 6; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 60 + k * 90, 0, p.cz)); spots.push([s.x, s.y + 24, 'left'], [s.x, s.y - 24, 'left']); }
-      // and, in a tight cluster, the other side of the part and the floor below it
-      const lft = toScreen(new THREE.Vector3(p.box.min.x - 20, 0, p.cz));
-      for (let k = 0; k < 6; k++) spots.push([lft.x - k * 30, lft.y + k * 22, 'right'], [anchor.x + k * 26, anchor.y + 30 + k * 26, 'left']);
+      /* a part in a row (a big group's bay): its tag just in front of it or right beside it, never slid far with a leader
+         across other parts (Joey: tags only "as long as they don't overlap or are too crowded"); else it waits for zoom */
+      if (p.row != null && !mine) {
+        // measured on the part's own box on screen (its height included), so the tag clears the part it names
+        const sb = screenBox(p.box), th = el.offsetHeight || 18;
+        spots.push([sb.x + sb.w / 2, sb.y + sb.h + th / 2 + 3], [sb.x + sb.w * 0.25, sb.y + sb.h + th / 2 + 3, 'left'], [sb.x + sb.w + 4, sb.y + sb.h - th / 2, 'left'], [sb.x + sb.w + 4, sb.y + sb.h * 0.55, 'left']);
+      } else {
+        for (let k = 0; k < 9; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 24 + k * 90, 0, p.cz)); spots.push([s.x, s.y, 'left']); }
+        // a small part in a crowd: a lane just below or above its slide (the second lane of the sketches)
+        for (let k = 0; k < 6; k++) { const s = toScreen(new THREE.Vector3(p.box.max.x + 60 + k * 90, 0, p.cz)); spots.push([s.x, s.y + 24, 'left'], [s.x, s.y - 24, 'left']); }
+        // and, in a tight cluster, the other side of the part and the floor below it
+        const lft = toScreen(new THREE.Vector3(p.box.min.x - 20, 0, p.cz));
+        for (let k = 0; k < 6; k++) spots.push([lft.x - k * 30, lft.y + k * 22, 'right'], [anchor.x + k * 26, anchor.y + 30 + k * 26, 'left']);
+      }
       if (!place(el, spots, anchor, !mine)) off();
     }
     if (was) {
