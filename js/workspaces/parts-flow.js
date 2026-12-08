@@ -1,4 +1,4 @@
-/* THE FILAMENT FLOW in the Parts tab (Joey, 2026-12-07; behind ?partsflow=1 until he has seen it). Checkpoint 1 of the plan in
+/* THE FILAMENT FLOW in the Parts tab (Joey, 2026-12-07; on for everyone 2026-12-08, off with ?partsflow=0). Checkpoint 1 of the plan in
  * D:\Claude - Output\parts-tab-ideas-2026-12-07\IDEAS.md: the Top-down view on real data. The 3D view of the finished build stays
  * one click away ("Assembly", Astra's acceptance condition: the built view and unit selection remain reachable).
  *

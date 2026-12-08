@@ -24,9 +24,9 @@ import { assetUrl } from '../config.js';
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
-/* the filament flow (Joey, 2026-12-07), behind ?partsflow=1 until he has seen it: its modules (parts-flow.js, flow-list.js,
-   rules/filament-flow.js) load with dynamic imports below, only with the flag, so without it nobody downloads them (the
-   merge review, Sol 01a256dd: parts.js is in app.js's static graph, so static imports cost every visitor ~26 KB gzip) */
+/* the filament flow (Joey, 2026-12-07; on for everyone 2026-12-08): its modules (parts-flow.js, flow-list.js,
+   rules/filament-flow.js) load with dynamic imports below when the Parts tab mounts, not at boot (the merge review, Sol
+   01a256dd: parts.js is in app.js's static graph, so static imports cost every visitor ~26 KB gzip up front) */
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;
@@ -305,10 +305,11 @@ export function mountParts(stage, ctx) {
   const buildId = ctx.kitId || stage.manifest?.id || build?.buildId || 'build';
   const PROGRESS_KEY = `gen2-parts-progress:${buildId}`;
   const st = { site: readStore(), tracking: false, progress: readProgress(), sel: null, wide: false };
-  let flowView = null;   // the filament flow, mounted below with ?partsflow=1
+  let flowView = null;   // the filament flow, mounted below (off with ?partsflow=0)
   /* THE FILAMENT FLOW's inputs, shared by the 3D pane (desktop) and the Flow list (phone): the list's own rows and palette, so
      its figures are the Filament lines' (js/rules/filament-flow.js) */
-  const FLOW_ON = new URLSearchParams(location.search).get('partsflow') === '1';
+  /* on for everyone since 2026-12-08 (Joey: "turn it on for everyone"); ?partsflow=0 turns it off, to compare or to pull it */
+  const FLOW_ON = new URLSearchParams(location.search).get('partsflow') !== '0';
   let FM = null, flowFailed = false;   // the flow's modules, once loaded (or that they did not load)
   const flowReady = FLOW_ON ? Promise.all([import('./parts-flow.js'), import('./flow-list.js'), import('../rules/filament-flow.js')])
     .then(([a, b, c]) => { FM = { ...a, ...b, ...c }; }) : null;
@@ -737,7 +738,7 @@ export function mountParts(stage, ctx) {
   const steps = stage.manifest?.steps?.length ?? 0;
   if (steps && stage.cur !== steps) stage.goTo(steps, { animate: false });
   stage.setDims(false);
-  /* THE FILAMENT FLOW (?partsflow=1, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
+  /* THE FILAMENT FLOW (off with ?partsflow=0, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
      Filament lines'. Not on a phone (the Flow list comes later); elsewhere it shows only where the space allows */
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,

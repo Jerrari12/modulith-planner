@@ -2045,7 +2045,7 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 #ws-labels .cform .cvals { grid-template-columns: 30px minmax(0, 2.6fr) repeat(3, minmax(0, 1fr)) 30px; gap: 4px; }
 #ws-labels .cform .cvals input { font-size: 11px; padding: 0 2px; }
 #ws-labels .cform .cprev, #ws-labels .cform .cdrop { width: 30px; height: 34px; }
-/* ---- the filament flow (Parts, ?partsflow=1, 2026-12-07; js/workspaces/parts-flow.js) ----
+/* ---- the filament flow (Parts, 2026-12-07, on for everyone 2026-12-08; js/workspaces/parts-flow.js) ----
    The pane is placed by its script in the space between the list, the toolbar and the dock. Pills follow the dimension
    labels (viewer.css .dim-label): an opaque panel, a hairline, radius 7, so no filament or band behind them can swallow the
    text. Bands carry a thin edge and hairlines a halo so a silver or a black filament stays visible on either theme. */
