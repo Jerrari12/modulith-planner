@@ -7,16 +7,42 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-let startCoach, coachSeen, firstRunOff, dom;
+/* a page small enough to write here: the deploy's unit job installs no packages (no jsdom), and the tips need only
+   elements with children, classes, a few attributes, listeners and a click */
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.parent = null; this.attrs = {}; this.style = {}; this.className = ''; this.hidden = false; this.text = ''; this.on = {}; this.rect = null; }
+  get id() { return this.attrs.id || ''; }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  get classList() { const el = this; return { add: (c) => { if (!el.className.split(' ').includes(c)) el.className = (el.className + ' ' + c).trim(); }, contains: (c) => el.className.split(' ').includes(c) }; }
+  get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); }
+  set textContent(v) { this.text = String(v); this.children = []; }
+  appendChild(c) { if (c.parent) c.remove(); c.parent = this; this.children.push(c); return c; }
+  append(...cs) { for (const c of cs) this.appendChild(c); }
+  replaceChildren(...cs) { for (const c of this.children) c.parent = null; this.children = []; this.text = ''; this.append(...cs); }
+  remove() { if (this.parent) { this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; } }
+  addEventListener(t, fn) { (this.on[t] = this.on[t] || []).push(fn); }
+  click() { for (const fn of this.on.click || []) fn({ currentTarget: this, target: this }); }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  matches(sel) { return sel.startsWith('#') ? this.id === sel.slice(1) : sel.startsWith('.') ? this.className.split(' ').includes(sel.slice(1)) : this.tagName === sel.toUpperCase(); }
+  querySelectorAll(sel) { const [first, ...rest] = sel.trim().split(/\s+/); let found = this.all().filter((n) => n.matches(first)); for (const part of rest) found = found.flatMap((n) => n.all().filter((m) => m.matches(part))); return found; }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  getBoundingClientRect() { return this.rect || { left: 0, top: 0, width: 0, height: 0 }; }
+  get offsetWidth() { return 0; } get offsetHeight() { return 0; }
+}
+const body = new El('body'), ws = new El('div'); ws.setAttribute('id', 'ws'); body.appendChild(ws);
+const store = new Map();
+const page = {
+  document: { createElement: (t) => new El(t), createTextNode: (t) => { const n = new El('#text'); n.text = t; return n; }, getElementById: (id) => body.all().find((n) => n.id === id) || null, querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s) },
+  localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, clear: () => store.clear() },
+  location: { search: '?ws=build' }, innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {},
+};
+let startCoach, coachSeen, firstRunOff;
 before(async () => {
-  const { JSDOM } = await import('jsdom');
-  dom = new JSDOM('<!doctype html><body><div id="ws"></div></body>', { url: 'https://planner.example/index.html?ws=build' });
-  for (const k of ['window', 'document', 'localStorage', 'location', 'innerWidth', 'innerHeight']) Object.defineProperty(globalThis, k, { configurable: true, get: () => dom.window[k] });
-  globalThis.addEventListener = dom.window.addEventListener.bind(dom.window);
-  globalThis.removeEventListener = dom.window.removeEventListener.bind(dom.window);
+  for (const [k, v] of Object.entries(page)) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
   ({ startCoach, coachSeen, firstRunOff } = await import('../js/ui/coach.js'));
 });
-beforeEach(() => { dom.window.localStorage.clear(); document.getElementById('ws').replaceChildren(); });
+beforeEach(() => { store.clear(); ws.replaceChildren(); });
 
 test('the first run stays away from a harness page unless it asks, and ?firstrun=off turns it off for anyone', () => {
   assert.equal(firstRunOff(''), false, 'a visitor');
