@@ -6645,5 +6645,33 @@
     "type": "Drawer",
     "label": "Classic Open Bin Drawer 270-4W-1H",
     "platePreview": true
+  },
+  "240-k-cup-insert-2w": {
+    "node": "KCupInsert_240-2W",
+    "collection": "240",
+    "type": "Insert",
+    "label": "K-cup Insert 240-2W",
+    "platePreview": false
+  },
+  "240-k-cup-insert-4w": {
+    "node": "KCupInsert_240-4W",
+    "collection": "240",
+    "type": "Insert",
+    "label": "K-cup Insert 240-4W",
+    "platePreview": false
+  },
+  "240-glass-top-cover-2w": {
+    "node": "GlassTopCover_240-2W",
+    "collection": "240",
+    "type": "CoverGlass",
+    "label": "Glass Top Cover 240-2W",
+    "platePreview": false
+  },
+  "240-glass-top-cover-4w": {
+    "node": "GlassTopCover_240-4W",
+    "collection": "240",
+    "type": "CoverGlass",
+    "label": "Glass Top Cover 240-4W",
+    "platePreview": false
   }
 }

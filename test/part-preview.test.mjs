@@ -92,7 +92,8 @@ test('every production slug is accounted for — resolved or intentionally unsup
   // one-cabinet probe; the 6 hardware parts stay unsupported
   // 2026-11-24: +6 cabinet door hardware (717 → 723; 12 → 6), the two hinges, two latches and two knobs, out of the same probe
   // 2026-12-04: +22 Classic Open Bin Drawers (723 → 745), 1H, 1W-4W (the 59 1W-2W); GLBs in every collection pool
-  assert.equal(supported, 745, 'supported preview count');
+  // 2026-12-07: +4 Glass Top Coffee Station Kit parts (745 -> 749), the K-cup Inserts and Glass Top Covers, 3D only
+  assert.equal(supported, 749, 'supported preview count');
   assert.equal(unsupported, 6, 'intentionally-unsupported (59-3W/4W extenders + 2 no-GLB hardware + the chip + its title pieces)');
 });
 
@@ -453,13 +454,16 @@ test('plate view: confirmed print poses only, bare primary, fail-closed elsewher
   // The cabinet knobs joined them on 2026-11-24 (3D only): the knowledge pack has no print pose for them. The hinges
   // and latches joined them the same day and left on 2026-11-25, printed as their release STLs lay them out; the knobs
   // left on 2026-11-27, on their side as their release STLs lie (Joey).
+  // The Glass Top Coffee Station Kit's K-cup Inserts and Glass Top Covers joined them on 2026-12-07 (3D only): their
+  // release STLs slice as they lie (vault measurements.md), but no GLB-to-STL print pose is measured for them yet.
   const caps = [...resolved.values()].filter(r => !r.fail);
   assert.deepEqual(
     [...resolved].filter(([, r]) => !r.fail && !r.part.platePreview).map(([s]) => s).sort(),
-    ['blockbar-handle-a', 'blockbar-handle-c', 'blockbar-handle-d',
+    ['240-glass-top-cover-2w', '240-glass-top-cover-4w', '240-k-cup-insert-2w', '240-k-cup-insert-4w',
+     'blockbar-handle-a', 'blockbar-handle-c', 'blockbar-handle-d',
      'blockbar-handle-e', 'blockbar-handle-f',
      'crystal-handle-a', 'crystal-handle-b-wide'],
-    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles');
+    'the slugs with no confirmed print pose - the other BlockBar and Crystal handles, and the coffee kit parts');
   // full census: 94 cases + 94 classic + 94 decor + 60 Gridfinity decor + 90
   // faceplates + 4 hardware + 24 covers + 20 foot rails + 24 under-table rails
   // + 22 case extenders + 22 shelf inserts + 4 shelf lips + 18 back covers + 3

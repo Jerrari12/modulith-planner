@@ -3414,6 +3414,9 @@ function previewColors(L) {
     ShelfInsert: lc, ShelfLip: '#313d4f',
     // SideCover is collection-scoped too (`SideCover_<L>-<h>H`) and its poster wears the collection hue (2026-10-29)
     SideCover: lc,
+    // the Glass Top Coffee Station Kit's printed parts are 240-only and sold with it (2026-12-07): the collection hue, as
+    // their parents (the cover, the drawer) wear it
+    CoverGlass: lc, Insert: lc,
     // universal parts wear their poster-render hues (faceplates: dark
     // navy-charcoal body + the render palette's orange grip/face + silver rod)
     Faceplate: '#31333f',
@@ -3662,6 +3665,21 @@ function previewProbe(slug) {
     if (!openBinSizeOk(L, { fill: 'classic', w, hh })) return un('Classic Open Bin Drawers are 1H, 1W to 4W, in every collection.');
     return { build: { mount: 'wall', length: L, gridH: hh / 2, placed: [{ ...unit(w, hh, 'classic'), variant: 'openBin' }] },
              pick: { type: 'Drawer', prefix: 'ClassicOpenBinDrawer_' } };
+  }
+  /* The Glass Top Coffee Station Kit's two printed parts (site slugs minted 2026-12-07, `<L>-k-cup-insert-<w>w` and
+     `<L>-glass-top-cover-<w>w`, 240 2W/4W; Joey 2026-12-07: "Those 4 parts should be in the catalog too"). The insert is
+     picked out of a 1H Decor drawer wearing it; the cover out of a one-case 240 tabletop build with the glass top (a single
+     case is a level top, the rule glassTopOk keeps). Both by their exact node, so a size the generator did not model fails
+     closed rather than show another. */
+  if ((m = s.match(/^(\d+)-k-cup-insert-([1-4])w$/))) {
+    const L = +m[1], w = +m[2], ins = INSERTS.kcup;
+    if (!ins.lengths.includes(L) || !ins.widths.includes(w)) return un(`K-cup Inserts come in ${ins.widths.join('W and ')}W, for the ${ins.lengths.join(', ')}.`);
+    return { build: { mount: 'wall', length: L, gridH: ins.hh / 2, placed: [{ ...unit(w, ins.hh, 'decor'), insert: 'kcup' }] }, pick: { type: 'Insert', node: ins.node(L, w) } };
+  }
+  if ((m = s.match(/^(\d+)-glass-top-cover-([1-4])w$/))) {
+    const L = +m[1], w = +m[2];
+    if (!GLASS_TOP.lengths.includes(L) || !GLASS_TOP.widths.includes(w)) return un(`Glass Top Covers come in ${GLASS_TOP.widths.join('W and ')}W, for the ${GLASS_TOP.lengths.join(', ')}.`);
+    return { build: { mount: 'tabletop', length: L, gridH: 1, topCover: 'glass', placed: [unit(w, 2, 'decor')] }, pick: { type: 'CoverGlass', node: `GlassTopCover_${L}-${w}W` } };
   }
   if ((m = s.match(/^(\d+)-cover-(lower|upper)-([12])w$/)))
     return { build: one(+m[1], +m[3], 2), pick: { type: m[2] === 'lower' ? 'CoverL' : 'CoverU' } };

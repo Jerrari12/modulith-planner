@@ -3005,6 +3005,22 @@
     "270-classic-open-bin-drawer-4w-1h": {
       "preview": true,
       "platePreview": true
+    },
+    "240-k-cup-insert-2w": {
+      "preview": true,
+      "platePreview": false
+    },
+    "240-k-cup-insert-4w": {
+      "preview": true,
+      "platePreview": false
+    },
+    "240-glass-top-cover-2w": {
+      "preview": true,
+      "platePreview": false
+    },
+    "240-glass-top-cover-4w": {
+      "preview": true,
+      "platePreview": false
     }
   }
 }
