@@ -4,12 +4,12 @@
 // a group shows 6 rows and "N more", but a group of 7 shows all 7 (a "1 more" button would cost as much space as the row).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
+// a fake page, not jsdom: the deploy's unit job installs no packages (test/lib/fake-dom.mjs)
+import { installFakeDocument } from './lib/fake-dom.mjs';
 
 let renderFlowList;
 before(async () => {
-  const dom = new JSDOM('<!doctype html><html><body></body></html>');
-  globalThis.document = dom.window.document;
+  installFakeDocument();
   ({ renderFlowList } = await import('../js/workspaces/flow-list.js'));
 });
 
