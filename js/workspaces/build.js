@@ -30,6 +30,7 @@ import { el, makeToast } from '../ui/dom.js';
 import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
 import { attachHint, hideHint } from '../ui/hint.js';
+import { startCoach, coachSeen } from '../ui/coach.js';   // the first-run tips (2026-12-07)
 import { board } from '../ui/board.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { buildName } from '../ui/names.js';   // the chip shows the name without GEN2, like the top bar
@@ -163,6 +164,14 @@ export function mountBuild(stage, ctx) {
     queue = queue.then(async () => {
       const rec = store.serialize();
       if (otherScene(rec)) { st.stageErrors = null; renderAll(); return; }   // an earlier layout's reasons are not this record's (Terra 01a1557b)
+      /* THE BLANK SLATE (2026-12-07): no units is a state, not a layout the 3D view cannot show. Until now the last unit a
+         visitor removed stayed drawn under "0 units", and a reload stopped on "Can't show this build yet". The stage hides
+         what it holds (main.js setBlank) and the one starting "+" is measured from it; the next unit rebuilds the scene */
+      if (!rec.placed.length) {
+        st.stageErrors = null; lastSig = null;
+        if (!stage.blank) { if (st.peeking != null) { stage.unpeek(); st.peeking = null; } measureOn = false; stage.setDims(false); stage.setBlank(true); }
+        renderAll(); return;
+      }
       const gen = tryShow(rec);
       if (!gen.manifest) { st.stageErrors = gen.errors || ['This layout can’t be shown.']; renderAll(); return; }
       st.stageErrors = null;
@@ -174,7 +183,7 @@ export function mountBuild(stage, ctx) {
            drawer is let go first (its dims pills come back) and the same unit is peeked again on the new one */
         const peeked = st.peeking;
         if (peeked != null) stage.unpeek();
-        try { const r = await stage.update(rec, gen); if (!r.ok) st.stageErrors = r.errors; else { stage.skipToEnd(); stage.setDims(measureOn); } }
+        try { const r = await stage.update(rec, gen); if (!r.ok) st.stageErrors = r.errors; else { stage.setBlank(false); stage.skipToEnd(); stage.setDims(measureOn); } }
         finally { syncing = false; }
         if (st.selId != null && !stage.selectUnit(st.selId)) { st.selId = null; st.sel = null; }
         // still the peeked unit (a select or a removal during the await may have let it go - Terra 01a175a2); gone, or a
@@ -191,6 +200,7 @@ export function mountBuild(stage, ctx) {
   /* an option the stage applied itself (Build style's toggles regenerate on their own): take its record back
      into the store as one undo step, without a second regenerate */
   async function adopt() {
+    if (stage.blank) return;   // the stage holds a hidden stand-in, not the record (the Build style controls are not offered then)
     const g = tryShow(stage.build); if (g.manifest) lastSig = sigOf(g.manifest);
     const keep = st.selId;
     store.load(stage.build, 'adopt'); st.selId = keep; S().selectedUnit = keep;
@@ -673,6 +683,7 @@ export function mountBuild(stage, ctx) {
   const flexMarks = (list) => (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, level: m.level, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean);
 
   /* ---------------- library ---------------- */
+  let coach = null; const coachDid = { type: false };   // the first-run tips (started once the workspace is up, below)
   const lib = el('aside.glass', { id: 'ws-lib', 'aria-label': 'Library' });
   root.appendChild(lib);
   function renderLib() {
@@ -721,7 +732,7 @@ export function mountBuild(stage, ctx) {
       const soonUnit = !!f.soon; const on = st.unit === f.id;
       const b = el('button.unit.key' + (soonUnit ? '.dis' : on ? '.on' : ''), {
         'aria-disabled': soonUnit ? 'true' : null, 'aria-pressed': String(on), title: f.blurb,
-        onclick: soonUnit ? null : () => { setPalette(f.id); if (sizeWhy(...st.addSize.split('x').map(Number))) { st.armed = false; } renderAll(); },
+        onclick: soonUnit ? null : () => { coachDid.type = true; setPalette(f.id); if (sizeWhy(...st.addSize.split('x').map(Number))) { st.armed = false; } renderAll(); },
       }, [soonUnit ? glyphEl(kindOf(f.id), 36, 24, colors) : preview(glyphEl(kindOf(f.id), 36, 24, colors), { fill: f.id, w: 1, hh: 2, variant: f.id === 'decor' && st.gf === 'gridfinity' ? 'gridfinity' : null, view: 'front' }, 'tile'), el('span', { text: f.label })]);
       if (soonUnit) b.appendChild(el('span.soon', { text: 'SOON' }));
       grid.appendChild(b);
@@ -760,10 +771,10 @@ export function mountBuild(stage, ctx) {
     sz.appendChild(el('p.readout', { text: `${aw}W·${ah}H inside ≈ ${aw * 88 - wall.wWall} × ${Math.round(ah * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }));
     if (st.armed) {
       sz.appendChild(el('div.armed', {}, [
-        el('span', { text: (st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.') + (swapSpots().length ? ' A blue ⇄ replaces the units under it.' : '') }),   // the replace spots (2026-12-03)
+        el('span', { text: !S().placed.length ? (st.view === '2d' ? `${isPhone() ? 'Tap' : 'Click'} the + on the board to place your first unit.` : `${isPhone() ? 'Tap' : 'Click'} the amber + to place your first unit.`) : (st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.') + (swapSpots().length ? ' A blue ⇄ replaces the units under it.' : '') }),   // the replace spots (2026-12-03)
         el('button.key.sm', { text: 'Stop placing', onclick: () => { st.armed = false; renderAll(); } }),
       ]));
-    } else sz.appendChild(el('p.hint', { text: isPhone() ? 'Pick a size to start placing. Tap a greyed size to see why.' : 'Pick a size to start placing. Greyed sizes say why on hover or click.' }));
+    } else sz.appendChild(el('p.hint', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : isPhone() ? 'Pick a size to start placing. Tap a greyed size to see why.' : 'Pick a size to start placing. Greyed sizes say why on hover or click.' }));
     lib.appendChild(sz);
   }
   /* BUILD STYLE IN THREE GROUPS (2026-11-23, Joey: "i have a decor cabinet door here and i can't figure out how to change it
@@ -798,8 +809,10 @@ export function mountBuild(stage, ctx) {
     return h;
   }
   function renderStyle() {
-    lib.appendChild(el('p.intro', { text: 'Applies to every unit. Colors live in the Colors tab.' }));
     const s = S();
+    // nothing to style yet: the controls below act on the units the stage holds
+    if (!s.placed.length) { lib.appendChild(el('p.intro', { text: 'Build style applies to every unit in your build. Place a unit first, then choose faceplates, handles and covers here.' })); lib.appendChild(el('button.key.sm', { text: 'Add units', onclick: () => { st.tab = 'add'; renderLib(); } })); return; }
+    lib.appendChild(el('p.intro', { text: 'Applies to every unit. Colors live in the Colors tab.' }));
     const drawers = s.placed.filter((u) => u.fill === 'classic' || u.fill === 'decor');
     const cabinets = s.placed.filter((u) => u.fill === 'cabinet');
     const group = (name) => lib.appendChild(el('h3.grp', { text: name }));
@@ -1141,7 +1154,7 @@ export function mountBuild(stage, ctx) {
     },
   });
   const tools = bar.el;
-  tools.querySelector('.measure').addEventListener('click', () => { measureOn = stage.dimsOn; });   // after the toolbar's own toggle
+  tools.querySelector('.measure').addEventListener('click', () => { if (stage.blank) { stage.setDims(false); bar.sync(); say('Nothing to measure yet · place a unit first.'); } measureOn = stage.dimsOn; });   // after the toolbar's own toggle
   root.appendChild(tools);
   const brd = board({
     state: S, colors: () => ({ ...colors }), armed: () => st.armed ? armedSize() : null, selected: () => st.selId,
@@ -1183,6 +1196,16 @@ export function mountBuild(stage, ctx) {
   const SECTION_WHY = { tabletop: 'its own top covers, foot rails and feet', wall: 'its own wall brackets', 'under-table': 'its own under-table rails' };
   function renderDock() {
     if (editing()) { pd.renderDock(dock); return; }   // compartments, weight, print size, Done (M2)
+    /* an empty build (2026-12-07): what to do next, and no way on to a parts list of nothing */
+    if (!S().placed.length) {
+      dock.replaceChildren(
+        el('div.group.empty', {}, [el('span.big', { text: '0' }), el('span.unit-lbl', { text: 'units' })]),
+        el('p.next', { text: st.armed ? `${isPhone() ? 'Tap' : 'Click'} the + to place your first unit.` : 'Pick a unit and a size to start.' }),
+        // a phone's dock has no room for a button that does nothing yet (360 px: the words alone fill it)
+        isPhone() ? '' : el('button.cta', { 'aria-disabled': 'true', title: 'Place a unit first', onclick: () => say('Place a unit first · the parts list counts what is in your build.') }, ['Get parts list', icon('arrow-right', { size: 20 })]),
+      );
+      return;
+    }
     const list = issues(); const k = list.filter((i) => i.sev !== 'caution').length; const secs = sectionCount();
     // a caution leaves the layout valid (2026-12-03): the pill says so, with the caution beside it, and opens the same card
     const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
@@ -1362,6 +1385,7 @@ export function mountBuild(stage, ctx) {
     if (ed && v2d) pd.render2d();
     document.documentElement.classList.toggle('ws-2d', v2d);
     renderOverlays(); layout();
+    if (coach) coach.sync();   // the first-run tips follow the page: past what was just done, beside what was just rebuilt
     if (nameEl) nameEl.textContent = buildName(baseName()) + (store.canUndo && !ctx.builds ? ' · edited' : '');   // autosaved builds need no 'edited' mark
   }
 
@@ -1382,7 +1406,27 @@ export function mountBuild(stage, ctx) {
   const steps = stage.manifest?.steps?.length ?? 0;
   if (steps) stage.goTo(steps, { animate: false });
   stage.setDims(false);
+  // the blank slate follows the record (a remount, a boot on an empty build, a return from another workspace after an Undo
+  // there emptied it). A record with units over a blank stage is rebuilt, never just shown: what the stage holds is a stand-in
+  if (!S().placed.length) { if (!stage.blank) stage.setBlank(true); } else if (stage.blank) { lastSig = null; syncStage(); }
   renderAll();
+  /* THE FIRST-RUN TIPS (js/ui/coach.js): the first time this browser meets a blank build, three tips walk to the first unit -
+     what to add, its size, the "+" - and a closing one says where the setup lives and where the parts list is. Each goes
+     when its thing is done; a visitor who knows the way just does it and they are gone. Not while the setup sheet is up */
+  if (!S().placed.length && !coachSeen() && !editing() && !document.getElementById('ws-setup')) {
+    const tap = isPhone() ? 'Tap' : 'Click';
+    coach = startCoach([
+      { title: 'Pick what to add', text: 'A drawer, a shelf or a cabinet. Decor Drawer is selected: keep it or pick another.', button: 'Next',
+        target: () => lib.querySelector('.units'), done: () => coachDid.type || st.armed, enter: () => { if (phone) phone.open(lib); } },
+      { title: 'Pick a size', text: 'W is the width and H the height: 2W·1H is two wide and one high. Greyed sizes say why.',
+        target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
+      { title: `${tap} the + to place it`, text: 'The amber + is where your first unit goes.',
+        target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },
+      { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length live in this button. When the build looks right, Get parts list is at the bottom.`, button: 'Got it', side: 'below',
+        target: () => top.querySelector('.chip-btn.mount') },
+    ], { root, phone: !!phone, onEnd: (how) => { coach = null; try { stage.track?.('firstrun:tips-' + how); } catch { /* counting only */ } } });
+    coach.sync();
+  }
   if (st.selId != null) stage.selectUnit(st.selId);
   if (new URLSearchParams(location.search).get('debug')) window.__GEN2_BUILD__ = { addSpots, placeAt, moveTo, moveCheck, placementSpots, refusedSpots, removeUnit, issues };   // the e2e suite reads the spots and places through them
 
@@ -1414,6 +1458,7 @@ export function mountBuild(stage, ctx) {
     },
     unmount() {
       unmounting = true;
+      if (coach) { coach.stop(); coach = null; }   // not marked as seen: they come back with the next blank build
       ac.abort(); unsub();
       if (pd) pd.destroy();   // leaves edit mode, puts the Decor drawer GLBs back
       stage.setSpots(null); stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setDrag(null); stage.setEraser(null); stage.cancelDrag(); stage.unpeek(); stage.clearSpotChoice();

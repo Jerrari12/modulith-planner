@@ -1047,8 +1047,9 @@ const ground = {
 /* Whether the contact MAP is computed. Deliberately separate from whether the
    black overlay is DRAWN (`QUALITY[...].grounding`, off on every shipping tier):
    the reflection-attenuation experiment needs the points and not the overlay. */
+const blankState = { on: false };   // the blank slate (setBlank, below the instances): declared here, ahead of the passes that ask
 function contactMapWanted() {
-  return stageTheme === 'dark' && !cinema.on && !sceneHold.on
+  return stageTheme === 'dark' && !cinema.on && !sceneHold.on && !blankState.on
     && !isWallBuild && !isUnderTableBuild && !IS_PART && !fxDead.grounding
     && typeof assembledBox !== 'undefined' && !assembledBox.isEmpty();
 }
@@ -1067,6 +1068,7 @@ function reflectionWanted() {
   if (fxDead.reflection || !QUALITY[quality].reflect) return false;
   if (IS_PART) return false; // no floor to reflect in on the preview's clean float
   if (sceneHold.on) return false;   // the Done room's desk is baked: no mirror plane over it
+  if (blankState.on) return false;   // nothing on the surface to mirror
   // Both hanging mounts are excluded for the same reason: there is no floor
   // beneath the build to reflect in. A wall build hangs on a backdrop, and an
   // under-table build hangs BELOW its slab — a mirror plane at the build's
@@ -2544,7 +2546,7 @@ function accVerify(mode = 'stale') {
    ⚠ AND IT DOES NOT REPLACE THE REFLECTION. Both are on: the reflection says
    "polished surface", the patch says "resting on it". They are different cues.  */
 function groundingWanted() {
-  return !!QUALITY[quality].grounding && stageTheme === 'dark' && !cinema.on
+  return !!QUALITY[quality].grounding && stageTheme === 'dark' && !cinema.on && !blankState.on
     && !isWallBuild && !isUnderTableBuild && !IS_PART && !fxDead.grounding
     && typeof assembledBox !== 'undefined' && !assembledBox.isEmpty();
 }
@@ -4881,6 +4883,28 @@ function buildInstances() {
     }
     instances.set(cfg.id, { cfg, group, staged: !!cfg.stage, alt });
   }
+  if (blankState.on) hideForBlank();   // a rebuild while the record is empty (a theme or quality change) stays blank
+}
+/* THE BLANK SLATE (2026-12-07): a record with no units has no manifest, so the scene keeps the last build it could
+   mount (at boot, a stand-in starter unit: app.js) and its meshes move to a layer no camera reads. Layers, not
+   `visible`: sixteen places set a group's visibility as the steps turn, the shadow pass tests layers against the view
+   camera's, the reflection's and the outline's cameras read layer 0 or 1, and a ray reads layer 0, so nothing draws,
+   shadows or picks, while the hidden cases still give the "+" spots their place in the world (spotWorld). Leaving
+   blank is a rebuild on a record with units (updateBuild), whose new meshes are on layer 0 again. */
+const BLANK_LAYER = 30, BLANK_MASK = (1 << BLANK_LAYER) | 0;
+function hideForBlank() { for (const inst of instances.values()) inst.group.traverse(o => { if (o.layers.mask !== BLANK_MASK) o.layers.mask = BLANK_MASK; }); }
+/* and it STAYS hidden: layers are per object, and meshes join an instance's group after the mount (a label's words once
+   their font has loaded, a chip drawer's chips, a handle style put back at the end of a regenerate), each born on layer 0.
+   So while the stage is blank the render loop puts the layer back every few ticks; a walk that writes nothing when
+   nothing joined (Sol 01a253a7) */
+let blankTick = 0;
+function keepBlank() { if (blankState.on && ++blankTick % 6 === 0) hideForBlank(); }
+function setBlank(on) {
+  on = !!on; if (on === blankState.on) return;
+  blankState.on = on;
+  if (on) { setSelected(null); hideForBlank(); }
+  else for (const inst of instances.values()) inst.group.traverse(o => { o.layers.set(0); });
+  ao.rev++; markShadowDirty(); invalidateFrame();   // the occlusion and grounding passes cache per scene revision: a layer move must count as one
 }
 /* ---- label text (PROTOTYPE, 2026-10-01) ----------------------------------------------------------------------
    Each EdgeLabel label shows the words its drawer is named in the planner, built by the label generator's own code
@@ -12827,6 +12851,7 @@ function idleFrame(now) {
 /* the animation loop's entry: renderLoop's body with its depth marked (a canvas read inside a frame must not re-enter) */
 function loopTick(now) { inRenderLoop = true; try { renderLoop(now); } finally { inRenderLoop = false; } }
 function renderLoop(now) {
+  keepBlank();   // the blank slate: whatever joined the hidden scene since the last look is hidden too
   // offscreen part-preview cards stop rendering entirely (only after the ready
   // frame was posted — the site must never wait on a suspended first frame)
   if (IS_PART && partView.posted && !partView.visible && !idle.force) return;   // (a canvas read forces its frame: Sol 01a14a28)
@@ -13068,6 +13093,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     buildSize() { return assembledBox.isEmpty() ? null : assembledBox.getSize(new THREE.Vector3()); },
     // the Build workspace's editing surface (phase 3): the record swap, unit identity, the overlays and the carry
     update: updateBuild, setLabels, selectUnit, peekUnit, unpeek, unitHasDrawer, slideUnitDrawer, setInteriorHidden, interiorState, setMotionFull, motionFull: () => motionFull, setReliefOverride, reliefOverride: () => reliefOverride, warmRelief, reliefLive: () => reliefApplied, setLens, lens: () => (lens ? { ...lens } : null), accTotal, accumulates: () => !!QUALITY[quality].accum, unitPartBox, reliefBand: { pitchMm: LAYER_PITCH_MM, cutoffPx: LAYER_DETAIL_DEFAULTS.cutoffPxPerLayer }, unitOf: (instId) => unitOf(instances.get(instId)), unitBox, unitScreen, spotScreens, idleStats: () => ({ skipped: idle.skipped, drawn: idle.drawn, woken: idle.woken }), spotWorld,
+    setBlank, get blank() { return blankState.on; },   // the blank slate: a record with no units (2026-12-07)
     setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover,
     // the parts drawer (M2, 2026-11-05): a generated body in a drawer's place, the rest ghosted, the camera on the open drawer, outlines on the editor's own objects
     setDrawerBody, drawerGroupOf, isolateUnit, frameUnit, endFrameUnit, setOutlineObjects, partMaterial: (type, zone = '') => baseMatFor(type, zone), selLayer: SEL_LAYER, markShadowDirty,

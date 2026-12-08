@@ -35,7 +35,7 @@ export function maxW(len, bed) {
 }
 export function fitLine(len, printer, customBed) {
   const bed = bedOf(printer, customBed);
-  if (!bed) return 'Any printer · every size is available; pick a printer only to grey out sizes that won’t fit.';
+  if (!bed) return 'Any printer · every size is available. Pick a printer to grey out the sizes that won’t fit its bed.';
   const k = maxW(len, bed);
   return k ? `Bed ${bed.x}×${bed.y} · at ${len} mm you can print cases up to ${k}W.` : `Bed ${bed.x}×${bed.y} · a ${len} mm case won’t fit this bed even at 1W. Pick a shorter length or another printer.`;
 }
@@ -49,15 +49,33 @@ export function starterUnit(record) {
   for (const [w, h] of [[2, 1], [1, 1], [2, 0.5], [1, 0.5], [3, 1]]) if (R.sizeExists(w, h, 'decor')) return { id: 1, x: 0, y: 0, w, hh: h * 2, fill: 'decor', shelves: 0 };
   return { id: 1, x: 0, y: 0, w: 1, hh: 2, fill: 'decor', shelves: 0 };
 }
+/* THE BLANK SLATE'S STAND-IN (2026-12-07): a record with no units cannot be drawn (the generator needs one), so the stage
+   boots on a copy holding one starter unit on its mount's edge, hides it (main.js setBlank) and keeps it only as the place
+   the first "+" is measured from. The store keeps the empty record. { record, blank: true, empty } for createStage's
+   repair hook, or null when the copy cannot be made. */
+export function blankStandIn(record, deps = {}) {
+  try {
+    const t = JSON.parse(JSON.stringify(record));
+    t.placed = [starterUnit(t)]; t.nextId = Math.max(2, Number(t.nextId) || 2);
+    const R = layoutRules(t, G, deps);
+    if (R.rebaseToMountEdge) R.rebaseToMountEdge();
+    if (R.clampGrid) R.clampGrid();
+    if (R.syncTabletopGrid) R.syncTabletopGrid();
+    return { record: t, blank: true, empty: record };
+  } catch { return null; }
+}
 
-/* ctx: { store, builds, say }; opts: { step: 'mount' | 'length' | 'printer', fresh: boolean } */
-export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
+/* ctx: { store, builds, say }; opts: { step: 'mount' | 'length' | 'printer', fresh: boolean, first: boolean }
+   `first` (2026-12-07): the sheet a first-time visitor meets before anything else, over the example build (app.js says
+   who that is). It is a fresh setup that can be skipped: Skip, Escape or a click outside leave the example as it is, and
+   onSkip tells the caller. Its name starts as "My build", not the example kit's. */
+export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = false, onSkip = null } = {}) {
   const store = ctx.store;
   const s0 = store.state;
   // the name as the switcher shows it (names.js buildName: a kit's "GEN2 185 Tabletop …" loses the GEN2, the 2026-10-16
   // no-GEN2 rule; the UX plugins trial found the raw name here, 2026-11-17); Apply renames only when the field was edited
   const shownName = ctx.builds ? buildName(ctx.builds.name) : '';
-  const draft = { name: shownName, mount: s0.mount || 'tabletop', length: Number(s0.length) || 185, printer: s0.printer || 'any', customBed: { x: s0.customBed?.x || '', y: s0.customBed?.y || '' }, spaceW: s0.spaceW || '', spaceH: s0.spaceH || '' };
+  const draft = { name: first ? 'My build' : shownName, mount: s0.mount || 'tabletop', length: Number(s0.length) || 185, printer: s0.printer || 'any', customBed: { x: s0.customBed?.x || '', y: s0.customBed?.y || '' }, spaceW: s0.spaceW || '', spaceH: s0.spaceH || '' };
   const STEPS = ['mount', 'length', 'printer'];
   let cur = STEPS.includes(step) ? step : 'mount';
   let refusal = '';   // why the last Apply was refused (the generator's words), shown in the foot until the next one
@@ -69,9 +87,10 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
   const ret = document.activeElement;   // where focus goes back to when the sheet closes
   const close = () => { veil.remove(); document.removeEventListener('keydown', onKey); if (ret && typeof ret.focus === 'function' && document.contains(ret)) { try { ret.focus(); } catch { /* gone */ } } };
   trapTab(veil, box);
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const skip = () => { close(); if (onSkip) onSkip(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (first) skip(); else close(); } };
   document.addEventListener('keydown', onKey);
-  veil.addEventListener('click', (e) => { if (e.target === veil && !fresh) close(); });
+  veil.addEventListener('click', (e) => { if (e.target !== veil) return; if (first) skip(); else if (!fresh) close(); });
 
   const mountDef = (id) => (G?.mounts || []).find((m) => m.id === id);
   const blocked = (len) => draft.mount === 'tabletop' && !!(G?.lengths || []).find((l) => l.id === len)?.noTabletop;
@@ -89,7 +108,9 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
     s.spaceW = asks && draft.spaceW ? Number(draft.spaceW) : null;
     s.spaceH = asks && draft.spaceH ? Number(draft.spaceH) : null;
     s.length = draft.length;
-    if (fresh) { s.placed = [starterUnit({ ...s, mount: draft.mount })]; s.nextId = 2; delete s.labelList; delete s.labelAssign; }
+    // a new build starts EMPTY (2026-12-07, Joey: "should it instead maybe be a blank slate so the user doesn't have to
+    // delete it?"): the first unit is the visitor's own choice of type and size, placed on the one "+" the surface shows
+    if (fresh) { s.placed = []; s.nextId = 1; s.selectedUnit = null; delete s.labelList; delete s.labelAssign; }
     const switched = draft.mount !== s.mount;
     if (R.setMount) R.setMount(draft.mount); else s.mount = draft.mount;
     // a change of mount settles the layout toward the new surface (js/rules/settle.js, Joey 2026-10-25): moves only, adds nothing.
@@ -121,8 +142,8 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
   function render() {
     box.replaceChildren();
     box.appendChild(el('div.head', {}, [
-      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build setup' }), el('p.sub', { text: fresh ? 'Three choices, then the drawers.' : 'Mount and length rebuild the scene; the printer only greys out sizes that won’t fit.' })]),
-      fresh ? null : el('button.x', { title: 'Close', 'aria-label': 'Close', onclick: close }, [icon('x', { size: 18 })]),
+      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build setup' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer greys out sizes that won’t fit and sets how long rail sections are.' })]),
+      first ? el('button.key.skip', { text: 'Skip', title: 'Look around the example build first · New build in the build menu brings this back', onclick: skip }) : fresh ? null : el('button.x', { title: 'Close', 'aria-label': 'Close', onclick: close }, [icon('x', { size: 18 })]),
     ]));
     const nameIn = el('input.name', { type: 'text', maxlength: '60', value: draft.name, placeholder: 'Build name · e.g. Garage bench', 'aria-label': 'Build name', autocomplete: 'off' });
     nameIn.addEventListener('input', () => { draft.name = nameIn.value; });
@@ -170,7 +191,11 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
         const num = (key) => { const i = el('input', { type: 'number', min: '50', max: '2000', step: '1', value: draft.customBed[key], placeholder: key.toUpperCase(), 'aria-label': `Bed ${key.toUpperCase()}` }); i.addEventListener('input', () => { draft.customBed[key] = i.value; fit.textContent = fitLine(draft.length, draft.printer, draft.customBed); }); return i; };
         body.appendChild(el('div.row.bed', {}, [el('span', { text: 'Bed' }), num('x'), el('span', { text: '×' }), num('y'), el('span.unit', { text: 'mm' })]));
       }
-      body.appendChild(el('p.hint', { text: 'Optional. A printer only greys out the sizes that won’t fit its bed; the top-bar chip shows your choice.' }));
+      /* what the choice does, all of it (2026-12-07): the old line said a printer "only greys out the sizes that won't fit",
+         but the bed also sets how the rails and wall sections are split (generate.js bedLimits). And the answer for someone
+         with several printers, since a build holds one */
+      body.appendChild(el('p.hint', { text: 'Optional. Choose the printer you’ll print this build on, or leave it on Any printer. It limits which sizes you can place and how long the rail and wall-mount sections are.' }));
+      body.appendChild(el('p.hint', { text: 'Using several printers? Pick the smallest one you want every part to fit.' }));
     }
     box.appendChild(body);
     const fit = el('p.fit', { text: fitLine(draft.length, draft.printer, draft.customBed) });
@@ -187,11 +212,15 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
       el('div.btns', {}, (() => {
         const last = i === STEPS.length - 1;
         const words = fresh ? 'Start build' : changesScene() ? 'Apply and rebuild' : 'Apply';
+        /* on Length the orange button is the way out and the printer the plain one beside it (2026-12-07): the printer is
+           optional, and an orange "Next · Printer" led a newcomer into a list of some fifty printers. Mount keeps its orange
+           Next, as before */
+        const done = last || cur === 'length';
         return [
           i > 0 ? el('button.key', { text: 'Back', onclick: () => { cur = STEPS[i - 1]; render(); } }) : null,
           el('span.spacer'),
-          last ? null : el('button.key.apply', { text: words, onclick: apply }),
-          last ? el('button.cta', { onclick: apply }, [words, icon('arrow-right', { size: 18 })])
+          last ? null : done ? el('button.key.next', { text: 'Next · Printer (optional)', onclick: () => { cur = STEPS[i + 1]; render(); } }) : el('button.key.apply', { text: words, onclick: apply }),
+          done ? el('button.cta', { onclick: apply }, [words, icon('arrow-right', { size: 18 })])
             : el('button.cta.next', { onclick: () => { cur = STEPS[i + 1]; render(); } }, [`Next · ${STEPS[i + 1] === 'length' ? 'Length' : 'Printer'}`, icon('arrow-right', { size: 18 })]),
         ];
       })()),
@@ -208,19 +237,22 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false } = {}) {
     // (asked as the stage asks: a build with empty slots is an in-progress preview, not a refusal - generate.js opts.voids)
     let slots = 0;
     if (sceneChange) {
-      let g = null; try { const c = candidate(); slots = c.slots; g = generateManifest(c.record, { voids: true }); } catch { g = null; }
+      // an empty build (a fresh one; or a blank slate whose mount or length is being changed: Sol 01a253a7) is nothing the
+      // generator can draw: the check is on what the stage will boot with, its stand-in. The record committed stays empty
+      let g = null; try { const c = candidate(); slots = c.slots; const shown = c.record.placed.length ? c.record : blankStandIn(c.record, { tabletop: globalThis.GEN2_TABLETOP })?.record; g = shown ? generateManifest(shown, { voids: true }) : null; } catch { g = null; }
       if (!g || !g.manifest) {
         refusal = `Can’t apply this: ${(g && g.errors.length ? g.errors : ['the parts can’t be built this way.']).join(' ')}`;
         render(); return;
       }
     }
     const mountChange = !fresh && draft.mount !== s0.mount;   // read before the commit: s0 is the live record
+    if (first) { try { stage.track?.('firstrun:started'); } catch { /* counting only */ } }
     store.flush();
     store.commit((s, R) => { applyDraft(s, R); }, 'setup');
     store.flush();
     if (mountChange && slots) { try { sessionStorage.setItem('gen2-setup-note', `${mountDef(draft.mount)?.label || draft.mount}: ${slotWords(draft.mount, slots)} to fill · they show red in Build, where Fill all adds 1W cases.`); } catch { /* no storage: no note */ } }
     // an untouched field passes the stored name back, as before: the shown one drops a kit's GEN2, and writing it would rename
-    if (ctx.builds && draft.name.trim()) await ctx.builds.rename(draft.name.trim() === shownName.trim() ? ctx.builds.name : draft.name);
+    if (ctx.builds && draft.name.trim()) await ctx.builds.rename(!first && draft.name.trim() === shownName.trim() ? ctx.builds.name : draft.name);
     await ctx.builds?.settled?.();   // the save lands first (the stale-tab guard reads it at the reload)
     // refused, because another tab saved this build: the stale notice is up, so the sheet just goes, without its focus
     // return, the remount or "Setup applied." (the guard's review, 2026-10-22)

@@ -75,6 +75,10 @@ html[data-ws] #stage-wrap { inset: 0 !important; top: 0 !important; bottom: 0 !i
    the ink: that near-white would vanish on white) */
 #ws-top .chip-btn.mount .lenbar { flex: none; width: 3px; height: 18px; border-radius: 2px; background: var(--len); box-shadow: 0 0 0 1px var(--chip-border); }
 [data-mode="dark"] #ws-top .chip-btn.mount .mono { color: var(--len); }
+/* the unit after the length and the caret that marks the chip as something that opens (2026-12-07); both give way where the
+   bar has no room for them (the phone, and 1280-1365, where 6 px were left) */
+#ws-top .chip-btn.mount .mm { margin-left: -4px; font-size: 12px; color: var(--ink-2); }
+#ws-top .chip-btn.mount > svg:last-child { margin-left: -2px; color: var(--ink-2); }
 #ws .chip-btn.strong { font-weight: 600; }
 #ws .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; cursor: pointer; }
 #ws .key { background: var(--key-bg); border: 1px solid var(--key-border); box-shadow: var(--key-shadow); color: var(--ink); cursor: pointer; }
@@ -262,6 +266,10 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-dock .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; font-stretch: 112%; }
 #ws-dock .unit-lbl { font-size: 13px; color: var(--ink-2); }
 #ws-dock .cta { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px; border-radius: 14px; background: var(--orange); color: var(--on-orange); border: 1px solid var(--orange-edge); font-family: var(--font-display); font-weight: 800; font-size: 17px; font-stretch: 110%; cursor: pointer; box-shadow: var(--cta-shadow); }
+/* an empty build (2026-12-07): the next thing to do in place of the size, and the way on waits for the first unit */
+#ws-dock .next { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+#ws-dock .cta[aria-disabled="true"] { background: transparent; color: var(--ink-3); border: 1px dashed var(--dis-border); box-shadow: none; cursor: not-allowed; }
+#ws-tabs .tab.wait { opacity: .45; cursor: not-allowed; }
 
 /* ---- Assemble: the step list and the step player (the artboard's values) ---- */
 #ws-steps { position: absolute; top: 90px; left: 20px; width: 280px; box-sizing: border-box; padding: 14px 12px; border-radius: 18px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 90px - 200px); overflow-y: auto; }
@@ -1010,6 +1018,20 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-hint .scene svg, #ws-hint .scene video { display: block; width: 100%; height: auto; aspect-ratio: 240 / 110; object-fit: cover; }
 #ws-hint .t { margin: 8px 4px 0; font-size: 12px; font-weight: 700; }
 #ws-hint .d { margin: 2px 4px 0; font-size: 11px; line-height: 1.4; color: var(--ink-2); }
+/* THE FIRST-RUN TIPS (js/ui/coach.js, 2026-12-07): a ring on the control the tip is about, its shadow dimming the rest of the
+   page (no pointer events: nothing under it is blocked), and the tip beside it. Under the setup sheet (40) and the stale notice */
+#ws-coach-ring { position: fixed; z-index: 34; box-sizing: border-box; border: 2px solid var(--orange); box-shadow: 0 0 0 9999px rgba(8, 10, 18, .42); pointer-events: none; transition: left var(--d-pop) var(--ease-out), top var(--d-pop) var(--ease-out), width var(--d-pop) var(--ease-out), height var(--d-pop) var(--ease-out); }
+[data-mode="light"] #ws-coach-ring { box-shadow: 0 0 0 9999px rgba(30, 34, 46, .28); }
+#ws-coach-ring[hidden] { display: none; }
+#ws-coach { position: fixed; z-index: 35; width: 288px; box-sizing: border-box; padding: 12px 14px 12px; border-radius: 14px; display: flex; flex-direction: column; gap: 4px; }
+#ws-coach .n { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--orange); }
+#ws-coach .t { font-size: 14px; font-weight: 700; }
+#ws-coach .d { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+#ws-coach .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 28px; }
+#ws-coach .row .spacer { flex: 1; }
+#ws-coach .lnk { padding: 4px 0; border: none; background: none; font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+#ws-coach.pinned { left: 12px; right: 12px; top: 118px; width: auto; }
+@media (prefers-reduced-motion: reduce) { #ws-coach-ring { transition: none; } }
 @media (prefers-reduced-motion: reduce) { #ws-hint .scene svg animate, #ws-hint .scene svg animateTransform { display: none; } }
 #ws-labels .key.tile[disabled] { opacity: .45; cursor: not-allowed; }
 #ws-labels .fillrow { display: flex; flex-direction: column; gap: 3px; }
@@ -1186,6 +1208,7 @@ html[data-ws="labels"] #ws-tools { left: 364px; right: 344px; }
 #ws-setup h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 22px; font-stretch: 108%; }
 #ws-setup .sub { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
 #ws-setup .x { width: 32px; height: 32px; padding: 0; border: none; background: transparent; color: var(--ink-3); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+#ws-setup .key.skip { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 600; flex: none; }   /* the first-visit sheet's way out (2026-12-07) */
 #ws-setup .namerow { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
 #ws-setup .namerow input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; }
 #ws-setup .track.steps { grid-template-columns: 1fr 1fr 1fr; }
@@ -1253,7 +1276,7 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-top #ws-switch > .chip-btn > span { flex: 1; max-width: none; text-align: left; }
   #ws-switch .menu { width: min(260px, calc(100vw - 20px)); }
   #ws-top .chip-btn.mount { padding: 0 10px; flex: none; }
-  #ws-top .chip-btn.mount .lbl { display: none; }
+  #ws-top .chip-btn.mount .lbl, #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount > svg:last-child { display: none; }
   #ws-theme button.on { display: none; }
   #ws-logo img { height: 22px; }
   #ws-tabbar { display: flex; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; justify-content: space-around; align-items: stretch; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border-width: 1px 0 0 0; z-index: 12; }
@@ -1500,6 +1523,7 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
 @media (min-width: 1280px) and (max-width: 1365px) {
   #ws-top .feedback { display: none; }
   #ws-top .chip-btn.mount .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount > svg:last-child { display: none; }
 }
 /* narrow desktop (1024-1279): the workspace tabs keep their names on a row of their own under the bar, and the
    panels start below it; the chips go icon-only. From 1024 up only: this block comes after the phone's, so without the

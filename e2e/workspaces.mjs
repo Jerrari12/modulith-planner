@@ -192,6 +192,14 @@ async function open(ws, { query = '', phone = false, context = null, visitor = f
 }
 const waitBoot = (page) => page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.manifest && window.__GEN2_STORE__ && document.querySelector('#ws-dock, #ws-player'), null, { timeout: 90_000 });
 const S = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__GEN2_STORE__.state)));
+/* a new build starts EMPTY (2026-12-07): the 2W·1H Decor drawer the setup sheet used to leave, placed on the blank slate's
+   one "+" through the workspace's own placement, and on the stage before the case goes on */
+async function firstUnit(page) {
+  await page.waitForFunction(() => window.__GEN2_BUILD__ && window.__GEN2_STORE__.state.placed.length === 0, null, { timeout: 60_000 });
+  await page.evaluate(() => { const [sp] = window.__GEN2_BUILD__.placementSpots({ w: 2, h: 1, hh: 2 }, 'decor'); window.__GEN2_BUILD__.placeAt(sp.x, sp.y, { w: 2, h: 1, hh: 2 }, 'decor'); });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 1 && window.__GEN2_VIEWER__.build.placed.length === 1 && !window.__GEN2_VIEWER__.blank && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 120_000 });
+  await page.evaluate(() => window.__GEN2_STORE__.flush());   // its own undo step: the store joins commits made within 350 ms, and a case's next edit would undo with it
+}
 const units = (page) => page.evaluate(() => window.__GEN2_STORE__.state.placed.length);
 const stageUnits = (page) => page.evaluate(() => window.__GEN2_VIEWER__.build.placed.length);
 const text = (page, sel) => page.locator(sel).first().textContent();
@@ -5992,7 +6000,7 @@ test('the toolbar: 3D/2D only in Build, Explode only in Assemble, Measure in Bui
    to click the apply button and not the next button"; the printer list "a bright grey on grey"): before the last step the
    orange button is Next and Apply a plain one beside it; on Printer the orange one applies; an open select list draws on an
    opaque ground in the dark bar's charcoal */
-test('the setup sheet: Next is the orange button until Printer, Apply stays a plain one beside it, the printer list is opaque', async () => {
+test('the setup sheet: Next is the orange button on Mount, Apply on Length and Printer with the optional printer a plain Next beside it, the printer list is opaque', async () => {
   const { ctx, page, errors } = await open('build');
   await page.locator('#ws-top .chip-btn.mount').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
@@ -6000,9 +6008,11 @@ test('the setup sheet: Next is the orange button until Printer, Apply stays a pl
   const seen = [];
   for (let i = 0; i < 3; i++) {
     seen.push(await foot());
-    if (i < 2) await page.locator('#ws-setup .btns .cta').click();
+    // Mount: the orange Next (2026-10-27, so the length is not skipped). Length: the orange button applies and the printer,
+    // which is optional, is the plain Next beside it (2026-12-07: an orange Next led a newcomer into some fifty printers)
+    if (i < 2) await page.locator(i === 0 ? '#ws-setup .btns .cta' : '#ws-setup .btns .key.next').click();
   }
-  assert.deepEqual(seen, [{ cta: 'Next · Length', plain: ['Apply'] }, { cta: 'Next · Printer', plain: ['Back', 'Apply'] }, { cta: 'Apply', plain: ['Back'] }], JSON.stringify(seen));
+  assert.deepEqual(seen, [{ cta: 'Next · Length', plain: ['Apply'] }, { cta: 'Apply', plain: ['Back', 'Next · Printer (optional)'] }, { cta: 'Apply', plain: ['Back'] }], JSON.stringify(seen));
   const opt = await page.evaluate(() => { const s = document.querySelector('#ws-setup select'), cs = getComputedStyle(s.querySelector('option')); return { bg: cs.backgroundColor, color: cs.color, ink: getComputedStyle(s).color, mode: document.documentElement.dataset.mode }; });
   assert.ok(opt.mode === 'dark' && opt.bg === 'rgb(29, 30, 32)' && opt.color === opt.ink, `the printer list: the select's own ink on opaque charcoal (${JSON.stringify(opt)})`);
   assert.deepEqual(clean(errors), []);
@@ -6753,14 +6763,15 @@ test('the setup sheet: New build, Wall Mount at 115 with a printer, Start build 
   await waitBoot(page);
   const s = await S(page);
   assert.equal(s.printer, 'mk4');
-  assert.equal(s.placed.length, 1, 'one starter drawer');
+  assert.equal(s.placed.length, 0, 'a new build starts empty (2026-12-07): the first unit is the visitor’s own');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.blank), true, 'and the stage is blank');
   assert.equal(await page.evaluate(() => document.title), 'E2E wall · MODULITH Planner');
-  assert.equal(await page.getAttribute('#ws-top .chip-btn.mount', 'aria-label'), 'Wall Mount · 115');
+  assert.equal(await page.getAttribute('#ws-top .chip-btn.mount', 'aria-label'), 'Wall Mount · 115 mm');
   // the length in its own colour: the divider bar and (dark bar) the number wear 115's stripe colour (Joey 2026-10-27)
   const chip = await page.evaluate(() => { const c = document.querySelector('#ws-top .chip-btn.mount'), bar = c.querySelector('.lenbar');
     return { text: c.textContent, bar: bar && getComputedStyle(bar).backgroundColor, num: getComputedStyle(c.querySelector('.mono')).color, stripe: GEN2.lengths.find((l) => l.id === 115).color, mode: document.documentElement.dataset.mode }; });
   const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
-  assert.ok(chip.text === 'Wall Mount115' && chip.bar === rgb(chip.stripe) && (chip.mode !== 'dark' || chip.num === rgb(chip.stripe)), `the mount chip: no "·", a ${chip.stripe} bar between, the number in it on the dark bar (${JSON.stringify(chip)})`);
+  assert.ok(chip.text === 'Wall Mount115mm' && chip.bar === rgb(chip.stripe) && (chip.mode !== 'dark' || chip.num === rgb(chip.stripe)), `the mount chip: no "·", a ${chip.stripe} bar between, the number in it on the dark bar (${JSON.stringify(chip)})`);
   // the whole trip is quiet, the 200 ms between Start build's commit and the reload included: Build does not push the
   // 115 record into a stage built for the 185 pool (a throttled software run showed 404s for every 115 part otherwise)
   assert.deepEqual(clean(errors), []);
@@ -6788,6 +6799,7 @@ test('the top bar fits at every desktop width in its widest case, in every works
   await btn(page, 'Start build', '#ws-setup').click();
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'under-table', null, { timeout: 150_000 });
   await waitBoot(page);
+  await firstUnit(page);   // a new build starts empty, and the other workspaces wait for a unit
   await page.evaluate(() => document.fonts.ready);   // widths in the planner's own fonts, not the fallback's
   const bar = () => page.evaluate(() => {
     const top = document.getElementById('ws-top'), r = (k) => k.getBoundingClientRect();
@@ -6978,6 +6990,7 @@ test('Build: a spot left of the starter drawer, and placing there shifts the bui
   }
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_BUILD__ && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'tabletop', null, { timeout: 150_000 });
   await waitBoot(page);
+  await firstUnit(page);   // a new build starts empty (2026-12-07): the first drawer goes on its one "+"
   const s0 = await S(page);
   assert.deepEqual(s0.placed.map((u) => u.x), [0], 'the starter sits at the left edge');
   const spots = await page.evaluate(() => window.__GEN2_BUILD__.addSpots(1, 2, 'decor'));
@@ -7424,7 +7437,7 @@ test('packed build links: an old link opens and packs, the packed link opens the
   await ctx.close();
 });
 
-test('the setup sheet: New build with every default (Tabletop) boots with its starter drawer on the floor', async () => {
+test('the setup sheet: New build with every default (Tabletop) boots empty, and its first drawer lands on the floor', async () => {
   const { ctx, page, errors } = await open('build', { query: '&new=1&setup=1' });
   await page.waitForSelector('#ws-setup .card', { timeout: 60_000 });
   await page.evaluate(() => { window.__e2eBeforeReload = 1; });
@@ -7435,8 +7448,10 @@ test('the setup sheet: New build with every default (Tabletop) boots with its st
   }
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'tabletop', null, { timeout: 150_000 });
   await waitBoot(page);
+  assert.equal((await S(page)).placed.length, 0, 'a new build starts empty (2026-12-07)');
+  await firstUnit(page);
   const s = await S(page);
-  assert.equal(s.placed.length, 1, 'one starter drawer');
+  assert.equal(s.placed.length, 1, 'the first drawer, from the one "+"');
   assert.equal(s.placed[0].y + s.placed[0].hh, s.gridH * 2, 'resting on the floor');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -8991,6 +9006,7 @@ test('Build: on a bed-limited printer the stage tiles the under-table rails as t
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'under-table', null, { timeout: 150_000 });
   await waitBoot(page);
   assert.equal((await S(page)).printer, 'coreonel');
+  await firstUnit(page);   // the 2W the row starts from (a new build is empty since 2026-12-07)
   // an 11W top row: three 3W drawers beside the 2W starter, through the store the way the Build case places
   await page.evaluate(() => { const st = window.__GEN2_STORE__; st.commit((s) => { let x = Math.max(...s.placed.map((p) => p.x + p.w)); const y = Math.min(...s.placed.map((p) => p.y)); for (const w of [3, 3, 3]) { s.placed.push({ id: s.nextId++, x, y, w, hh: 2, fill: 'decor', shelves: 0 }); x += w; } s.gridW = Math.max(s.gridW, x); }, 'edit'); });
   // the stage takes the record before it rebuilds the scene, so wait for the rebuild too: a workspace switch mid-rebuild
@@ -9132,8 +9148,8 @@ test('the phone: New build’s setup sheet opens whole and Start build is a tap 
   assert.ok(box.top >= 0 && box.bottom <= 844 + 1 && box.bottom - box.top > 300, `the sheet is on screen, whole: ${JSON.stringify(box)}`);
   await page.evaluate(() => { window.__e2eBeforeReload = 1; });
   await page.locator('#ws-setup button:has-text("Start build")').tap({ timeout: 15_000 });   // beside Next, the orange one before the last step
-  await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.placed.length === 1, null, { timeout: 150_000 })
-    .catch(() => assert.fail('Start build did not rebuild on the starter drawer within 150 s'));
+  await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.placed.length === 0 && window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.blank, null, { timeout: 150_000 })
+    .catch(() => assert.fail('Start build did not rebuild on the blank slate within 150 s'));
   await waitBoot(page);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -11263,6 +11279,182 @@ test('Assemble on a phone: the sheet counts steps as the list does, and its acce
   const b = await read();
   assert.equal(b.ttl, `Step 1 of ${n}`, `the first step is step 1 of ${n} (${JSON.stringify(b)})`);
   assert.equal(b.label, `Step 1 of ${n} · open or close`, `its name follows (${JSON.stringify(b)})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE FIRST RUN (2026-12-07; a customer called the planner "extremely overwhelming"). A first visit - the bare address in a
+   browser that holds no build - opens the setup sheet over the example, so mount and length are chosen knowingly; its Start
+   ends on a BLANK SLATE (no starter drawer to delete), where three tips walk to the first unit: what to add, its size, the
+   "+". Each tip goes when its thing is done, and a closing one points at the mount chip. Every other case runs without any
+   of it: ?debug= keeps the first run away unless the address says ?firstrun=on (js/ui/coach.js firstRunOff). */
+const coachTip = (page) => page.evaluate(() => { const b = document.getElementById('ws-coach'), r = document.getElementById('ws-coach-ring'); const box = (n) => { const q = n.getBoundingClientRect(); return { left: q.left, top: q.top, right: q.right, bottom: q.bottom }; };
+  return b ? { text: b.innerText.replace(/\s+/g, ' ').trim(), ring: r && !r.hidden ? box(r) : null, box: box(b) } : null; });
+test('the first run: a first visit opens the setup sheet over the example, Start build ends on a blank slate, three tips lead to the first unit and a click on the "+" places it', async () => {
+  const { ctx, page, errors } = await open('build', { query: '&firstrun=on' });
+  await page.waitForSelector('#ws-setup .card', { timeout: 30_000 }).catch(() => assert.fail('a first visit did not open the setup sheet'));
+  assert.equal(await page.getAttribute('#ws-setup', 'aria-label'), 'Set up your build');
+  assert.equal((await S(page)).placed.length, 3, 'the example build stays behind the sheet');
+  assert.equal(await page.inputValue('#ws-setup input.name'), 'My build', 'its own name, not the example kit\'s');
+  assert.equal(await page.locator('#ws-setup button.skip').count(), 1, 'a visible way to skip');
+  assert.equal(await page.evaluate(() => localStorage.getItem('gen2-first-run')), '1', 'marked as shown when it opens');
+  // Mount keeps its orange Next; on Length the orange button is Start build and the printer the plain one beside it
+  assert.match(await text(page, '#ws-setup .cta'), /^Next · Length/);
+  await page.click('#ws-setup .cta');
+  assert.match(await text(page, '#ws-setup .cta'), /^Start build/, 'Length: the orange button starts the build');
+  assert.equal(await text(page, '#ws-setup .btns .key.next'), 'Next · Printer (optional)');
+  await page.evaluate(() => { window.__e2eBeforeReload = 1; });
+  await page.click('#ws-setup .cta');
+  await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.blank, null, { timeout: 150_000 }).catch(() => assert.fail('Start build did not reload on a blank slate'));
+  await waitBoot(page);
+  assert.equal((await S(page)).placed.length, 0, 'the record is empty');
+  assert.equal(await page.evaluate(() => document.title), 'My build · MODULITH Planner');
+  assert.equal(await page.locator('#ws-setup').count(), 0, 'the sheet does not come back');
+  // the empty build: the dock says what to do, the parts list and the other tabs wait
+  assert.match(await text(page, '#ws-dock'), /0\s*units\s*Pick a unit and a size to start\./);
+  assert.equal(await page.getAttribute('#ws-dock .cta', 'aria-disabled'), 'true');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-tabs .tab')].map((b) => b.getAttribute('aria-disabled'))), [null, 'true', 'true', 'true', 'true']);
+  await page.evaluate(() => document.querySelector('#ws-tabs .tab[data-ws="parts"]').click());   // aria-disabled, not disabled: a visitor can still press it, and is told why (Playwright's own click waits for "enabled")
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.ws), 'build', 'Parts waits for a unit');
+  assert.match(await text(page, '#ws-toast'), /^Place a unit first/);
+  // tip 1 rings the unit tiles; a click on a tile is the visitor doing it
+  let tip = await coachTip(page);
+  assert.match(tip.text, /^1 of 3 Pick what to add/);
+  // the ring glides to its target (a short CSS transition), so it is asked until it sits there: around the target, and no wider than it by more than its own margin
+  const ringOn = (sel) => page.waitForFunction((sel) => { const ring = document.getElementById('ws-coach-ring'); if (!ring || ring.hidden) return false; const r = ring.getBoundingClientRect(), q = document.querySelector(sel).getBoundingClientRect();
+    return r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom && r.width < q.width + 20 && r.height < q.height + 20; }, sel, { timeout: 10_000 }).then(() => true, () => false);
+  assert.ok(await ringOn('#ws-lib .units'), `the ring is on the unit tiles: ${JSON.stringify(tip.ring)}`);
+  await page.click('#ws-lib .unit:has-text("Shelf")');
+  tip = await coachTip(page);
+  assert.match(tip.text, /^2 of 3 Pick a size/);
+  assert.ok(await ringOn('#ws-lib .sizes'), 'the ring is on the size tiles');
+  await page.click('#ws-lib .size:has-text("2W·1H")');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().length === 1, null, { timeout: 30_000 }).catch(() => assert.fail('the blank slate drew no "+"'));
+  tip = await coachTip(page);
+  assert.match(tip.text, /^3 of 3 Click the \+ to place it/);
+  const [plus] = await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens());
+  await page.waitForFunction(([x, y]) => { const r = document.getElementById('ws-coach-ring'); if (!r || r.hidden) return false; const q = r.getBoundingClientRect(); return Math.abs((q.left + q.right) / 2 - x) < 4 && Math.abs((q.top + q.bottom) / 2 - y) < 4; }, [plus.sx, plus.sy], { timeout: 10_000 }).catch(() => assert.fail('the ring did not settle on the "+"'));
+  // the tips block nothing: a real click on the "+" under the ring places the shelf
+  await page.mouse.move(plus.sx, plus.sy); await page.mouse.click(plus.sx, plus.sy);
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 1 && window.__GEN2_VIEWER__.build.placed.length === 1 && !window.__GEN2_VIEWER__.blank && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 120_000 }).catch(() => assert.fail('a click on the "+" did not place the first unit'));
+  assert.equal((await S(page)).placed[0].fill, 'shelf', 'the visitor\'s own choice of unit');
+  assert.equal(await page.getAttribute('#ws-dock .cta', 'aria-disabled'), null, 'the parts list is open now');
+  tip = await coachTip(page);
+  assert.match(tip.text, /^That’s your first unit .* Got it$/);
+  assert.ok(await ringOn('#ws-top .chip-btn.mount'), 'the closing tip rings the mount chip');
+  await page.click('#ws-coach button:has-text("Got it")');
+  assert.equal(await page.locator('#ws-coach, #ws-coach-ring').count(), 0, 'the tips are gone');
+  assert.equal(await page.evaluate(() => localStorage.getItem('gen2-coach')), '1', 'and stay gone');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).includes('firstrun:tips-done'));
+  await page.evaluate(() => window.__GEN2_STORE__.flush());   // the store writes the address 350 ms after an edit; a script reloads sooner than a hand
+  await page.reload({ waitUntil: 'load' }); await waitBoot(page);
+  assert.equal(await page.locator('#ws-setup, #ws-coach').count(), 0, 'a reload shows neither the sheet nor a tip');
+  assert.equal((await S(page)).placed.length, 1);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('the first run: Skip and Escape leave the example build, it shows once per browser, and never on a kit page or without ?firstrun=on in a harness', async () => {
+  for (const how of ['skip', 'escape']) {
+    const { ctx, page, errors } = await open('build', { query: '&firstrun=on' });
+    await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+    if (how === 'skip') await page.click('#ws-setup button.skip'); else await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('ws-setup'), null, { timeout: 10_000 });
+    assert.equal((await S(page)).placed.length, 3, `${how}: the example build is still there`);
+    assert.match(await text(page, '#ws-toast'), /^This is an example build · New build/);
+    assert.equal(await page.locator('#ws-coach').count(), 0, `${how}: no tips on a build with units`);
+    await page.reload({ waitUntil: 'load' }); await waitBoot(page); await settle(page, 600);
+    assert.equal(await page.locator('#ws-setup').count(), 0, `${how}: once per browser`);
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+  for (const query of ['&firstrun=on&build=185-tabletop-2w2h', '']) {   // a kit page; and a harness page, which is every other case in this file
+    const { ctx, page, errors } = await open('build', { query });
+    await settle(page, 800);
+    assert.equal(await page.locator('#ws-setup, #ws-coach').count(), 0, `no first run on "${query || 'a harness page'}"`);
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+});
+
+/* AN EMPTY BUILD IS A STATE (2026-12-07). Until now the last unit a visitor removed stayed drawn under "0 units", and a
+   reload of that build stopped on "Can't show this build yet · This link has no build in it." Now the stage goes blank
+   (main.js setBlank: the scene it holds moves to a layer no camera reads), the dock says what to do, the other tabs wait,
+   and a reload opens the same blank slate on a hidden stand-in (app.js). */
+test('an empty build: removing the last unit blanks the stage, Undo brings it back, a reload opens it blank and the first "+" places', async () => {
+  const { ctx, page, errors } = await open('build');
+  const meshesShown = () => page.evaluate(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.isMesh && o.layers.mask === (1 << 30)) n++; }); return n; });
+  await page.evaluate(() => { for (const u of [...window.__GEN2_STORE__.state.placed]) window.__GEN2_BUILD__.removeUnit(u.id); });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 0 && window.__GEN2_VIEWER__.blank, null, { timeout: 60_000 }).catch(() => assert.fail('the stage did not go blank with the last unit'));
+  assert.ok(await meshesShown() > 0, 'the scene the stage holds is on the unseen layer');
+  assert.equal(await page.evaluate(() => window.__GEN2_BUILD__.issues().length), 0, 'no "3D can\'t show this layout" issue');
+  assert.match(await text(page, '#ws-dock'), /0\s*units\s*Pick a unit and a size to start\./);
+  await page.click('#ws-lib .tabs .seg:has-text("Build style")');
+  assert.match(await text(page, '#ws-lib .intro'), /Place a unit first/, 'Build style waits for a unit too');
+  await page.click('#ws-lib button:has-text("Add units")');
+  // one Undo brings the units back (the three removals above were one step: the store joins commits made within 350 ms), and the stage with them
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 3 && window.__GEN2_VIEWER__.build.placed.length === 3 && !window.__GEN2_VIEWER__.blank && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 120_000 }).catch(() => assert.fail('Undo did not bring the units and the stage back'));
+  assert.equal(await meshesShown(), 0, 'nothing is left on the unseen layer');
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 0 && window.__GEN2_VIEWER__.blank, null, { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  // the reload that used to be a dead end
+  await page.reload({ waitUntil: 'load' });
+  await waitBoot(page);
+  assert.equal(await page.locator('#loading-text a').count(), 0, 'no "Can\'t show this build yet"');
+  assert.deepEqual(await page.evaluate(() => [window.__GEN2_STORE__.state.placed.length, window.__GEN2_VIEWER__.blank, document.documentElement.dataset.ws]), [0, true, 'build']);
+  // and a page asked to open on another workspace opens on Build instead
+  await page.goto(page.url().replace('ws=build', 'ws=parts'), { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await waitBoot(page);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.ws), 'build', 'an empty build opens on Build');
+  await page.click('#ws-lib .size:has-text("1W·1H")');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().length === 1, null, { timeout: 30_000 });
+  const [plus] = await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens());
+  await page.mouse.move(plus.sx, plus.sy); await page.mouse.click(plus.sx, plus.sy);
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.length === 1 && window.__GEN2_VIEWER__.build.placed.length === 1 && !window.__GEN2_VIEWER__.blank, null, { timeout: 120_000 }).catch(() => assert.fail('the "+" on the reloaded blank slate did not place'));
+  const s = await S(page);
+  assert.deepEqual([s.placed[0].w, s.placed[0].hh, s.placed[0].y + s.placed[0].hh === s.gridH * 2], [1, 2, true], 'a 1W·1H on the table');
+  /* THE REVIEW'S THREE (Sol 01a253a7). An Undo in another workspace that takes the last unit away brings the page back to
+     Build, blank: the history is one, and Colors has no build to show */
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.keyboard.press('Escape');
+  await page.click('#ws-tabs .tab[data-ws="colors"]');
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'colors' && document.querySelector('#ws-colors'), null, { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_STORE__.undo());
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'build' && window.__GEN2_STORE__.state.placed.length === 0 && window.__GEN2_VIEWER__.blank, null, { timeout: 60_000 }).catch(() => assert.fail('an Undo to empty in Colors did not come back to a blank Build'));
+  assert.match(await text(page, '#ws-toast'), /^Your build is empty now/);
+  // what joins the hidden scene later stays hidden: a theme change rebuilds the stage's materials and puts its handle style back
+  const leaked = () => page.evaluate(() => { let n = 0; for (const i of window.__GEN2_VIEWER__.instances.values()) i.group.traverse((o) => { if (o.isMesh && o.layers.mask !== (1 << 30)) n++; }); return n; });
+  await page.click('#ws-theme button[aria-label="Day Grid"]');
+  await settle(page, 1500);
+  assert.equal(await leaked(), 0, 'no mesh of the hidden scene is back on a layer the camera reads');
+  // and a blank build can still change its mount: the sheet checks the stand-in, the record stays empty
+  await page.click('#ws-top .chip-btn.mount');
+  await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+  await page.locator('#ws-setup .card:has-text("Wall Mount")').click();
+  await page.evaluate(() => { window.__e2eBeforeReload = 1; });
+  await btn(page, 'Apply and rebuild', '#ws-setup').click();
+  await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'wall' && window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.blank, null, { timeout: 150_000 }).catch(() => assert.fail('a blank build could not change its mount'));
+  await waitBoot(page);
+  assert.equal((await S(page)).placed.length, 0, 'still empty, on the wall');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('the phone: the first run fits a 360 px screen - the setup sheet, the tip under the toolbar, the empty dock', async () => {
+  const { ctx, page, errors } = await open('build', { phone: true, viewport: { width: 360, height: 675 }, query: '&firstrun=on' });
+  await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+  await page.evaluate(() => { window.__e2eBeforeReload = 1; });
+  await page.locator('#ws-setup button:has-text("Start build")').tap({ timeout: 15_000 });
+  await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.blank, null, { timeout: 150_000 });
+  await waitBoot(page); await settle(page, 600);
+  const fit = await page.evaluate(() => { const r = (id) => { const q = document.getElementById(id).getBoundingClientRect(); return [Math.round(q.left), Math.round(q.right), Math.round(q.top), Math.round(q.bottom)]; }; return { coach: r('ws-coach'), dock: r('ws-dock'), tools: r('ws-tools'), w: innerWidth, sw: document.getElementById('ws-dock').scrollWidth, cw: document.getElementById('ws-dock').clientWidth }; });
+  assert.ok(fit.coach[0] >= 0 && fit.coach[1] <= fit.w && fit.coach[2] >= fit.tools[3] - 2, `the tip is on the screen, under the toolbar: ${JSON.stringify(fit)}`);
+  assert.ok(fit.dock[0] >= 0 && fit.dock[1] <= fit.w && fit.sw <= fit.cw + 1, `the empty dock fits: ${JSON.stringify(fit)}`);
+  assert.match((await coachTip(page)).text, /^1 of 3 Pick what to add/);
+  await page.locator('#ws-coach button:has-text("Skip tips")').tap();
+  assert.equal(await page.locator('#ws-coach').count(), 0);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

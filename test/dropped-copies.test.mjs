@@ -78,7 +78,7 @@ test('the note: singular and plural, with and without a kept copy, and no dashes
 test('the boot uses the load’s dropped count: kept, counted and said, never thrown away', () => {
   const app = read('js/app.js');
   assert.doesNotMatch(app, /if \(stage\.build\) store\.load\(stage\.build\);/, 'the bare load that discarded the count is gone');
-  assert.match(app, /const loaded = store\.load\(stage\.build\);/);
+  assert.match(app, /const loaded = store\.load\(blankRec \|\| stage\.build\);/);   // blankRec: an empty record, which the stage boots on a stand-in for (2026-12-07)
   assert.match(app, /loaded\.dropped > 0/);
   assert.match(app, /keepDropped\(copies, stage\.build, loaded\.dropped\)/);
   assert.match(app, /stage\.track\?\.\('error:load-dropped'\)/);

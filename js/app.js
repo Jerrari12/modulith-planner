@@ -16,7 +16,8 @@ import { openBuilds, entryOf, hashOf, fileOf, fileName, parseBuildFile, cleanNam
 import { isPhone, PHONE_MAX } from './ui/phone.js';
 import { roomAheadWanted, ROOM_AHEAD_DELAY_MS } from './scenes/room-ahead.js';
 import { tabTitle } from './ui/names.js';
-import { openSetup } from './ui/setup.js';
+import { openSetup, blankStandIn } from './ui/setup.js';
+import { firstRunOff } from './ui/coach.js';   // a harness opens without the first-run sheet (?debug=, unless ?firstrun=on)
 import { standRecord } from './rules/stand.js';
 import { readLabelDefaults, paletteOfDefaults, urlFor, NEW_SET } from './label-palette.js';   // the label palette's defaults and suggestion set for new builds (2026-10-28)
 import { cleanLook, buildTooNew } from './rules/schema.js';   // a shared build's look, cleaned once at the boot (SHARE-LOOK.md)
@@ -106,10 +107,20 @@ export async function boot() {
   const hasLabels = (rec) => !!(rec && rec.labelList && Array.isArray(rec.labelList.labels) && rec.labelList.labels.length);
   const LINKED = /(^#|&)build=/.test(location.hash);   // a record arrived in the address (not the reopen below, which writes it)
   let labelCopy = null, hadLabels = false;
+  /* A FIRST VISIT (2026-12-07; a customer called the planner "extremely overwhelming"): the bare address in a browser that
+     holds no build of its own opens the setup sheet over the example, so mount and length are chosen knowingly before any
+     layout work, and its Start ends on a blank slate with three tips (js/ui/coach.js). Once per browser (FIRST_KEY, set as
+     the sheet opens), and never on a kit page, a shared link, a labels link or a build this browser already has. */
+  const FIRST_KEY = 'gen2-first-run';
+  let firstVisit = false;
   if (FRESH || SETUP) { const q = new URLSearchParams(location.search); q.delete('new'); q.delete('setup'); history.replaceState(history.state, '', `${location.pathname}?${q}${location.hash}`); }
   else if (!/(^#|&)build=/.test(location.hash) && !KIT) {
     const cur = await builds.get(builds.currentId); const rec = cur ? cur.record : builds.readSlot();
     if (rec) { entry = cur; history.replaceState(history.state, '', location.pathname + location.search + hashOf(rec) + (location.hash ? '&' + location.hash.slice(1) : '')); }
+    else if (WS === 'build' && !firstRunOff() && !labelsAdd && !/(^#|&)labels-/.test(location.hash)) {
+      let seen = true; try { seen = !!localStorage.getItem(FIRST_KEY); } catch { /* no storage: no sheet either (it would open on every visit) */ }
+      if (!seen) { try { firstVisit = !(await builds.list()).length; } catch { firstVisit = false; } }
+    }
   }
   /* a build BORN on this page: no record in the address once the slot's reopen above has run - New build and the setup
      sheet (whose links carry none), a first visit, an official kit's own page. Only such a build starts on the newest label
@@ -117,9 +128,13 @@ export async function boot() {
      (Sol 01a18540). */
   const BORN = !/(^#|&)build=/.test(location.hash);
   let stood = null;   // the boot slid a saved layout onto its surface (standRecord adds nothing): said once the workspace is up
+  /* A RECORD WITH NO UNITS (2026-12-07: the setup sheet ends on a blank slate, and a visitor may delete the last unit). The
+     generator draws nothing for it, so until now a reload of one stopped on "Can't show this build yet". The stage boots on a
+     stand-in starter unit instead (setup.js blankStandIn), hidden (main.js setBlank); the store keeps the record as it came. */
+  let blankRec = null;
   const stage = await createStage(document, {
-    repair: (rec) => standRecord(rec, G, { tabletop: globalThis.GEN2_TABLETOP }),
-    onRepaired: (r) => { stood = r; },
+    repair: (rec) => (rec && Array.isArray(rec.placed) && !rec.placed.length ? blankStandIn(rec, { tabletop: globalThis.GEN2_TABLETOP }) : standRecord(rec, G, { tabletop: globalThis.GEN2_TABLETOP })),
+    onRepaired: (r) => { if (r.blank) blankRec = r.empty; else stood = r; },
     onSelect: (sel) => current?.onSelect?.(sel),
     onPage: (i) => current?.onPage?.(i),
     onCamFree: (on) => current?.onCamFree?.(on),
@@ -268,6 +283,7 @@ export async function boot() {
      leaves the history (the stale notice's Reload: Back never returns to the version it set aside) */
   const go = (q, hash = '', { replace = false } = {}) => {
     const u = new URLSearchParams(q); if (QS.get('debug')) u.set('debug', QS.get('debug'));
+    if (QS.get('firstrun')) u.set('firstrun', QS.get('firstrun'));   // and its first-run switch (js/ui/coach.js firstRunOff)
     if (partsDrawerOn()) u.set(PARTS_DRAWER_PARAM, '1');   // the prototype's flag rides the page's own reloads (a mount or length change, a build switch)
     const url = `${location.pathname}?${u}${hash}`;
     const sameDocument = url.split('#')[0] === location.pathname + location.search;
@@ -293,7 +309,8 @@ export async function boot() {
      arrived is kept aside first, the visitor is told once the workspace is up, and the event is counted. */
   let lostUnits = null;
   if (stage.build) {
-    const loaded = store.load(stage.build);
+    const loaded = store.load(blankRec || stage.build);
+    if (blankRec) stage.setBlank(true);
     if (loaded.ok && loaded.dropped > 0) {
       lostUnits = { n: loaded.dropped, kept: keepDropped(copies, stage.build, loaded.dropped), redrawn: false };
       try { stage.track?.('error:load-dropped'); } catch { /* never let counting throw */ }
@@ -438,10 +455,13 @@ export async function boot() {
       // brought back automatically for a Studio link (2026-10-22): kept as a safety net, never restored automatically again
       restored() { if (labelCopy && typeof store.state.buildId === 'string') markRestoredLabels(copies, store.state.buildId, labelCopy.savedAt); labelCopy = null; },
     },
-    openSetup: (step, fresh = false) => openSetup(stage, { store, builds: ctx.builds, say: toast, remount: () => ctx.remount() }, { step, fresh }),
+    openSetup: (step, fresh = false, more = {}) => openSetup(stage, { store, builds: ctx.builds, say: toast, remount: () => ctx.remount() }, { step, fresh, ...more }),
     remount() { if (current) { const ws = current.name; current.unmount(); current = { name: ws, ...WORKSPACES[ws](stage, ctx) }; } },
     switchTo(ws) {
       if (!WORKSPACES[ws] || (current && current.name === ws)) return;
+      /* an empty build (2026-12-07) has nothing for Colors, Labels, Parts or Assemble to show, and the stage holds only a
+         hidden stand-in: those tabs wait for the first unit. At boot (no workspace yet) the page opens on Build instead */
+      if (ws !== 'build' && !store.state.placed.length) { if (current) { toast('Place a unit first · the other tabs work on the units in your build.'); return; } ws = 'build'; }
       current?.unmount();
       document.documentElement.dataset.ws = ws;
       const q = new URLSearchParams(location.search); q.set('ws', ws);
@@ -449,6 +469,13 @@ export async function boot() {
       current = { name: ws, ...WORKSPACES[ws](stage, ctx) };
     },
   };
+  /* AN EMPTY BUILD LIVES IN BUILD (Sol 01a253a7): switchTo keeps a visitor from leaving Build with no units, but an Undo in
+     Colors or Labels can take the last unit away under them (the history is one). The page then goes back to Build, which
+     blanks the stage; said once, so the jump has a reason. After the store's own subscribers have run */
+  store.subscribe((state) => {
+    if (state.placed.length || !current || current.name === 'build') return;
+    queueMicrotask(() => { if (!store.state.placed.length && current && current.name !== 'build') { ctx.switchTo('build'); toast('Your build is empty now · back in Build to add a unit.', 4000); } });
+  });
   /* a labels link (#labels-add=, the Label Studio's "Add to planner build", taken from the address at the top of the boot;
      #labels-open) lands in the Labels workspace, which imports it; the build's own #build= part stays */
   const labelsLink = !!labelsAdd || /(^#|&)labels-open/.test(location.hash);
@@ -465,6 +492,11 @@ export async function boot() {
   }, ROOM_AHEAD_DELAY_MS);
   if (labelCopy && current.name !== 'labels') toast(`Opened without its ${labelCopy.n} ${labelCopy.n === 1 ? 'label · Labels can bring it back.' : 'labels · Labels can bring them back.'}`);
   if (SETUP) ctx.openSetup('mount', FRESH);   // New build: the sheet opens over the fresh kit
+  else if (firstVisit && current && current.name === 'build') {
+    try { localStorage.setItem(FIRST_KEY, '1'); } catch { /* private mode */ }
+    try { stage.track?.('firstrun:shown'); } catch { /* never let counting throw */ }
+    ctx.openSetup('mount', true, { first: true, onSkip: () => { try { stage.track?.('firstrun:skipped'); } catch { /* counting only */ } toast('This is an example build · New build in the build menu starts your own.', 5000); } });
+  }
   /* WHAT THE SETUP SHEET OR THE BOOT SAID BEFORE THIS PAGE (2026-10-20/21), said once: the empty slots a mount change left
      (across the sheet's reload), or a saved layout the boot slid onto its surface (it adds nothing). A slid record goes into
      the address (a reload opens it as it is now) and, when it came from this browser's own builds rather than a link, into

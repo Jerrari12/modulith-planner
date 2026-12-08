@@ -30,10 +30,13 @@ export function topbar(stage, ctx) {
     /* the length wears its own colour (the setup sheet's stripes, GEN2.lengths[].color): a bar in it divides the mount from
        the length in place of the "·" (Joey 2026-10-27, "240 teal ... using the color as a vertical division"); the
        accessible name keeps the words, "Tabletop · 240" */
-    el('button.chip.chip-btn.mount', { title: 'Mount and length · opens the setup sheet', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length}`, style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('mount') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
-      icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: MOUNT_NAME[build?.mount] || 'Tabletop' }), el('span.lenbar', { 'aria-hidden': 'true' }), el('span.mono', { text: String(length) }),
+    /* it reads as a button now (2026-12-07): the length says its unit and a caret marks it as something that opens, like the
+       build menu beside it. Before, "Tabletop | 185" looked like a status readout, and nothing said where mount and length
+       are changed */
+    el('button.chip.chip-btn.mount', { title: 'Change mount or length', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length} mm`, 'aria-haspopup': 'dialog', style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('mount') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
+      icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: MOUNT_NAME[build?.mount] || 'Tabletop' }), el('span.lenbar', { 'aria-hidden': 'true' }), el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 }),
     ]),
-    el('button.chip.chip-btn.printer', { title: 'Printer · optional; only greys out sizes that will not fit', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
+    el('button.chip.chip-btn.printer', { title: 'Printer · optional; greys out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
     themeToggle(),
     el('button.chip.icon-btn.feedback', { title: FEEDBACK, 'aria-label': FEEDBACK, 'aria-haspopup': 'dialog', onclick: (e) => feedback(e.currentTarget) }, [icon('chat-circle-dots')]),
     el('button.chip.chip-btn.share', { onclick: share, title: 'Share' }, [icon('share-network'), el('span', { text: 'Share' })]),
@@ -129,7 +132,11 @@ export function topbar(stage, ctx) {
        GPU pass's stale "Parts 77") */
     const draw = () => {
       const badges = (typeof ctx.badges === 'function' ? ctx.badges() : ctx.badges) || {};
+      // an empty build: the other workspaces wait for the first unit (app.js switchTo says so on a click), and look it
+      const empty = !!ctx.store?.state && Array.isArray(ctx.store.state.placed) && !ctx.store.state.placed.length;
       for (const b of nav.querySelectorAll('.tab')) {
+        const wait = empty && b.dataset.ws !== 'build';
+        b.classList.toggle('wait', wait); if (wait) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
         const v = badges[b.dataset.ws]; const s = b.querySelector('.badge');
         if (v == null) { if (s) s.remove(); } else if (s) { if (s.textContent !== String(v)) s.textContent = String(v); } else b.appendChild(el('span.badge', { text: String(v) }));
       }
