@@ -1,15 +1,15 @@
 // THE FILTER of the filament flow (js/workspaces/parts-flow.js matchOf, 2026-12-08): Color and Part type chips. Chips of one
-// row are alternatives, the two rows narrow each other. The pictures FADE what is out (flowSvg's pf-fade), the phone's Flow
-// list leaves it out (flow-list.js `match`).
+// row are alternatives, the two rows narrow each other. The pictures are REDRAWN from the flow of what is in (subFlow; a
+// first build faded the rest in place), and the phone's Flow list leaves the rest out (flow-list.js `match`).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 // a fake page, not jsdom: the deploy's unit job installs no packages (test/lib/fake-dom.mjs)
 import { installFakeDocument } from './lib/fake-dom.mjs';
 
-let matchOf, matchGrams, flowSvg, renderFlowList, layoutTopDown;
+let matchOf, matchGrams, subFlow, flowSvg, renderFlowList, layoutTopDown;
 before(async () => {
   installFakeDocument();
-  ({ matchOf, matchGrams, flowSvg } = await import('../js/workspaces/parts-flow.js'));
+  ({ matchOf, matchGrams, subFlow, flowSvg } = await import('../js/workspaces/parts-flow.js'));
   ({ renderFlowList } = await import('../js/workspaces/flow-list.js'));
   ({ layoutTopDown } = await import('../js/workspaces/flow-layout.js'));
 });
@@ -50,18 +50,40 @@ test('colors are alternatives, types are alternatives, and a color narrows a typ
   assert.equal(matchGrams(flow(), matchOf(flow(), F(['orange']))), 50);
 });
 
-test('the flat drawing fades what is out and hides nothing', () => {
-  const fl = flow(), geom = layoutTopDown(fl, { width: 900, measure: (t) => t.length * 7, label: (x) => x.id });
-  const opts = { flow: fl, geom, labelOf: (x) => x.name, nameOf: (p) => p.name, thumbOf: () => null };
-  const plain = flowSvg(opts), m = matchOf(fl, F(['orange'], ['Cases & Extenders']));   // the clip alone
-  const faded = flowSvg({ ...opts, match: m });
-  const tiles = (svg) => [...svg.matchAll(/<g class="pf-tile([^"]*)" data-part="(\d+)"/g)].map((x) => [Number(x[2]), x[1].includes('pf-fade')]);
-  assert.deepEqual(tiles(plain), [[0, false], [1, false], [2, false], [3, false]], 'unfiltered, nothing is faded');
-  assert.equal(plain.includes('pf-fade'), false);
-  assert.deepEqual(tiles(faded).sort((a, b) => a[0] - b[0]), [[0, true], [1, true], [2, true], [3, false]], 'every tile is still drawn; only the clip is lit');
-  // the black spool prints nothing that is in: it fades; the orange one stays
-  const spools = [...faded.matchAll(/<g class="pf-spool([^"]*)"/g)].map((x) => x[1].includes('pf-fade'));
-  assert.deepEqual(spools.sort(), [false, true]);
+test('the flow of what is in: the matching parts under new indexes, their groups re-added, only the filaments they wear', () => {
+  const fl = flow(), sub = subFlow(fl, matchOf(fl, F([], ['Drawers', 'Cases & Extenders'])));   // D1, D2 and the clip; the faceplate is out
+  assert.deepEqual(sub.parts.map((p) => p.key), ['D1', 'D2', 'C1']);
+  // the groups point at the NEW indexes, and a group with nothing in is gone
+  assert.deepEqual(sub.groups.map((g) => [g.key, g.parts, g.grams]), [['["black"]', [0, 1], 150], ['["orange"]', [2], 20]]);
+  for (const g of sub.groups) for (const i of g.parts) assert.deepEqual(sub.parts[i].ids, g.ids, 'a group holds the parts of its own combination');
+  assert.deepEqual([sub.grams, sub.pieces, sub.filtered], [170, 3, { parts: 3, of: 4 }]);
+  // the spools are the build's: their grams are not cut down to what is shown
+  assert.deepEqual(sub.filaments.map((x) => [x.id, x.grams]), [['black', 165], ['orange', 35]]);
+  assert.equal(fl.parts.length, 4, 'the whole flow is left as it was');
+});
+
+test('a part found by one color keeps every filament it prints in; a filament nothing shown wears is left out', () => {
+  const fl = flow();
+  const face = subFlow(fl, matchOf(fl, F(['orange'], ['Faceplates & Handles'])));   // the faceplate alone, found by its orange
+  assert.deepEqual(face.parts.map((p) => p.key), ['F1']);
+  assert.deepEqual(face.filaments.map((x) => x.id), ['black', 'orange'], 'its black body\'s spool is still drawn');
+  assert.deepEqual(face.groups.map((g) => [g.ids, g.multi, g.grams]), [[['black', 'orange'], true, 30]]);
+  const drawers = subFlow(fl, matchOf(fl, F([], ['Drawers'])));
+  assert.deepEqual(drawers.filaments.map((x) => x.id), ['black'], 'orange prints nothing that is shown');
+});
+
+test('the flat drawing of a filtered flow holds only what is in, and nothing faded', () => {
+  const fl = flow(), sub = subFlow(fl, matchOf(fl, F(['orange'], ['Cases & Extenders'])));   // the clip alone
+  const geom = layoutTopDown(sub, { width: 900, measure: (t) => t.length * 7, label: (x) => x.id });
+  const svg = flowSvg({ flow: sub, geom, labelOf: (x) => x.name, nameOf: (p) => p.name, thumbOf: () => null });
+  assert.deepEqual([...svg.matchAll(/<g class="pf-tile" data-part="(\d+)"[^>]*aria-label="([^":]+)/g)].map((x) => [Number(x[1]), x[2]]), [[0, 'C1 ×1']]);
+  assert.equal([...svg.matchAll(/<g class="pf-spool"/g)].length, 1, 'one spool: the orange one');
+  assert.equal(svg.includes('pf-fade'), false);
+});
+
+test('a filter nothing meets gives an empty flow, with nothing to lay out', () => {
+  const fl = flow(), sub = subFlow(fl, matchOf(fl, F(['orange'], ['Drawers'])));
+  assert.deepEqual([sub.parts.length, sub.groups.length, sub.filaments.length, sub.grams], [0, 0, 0, 0]);
 });
 
 test('the phone\'s Flow list leaves out what is out, a group with nothing in, and says a group\'s share', () => {

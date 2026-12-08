@@ -7588,3 +7588,19 @@ Joey, the same evening, of the two chip rows in the flow's bar: "the filter menu
 - **Supersedes** the chip rows in the bar from the entry above, and its "a chip row keeps to two lines" rule.
 - **Phone:** unchanged (the Filter chip and its sheet).
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a257dd-4b6e-7bc0-bf84-c7ef1c42bae2`, route routine: 1 returned, 0 confirmed. Discarded as wrong: "the button does nothing on a phone" (the pane is not mounted on a phone).
+
+## 2026-12-08 · A filter redraws the flow with only what is in; it no longer fades the rest
+
+Joey, after using the fading filter: "it would look better if it redrew the diagram without the other parts or colors, rather than just greying them out ... that way if you wanted to just focus on faceplates you can". He asked for a consult.
+
+- **Decision:** with a filter on, the 3D flow and Top-down are drawn from the flow of what is in (`parts-flow.js` `subFlow`). The other parts, their bands and the spools that print none of what is shown are not drawn.
+- **Supersedes** "the pictures fade, the lists narrow" two entries up. The pictures and the lists now agree: all show only what is in.
+- **Why:** faded, the parts in focus stayed small inside a large grey scene, worst in the big builds where a filter is needed most.
+- **A part keeps every filament it prints in.** A faceplate found by its orange face still shows its black body's spool.
+- **Band widths are scaled to what is shown.** A filtered picture's widths cannot be compared with the whole build's; the note says so. The grams stay written.
+- **Spool figures stay the whole build's** (a spool is bought for the build, not for a filter); the note says so.
+- **The view is framed afresh when the set of shown parts changes,** by the 3D flow's own rule (the whole plan when it reads, else its start). Any other redraw leaves the view where the visitor has it.
+- **Nothing in:** an empty picture that says "No printed part matches these filters" with Clear filters, never the whole build behind it.
+- **Removed, on purpose:** seeing the filtered-out parts faded in context, and opening a filtered-out part's card.
+- **Consult:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257e1-6c87-7e21-ba41-a8c854c42e6e`, route substantial: it chose the redraw with re-scaling and gave 8 requirements, all taken (the points above, plus new indexes for the filtered flow).
+- **Code review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a257e8-70ad-71e0-bd5e-55eb8627cb7a`, route routine: 3 returned, 0 confirmed. Discarded as intended: the view does not re-frame when a chip changes nothing shown; the two removals above.

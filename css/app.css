@@ -2142,7 +2142,10 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 #ws-flow .pf-filterbtn { display: inline-flex; align-items: center; gap: 6px; }
 #ws-flow .pf-filterbtn .n { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--orange); color: #fff; font: 700 11px/16px var(--font-mono); text-align: center; }
 #ws-flow .pf-filterbtn.on { border-color: var(--orange); background: var(--key-on-bg); }
-.pf-fade { opacity: .16; }
+/* a filter nothing printed meets: the picture is empty and says so (parts-flow.js) */
+#ws-flow.pf-none .pf3, #ws-flow.pf-none .pf-scroll { visibility: hidden; }
+#ws-flow .pf-nonebox { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--ink-2); z-index: 1; }
+#ws-flow .pf-nonebox[hidden], #ws-flow .pf-note[hidden] { display: none; }
 #ws-parts .pfilt { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; padding: 6px 10px; border-radius: 10px; background: var(--well); font-size: 12px; font-weight: 600; }
 #ws-parts .pfilt .n { flex: none; }
 #ws-parts .pfilt .key { flex: none; margin-left: auto; }
