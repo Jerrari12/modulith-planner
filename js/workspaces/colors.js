@@ -259,7 +259,7 @@ export function mountColors(stage, ctx) {
     room = h;
     import('../scenes/done.js').then(({ enterDoneScene }) => {
       if (room !== h) return;
-      const r = enterDoneScene(stage, { say, sequence: false, onSpool: (hex) => openSwap(hex), returnCam: back ? back.cam : null });
+      const r = enterDoneScene(stage, { say, sequence: false, onSpool: (hex) => openSwap(hex), onSurface: (which) => openRoomColors(which), surfaceReady: () => !roomClickTaken(), returnCam: back ? back.cam : null });
       h.leaveFn = r.leave;
       r.ready.then((handle) => { if (room === h) { h.handle = handle; if (!handle) { room = null; st.room = false; if (ctx.memo) ctx.memo.colorsRoom = false; } renderPanel(); } });   // a room that came on brings its wall and desk control
     }).catch((e) => { console.warn('[colors] the room did not load', e); if (room === h) { room = null; st.room = false; if (ctx.memo) ctx.memo.colorsRoom = false; renderPanel(); } });   // forgotten too, so a remount does not retry (Terra 01a16b56)
@@ -269,6 +269,26 @@ export function mountColors(stage, ctx) {
     st.room = !!on; if (ctx.memo) ctx.memo.colorsRoom = st.room;
     try { storage()?.setItem(STAGE_KEY, st.room ? 'room' : 'studio'); } catch { /* private mode: the session's memo still holds it */ }
     if (st.room) enterRoom(); else leaveRoom(); renderPanel();
+  }
+
+  /* A CLICK ON THE DESK OR A WALL (done.js onSurface; Joey, 2026-12-08): the room's colours open on that surface's row, in
+     view, the row marked for a moment. While a part is selected or a list or card is open the click is the stage's own, as
+     a click on the room always was (it deselects the part): this returns false and opens nothing, so nothing new happens
+     to someone clicking away from what they have open. */
+  const roomClickTaken = () => !!(st.sel || st.key || st.swap || st.strips || st.form || st.gallery || st.surprise || st.simp || st.tray || st.shop);   // something is open: a click on the room is the stage's
+  function openRoomColors(which) {
+    if (roomClickTaken()) return false;
+    st.roomFold = true; st.roomMark = which;
+    renderPanel();
+    if (phone) { phone.open(panel); phone.refresh?.(); }
+    const row = panel.querySelector(`.roomcols .roomc .row[data-key="${which === 'desk' ? 'desk' : 'wall'}"]`);
+    if (row) {
+      row.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      (row.querySelector('button[aria-pressed="true"]') || row.querySelector('button, input'))?.focus({ preventScroll: true });
+      clearTimeout(st.roomMarkT); st.roomMarkT = setTimeout(() => { st.roomMark = null; panel.querySelector('.roomc .row.marked')?.classList.remove('marked'); }, 2400);
+    }
+    stage.track('colors:room:' + (which === 'desk' ? 'desk' : 'wall') + ':click');
+    return true;
   }
 
   /* ---------------- the palette, as one undo step each ---------------- */
@@ -422,34 +442,46 @@ export function mountColors(stage, ctx) {
     if (bought.length) list.appendChild(group('.bought', [el('span.fname', { text: 'Bought, not printed' })], bought));
     panel.appendChild(list);
 
-    /* THE PLATE FINISH AND THE ROOM'S COLOURS, FOLDED (2026-12-07): one row, closed until asked for; in the neutral stage
-       it is the plate finish alone and says which one is on. Open, it is the two sections as they were. */
+    /* THE PLATE FINISH, FOLDED (2026-12-07): one row, closed until asked for, saying which finish is on. It is the build's:
+       it stays with the list above. */
     const buildF = store.state.buildPlate || 'powder';
     const owns = Object.entries(store.state.plateParts || {}).filter(([, f]) => PLATE_FINISHES.includes(f));
-    panel.appendChild(el('button.key.foldrow' + (roomOn ? '.room' : ''), { 'aria-expanded': String(!!st.fold), title: roomOn ? 'The build plate finish, and the room’s wall and desk' : 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow')?.focus({ preventScroll: true }); } }, [
+    panel.appendChild(el('button.key.foldrow.platefold', { 'aria-expanded': String(!!st.fold), title: 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.platefold')?.focus({ preventScroll: true }); } }, [
       el('span.chev', { text: st.fold ? '▾' : '▸', 'aria-hidden': 'true' }),
-      el('span.ftitle', { text: roomOn ? 'Plate finish and room colors' : 'Build plate finish' }),
-      roomOn ? null : el('span.state', { text: PLATE_LABELS[buildF] + (owns.length ? ` · ${owns.length} with its own` : '') }),
-    ].filter(Boolean)));
-    if (!st.fold) return;
-    // the plate
-    const plate = el('section.plate');
-    plate.appendChild(el('h3.h2', { text: 'Build plate finish' }));
-    plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + (buildF === k ? '.on' : ''), { text: PLATE_LABELS[k], onclick: async () => { stage.endPreview?.(); store.flush(); await stage.setBuildPlate(k); store.load(stage.build, 'adopt'); store.flush(); renderAll(); } }))));   // its own undo step; app.js hands an undone plate back to the stage
-    // the parts with a finish of their own (2026-10-26), each with its way back to the build's
-    if (owns.length) plate.appendChild(el('ul.plateown', { 'aria-label': 'Parts with their own finish' }, owns.map(([t, f]) => el('li', {}, [
-      el('span', {}, [el('b', { text: cap(typePlural(t)) }), ` · ${PLATE_LABELS[f]}`]),
-      el('button.link', { text: 'Use the build’s', title: `Every ${typePlural(t).replace(/s$/, '')} back to the build’s finish, ${PLATE_LABELS[buildF]}`, onclick: () => setOwnPlate(t, null) }),
-    ]))));
-    plate.appendChild(el('p.note', { text: 'Only changes how the bed faces render · bills nothing. A part can print on its own finish: pick it, then Printed on. Screen colors are approximate; the Day Grid gives the truest read.' }));
-    panel.appendChild(plate);
-    /* the room's wall and desk, only while the room shows (Joey 2026-10-25: "would it be possible for the user to maybe
-       adjust the wall and maybe desk color ... to get a better idea of how the colors look together"): the scene's own
-       control (done.js roomColoursPanel), remembered in this browser, the final scene's too */
+      el('span.ftitle', { text: 'Build plate finish' }),
+      el('span.state', { text: PLATE_LABELS[buildF] + (owns.length ? ` · ${owns.length} with its own` : '') }),
+    ]));
+    if (st.fold) {
+      const plate = el('section.plate');
+      plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + (buildF === k ? '.on' : ''), { text: PLATE_LABELS[k], onclick: async () => { stage.endPreview?.(); store.flush(); await stage.setBuildPlate(k); store.load(stage.build, 'adopt'); store.flush(); renderAll(); } }))));   // its own undo step; app.js hands an undone plate back to the stage
+      // the parts with a finish of their own (2026-10-26), each with its way back to the build's
+      if (owns.length) plate.appendChild(el('ul.plateown', { 'aria-label': 'Parts with their own finish' }, owns.map(([t, f]) => el('li', {}, [
+        el('span', {}, [el('b', { text: cap(typePlural(t)) }), ` · ${PLATE_LABELS[f]}`]),
+        el('button.link', { text: 'Use the build’s', title: `Every ${typePlural(t).replace(/s$/, '')} back to the build’s finish, ${PLATE_LABELS[buildF]}`, onclick: () => setOwnPlate(t, null) }),
+      ]))));
+      plate.appendChild(el('p.note', { text: 'Only changes how the bed faces render · bills nothing. A part can print on its own finish: pick it, then Printed on. Screen colors are approximate; the Day Grid gives the truest read.' }));
+      panel.appendChild(plate);
+    }
+    /* THE ROOM, APART FROM THE BUILD (Joey, 2026-12-08: "it took me a while to find the menu to change the desk and room color,
+       and it feels a little off merged in with the plate type ... have the room colors under a dividing line, maybe a
+       different color or style button, at the moment it feels like part of the build"). The wall and the desk are the
+       picture around the build, not something that is printed: they sit under a line of their own, in a row that does not
+       look like the build's rows (a desk icon, no key face), and say so. Only while the room shows. The control is the
+       scene's own (done.js roomColoursPanel; Joey 2026-10-25), remembered in this browser, the final scene's too. */
     if (roomOn) {
-      const rs = el('section.roomcols');
-      rs.appendChild(el('h3.h2', { text: 'The room' }));
-      rs.appendChild(room.handle.roomColoursPanel());
+      const rs = el('section.roomcols' + (st.roomFold ? '.open' : ''), { 'aria-label': 'The room around your build' });
+      rs.appendChild(el('button.foldrow.room', { type: 'button', 'aria-expanded': String(!!st.roomFold), title: 'The wall and desk colors of the room. They change the picture, not your build.', onclick: () => { st.roomFold = !st.roomFold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.room')?.focus({ preventScroll: true }); } }, [
+        icon('desk', { size: 16 }),
+        el('span.ftitle', { text: 'Room colors' }),
+        el('span.state', { text: 'Wall and desk' }),
+        el('span.chev', { text: st.roomFold ? '▾' : '▸', 'aria-hidden': 'true' }),
+      ]));
+      if (st.roomFold) {
+        rs.appendChild(el('p.note', { text: 'The room around your build. These change the picture only: nothing here is printed or saved with the build. You can also click the desk or a wall.' }));
+        const rc = room.handle.roomColoursPanel();
+        if (st.roomMark) rc.querySelector(`.row[data-key="${st.roomMark}"]`)?.classList.add('marked');   // the surface that was clicked
+        rs.appendChild(rc);
+      }
       panel.appendChild(rs);
     }
   }

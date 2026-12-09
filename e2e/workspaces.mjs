@@ -243,7 +243,14 @@ const clean = (errors) => errors.filter((e) => !/WebGL|GPU|swiftshader|GroupMark
 const settle = (page, ms = 1200) => page.waitForTimeout(ms);
 /* the Colors panel's folded row (2026-12-07): the build plate finish and the room's wall and desk open from it. Opens it if
    it is closed; a reload closes it again, so a case calls this before each use. */
-const openFold = async (page) => { const f = page.locator('#ws-colors .foldrow'); await f.waitFor({ timeout: 30_000 }); if ((await f.getAttribute('aria-expanded')) !== 'true') { await f.click(); await page.waitForSelector('#ws-colors .seg3 .seg', { timeout: 15_000 }); } };
+/* the two folded rows at the panel's end, opened: the build plate finish (the build's) and, while the room shows, the room's
+   colors under their own line (2026-12-08: they are two rows now, the room's apart from the build) */
+const openFold = async (page) => {
+  const f = page.locator('#ws-colors .foldrow.platefold'); await f.waitFor({ timeout: 30_000 });
+  if ((await f.getAttribute('aria-expanded')) !== 'true') { await f.click(); await page.waitForSelector('#ws-colors .seg3 .seg', { timeout: 15_000 }); }
+  const r = page.locator('#ws-colors .foldrow.room');
+  if (await r.count() && (await r.getAttribute('aria-expanded')) !== 'true') { await r.click(); await page.waitForFunction(() => document.querySelector('#ws-colors .foldrow.room')?.getAttribute('aria-expanded') === 'true', null, { timeout: 15_000 }); }
+};
 /* the disclosure sentences (colors.js disclosureFor; 2026-10-24: plain buy labels, one line next to the links, never "paid link";
    2026-10-27: the short Polymaker sentence, alone or after Amazon's) */
 const AMAZON_SENTENCE = 'As an Amazon Associate I earn from qualifying purchases.';
@@ -5088,7 +5095,22 @@ test('Colors: the Room | Neutral switch is absent with ?done=off; for every visi
      leads with the build's colours, room wall/desk as a small section at the bottom only while the room shows, and the
      view switch moves to the toolbar as Room | Neutral") */
   await page.waitForFunction(() => !!document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 60_000 }).catch(() => assert.fail('the room brought no wall and desk section'));
-  await openFold(page);   // the wall and desk are the last thing under the folded row
+  /* THE ROOM APART FROM THE BUILD (Joey, 2026-12-08: "it feels a little off merged in with the plate type ... have the room
+     colors under a dividing line, maybe a different color or style button, at the moment it feels like part of the build").
+     The plate finish is the build's row. The room's colors are a row of their own under a line, not a key like the build's
+     rows, closed until asked for; opening one does not open the other. */
+  const rows = () => page.evaluate(() => { const P = document.querySelector('#ws-colors'), pf = P.querySelector('.foldrow.platefold'), rm = P.querySelector('.foldrow.room'), sec = rm.closest('section.roomcols'), cs = getComputedStyle(sec);
+    return { plate: [pf.querySelector('.ftitle').textContent, pf.getAttribute('aria-expanded'), pf.classList.contains('key')], room: [rm.querySelector('.ftitle').textContent, rm.querySelector('.state').textContent, rm.getAttribute('aria-expanded'), rm.classList.contains('key')],
+      line: `${cs.borderTopStyle} ${parseFloat(cs.borderTopWidth) > 0}`, after: !!(pf.compareDocumentPosition(rm) & Node.DOCUMENT_POSITION_FOLLOWING), controls: sec.querySelectorAll('button, input, select').length - 1, plateOpen: !!P.querySelector('section.plate'), rowBorder: getComputedStyle(rm).borderTopStyle, icon: !!rm.querySelector('svg'), heights: [Math.round(pf.getBoundingClientRect().height), Math.round(rm.getBoundingClientRect().height)] }; });
+  assert.deepEqual(await rows(), { plate: ['Build plate finish', 'false', true], room: ['Room colors', 'Wall and desk', 'false', false], line: 'solid true', after: true, controls: 0, plateOpen: false, rowBorder: 'dashed', icon: true, heights: [36, 36] });   // heights: the plate row was squeezed to 18 px when the room first got a section of its own
+  await page.locator('#ws-colors .foldrow.room').click();
+  const roomOpen = await rows();
+  assert.deepEqual([roomOpen.room[2], roomOpen.plateOpen, roomOpen.plate[1]], ['true', false, 'false'], 'the room opens alone: the plate finish stays shut');
+  assert.ok(roomOpen.controls > 0, 'with the wall and desk controls under it');
+  assert.match(await page.locator('#ws-colors .roomcols .note').textContent(), /nothing here is printed or saved with the build/);
+  await page.locator('#ws-colors .foldrow.platefold').click();
+  assert.deepEqual((({ room, plateOpen }) => [room[2], plateOpen])(await rows()), ['true', true], 'and the plate finish opens without shutting the room');
+  await openFold(page);   // both rows open from here on; the wall and desk are the last thing in the panel
   const layout = () => page.evaluate(() => { const kids = [...document.querySelector('#ws-colors').querySelectorAll(':scope > .head, :scope > section, :scope .panel > .head, :scope .panel > section')];
     const panelKids = kids.length ? kids : []; return { order: panelKids.map((k) => (k.classList.contains('head') ? 'head' : k.classList.contains('look') ? 'look' : k.classList.contains('roomcols') ? 'room' : 'other')), inHead: [...document.querySelectorAll('#ws-colors .head button')].some((b) => /^(Room|Neutral|Studio)$/.test(b.textContent.trim())), bar: [...document.querySelectorAll('#ws-tools .backdrop button')].map((b) => b.textContent) }; });
   const L1 = await layout();
@@ -8640,11 +8662,11 @@ test('Colors: the one list puts every part under the filament it prints in; a pa
   await settle(page, 600);
   assert.equal((await read()).palette, a.palette, 'one Undo puts the whole filament back');
   // the fold: the plate finish, as it was, one click away; it says which finish is on only in the neutral stage
-  await page.locator('#ws-colors .foldrow').click();
+  await page.locator('#ws-colors .foldrow.platefold').click();
   await page.waitForSelector('#ws-colors .seg3 .seg.on', { timeout: 15_000 });
-  assert.equal(await page.locator('#ws-colors .foldrow').getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#ws-colors .foldrow.platefold').getAttribute('aria-expanded'), 'true');
   assert.equal(await page.locator('#ws-colors .seg3 .seg.on').textContent(), 'Powder-coated');
-  await page.locator('#ws-colors .foldrow').click();
+  await page.locator('#ws-colors .foldrow.platefold').click();
   assert.equal(await page.locator('#ws-colors .seg3').count(), 0, 'and folds away again');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -12846,6 +12868,83 @@ test('Colors: a look\u2019s details keep Add to Compare and In Compare a full bu
     assert.ok(m.h >= 34 && m.w > 100 && m.fits, `${when}: a full key, its words not clipped (${m.w.toFixed(0)} x ${m.h.toFixed(0)}, fits ${m.fits})`);
     assert.ok(m.inRow && m.belowHead && m.inCorner === 0, `${when}: under the card, not in the head (${JSON.stringify(m)})`);
   }
+});
+
+/* A CLICK ON THE DESK OR A WALL OPENS THE ROOM'S COLORS (Joey, 2026-12-08: "what if the user can just click the table surface,
+   or wall, should we make that a way they can select it and change the color as well?"). The room's colors open on that
+   surface's row, marked; the plate finish stays shut; a swatch there repaints the room. While a part is selected or a
+   filament list is open the click is the stage's own, as before (it deselects), and opens nothing. */
+test('Colors: a click on the desk or a wall opens the room colors on that row, a swatch repaints it, and with a list open the click opens nothing', { skip: ROOM_SOFT_SKIP }, async () => {
+  const { ctx, page, errors } = await open('colors', { visitor: true });
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && document.querySelector('#ws-colors .foldrow.room'), null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on'));
+  await settle(page, 2500);   // the entrance move ends: the points below are read off a still camera
+  /* a point of the picture whose first drawn surface is the named one and which no panel covers: a ray through each point of
+     a grid, as a tap casts it, against everything the scene draws */
+  const pointOn = (kind) => page.evaluate((kind) => {
+    const v = window.__GEN2_VIEWER__, T = v.THREE, canvas = v.renderer.domElement, R = canvas.getBoundingClientRect(), ray = new T.Raycaster();
+    const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+    // 'prop': anything of the room that is neither the desk's top nor a wall (a mug, the plant, the monitor, the desk's legs)
+    const is = (n, o) => (kind === 'desk' ? n === 'desk_top' : kind === 'wall' ? /^wall_/.test(n) : !!o.userData.doneRoom && n !== 'desk_top' && !/^wall_/.test(n));
+    for (let iy = -8; iy <= 8; iy++) for (let ix = -9; ix <= 9; ix++) {
+      const nx = ix / 10, ny = iy / 10, px = R.left + (nx + 1) / 2 * R.width, py = R.top + (1 - ny) / 2 * R.height;
+      if (document.elementFromPoint(px, py) !== canvas) continue;
+      ray.setFromCamera(new T.Vector2(nx, ny), v.camera);
+      // every drawn mesh's own geometry (the room's meshes are not the stage's tap targets, so their own raycast is switched off)
+      const hits = []; v.scene.traverse((o) => { if (o.isMesh && shown(o)) T.Mesh.prototype.raycast.call(o, ray, hits); });
+      const h = hits.sort((p, q) => p.distance - q.distance).find((x) => !x.object.userData.doneShadow && !(x.object.material && x.object.material.transparent && x.object.material.depthWrite === false));
+      if (h && is(h.object.name, h.object)) return { x: px, y: py, name: h.object.name };
+    }
+    return null;
+  }, kind);
+  const panelState = () => page.evaluate(() => { const P = document.querySelector('#ws-colors'); return { room: P.querySelector('.foldrow.room').getAttribute('aria-expanded'), plate: P.querySelector('.foldrow.platefold').getAttribute('aria-expanded'), marked: [...P.querySelectorAll('.roomc .row.marked')].map((r) => r.dataset.key), focus: (document.activeElement && document.activeElement.closest('.roomc .row') || { dataset: {} }).dataset.key || null, picker: !document.querySelector('#ws-picker').hidden }; });
+  assert.deepEqual(await panelState(), { room: 'false', plate: 'false', marked: [], focus: null, picker: false });
+  // the desk
+  const desk = await pointOn('desk');
+  assert.ok(desk, 'no free point of the desk in view');
+  await page.mouse.click(desk.x, desk.y);
+  await page.waitForFunction(() => document.querySelector('#ws-colors .foldrow.room').getAttribute('aria-expanded') === 'true', null, { timeout: 15_000 }).catch(() => assert.fail('a click on the desk did not open the room colors'));
+  assert.deepEqual(await panelState(), { room: 'true', plate: 'false', marked: ['desk'], focus: 'desk', picker: false }, 'the room colors open on the desk row, the plate finish stays shut');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.selectedId ?? null), null, 'the click selected no part');
+  // in view, and a swatch there repaints the desk
+  await page.waitForFunction(() => { const P = document.querySelector('#ws-colors').getBoundingClientRect(), r = document.querySelector('#ws-colors .roomc .row[data-key="desk"]').getBoundingClientRect(); return r.top >= P.top - 1 && r.bottom <= P.bottom + 1; }, null, { timeout: 10_000 }).catch(() => assert.fail('the desk row did not come into view'));   // it scrolls smoothly
+  const deskBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-room-colours') || '{}').desk || 'oak');
+  await page.locator('#ws-colors .roomc .row[data-key="desk"] button[aria-pressed="false"]').first().click();
+  await page.waitForFunction((b) => (JSON.parse(localStorage.getItem('gen2-room-colours') || '{}').desk || 'oak') !== b, deskBefore, { timeout: 15_000 }).catch(() => assert.fail('the desk swatch did not change the desk'));
+  // a wall: the mark moves to the wall row
+  const wall = await pointOn('wall');
+  assert.ok(wall, 'no free point of a wall in view');
+  await page.mouse.click(wall.x, wall.y);
+  await page.waitForFunction(() => !!document.querySelector('#ws-colors .roomc .row[data-key="wall"].marked'), null, { timeout: 15_000 }).catch(() => assert.fail('a click on the wall did not mark the wall row'));
+  assert.deepEqual((({ room, marked, focus }) => ({ room, marked, focus }))(await panelState()), { room: 'true', marked: ['wall'], focus: 'wall' });
+  // the tooltip says what a click does
+  await page.mouse.move(desk.x, desk.y); await page.mouse.move(desk.x + 2, desk.y + 1);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.renderer.domElement.title === 'Click to change the desk color', null, { timeout: 10_000 }).catch(() => assert.fail('the desk does not say what a click does'));
+  // the mark is for a moment
+  await page.waitForFunction(() => !document.querySelector('#ws-colors .roomc .row.marked'), null, { timeout: 10_000 }).catch(() => assert.fail('the mark stayed'));
+  // the room row shut again: a click on anything else of the room (a prop) is no surface and opens nothing
+  await page.locator('#ws-colors .foldrow.room').click();
+  assert.equal((await panelState()).room, 'false');
+  const prop = await pointOn('prop');
+  assert.ok(prop, 'no prop of the room in view');
+  await page.mouse.click(prop.x, prop.y);
+  await settle(page, 600);
+  assert.deepEqual((({ room, marked }) => ({ room, marked }))(await panelState()), { room: 'false', marked: [] }, `a click on ${prop.name} opened the room colors`);
+  // with a filament list open, the click on the desk opens nothing either
+  await page.locator('#ws-colors .crow').first().click();
+  await page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 });
+  const desk2 = await pointOn('desk');
+  assert.ok(desk2, 'no free point of the desk with the list open');
+  await page.mouse.click(desk2.x, desk2.y);
+  await settle(page, 600);
+  assert.deepEqual((({ room, marked, picker }) => ({ room, marked, picker }))(await panelState()), { room: 'false', marked: [], picker: true }, 'the click belongs to the stage, as before: the room colors stay shut and the list stays as it was');
+  // and the desk makes no promise it would not keep: no tooltip while the click would be declined
+  await page.mouse.move(desk2.x + 3, desk2.y + 2); await settle(page, 400);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.renderer.domElement.title), '', 'with a list open the desk still said a click would change its color');
+  // and with the list closed again the desk answers
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 });
+  await page.mouse.click(desk2.x, desk2.y);
+  await page.waitForFunction(() => document.querySelector('#ws-colors .foldrow.room').getAttribute('aria-expanded') === 'true', null, { timeout: 15_000 }).catch(() => assert.fail('with the list closed the desk no longer opens the room colors'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
