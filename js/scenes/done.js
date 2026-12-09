@@ -23,7 +23,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { plainHash } from '../build-link.js';   // the mugs seed on the build's plain link, packed or not (2026-11-30)
 import { loadSpool, makeSpool, disposeSpool, makeTag, makeSticker, STICKER, disposeMark, tagInfo, MATERIAL_COLOURS } from './spool.js';
-import { clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
+import { clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, mugPlanFor, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
 
 const ROOM_GLB = 'scenes/home-office/room.glb';
 const ROOM_JSON = 'scenes/home-office/room.json';
@@ -1293,7 +1293,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
         let y = (cv.height - total * px) / 2;
         back.lines.forEach((line, i) => { const s = lay.size * lay.scales[i]; y += (s * lay.lead * px) / 2; drawLine(line, x, y, s, (back.accent || []).includes(i) ? look.accent : look.ink); y += (s * lay.lead * px) / 2; });
         y += (lay.size * lay.lead * px) / 2;
-        if (back.small) { g.wordSpacing = '0px'; g.font = `600 ${lay.small * px}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`; g.fillStyle = look.ink; g.fillText(back.small, x, y - (lay.size * lay.lead * px) / 2 + lay.small * px); }
+        if (back.small) { g.wordSpacing = '0px'; g.font = `600 ${lay.small * px}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`; g.fillStyle = back.tag ? look.accent : look.ink; g.fillText(back.small, x, y - (lay.size * lay.lead * px) / 2 + lay.small * px); }   // a look's tag (#hotmakes) in its accent
       }
       tex.needsUpdate = true; tex.userData.saying = true; stage.invalidateFrame();
     };
@@ -1684,7 +1684,10 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
        and ?mugs=home the room as it was composed: one JERRARI mug at its home, the notebook on the desk (the e2e's default) */
     const q = new URLSearchParams(location.search), m0 = debug ? q.get('mugs') : null, bf = facts();
     const plan = m0 === 'home' ? { count: 1, notebookOff: false, mugs: [{ look: 'jerrari', back: MUGS.jerrari.sayings[0], turnDeg: 0, spot: 0, home: true }] }
-      : mugPlan(rngFrom(hashSeed(plainHash(location.hash) || q.get('build') || 'room')), { count: m0 != null && /^\d+$/.test(m0) ? +m0 : null, extra: unlockedSayings(bf) });
+      /* mugPlanFor: the plan by the link's seed, and by a second seed of the same link the rare HotMakes mug (about one build
+         in twenty). With ?debug, ?mugs=hotmakes stands one, to look at it: one mug alone, since a pair of two would keep
+         both its mugs and leave none to take (Terra 01a25898). */
+      : mugPlanFor(plainHash(location.hash) || q.get('build') || 'room', { count: m0 === 'hotmakes' ? 1 : m0 != null && /^\d+$/.test(m0) ? +m0 : null, extra: unlockedSayings(bf), force: m0 === 'hotmakes' ? 'hotmakes' : null });
     const made = { mats: [], meshes: [], masks: [], texs: [], plan, placed: [], facts: bf };
     parts.mugs = made;
     subj.mugs = [];

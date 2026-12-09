@@ -971,8 +971,31 @@ export const MUGS = {
     { lines: ['ONE MORE DRAWER.', 'THEN I’M DONE.'], small: 'Last updated: one drawer ago.', accent: [1] },
   ] },
   paper: { voice: 'modulith', body: null, ink: '#2c2d31', accent: '#ff6a1a', logo: { src: 'img/modulith-square.svg', aspect: 908.3 / 715.5, hMm: 54 } },
+  /* THE RARE ONE (Joey, 2026-12-08: "can we add a rare coffee cup that is Hotmakes branded, maybe some random but themed
+     hotmakes saying on the back, and always #hotmakes"): the HotMakes mug, its glaze the logo's own blue (#0094D9), the logo
+     in its white, red and yellow on the front (img/hotmakes-logo.svg: Joey's file, without its blue square), a saying on
+     the back in white with the punchline in the flame's yellow, and `tag` under every one of them. It is not in
+     MUG_LOOKS: no build draws it by the ordinary pick. mugPlan's `rare` source gives it to one mug of about one build in
+     HOTMAKES_SHARE^-1 that has a mug to give (below). The sayings are the planner's own, drawn from the name and the
+     flame: heat, making, and a mug of coffee. */
+  hotmakes: { voice: 'hotmakes', body: '#0094d9', ink: '#ffffff', accent: '#f8ef1a', tag: '#hotmakes', logo: { src: 'img/hotmakes-logo.svg', aspect: 928 / 582, hMm: 46 }, sayings: [
+    { lines: ['HOT COFFEE.', 'HOT END.', 'HOT MAKES.'], type: 'wide', accent: [2] },
+    { lines: ['FRESH OFF', 'THE BUILD PLATE.'], accent: [1] },
+    { lines: ['FIRST LAYER.', 'FIRST SIP.'], type: 'wide', accent: [1] },
+    { lines: ['STILL WARM', 'FROM THE', 'PRINTER.'], accent: [2], scale: [1, 1, 1.3] },
+    { lines: ['TOO HOT', 'TO HANDLE?', 'USE THE HANDLE.'], accent: [2] },
+    { lines: ['NOZZLE 215', 'BED 60', 'COFFEE 90'], type: 'mono', accent: [2] },
+    { lines: ['MAKE IT HOT.', 'MAKE IT TWICE.'], type: 'wide', accent: [1] },
+    { lines: ['HOT TAKE:', 'PRINT', 'ANOTHER ONE.'], accent: [1, 2] },
+    { lines: ['THIS MUG', 'IS NOT A', 'TEST PRINT.'], accent: [2] },
+    { lines: ['MAKERS', 'GONNA MAKE.'], type: 'wide', accent: [1] },
+  ] },
 };
 export const MUG_LOOKS = ['jerrari', 'modulith', 'paper'];
+/* how often the rare HotMakes mug shows: about one build in twenty of those with a mug it can take the place of */
+export const HOTMAKES_SHARE = 0.05;
+/* a HotMakes saying as a mug carries it: the look's tag always under it, in small type */
+export const hotmakesBack = (saying) => ({ ...saying, small: MUGS.hotmakes.tag, tag: true });
 /* MILESTONE SAYINGS (Astra 2026-10-26: "Milestones unlock sayings into the eligible pool; they don't force the same joke
  * every time. Use actual drawer count for {N}, overall dimensions for tall or wide builds, and occupied grid units for
  * build size"): each joins its voice's pool when the build meets it (`facts`: buildFacts). `{N}` is the drawer count. */
@@ -1021,7 +1044,12 @@ export function hashSeed(text) {
  * mug holds the coffee. `count` forces how many (the debug ?mugs=). */
 export const MUG_COUNTS = [0.15, 0.3, 0.35, 0.2];
 export const NOTEBOOK_OFF_SHARE = 0.35;
-export function mugPlan(rng, { count = null, extra = null } = {}) {
+/* `rare` (2026-12-08): a SECOND random source, the build's own too (mugPlanFor). When it is given, about HOTMAKES_SHARE of
+ * the builds with a mug outside a pair have that mug - one, chosen by the same source - stand as the HotMakes mug, with
+ * one of its sayings. A second source and not the first, so the mugs every build already showed (how many, where, which
+ * look, which saying, the notebook) are exactly what they were; only that one mug's look and saying change, on those
+ * builds. `force: 'hotmakes'` (the debug ?mugs=hotmakes) stands one whatever the odds. */
+export function mugPlan(rng, { count = null, extra = null, rare = null, force = null } = {}) {
   const pick = (list) => list[Math.floor(rng() * list.length) % list.length];
   const pool = (look) => sayingsOf(look).concat((extra && extra[MUGS[look].voice]) || []);   // a look's voice, its milestones with it
   let n = 0, u = rng();
@@ -1037,7 +1065,21 @@ export function mugPlan(rng, { count = null, extra = null } = {}) {
     for (let t = 0; t < 4 && mugs.some((m) => m.back === back || (m.back.milestone && m.back.milestone === back.milestone)); t++) back = pick(pool(look));
     mugs.push({ look, back, turnDeg: Math.round(rng() * 360), spot: rng() });
   }
+  if (rare || force === 'hotmakes') {
+    const src = rare || rng;
+    const free = mugs.map((_, i) => i).filter((i) => !(pair && i < 2));   // a pair is a line and its answer: neither is taken
+    const hit = force === 'hotmakes' || src() < HOTMAKES_SHARE;
+    if (hit && free.length) {
+      const i = free[Math.floor(src() * free.length) % free.length], says = MUGS.hotmakes.sayings;
+      mugs[i] = { ...mugs[i], look: 'hotmakes', back: hotmakesBack(says[Math.floor(src() * says.length) % says.length]) };
+    }
+  }
   return { count: n, notebookOff, mugs };
+}
+/* A build's mugs from its link's text: the plan by the link's seed, the rare mug by a second seed of the same link. The
+ * scene and anything checking the scene call this, so the two cannot disagree about which source decides what. */
+export function mugPlanFor(key, opts = {}) {
+  return mugPlan(rngFrom(hashSeed(key)), { ...opts, rare: rngFrom(hashSeed('hotmakes|' + key)) });
 }
 /* The spots the mugs take: each mug's pick among `spots` still at least `apart` mm from the mugs placed before it (the
  * handles reach 84 mm from their axes, so two mugs at 170 never touch: Sol 01a17612) and `clear` of each of them (done.js:

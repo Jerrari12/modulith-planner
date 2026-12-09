@@ -1021,3 +1021,64 @@ test('where the drift runs and the steam is drawn: no drift on Very High or unde
   assert.deepEqual(['fast', 'balanced', 'high', 'veryhigh'].map((t) => steamShown(t, true)), [true, true, true, true], 'under reduced motion nothing drifts: a still wisp belongs to a still scene');
   assert.deepEqual(['fast', 'balanced', 'high', 'veryhigh'].map((t) => steamShown(t, false, false)), [true, true, true, true], 'a scene with no grammar (Colors’ Room stage) never drifts: the steam stays');
 });
+
+/* ---- the rare HotMakes mug (Joey, 2026-12-08) ---- */
+import { mugPlanFor, HOTMAKES_SHARE, hotmakesBack } from '../js/scenes/done-fit.js';
+
+test('the HotMakes mug is rare, takes one mug and nothing else of the plan, and always carries #hotmakes', () => {
+  const keys = Array.from({ length: 6000 }, (_, i) => '#build=hm' + i);
+  let withMug = 0, hot = 0;
+  for (const k of keys) {
+    const base = mugPlan(rngFrom(hashSeed(k))), plan = mugPlanFor(k);
+    assert.deepEqual(mugPlanFor(k), plan, 'the same build, the same mugs');
+    // everything the build showed before stands: how many, the notebook, each mug's turn and spot
+    assert.deepEqual([plan.count, plan.notebookOff, plan.mugs.map((m) => [m.turnDeg, m.spot])], [base.count, base.notebookOff, base.mugs.map((m) => [m.turnDeg, m.spot])], k);
+    const hots = plan.mugs.filter((m) => m.look === 'hotmakes');
+    assert.ok(hots.length <= 1, 'never two of them');
+    plan.mugs.forEach((m, i) => { if (m.look !== 'hotmakes') assert.deepEqual(m, base.mugs[i], 'every other mug is the one it was'); });
+    const pair = base.count >= 2 && MUG_PAIRS.some(([x, y]) => base.mugs[0].back === x && base.mugs[1].back === y);
+    if (base.count > (pair ? 2 : 0)) withMug++;
+    if (hots.length) {
+      hot++;
+      const m = hots[0], i = plan.mugs.indexOf(m);
+      assert.ok(!(pair && i < 2), 'a pair keeps both its mugs');
+      assert.equal(m.back.small, '#hotmakes'); assert.equal(m.back.tag, true);
+      assert.ok(MUGS.hotmakes.sayings.some((sy) => sy.lines === m.back.lines), 'one of its own sayings');
+    }
+  }
+  const share = hot / withMug;
+  assert.ok(Math.abs(share - HOTMAKES_SHARE) < 0.015, `about one build in twenty of those with a mug to give (${(share * 100).toFixed(1)} %)`);
+  assert.equal(HOTMAKES_SHARE, 0.05, 'rare: one build in twenty (a change to the odds is a decision, made here)');
+  /* its own source: whether a build has it does not depend on anything the plan drew (how many mugs, which sayings), so a
+     build keeps or lacks its HotMakes mug as its other mugs change */
+  let differ = 0;
+  for (const k of keys.slice(0, 1500)) {
+    const one = mugPlanFor(k, { count: 1 }).mugs.some((m) => m.look === 'hotmakes'), three = mugPlanFor(k, { count: 3 });
+    const pair3 = MUG_PAIRS.some(([x, y]) => three.mugs[0].back === x && three.mugs[1].back === y);
+    if (one !== three.mugs.some((m) => m.look === 'hotmakes')) differ++;
+    void pair3;
+  }
+  assert.equal(differ, 0, 'the same build has the HotMakes mug with one mug and with three, or with neither');
+  assert.equal(MUG_LOOKS.includes('hotmakes'), false, 'no ordinary pick draws it');
+  assert.ok(mugPlan(rngFrom(7)).mugs.every((m) => m.look !== 'hotmakes'), 'and a plan without the rare source never has one');
+});
+
+test('the HotMakes mug: its look is the colors of the logo, every saying fits a mug and ends in the tag, and the debug switch stands one', () => {
+  const h = MUGS.hotmakes;
+  assert.deepEqual([h.body, h.ink, h.accent, h.tag], ['#0094d9', '#ffffff', '#f8ef1a', '#hotmakes']);
+  assert.equal(h.logo.src, 'img/hotmakes-logo.svg');
+  assert.ok(h.sayings.length >= 8);
+  for (const sy of h.sayings) {
+    assert.ok(sy.lines.every((l) => l.length <= 20 && l === l.toUpperCase()), `a line over 20 characters or not in capitals: ${sy.lines.join(' / ')}`);
+    assert.ok((sy.accent || []).every((i) => i < sy.lines.length));
+    assert.equal(sy.small, undefined, 'the tag is the only small line');
+    const back = hotmakesBack(sy), lay = sayingLayout(back, 85, 78, (line, s) => line.length * s * 0.6);
+    assert.equal(back.small, '#hotmakes');
+    assert.ok(lay.size > 4 && lay.small > 1.5, `the saying and its tag are legible sizes (${lay.size.toFixed(1)} / ${lay.small.toFixed(1)} mm)`);
+  }
+  assert.equal(new Set(h.sayings.map((sy) => sy.lines.join('|'))).size, h.sayings.length, 'no saying twice');
+  for (let i = 0; i < 50; i++) {
+    const p = mugPlan(rngFrom(i + 1), { count: 2, force: 'hotmakes' });
+    assert.equal(p.mugs.filter((m) => m.look === 'hotmakes').length, p.mugs.length >= 1 && !(MUG_PAIRS.some(([x, y]) => p.mugs[0].back === x && p.mugs[1].back === y)) ? 1 : 0);
+  }
+});
