@@ -2110,14 +2110,27 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
    window under the list, the bars and the dock; its bar and its note float in the area they leave clear (parts-flow.js layout) */
 #ws-flow { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--pf-ground); }
 #ws-flow[hidden] { display: none; }
-#ws-flow .pf-head { position: absolute; box-sizing: border-box; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 10px 16px; border-radius: 14px; z-index: 2; }
-#ws-flow .pf-head h2 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 800; font-stretch: 110%; }
-#ws-flow .pf-head .mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+/* one row over the picture, on the background: the view switch, the picture's buttons, the figures (parts-flow.js ONE ROW) */
+#ws-flow .pf-head { position: absolute; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; z-index: 2; pointer-events: none; }   /* wraps when the room is narrow (a small window with the picker open) */
+#ws-flow .pf-head > *, #ws-flow .pf-dyn > * { pointer-events: auto; }
+#ws-flow .pf-dyn { display: contents; }
+#ws-flow .pf-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#ws-flow .pf-head .view { flex: none; display: flex; padding: 4px; gap: 4px; border-radius: 13px; }
+#ws-flow .pf-head .view button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: none; font-family: var(--font-mono); font-size: 13px; background: transparent; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+#ws-flow .pf-head .view button:hover { color: var(--ink); }
+#ws-flow .pf-head .view button.on { background: var(--toggle-on); color: var(--ink); font-weight: 600; }
+#ws-flow .pf-head .view button[hidden] { display: none; }
+#ws-flow .pf-head .pf-help { width: 36px; padding: 0; justify-content: center; font-weight: 700; }
+#ws-flow .pf-head .pf-clear { color: var(--ink); }
+#ws-flow .pf-figs { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); padding-left: 4px; }
+#ws-flow .pf-figs.on { color: var(--ink); }
 #ws-flow .pf-scroll { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; }
 #ws-flow .pf-scroll .pf-svg { margin: 4px 12px; }
-#ws-flow .pf-note { position: absolute; box-sizing: border-box; margin: 0; padding: 6px 12px; border-radius: 10px; font-size: 12px; line-height: 1.4; color: var(--ink-2); background: color-mix(in srgb, var(--pf-ground) 94%, transparent); z-index: 2; pointer-events: none; }
+#ws-flow .pf-note { position: absolute; box-sizing: border-box; margin: 0; padding: 6px 6px 6px 12px; border-radius: 10px; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--ink-2); background: color-mix(in srgb, var(--pf-ground) 94%, transparent); z-index: 2; }
+#ws-flow .pf-note .t { flex: 1; min-width: 0; }
+#ws-flow .pf-note .x { flex: none; width: 24px; height: 24px; margin-top: -2px; border: none; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: 16px; line-height: 1; cursor: pointer; }
+#ws-flow .pf-note .x:hover { background: var(--well); color: var(--ink); }
 /* the filter: two chip rows under the bar's title (parts-flow.js filterRows), the same chips in the phone's Filter sheet */
-#ws-flow .pf-head .pf-tools { margin-left: auto; display: inline-flex; gap: 6px; align-self: center; }
 .pf-frow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pf-flabel { flex: none; width: 74px; white-space: nowrap; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 #ws .pf-fchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hair); background: var(--menu-bg); color: var(--ink); font: 600 12px var(--font-ui); cursor: pointer; white-space: nowrap; }
@@ -2141,9 +2154,8 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 #ws-flow .pf-side .pf-fchip { height: 32px; border-radius: 9px; justify-content: flex-start; min-width: 0; }
 #ws-flow .pf-side .pf-fchip .n { margin-left: auto; padding-left: 8px; }
 #ws-flow .pf-snote { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
-#ws-flow .pf-filterbtn { display: inline-flex; align-items: center; gap: 6px; }
 #ws-flow .pf-filterbtn .n { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--orange); color: #fff; font: 700 11px/16px var(--font-mono); text-align: center; }
-#ws-flow .pf-filterbtn.on { border-color: var(--orange); background: var(--key-on-bg); }
+#ws-flow .pf-head .view .pf-filterbtn.on { background: var(--key-on-bg); box-shadow: inset 0 0 0 1px var(--orange); color: var(--ink); }
 /* a filter nothing printed meets: the picture is empty and says so (parts-flow.js) */
 #ws-flow.pf-none .pf3, #ws-flow.pf-none .pf-scroll { visibility: hidden; }
 #ws-flow .pf-nonebox { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--ink-2); z-index: 1; }

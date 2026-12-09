@@ -198,9 +198,25 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   let fits = false;
   let current = null;   // the figures last drawn, for the card
   const pane = el('section', { id: 'ws-flow', 'aria-label': 'Filament flow' });
-  const head = el('div.pf-head.glass');   // the one bar over the picture: its title, its figures, its view buttons
+  /* ONE ROW OVER THE PICTURE (Joey, 2026-12-08, of the titled glass bar under the view switch: it "seems to eat up a lot of
+     realestate"; the design critique: the title repeated the switch above it, the figures the list's head, and the view's
+     controls sat in two rows). The switch, the picture's buttons and the figures are one row of chips on the background,
+     where the switch alone used to sit; there is no title and no panel. `dyn` is the part that is redrawn */
+  const head = el('div.pf-head');
+  const dyn = el('span.pf-dyn');
   const scroll = el('div.pf-scroll');
-  const note = el('p.pf-note');
+  /* THE NOTES UNDER THE PICTURE can be put away (Joey: "the control instruction on the bottom i feel like could have an X to
+     click to dismiss"): the × is remembered in this browser, and the row's "?" brings them back */
+  const NOTE_KEY = 'gen2-flow-note';
+  let noteOff = (() => { try { return localStorage.getItem(NOTE_KEY) === 'off'; } catch { return false; } })();
+  const noteText = el('span.t');
+  const note = el('div.pf-note', { role: 'note' }, [noteText, el('button.x', { type: 'button', title: 'Hide these notes', 'aria-label': 'Hide these notes', onclick: () => setNoteOff(true, true) }, ['×'])]);
+  function setNoteOff(off, focusBack = false) {
+    noteOff = !!off;
+    try { if (noteOff) localStorage.setItem(NOTE_KEY, 'off'); else localStorage.removeItem(NOTE_KEY); } catch { /* this page still remembers */ }
+    update(true);
+    if (focusBack) { const b = head.querySelector('.pf-help'); if (b) b.focus({ preventScroll: true }); }
+  }
   const host3d = el('div.pf3');   // the 3D flow's canvas and its labels (js/workspaces/flow-3d.js), made on first use
   /* the 3D module (and three.js behind it) loads only when the 3D flow is first shown: a static import made every module that
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
@@ -273,7 +289,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   const b3d = el('button', { text: '3D flow', title: 'Your spools, their filament flowing to every part, in 3D: drag to pan, scroll to zoom, click a part', onclick: () => setMode('flow3d') });
   const bTop = el('button', { text: 'Top-down', title: 'Each filament from its spool to the parts it prints, as wide as the grams it carries', onclick: () => setMode('top') });
   const switcher = el('div.chip.view.flowmode', { role: 'group', 'aria-label': 'Parts view' }, [b3d, bTop]);
-  if (toolbarEl) toolbarEl.prepend(switcher);
+  head.append(el('h2.pf-sr', { text: 'Filament flow' }), switcher, dyn);   // the switch stays put through redraws (its focus with it)
 
   function setMode(m) { mode = m; closeCard(); sync(); update(); }
   function sync() {
@@ -287,9 +303,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      list wide), in the pane's own px. The bar sits at its top and the note at its bottom; the picture is framed in what is
      left between them (clear()) and runs on under everything */
   function rect() {
-    const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { bottom: 130 }, dr = dock.getBoundingClientRect();
+    // the row sits where the tab's toolbar is (it is empty on this tab while the flow shows: css html.ws-flow-top)
+    const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { top: 90 }, dr = dock.getBoundingClientRect();
     const lim = rightLimit();
-    const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.bottom, 90) + 10), right = Math.round(lim != null ? lim - 12 : innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
+    const left = Math.round(pr.right + 12), top = Math.round(Math.max(tr.top, 60)), right = Math.round(lim != null ? lim - 12 : innerWidth - 20), bottom = Math.round(Math.min(dr.top - 12, innerHeight - 20));
     return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
   }
   function clear() {
@@ -327,19 +344,20 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     /* nothing printed is in: say so, and where the rows are if the list has some (Hardware is bought, so it is never in the
        picture) rather than "Showing 0 of 14 parts · 0 g" (the design critique) */
     const none = match && !match.size ? `No printed part matches${facets.shown ? ` · ${facets.shown} row${facets.shown === 1 ? '' : 's'} in the list` : ''}` : null;
-    head.replaceChildren(
-      el('h2', { text: 'Filament flow' }),
-      // filtered, the figures are the filter's: how many of the parts are in, and their grams
-      el('span.mono', { 'aria-live': 'polite', text: none || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${gramsText(flow.grams)}` : null)
-        || `${whole.pieces} required pieces · ${whole.parts.length} parts · ${gramsText(whole.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${whole.pieces} in hand` : ''}` }),
-      el('span.pf-tools', {}, [
-        match ? el('button.key.sm.pf-clear', { text: 'Clear filters', onclick: () => filter.clear() }) : null,
-        filter ? el('button.key.sm.pf-filterbtn' + (filterOpen ? '.on' : ''), { type: 'button', 'aria-expanded': String(filterOpen), title: filterOpen ? 'Close the filter' : 'Show only some colors or part types', onclick: () => setFilterOpen(!filterOpen, true) },
+    const act = (cls, text, attrs, kids = null) => el('button' + cls, { type: 'button', ...attrs }, kids || [text]);
+    dyn.replaceChildren(
+      el('div.chip.view.pf-acts', { role: 'group', 'aria-label': 'The picture' }, [
+        filter ? act('.pf-filterbtn' + (filterOpen ? '.on' : ''), 'Filter', { 'aria-expanded': String(filterOpen), title: filterOpen ? 'Close the filter' : 'Show only some colors or part types', onclick: () => setFilterOpen(!filterOpen, true) },
           ['Filter', f.colors.size + f.types.size ? el('span.n', { text: String(f.colors.size + f.types.size) }) : null].filter(Boolean)) : null,
+        match ? act('.pf-clear', 'Clear filters', { onclick: () => filter.clear() }) : null,
         // a plan too big to read whole opens on its start; Fit all shows all of it (shown only then)
-        mode === 'flow3d' && !none ? el('button.key.sm.pf3-reset', { text: 'Reset view', title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }) : null,
-        mode === 'flow3d' && !none ? el('button.key.sm.pf3-fit', { text: 'Fit all', title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }) : null,
+        mode === 'flow3d' && !none ? act('.pf3-reset', 'Reset view', { title: 'Back to the start of the flow', onclick: () => flow3d && flow3d.frame() }) : null,
+        mode === 'flow3d' && !none ? act('.pf3-fit', 'Fit all', { title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }) : null,
+        act('.pf-help' + (noteOff ? '' : '.on'), '?', { 'aria-pressed': String(!noteOff), 'aria-label': 'How to read this picture', title: noteOff ? 'How to read this picture' : 'Hide the notes under the picture', onclick: () => setNoteOff(!noteOff, true) }),
       ].filter(Boolean)),
+      // the figures, a quiet caption on the row; filtered, they are the filter's, with the caveat that goes with it
+      el('span.mono.pf-figs' + (match ? '.on' : ''), { 'aria-live': 'polite', title: match && !none ? 'Band widths are scaled to what is shown; the spool figures are the whole build’s' : null, text: none || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${gramsText(flow.grams)} · widths scaled to this view` : null)
+        || `${whole.pieces} required pieces · ${whole.parts.length} parts · ${gramsText(whole.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${whole.pieces} in hand` : ''}` }),
     );
     // the panel's chips are rebuilt with every change: the chip that was pressed keeps the focus
     side.hidden = !(filter && filterOpen);
@@ -360,9 +378,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     // Track my build: each part's pieces in hand (capped at what it needs), and the build's total for the header
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
     const progress = input.inHand ? { done: whole.parts.reduce((n, p) => n + Math.min(p.qty, input.inHand(p.key)), 0) } : null;
-    chrome(fig, progress, theme);
-    if (chromeOnly) { layout(); return; }   // the picture is as it was; the clear area beside the panel is not (layout)
     const empty = !!match && !match.size;
+    note.hidden = empty || noteOff;
+    chrome(fig, progress, theme);
+    if (chromeOnly) { layout(); return; }   // the picture is as it was; the clear area beside the panel or over the notes is not (layout)
     /* THE FILTER CHANGED: another picture, framed afresh (the 3D flow by its own rule, the flat one back at its top). Told by
        the parts that are in, so a redraw for anything else (a tick, a store link) leaves the view where the visitor has it */
     const fkey = match ? JSON.stringify(flow.parts.map((p) => p.key)) : '', refit = fkey !== lastFilter;
@@ -373,7 +392,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const chips = chipNames(flow.filaments), chipOf = (fl) => chips[flow.filaments.indexOf(fl)] || labelOf(fl);
     const geom = empty ? null : layoutTopDown(flow, { width, measure, label: chipOf });
     const floored = !!geom && geom.bands.some((b) => b.floored);
-    note.textContent = empty ? '' : [
+    noteText.textContent = empty ? '' : [
       mode === 'flow3d' ? 'Scroll or pinch to zoom, drag to move, click a part, a section or a filament for details.' : null,
       'Each band is as wide as the grams it carries (slicer estimates).',
       // filtered, the widths are this picture's own and the spools the build's (Sol 01a257e1)
@@ -383,7 +402,6 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       flow.colours ? null : 'Pick colors to split this by filament: each one is a spool of its own.',
       !match && flow.optionalGrams >= 1 ? `Optional parts are left out (about ${gramsText(flow.optionalGrams)}).` : null,
     ].filter(Boolean).join(' ');
-    note.hidden = empty;
     // nothing is in: an empty picture that says so, never the whole build behind it (the lists beside it are empty too)
     pane.classList.toggle('pf-none', empty);
     none.hidden = !empty;
@@ -414,6 +432,6 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     closeFilter: () => { if (filterOpen) setFilterOpen(false); },
     layout: () => { const was = fits; layout(); if (fits && (!was || mode === 'top')) update(); },   // the 3D view resizes itself in layout()
     get mode() { return fits ? mode : null; },
-    destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); switcher.remove(); document.documentElement.classList.remove('ws-flow-top'); },
+    destroy() { gone = true; closeCard(); document.removeEventListener('keydown', onKey); if (themeWatch) themeWatch.disconnect(); if (flow3d) flow3d.destroy(); pane.remove(); document.documentElement.classList.remove('ws-flow-top'); },
   };
 }

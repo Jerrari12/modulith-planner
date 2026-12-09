@@ -7618,3 +7618,21 @@ Joey asked that a part's "Change color" in the Parts tab open the Colors picker 
 - **Fallback:** a part whose color cannot be picked here (not in the build, or locked) still opens the Colors tab on it, as before.
 - **Deploy stamps:** `color-picker.js` imports `colors.js` back for the tab's words; both are stamped in `pages.yml`, so each stays one module instance.
 - **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a257f6-1908-7961-a064-cc1fc1aae6a2`, route substantial: 2 returned, 0 confirmed. Both were the limits above, named in the prompt.
+
+## 2026-12-08 · The flow's bar is one row of chips; its notes can be put away
+
+Joey, of the titled glass bar under the view switch: it "seems to eat up a lot of realestate yet, and the control instruction on the bottom i feel like could have an X to click to dismiss". He asked for the UI/UX skill's view.
+
+**What the critique found** (design-skills:design-critique on his screenshot):
+
+- The title "Filament flow" repeated the view switch right above it, and the figures repeated the list's own head (Nielsen 8, minimalist design).
+- The view switch and the picture's buttons sat in two rows though they act on one picture (law of proximity).
+- The note is learn-once help shown forever, mixed with caveats about the figures (Nielsen 10).
+
+**What changed:**
+
+- **One row.** 3D flow / Top-down, then Filter, Clear filters, Reset view, Fit all and "?", then the figures as a quiet caption. They are chips on the background, where the switch alone used to sit, level with the list's top. There is no title and no panel. The row wraps in a narrow window.
+- **The notes have an ×.** It is remembered in this browser (`gen2-flow-note`), and the row's "?" brings them back.
+- **Filtered,** the caption says "Showing N of M parts · g · widths scaled to this view", so that caveat stays on screen with the notes put away.
+- **Supersedes** the bar described in the entries above (the Filter button and Clear filters now sit on this row).
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25826-a0a1-7960-b126-6f0790206d18`, route routine: no findings. Checked by the e2e case instead: the row's place, the labels under it, the notes' × and "?".

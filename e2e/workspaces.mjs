@@ -11992,7 +11992,7 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
       listOnTop: !!document.elementFromPoint(list.left + 60, list.top + 30)?.closest('#ws-parts'),
       // every label stands in the area the list and the dock leave clear
       tagsClear: tags.length > 0 && tags.every((b) => b.l >= list.right && b.b <= dock.top), tags: tags.length,
-      views: [...document.querySelectorAll('#ws-tools .flowmode button')].map((b) => b.textContent),
+      views: [...document.querySelectorAll('#ws-flow .flowmode button')].map((b) => b.textContent),
       parts: F.parts.length, towers: F.plan.towers.length, chips: pane.querySelectorAll('.pf3-pill.chip').length,
       rows: [...document.querySelectorAll('#ws-parts .prow')].length };
   });
@@ -12035,6 +12035,24 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await settle(page, 600);
   const shut = await page.evaluate(() => ({ chips: document.querySelectorAll('#ws-flow .pf-fchip').length, bar: document.querySelector('#ws-flow .pf-head').getBoundingClientRect().height }));
   assert.ok(shut.chips === 0 && shut.bar <= 60, 'closed, no chip shows and the bar is one line: ' + JSON.stringify(shut));
+  /* ONE ROW (Joey, 2026-12-08: the titled bar under the view switch "seems to eat up a lot of realestate"): the switch, the
+     picture's buttons and the figures share the row where the switch sat, level with the list's top; and the notes under the
+     picture go with their ×, stay gone through a reload's worth of state (this browser's storage), and come back with "?" */
+  const row = await page.evaluate(() => { const h = document.querySelector('#ws-flow .pf-head').getBoundingClientRect(), l = document.querySelector('#ws-parts').getBoundingClientRect(), sw = document.querySelector('#ws-flow .pf-head .flowmode').getBoundingClientRect(), f = document.querySelector('#ws-flow .pf-filterbtn').getBoundingClientRect();
+    const tags = [...document.querySelectorAll('#ws-flow .pf3-pill:not(.off)')].map((t) => t.getBoundingClientRect().top);
+    return { top: Math.round(h.top - l.top), sameRow: Math.abs(sw.top - f.top) <= 6, glass: document.querySelector('#ws-flow .pf-head').classList.contains('glass'), figs: document.querySelector('#ws-flow .pf-figs').textContent, tagsBelow: tags.every((y) => y >= h.bottom), note: !document.querySelector('#ws-flow .pf-note').hidden }; });
+  assert.ok(Math.abs(row.top) <= 4 && row.sameRow && !row.glass && row.tagsBelow, 'one row, level with the list, the labels under it: ' + JSON.stringify(row));
+  assert.match(row.figs, /\d+ parts · [\d,]+ g/, 'the figures are on the row: ' + row.figs);
+  assert.equal(row.note, true, 'the control: the notes show');
+  const roomOf = () => page.evaluate(() => { const n = document.querySelector('#ws-flow .pf-note'), d = document.getElementById('ws-dock').getBoundingClientRect(); const F = window.__GEN2_FLOW3D__; return { note: !n.hidden, stored: localStorage.getItem('gen2-flow-note'), mmPerPx: F.view.frameH / F.view.zoom, help: document.querySelector('#ws-flow .pf-help').getAttribute('aria-pressed') }; });
+  const withNote = await roomOf();
+  await page.locator('#ws-flow .pf-note .x').click(); await settle(page, 400);
+  const noNote = await roomOf();
+  assert.deepEqual([noNote.note, noNote.stored, noNote.help], [false, 'off', 'false'], 'the × puts the notes away and this browser remembers');
+  assert.ok(noNote.mmPerPx <= withNote.mmPerPx + 1e-6, 'the picture is drawn no smaller for it');
+  await page.locator('#ws-flow .pf-help').click(); await settle(page, 400);
+  const back = await roomOf();
+  assert.deepEqual([back.note, back.stored, back.help], [true, null, 'true'], '"?" brings them back');
   await page.locator('#ws-flow .pf-filterbtn').click();
   await page.waitForSelector('#ws-flow .pf-side .pf-frow .pf-fchip', { timeout: 15_000 });
   await settle(page, 600);
@@ -12072,10 +12090,10 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   const two = await read();
   assert.ok(two.n >= one.n && two.parts === two.n && two.rows > one.rows && two.on === 2, 'two types are alternatives: ' + JSON.stringify([one.n, two.n, one.rows, two.rows]));
   // Top-down draws the same parts, and no other
-  await page.locator('#ws-tools .flowmode button', { hasText: 'Top-down' }).click(); await settle(page, 500);
+  await page.locator('#ws-flow .flowmode button', { hasText: 'Top-down' }).click(); await settle(page, 500);
   const flat = await page.evaluate(() => ({ tiles: document.querySelectorAll('#ws-flow .pf-tile').length, faded: document.querySelectorAll('#ws-flow .pf-fade').length }));
   assert.deepEqual(flat, { tiles: two.n, faded: 0 }, 'the flat drawing holds what is in');
-  await page.locator('#ws-tools .flowmode button', { hasText: '3D flow' }).click(); await drawn(two.n); await settle(page, 500);
+  await page.locator('#ws-flow .flowmode button', { hasText: '3D flow' }).click(); await drawn(two.n); await settle(page, 500);
   // Clear filters: all of it back
   await page.locator('#ws-flow .pf-clear').click(); await drawn(before.parts); await settle(page, 500);
   const after = await read();
