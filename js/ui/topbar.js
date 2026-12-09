@@ -30,10 +30,14 @@ export function topbar(stage, ctx) {
     /* the length wears its own colour (the setup sheet's stripes, GEN2.lengths[].color): a bar in it divides the mount from
        the length in place of the "·" (Joey 2026-10-27, "240 teal ... using the color as a vertical division"); the
        accessible name keeps the words, "Tabletop · 240" */
+    /* it opens on LENGTH (2026-12-08, Joey: "if a user wants to change the build length, do you feel it's a bit hidden inside of
+       here, like i see the length in the top of the screen, but clicking it opens the wizard?"). The number is what the eye
+       lands on and what was clicked; Mount is the tab beside it. One target, not two halves: two small targets in one chip
+       are easy to mis-hit and nothing shows they differ (Terra 01a258e1) */
     /* it reads as a button now (2026-12-07): the length says its unit and a caret marks it as something that opens, like the
        build menu beside it. Before, "Tabletop | 185" looked like a status readout, and nothing said where mount and length
        are changed */
-    el('button.chip.chip-btn.mount', { title: 'Change mount or length', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length} mm`, 'aria-haspopup': 'dialog', style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('mount') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
+    el('button.chip.chip-btn.mount', { title: 'Change mount or length', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length} mm`, 'aria-haspopup': 'dialog', style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('length') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
       icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: MOUNT_NAME[build?.mount] || 'Tabletop' }), el('span.lenbar', { 'aria-hidden': 'true' }), el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 }),
     ]),
     el('button.chip.chip-btn.printer', { title: 'Printer · optional; greys out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),

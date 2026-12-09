@@ -7772,3 +7772,24 @@ Joey, on the live tray and view: "it would be better if we could position the ha
 - **The glass board** is the stage's own glass pane, found by its width from the row's size in inches. It drew as the generic block.
 - **Framing:** the view is fitted to each thing's own box, not one box round them all, whose far corners are bare floor on this leaning view. Margins went from 16% and 30% to 10% and 20%.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a258c1-be8a-72f3-898e-b199be5d7356`, route routine: 2 returned, 1 confirmed and fixed (a band wide enough to pass under the tray between its edge points; the tray's floor is now probed too). The other said nothing was removed.
+## 2026-12-08 · The length chip opens on Length, and an existing build's setup is a settings sheet
+
+Joey, of the chip "Tabletop | 240 mm" and the sheet behind it: "do we feel this menu is clear enough, like if a user wants to change the build length, do you feel it's a bit hidden inside of here, like i see the length in the top of the screen, but clicking it opens the wizard?" He asked for the design critique and then a consult, and of the result: "i think your idea sounds good".
+
+**What the critique found** (design-skills:design-critique on his two screenshots and the code):
+
+- The click and the result did not match: the number 240 was clicked and the Mount cards opened, with Length behind a button called Next (Nielsen 2 and 6).
+- A wizard is the wrong shape for an edit: numbered steps and Next imply a walk, and an edit is one field (excise).
+- The keyboard started in the Name field, the last thing an edit came for; a stray key renamed the build.
+- The bar disagreed with itself: the printer chip opened on Printer, the mount and length chip always on Mount.
+- Not a problem, and said so wrongly at first: what a length change costs. Each length card already counts the units it would lose, and Apply is refused with the reason until they are swapped.
+
+**What changed** (`js/ui/topbar.js`, `js/ui/setup.js`):
+
+- **The chip opens on Length**, on a desktop and on a phone. Mount is the tab beside it. One target, not two halves: the first proposal split the chip, and the consult argued that two small targets in one chip are easy to mis-hit and nothing shows they differ.
+- **An existing build is edited, not walked.** Title "Build settings"; the pages are plain tabs, Mount / Length / Printer, with no numbers; no Back or Next; Cancel and one orange "Apply changes" on every tab. A line beside the button says when the pick rebuilds the scene; the button's words no longer change.
+- **The keyboard starts on the chosen card** of the page the sheet opened on.
+- **A new build and a first visit keep their walk**: numbered steps, the orange Next on Mount (Joey, 2026-10-27), "Start build" on Length with the optional printer a plain Next beside it.
+- **Supersedes**, for existing builds only, the 2026-10-27 and 2026-12-07 button rules on this sheet.
+- **Not done:** a length dropdown straight from the chip (mount and length limit each other, and the sheet is where the lost units are shown); moving the Name field or the Printer page out of the sheet (the consult's suggestions).
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), the design consult, thread `01a258e1-e5a1-7c22-a58a-0ba1dcd4bbb1`, route routine: 8 returned, 5 taken (open on Length and do not split the chip; tabs once a build exists; the Name field out of focus; one stable button label with the consequence beside it; Apply never disabled without saying why). Discarded: cancel already loses nothing (a draft until Apply); moving Printer out is a larger change; the phone's landing page is Length by choice, without data either way.

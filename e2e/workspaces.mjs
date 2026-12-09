@@ -6015,19 +6015,46 @@ test('the toolbar: 3D/2D only in Build, Explode only in Assemble, Measure in Bui
    to click the apply button and not the next button"; the printer list "a bright grey on grey"): before the last step the
    orange button is Next and Apply a plain one beside it; on Printer the orange one applies; an open select list draws on an
    opaque ground in the dark bar's charcoal */
-test('the setup sheet: Next is the orange button on Mount, Apply on Length and Printer with the optional printer a plain Next beside it, the printer list is opaque', async () => {
+test('the setup sheet: the chip opens an existing build\'s settings on Length as plain tabs with one Apply; a new build keeps its steps, orange Next on Mount and the optional printer a plain Next; the printer list is opaque', async () => {
   const { ctx, page, errors } = await open('build');
   await page.locator('#ws-top .chip-btn.mount').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
   const foot = () => page.evaluate(() => ({ cta: document.querySelector('#ws-setup .btns .cta')?.textContent.trim(), plain: [...document.querySelectorAll('#ws-setup .btns .key')].map((b) => b.textContent.trim()) }));
+  /* AN EXISTING BUILD IS EDITED, NOT WALKED (2026-12-08, Joey: "i see the length in the top of the screen, but clicking it
+     opens the wizard?"). The chip shows the length, so it opens on Length; the pages are plain tabs; there is no Next; the
+     one orange button is Apply changes, with Cancel; and the keyboard is on the chosen length, not in the Name field */
+  const sheet = () => page.evaluate(() => ({ title: document.querySelector('#ws-setup h2').textContent, tabs: [...document.querySelectorAll('#ws-setup .steps .seg b')].map((b) => b.textContent),
+    on: document.querySelector('#ws-setup .steps .seg.on b').textContent, focus: document.activeElement?.className || document.activeElement?.tagName, focusText: document.activeElement?.querySelector?.('b')?.textContent || '' }));
+  await page.waitForFunction(() => document.activeElement && document.activeElement.closest('#ws-setup'), null, { timeout: 15_000 });
+  const first = await sheet();
+  assert.deepEqual([first.title, first.tabs, first.on], ['Build settings', ['Mount', 'Length', 'Printer'], 'Length'], JSON.stringify(first));
+  assert.ok(/\bcard\b/.test(first.focus) && /\bon\b/.test(first.focus) && /185/.test(first.focusText), 'the keyboard starts on the chosen length: ' + JSON.stringify(first));
   const seen = [];
+  for (const tab of ['Mount', 'Length', 'Printer']) { await page.locator(`#ws-setup .steps .seg:has-text("${tab}")`).click(); seen.push(await foot()); }
+  // a press on a tab re-renders the sheet: the keyboard stays inside it, on the tab that was pressed
+  assert.deepEqual(await page.evaluate(() => [!!document.activeElement.closest('#ws-setup'), document.activeElement.querySelector('b')?.textContent]), [true, 'Printer'], 'focus stays in the dialog after a tab press');
+  assert.deepEqual(seen, Array(3).fill({ cta: 'Apply changes', plain: ['Cancel'] }), 'the same two buttons on every tab: ' + JSON.stringify(seen));
+  // a pick that changes the scene says so beside the button, whose words stay the same
+  await page.locator('#ws-setup .steps .seg:has-text("Length")').click();
+  await page.locator('#ws-setup .card.len:has-text("240")').click();
+  assert.equal(await text(page, '#ws-setup .rebuilds'), 'Applying a new mount or length rebuilds the scene.');
+  assert.equal((await foot()).cta, 'Apply changes');
+  // Cancel leaves the build as it was
+  await btn(page, 'Cancel', '#ws-setup').click();
+  await page.waitForFunction(() => !document.getElementById('ws-setup'), null, { timeout: 15_000 });
+  assert.equal((await S(page)).length, 185, 'nothing was applied');
+  // A NEW BUILD keeps its walk. Mount: the orange Next (2026-10-27, so the length is not skipped). Length: the orange button
+  // starts the build and the printer, which is optional, is the plain Next beside it (2026-12-07: an orange Next led a
+  // newcomer into some fifty printers)
+  await page.evaluate(() => { window.__GEN2_CTX__().openSetup('mount', true); });
+  await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+  const fresh = [];
   for (let i = 0; i < 3; i++) {
-    seen.push(await foot());
-    // Mount: the orange Next (2026-10-27, so the length is not skipped). Length: the orange button applies and the printer,
-    // which is optional, is the plain Next beside it (2026-12-07: an orange Next led a newcomer into some fifty printers)
+    fresh.push(await foot());
     if (i < 2) await page.locator(i === 0 ? '#ws-setup .btns .cta' : '#ws-setup .btns .key.next').click();
   }
-  assert.deepEqual(seen, [{ cta: 'Next · Length', plain: ['Apply'] }, { cta: 'Apply', plain: ['Back', 'Next · Printer (optional)'] }, { cta: 'Apply', plain: ['Back'] }], JSON.stringify(seen));
+  assert.deepEqual(fresh, [{ cta: 'Next · Length', plain: ['Start build'] }, { cta: 'Start build', plain: ['Back', 'Next · Printer (optional)'] }, { cta: 'Start build', plain: ['Back'] }], JSON.stringify(fresh));
+  assert.deepEqual((await sheet()).tabs, ['1 · Mount', '2 · Length', '3 · Printer'], 'numbered steps for a new build');
   const opt = await page.evaluate(() => { const s = document.querySelector('#ws-setup select'), cs = getComputedStyle(s.querySelector('option')); return { bg: cs.backgroundColor, color: cs.color, ink: getComputedStyle(s).color, mode: document.documentElement.dataset.mode }; });
   assert.ok(opt.mode === 'dark' && opt.bg === 'rgb(29, 30, 32)' && opt.color === opt.ink, `the printer list: the select's own ink on opaque charcoal (${JSON.stringify(opt)})`);
   assert.deepEqual(clean(errors), []);
@@ -6460,7 +6487,7 @@ test('the keyboard: the switcher menu walks with the arrows and closes on Escape
   await page.waitForFunction(() => document.getElementById('ws-labeledit').hidden && document.activeElement && document.activeElement.getAttribute('title') === 'Edit this label', null, { timeout: 15_000 });
   // the setup sheet: focus lands on the name field, Tab stays inside, Escape closes and returns
   await page.evaluate(() => { window.__GEN2_CTX__().openSetup('mount'); });
-  await page.waitForFunction(() => document.activeElement === document.querySelector('#ws-setup input.name'), null, { timeout: 15_000 });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.matches('#ws-setup .body .card.on'), null, { timeout: 15_000 });   // an existing build's sheet starts on its chosen card (2026-12-08), not in the Name field
   for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => document.getElementById('ws-setup').contains(document.activeElement)), 'twelve Tabs later focus is still inside the sheet');
   await page.keyboard.press('Escape');
@@ -7250,13 +7277,14 @@ test('the setup sheet: Joey\'s wall build switched to Tabletop settles toward th
   await waitBoot(page);
   await page.evaluate((J) => window.__GEN2_STORE__.commit((s) => { s.placed = J.map(([id, x, y, w, hh]) => ({ id, x, y, w, hh, fill: 'decor', shelves: 0 })); s.nextId = 12; s.gridW = 7; s.gridH = 4; }, 'edit'), JOEY);
   await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 11 && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 90_000 }).catch(() => assert.fail('the wall build did not reach the stage'));
-  // the mount chip opens the sheet; Tabletop says what the switch leaves before anything happens
+  // the chip opens the sheet on Length (2026-12-08); on its Mount tab, Tabletop says what the switch leaves before anything happens
   await page.locator('#ws-top .chip-btn.mount').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+  await page.locator('#ws-setup .steps .seg:has-text("Mount")').click();
   await page.locator('#ws-setup .card:has-text("Tabletop")').click();
   assert.match(await text(page, '#ws-setup .warn.stand'), /^As a Tabletop build it will have 2 empty slots under it · Apply adds nothing: fill them in Build before it can be assembled\.$/);
   await page.evaluate(() => { window.__e2eBeforeReload = 1; });
-  await btn(page, 'Apply and rebuild', '#ws-setup').click();
+  await btn(page, 'Apply changes', '#ws-setup').click();
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'tabletop', null, { timeout: 150_000 });
   await waitBoot(page);   // the page boots: before 2026-10-20 it stopped on "Can't show this build yet"
   assert.equal(await page.locator('#loading-text:has-text("Can’t show")').count(), 0, 'the build shows');
@@ -7343,7 +7371,7 @@ test('the setup sheet: a length its units are not made in is refused in the shee
   await page.locator('#ws-setup .card.len:has-text("59 mm")').click();
   assert.match(await text(page, '#ws-setup .foot .warn'), /1 of your units aren’t in the 59 lineup · swap them for sizes it has before changing the length\./);
   await page.evaluate(() => { window.__e2eBeforeReload = 1; });
-  await btn(page, 'Apply and rebuild', '#ws-setup').click();
+  await btn(page, 'Apply changes', '#ws-setup').click();
   await page.waitForSelector('#ws-setup .warn.refused', { timeout: 15_000 }).catch(() => assert.fail('the sheet said nothing'));
   assert.match(await text(page, '#ws-setup .warn.refused'), /^Can’t apply this: .*3H cases don't exist in the 59 collection/);
   await settle(page, 1500);
@@ -10368,7 +10396,9 @@ test('Build: Peek inside shows the drawer’s inside W / L / H in the pills, kee
 test('Build: a back cover on a Decor drawer says the tear-away front comes out first - the Build style hint, the Parts row, the Faceplates step; the stage keeps the drawer whole', async () => {
   const { ctx, page, errors } = await open('build');
   await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.backCover = true; }, 'edit'));
-  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.backCover === true && window.__GEN2_VIEWER__.manifest.instances.some((i) => /^BackCover_/.test(i.node)), null, { timeout: 60_000 });
+  // (and the instance itself: the manifest is the new one before its parts have loaded and the instances are rebuilt, and the
+  // read below took `undefined.group` on the runner once, 2026-12-08)
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__, bc = v.build.backCover === true && v.manifest.instances.find((i) => /^BackCover_/.test(i.node)); return !!bc && v.instances.has(bc.id) && !v.regenBusy; }, null, { timeout: 60_000 });
   await settle(page, 800);
   // the stage: the cover rides a standard Decor drawer, both whole and visible - nothing of the drawer is hidden
   const stage = await page.evaluate(() => {
@@ -11270,13 +11300,13 @@ test('Parts’ Download labels opens Labels, the Label plate once the build has 
   await field.waitFor({ timeout: 15_000 });
   const v = await field.inputValue();
   assert.ok(!/GEN2/.test(v) && v === shown, `the Name field reads as the switcher does (field "${v}", switcher "${shown}")`);
-  await page.locator('#ws-setup button:text-is("Apply")').click();
+  await page.locator('#ws-setup button:has-text("Apply changes")').click();
   await page.waitForFunction(() => !document.querySelector('#ws-setup input.name'), null, { timeout: 15_000 });
   assert.equal((await page.locator('#ws-switch .chip-btn').first().innerText()).trim(), shown, 'Apply on an untouched name leaves it');
   await page.locator('.chip.mount').first().click();
   await field.waitFor({ timeout: 15_000 });
   await field.fill('Garage bench');
-  await page.locator('#ws-setup button:text-is("Apply")').click();
+  await page.locator('#ws-setup button:has-text("Apply changes")').click();
   await page.waitForFunction(() => (document.querySelector('#ws-switch .chip-btn')?.innerText || '').includes('Garage bench'), null, { timeout: 15_000 });
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -11453,9 +11483,10 @@ test('an empty build: removing the last unit blanks the stage, Undo brings it ba
   // and a blank build can still change its mount: the sheet checks the stand-in, the record stays empty
   await page.click('#ws-top .chip-btn.mount');
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+  await page.locator('#ws-setup .steps .seg:has-text("Mount")').click();   // the chip opens on Length (2026-12-08)
   await page.locator('#ws-setup .card:has-text("Wall Mount")').click();
   await page.evaluate(() => { window.__e2eBeforeReload = 1; });
-  await btn(page, 'Apply and rebuild', '#ws-setup').click();
+  await btn(page, 'Apply changes', '#ws-setup').click();
   await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.mount === 'wall' && window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.blank, null, { timeout: 150_000 }).catch(() => assert.fail('a blank build could not change its mount'));
   await waitBoot(page);
   assert.equal((await S(page)).placed.length, 0, 'still empty, on the wall');

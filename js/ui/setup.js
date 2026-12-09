@@ -80,16 +80,23 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
   let cur = STEPS.includes(step) ? step : 'mount';
   let refusal = '';   // why the last Apply was refused (the generator's words), shown in the foot until the next one
   const prev = document.getElementById('ws-setup'); if (prev) prev.remove();
-  const veil = el('div', { id: 'ws-setup', role: 'dialog', 'aria-modal': 'true', 'aria-label': fresh ? 'Set up your build' : 'Build setup' });
+  /* TWO JOBS, TWO SHAPES (2026-12-08). A NEW build is walked: numbered steps and Next, as Joey set them. An EXISTING build is
+     edited: the same three pages as plain tabs, no Next, one orange "Apply changes" with Cancel beside it, and the
+     keyboard starts on the chosen card of the page it opened on, not in the Name field (a stray key renamed the build).
+     `fresh` is the difference, and a build stops being fresh the moment it is started. */
+  const veil = el('div', { id: 'ws-setup', role: 'dialog', 'aria-modal': 'true', 'aria-label': fresh ? 'Set up your build' : 'Build settings' });
   const box = el('div.glass.setup-box');   // not .sheet: that is the phone's bottom-sheet class (a collapsed peek)
   veil.appendChild(box);
   (document.getElementById('ws') || document.body).appendChild(veil);   // inside the workspace root: the glass rules are scoped to #ws, and its children take pointer events
   const ret = document.activeElement;   // where focus goes back to when the sheet closes
-  const close = () => { veil.remove(); document.removeEventListener('keydown', onKey); if (ret && typeof ret.focus === 'function' && document.contains(ret)) { try { ret.focus(); } catch { /* gone */ } } };
+  const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); if (ret && typeof ret.focus === 'function' && document.contains(ret)) { try { ret.focus(); } catch { /* gone */ } } };
   trapTab(veil, box);
   const skip = () => { close(); if (onSkip) onSkip(); };
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (first) skip(); else close(); } };
-  document.addEventListener('keydown', onKey);
+  /* on the way DOWN (capture): Escape belongs to the dialog alone. As a bubbling listener it shared the key with the page
+     behind (Build's own Escape closes the issue card and disarms), which nobody saw while the keyboard started in the Name
+     field, whose keys that handler skips; with the keyboard on a card, one Escape closed the sheet and the card behind it */
+  document.addEventListener('keydown', onKey, true);
   veil.addEventListener('click', (e) => { if (e.target !== veil) return; if (first) skip(); else if (!fresh) close(); });
 
   const mountDef = (id) => (G?.mounts || []).find((m) => m.id === id);
@@ -140,9 +147,13 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
   const slotsAfter = () => { try { return candidate().slots; } catch { return 0; } };
 
   function render() {
+    /* a press re-renders the sheet, which removes the button that was pressed: the keyboard goes back to where the press
+       was (the chosen card after a card, the selected tab after a tab or Back or Next), or Tab would walk out of the
+       dialog into the page behind it (Terra 01a25900) */
+    const had = document.activeElement && box.contains(document.activeElement) ? (document.activeElement.matches('select.printer') ? 'printer' : document.activeElement.closest('.body') ? 'body' : document.activeElement.closest('.namerow') ? 'name' : 'tab') : null;
     box.replaceChildren();
     box.appendChild(el('div.head', {}, [
-      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build setup' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer greys out sizes that won’t fit and sets how long rail sections are.' })]),
+      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build settings' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer greys out sizes that won’t fit and sets how long rail sections are.' })]),
       first ? el('button.key.skip', { text: 'Skip', title: 'Look around the example build first · New build in the build menu brings this back', onclick: skip }) : fresh ? null : el('button.x', { title: 'Close', 'aria-label': 'Close', onclick: close }, [icon('x', { size: 18 })]),
     ]));
     const nameIn = el('input.name', { type: 'text', maxlength: '60', value: draft.name, placeholder: 'Build name · e.g. Garage bench', 'aria-label': 'Build name', autocomplete: 'off' });
@@ -152,7 +163,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     const bed = bedOf(draft.printer, draft.customBed);
     const pr = (G?.printers || []).find((p) => p.id === draft.printer);
     const stepVal = { mount: mountDef(draft.mount)?.label || draft.mount, length: `${draft.length} mm`, printer: draft.printer === 'any' ? 'Optional' : draft.printer === 'custom' ? (bed ? `Custom ${bed.x}×${bed.y}` : 'Custom bed') : (pr?.label || '').split(' / ')[0] };
-    box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('b', { text: `${i + 1} · ${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })]))));
+    box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('b', { text: `${fresh ? `${i + 1} · ` : ''}${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })]))));
     const body = el('div.body');
     if (cur === 'mount') {
       body.appendChild(el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' }, (G?.mounts || []).map((m) => el('button.card' + (draft.mount === m.id ? '.on' : ''), { 'aria-pressed': String(draft.mount === m.id), onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)
@@ -207,11 +218,15 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
       lost.length ? el('p.warn', { text: `${lost.length} of your units aren’t in the ${draft.length} lineup · swap them for sizes it has before changing the length.` }) : null,   // the stage can't show them (2026-10-20: the old promise, "they stay on the board flagged", ended on "Can't show this build yet")
       slots ? el('p.warn.stand', { text: `As a ${mountDef(draft.mount)?.label || draft.mount} build it will have ${slotWords(draft.mount, slots)} · Apply adds nothing: fill ${slots === 1 ? 'it' : 'them'} in Build before it can be assembled.` }) : null,
       refusal ? el('p.warn.refused', { role: 'alert', text: refusal }) : null,
+      // what the one button will do, said beside it and not in its label (a label that changes reads as a different button)
+      !fresh && changesScene() ? el('p.fit.rebuilds', { text: 'Applying a new mount or length rebuilds the scene.' }) : null,
       /* Next is the orange one until the last step, Apply a plain button beside it (Joey 2026-10-27: the length "is extremely
          easy to overlook ... you instantly want to click the apply button and not the next button"); on Printer, Apply */
       el('div.btns', {}, (() => {
         const last = i === STEPS.length - 1;
-        const words = fresh ? 'Start build' : changesScene() ? 'Apply and rebuild' : 'Apply';
+        const words = fresh ? 'Start build' : 'Apply changes';
+        // an existing build is edited, not walked: no Back or Next, Cancel and the one orange button (see the top of openSetup)
+        if (!fresh) return [el('span.spacer'), el('button.key.cancel', { text: 'Cancel', onclick: close }), el('button.cta.apply', { onclick: apply }, [words, icon('arrow-right', { size: 18 })])];
         /* on Length the orange button is the way out and the printer the plain one beside it (2026-12-07): the printer is
            optional, and an orange "Next · Printer" led a newcomer into a list of some fifty printers. Mount keeps its orange
            Next, as before */
@@ -225,7 +240,10 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
         ];
       })()),
     ]));
+    refocus(had);
   }
+  // (the printer list goes back to itself: a pick re-renders the sheet, Terra 01a2591c)
+  const refocus = (had) => { if (!had || had === 'name') return; const n = (had === 'printer' && box.querySelector('select.printer')) || (had === 'body' && box.querySelector('.body button.card.on, .body button.on')) || box.querySelector('.steps .seg.on'); if (n) { try { n.focus({ preventScroll: true }); } catch { /* jsdom */ } } };
   async function apply() {
     if (blocked(draft.length)) { cur = 'length'; render(); ctx.say('59 is too shallow for a Tabletop build.'); return; }
     const bed = bedOf(draft.printer, draft.customBed);
@@ -256,7 +274,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     await ctx.builds?.settled?.();   // the save lands first (the stale-tab guard reads it at the reload)
     // refused, because another tab saved this build: the stale notice is up, so the sheet just goes, without its focus
     // return, the remount or "Setup applied." (the guard's review, 2026-10-22)
-    if (ctx.builds?.stale) { veil.remove(); document.removeEventListener('keydown', onKey); return; }
+    if (ctx.builds?.stale) { veil.remove(); document.removeEventListener('keydown', onKey, true); return; }
     close();
     if (sceneChange) { ctx.say('Rebuilding the scene…'); setTimeout(() => location.reload(), 200); }
     else {
@@ -273,6 +291,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
   // focus moves into the dialog: the name field on a desktop; on a phone the first button, since a focused field raises the
   // keyboard over the sheet before anything was asked for (Joey, 2026-10-18, tapping the mount chip on his phone)
   const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 1023px)').matches;   // (none under jsdom: Terra 01a15096)
-  setTimeout(() => { try { ((phone ? null : box.querySelector('input.name')) || box.querySelector('button')).focus(); } catch { /* jsdom */ } }, 0);
+  // (an edit starts on the chosen card of its page: the Name field is the last thing an edit came for)
+  setTimeout(() => { try { ((fresh ? (phone ? null : box.querySelector('input.name')) : box.querySelector('.body button.card.on, .body button.on')) || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* jsdom */ } }, 0);   // (preventScroll: a card focused while the sheet is still sliding in scrolled the page behind it)
   return { close };
 }
