@@ -972,48 +972,25 @@ export const MUGS = {
   ] },
   paper: { voice: 'modulith', body: null, ink: '#2c2d31', accent: '#ff6a1a', logo: { src: 'img/modulith-square.svg', aspect: 908.3 / 715.5, hMm: 54 } },
   /* THE RARE ONE (Joey, 2026-12-08: "can we add a rare coffee cup that is Hotmakes branded, maybe some random but themed
-     hotmakes saying on the back, and always #hotmakes"; "the saying would be related to something hotmakes"). HotMakes is
-     the bi-weekly live show about the maker community that Joey co-hosts. The mug: its glaze the logo's own blue
-     (#0094D9), the logo in its white, red and yellow on the front (img/hotmakes-mug-logo.svg: Joey's file, without its blue
-     square, cropped to the artwork; img/hotmakes-logo.svg is the K-cup lid's, the whole square artboard), a saying on the back in white with the punchline in the flame's yellow, and `tag` under every one of them.
-     It is not in MUG_LOOKS: no build draws it by the ordinary pick; mugPlan's `rare` source gives it to one mug of about
-     one build in twenty that has a mug to give (HOTMAKES_SHARE).
-     THE SAYINGS ARE THE SHOW'S OWN WORDS, from two sources read 2026-12-08:
-     - the episodes (YouTube's captions of eight of them, kept on node0 in ~/hotmakes-diar/caps): the sign-off every
-       episode ends on, "Thanks for tuning in to HotMakes. Discover the surprisingly crisp dunk of an Oreo in ice cold
-       water. But how does it attach?" (the last line Joey's own question about a napkin holder, a running joke since:
-       "it attaches using witchcraft"), and the demerits ("two demerits", "yay for demerits": a points system one host
-       made up and alone controls);
-     - hotmakes.com as captured 2026-08-12 (the HotMakes site project's hotmakes-site-reference.md): its tagline ("the
-       best of the maker community, and the worst in witty banter"), "across the room (sorry Tim)", "audience members,
-       friends, and raccoons post their favorite makes", "three friends who absolutely should not be trusted with power
-       tools", "it's occasionally educational", "the glorious chaos of the maker world", the producer's card ("pushing
-       buttons is his specialty") and "The Oreos, water, and frozen chicken are in Craft Services." */
+     hotmakes saying on the back, and always #hotmakes"). HotMakes is the bi-weekly live show about the maker community
+     that Joey co-hosts. The mug: its glaze the logo's own blue (#0094D9), the logo in its white, red and yellow on the
+     front (img/hotmakes-mug-logo.svg: Joey's file, without its blue square, cropped to the artwork; img/hotmakes-logo.svg
+     is the K-cup lid's, the whole square artboard), a saying on the back in white with the punchline in the flame's
+     yellow, and `tag` under every one of them. It is not in MUG_LOOKS: no build draws it by the ordinary pick; mugPlan's
+     `rare` source gives it to one mug of about one build in twenty that has a mug to give (HOTMAKES_SHARE).
+     THE SAYINGS ARE JOEY'S PICKS (2026-12-08), from a read of the show's captions (174 of the channel's 176 videos, kept
+     with a count of every running bit in the HotMakes project, guest-research/captions/RUNNING-BITS.md) and its site:
+     "but how does it attach?" (27 episodes), banana for scale (53), the site's "glorious chaos of the maker world" and
+     "occasionally educational", and two of the frozen chicken shipped as a giveaway (31 episodes): "we need a frozen
+     chicken for scale" (said on air) and "printed hot, shipped frozen" (written for the mug). ⚠ NO BRANDS OR PRODUCTS in
+     a saying (Joey: "we should omit and brands and products like oreo"). */
   hotmakes: { voice: 'hotmakes', body: '#0094d9', ink: '#ffffff', accent: '#f8ef1a', tag: '#hotmakes', logo: { src: 'img/hotmakes-mug-logo.svg', aspect: 928 / 582, hMm: 46 }, sayings: [
     { lines: ['BUT HOW DOES', 'IT ATTACH?'], type: 'wide', accent: [1] },
-    { lines: ['IT ATTACHES USING', 'WITCHCRAFT.'], accent: [1] },
-    { lines: ['SURPRISINGLY', 'CRISP.'], type: 'wide', accent: [1] },
-    { lines: ['DUNK IT IN', 'ICE COLD WATER.'], accent: [1] },
-    { lines: ['OREOS. WATER.', 'FROZEN CHICKEN.'], accent: [1] },
-    { lines: ['TWO', 'DEMERITS.'], type: 'wide', accent: [1] },
-    { lines: ['YAY FOR', 'DEMERITS.'], type: 'wide', accent: [1] },
-    { lines: ['THE BEST MAKES.', 'THE WORST', 'WITTY BANTER.'], accent: [1, 2] },
-    { lines: ['SORRY,', 'TIM.'], type: 'wide', accent: [1] },
-    { lines: ['SHOULD NOT', 'BE TRUSTED WITH', 'POWER TOOLS.'], accent: [2] },
     { lines: ['OCCASIONALLY', 'EDUCATIONAL.'], type: 'wide', accent: [0] },
-    { lines: ['GLORIOUS', 'CHAOS.'], type: 'wide', accent: [1] },
-    { lines: ['SUBMITTED BY', 'A RACCOON.'], accent: [1] },
-    { lines: ['PUSHING BUTTONS', 'IS MY SPECIALTY.'], type: 'mono', accent: [0] },
-    // from a read of all eight captioned episodes (2026-12-08): banana for scale (5 of 8), the Oreo fund, the giveaway's
-    // chicken, the show that pays nobody and wanders off its subject
     { lines: ['NO BANANA', 'FOR SCALE.'], type: 'wide', accent: [1] },
-    { lines: ['PROUD DONOR TO', 'THE OREO FUND.'], accent: [1] },
-    { lines: ['CHICKEN DINNER', 'WINNER.'], type: 'wide', accent: [1] },
-    { lines: ['WAIT, WE DON’T', 'GET PAID?'], accent: [1] },
-    { lines: ['THERE WAS 3D', 'PRINTING IN THERE', 'SOMEWHERE.'], accent: [2] },
-    { lines: ['HANG ON.', 'HANG ON.'], type: 'wide', accent: [1] },
-    { lines: ['SEE YOU IN', 'TWO WEEKS.'], type: 'wide', accent: [1] },
-    { lines: ['I FAILED', 'SUCCESSFULLY.'], accent: [1] },
+    { lines: ['GLORIOUS', 'CHAOS.'], type: 'wide', accent: [1] },
+    { lines: ['PRINTED HOT.', 'SHIPPED FROZEN.'], accent: [1] },
+    { lines: ['WE NEED A FROZEN', 'CHICKEN FOR SCALE.'], accent: [1] },
   ] },
 };
 export const MUG_LOOKS = ['jerrari', 'modulith', 'paper'];
