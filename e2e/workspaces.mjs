@@ -339,6 +339,19 @@ test('the first load of a browser with no cached programs holds the page on no p
       if (ws === 'colors') await page.waitForFunction(() => document.documentElement.dataset.done === 'room', null, { timeout: 120_000 }).catch(() => assert.fail('the room did not come on'));
       await settle(page, 4000);
       const r = await page.evaluate(() => ({ waits: window.__WAITS__, before: window.__WAITS_BEFORE__, ui: window.__FIRST__.ui, pending: window.__FIRST__.pending, state: window.__GEN2_VIEWER__.firstDrawState, memory: JSON.parse(localStorage.getItem('gen2-first-draw-waits')) }));
+      /* A GPU THAT LEAVES NOTHING TO WAIT FOR (2026-12-09, node0: an RTX A5000 on Linux with Chrome 159). This pass needs programs
+         still compiling at the first frame; that GPU finished every one before it (no `left` mark), so there was no wait, the page
+         rightly remembered none, and the memory check failed on a wait that never happened. The cold-browser check now comes first,
+         and a browser with NOTHING left runs only the checks that hold without a wait; one with one or two left still fails the
+         cold-browser check below, as before (Terra 01a25cb3). On the laptop's GPU (D3D11) programs remain. */
+      if (!r.state.marks.left) {
+        console.log(`first-draw ${ws} ${tier}: nothing left to compile at the first frame on this GPU, the wait is not measured here (${JSON.stringify(r.state.marks)})`);
+        assert.equal(r.ui, true, `${ws} ${tier}: the workspace before the canvas`);
+        assert.equal(r.pending, 0, `${ws} ${tier}: nothing pending at the first draw`);
+        assert.equal(r.state.timedOut, false, `${ws} ${tier}: not by the clock`);
+        assert.deepEqual(clean(errors), [], `${ws} ${tier}`);
+        continue;
+      }
       assert.deepEqual(r.memory, kept || { [tier]: Math.round(r.state.marks.done - r.state.marks.start) }, `${ws} ${tier}: the wait remembered (${JSON.stringify(r.state.marks)})`);
       assert.equal(r.ui, true, `${ws} ${tier}: the workspace before the canvas`);
       // before the workspace, under the overlay: the studio environment's capture alone, about 0.5 s (the mirror's forced draw held 2.5 s here)
@@ -380,7 +393,10 @@ test('Build\'s later visits on one browser profile cure the last programs the dr
     // a visit that may take them waits for no straggler: the wait on them comes at the first frame, and only the first compiles here (at two as the only rule, 1.1 to 1.7 s with three to five left)
     for (const w of log) if (w.few === 5 && w.left <= 5) assert.ok(w.ms < 800, `a returning visit waited for its stragglers: ${JSON.stringify(log)}`);
     // only a visit that sat through a wait for stragglers is remembered, the shortest: not the visits that had none left
-    assert.equal(v.memory, Math.min(...log.filter((w) => w.left > w.few).map((w) => w.ms)), `the shortest wait remembered: ${JSON.stringify(log)}`);
+    // and when no visit had stragglers to wait for (a GPU that compiles every program before the first frame: node0, 2026-12-09),
+    // nothing is remembered: Math.min of no waits is Infinity, which the page never writes
+    const waited = log.filter((w) => w.left > w.few).map((w) => w.ms);
+    assert.equal(v.memory, waited.length ? Math.min(...waited) : undefined, `the shortest wait remembered: ${JSON.stringify(log)}`);
     const again = await visit();
     assert.ok(again.left === 0 && again.ms < 800, `and stayed there: ${JSON.stringify([...log, again])}`);
     console.log('first-draw visits', JSON.stringify([...log, again]));
@@ -5979,6 +5995,17 @@ test('the toolbar row sits centred under the tabs in every workspace, inside the
     for (const ws of ['build', 'colors', 'labels', 'parts', 'assemble']) {
       await page.evaluate((x) => window.__GEN2_CTX__().switchTo(x), ws);
       await page.waitForTimeout(250);   // the observer's frame
+      /* PARTS HAS NO ROW while its filament flow is up (on for everyone since 2026-12-08: css html.ws-flow-top empties
+         #ws-tools, and the flow's own chips sit there instead). This case was written before the flow; it measured Parts in the
+         ~6 s before the flow mounted on the runner's SwiftShader, and on a GPU, where the flow is up within the 250 ms, it read an
+         empty row (2026-12-09, node0). So Parts waits for the flow and asserts the row is empty, as the flow means it to be. */
+      if (ws === 'parts') {
+        await page.waitForFunction(() => document.documentElement.classList.contains('ws-flow-top'), null, { timeout: 30_000 })
+          .catch(() => assert.fail(`${w} parts: the filament flow never came up`));
+        assert.equal(await page.evaluate(() => [...document.getElementById('ws-tools').children].filter((k) => k.getClientRects().length).length), 0,
+          `${w} parts: the toolbar row is empty while the flow shows`);
+        continue;
+      }
       const m = await page.evaluate(() => {
         const t = document.getElementById('ws-tabs').getBoundingClientRect(), tools = document.getElementById('ws-tools');
         // the space the CSS gives the row: its box before the shift (translate moves the box with the buttons)
@@ -5993,7 +6020,7 @@ test('the toolbar row sits centred under the tabs in every workspace, inside the
       assert.ok(centred || atEdge, `${w} ${ws}: centred under the tabs, or at its space's edge (${JSON.stringify(m)})`);
     }
   }
-  assert.ok(seen.filter((s) => / 0 px$|: -?1 px$/.test(s)).length >= 15, `centred in most cases (${seen.join('; ')})`);
+  assert.ok(seen.filter((s) => / 0 px$|: -?1 px$/.test(s)).length >= seen.length - 5, `centred in most cases (${seen.join('; ')})`);   // at most five at their space's edge, as when Parts was measured too (15 of 20)
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -9631,6 +9658,11 @@ test('Build: the Type row turns a 0.5H drawer into a 1H shelf and a 4H cabinet i
   await card('Shelf', '1W·1H');
   await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return !v.manifest.instances.some((x) => { const p = v.partInfo(x.id); return p && p.type === 'Drawer' && p.owner === 1; }); }, null, { timeout: 60_000 })
     .catch(() => assert.fail('unit 1 still has a drawer body on the stage'));
+  /* AS A PERSON WOULD, A PAUSE BEFORE THE NEXT EDIT. The store keeps one Undo step per burst of edits, coalescing any that come
+     within 350 ms of the last (js/state/store.js COALESCE_MS, so a drag is one step). On the runner's SwiftShader the stage's
+     redraws spaced these two edits further apart than that; on a GPU (node0, 2026-12-09, and the laptop since 2026-12-07) they
+     came inside it, became ONE step, and the Undo below took back the shelf as well as the split ([1,2,3]). */
+  await page.waitForTimeout(500);
 
   await page.evaluate(() => window.__GEN2_VIEWER__.setSelected(window.__GEN2_VIEWER__.manifest.instances.find((x) => window.__GEN2_VIEWER__.partInfo(x.id)?.owner === 4).id));
   await card('Cabinet', '2W·4H');

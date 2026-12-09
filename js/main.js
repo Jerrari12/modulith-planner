@@ -294,10 +294,16 @@ const SOFTWARE_GL = (() => {
 // Failure is TERMINAL for the ready handshake: three's render() returns without
 // drawing while the context is lost, so without the flag the loop would post a
 // false partReady right after this error (review catch, 2026-08-19).
+// lifecycle: loading → ready (posted) | failed — failed is a SINK: once set,
+// partReady can never post (context loss / mount failure must leave the site
+// on its poster, not hand it a blank canvas)
+// ⚠ DECLARED HERE, ABOVE THE LISTENER (2026-12-09). It sat beside the part-preview code, 12,000 lines down, on the
+// belief that no event dispatches before it runs. That held for a module; this is createStage, an ASYNC function, and
+// the event can land at any of its awaits in between: on node0's NVIDIA GPU (Chrome 159, ANGLE on Vulkan) the context was
+// lost at 361 ms, 11 ms before that line ran (restored at 1.37 s), and the listener threw "Cannot access 'partView' before initialization"
+// (the smoke test, ?build=185-tabletop-2w2h). A declaration above every listener that reads it cannot be reached early.
+const partView = { interacted: false, pose: null, visible: true, posted: false, failed: false };
 canvas.addEventListener('webglcontextlost', () => {
-  // partView is declared later in the module, but events can't dispatch during
-  // module eval, so this callback never sees the TDZ (and a typeof "guard"
-  // would THROW there, not protect — the documented let/const trap)
   partView.failed = true;
   postToEmbedder({ gen2: 'partError', reason: 'webgl', message: 'WebGL context lost' });
 });
@@ -12399,10 +12405,7 @@ const PART_CAM = {
   // from the geometry: at the box angle a BlockBar A reads as a stripe painted on the plate.
   Handle: { t: 30, p: 52 },
 };
-// lifecycle: loading → ready (posted) | failed — failed is a SINK: once set,
-// partReady can never post (context loss / mount failure must leave the site
-// on its poster, not hand it a blank canvas)
-const partView = { interacted: false, pose: null, visible: true, posted: false, failed: false };
+// partView (the preview's lifecycle) is declared above the webglcontextlost listener, near the top of createStage
 function fitPartCamera() {
   const a = PART_CAM[manifest.parts[0]?.type] || { t: 33, p: 66 }; // default: 3/4 box
   /* A MOUNTED preview frames the SUBJECT, not the pair. `previewFocus` names the instance to
