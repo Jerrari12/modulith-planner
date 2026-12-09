@@ -13054,6 +13054,45 @@ test('the room: the rare HotMakes mug stands with its blue glaze, its logo and a
   await ctx.close();
 });
 
+test('the room: the HotMakes cookie lies on the desk beside its mug, clear of it, and a build without that mug has none', { skip: ROOM_SOFT_SKIP }, async () => {
+  const ready = (page) => page.waitForFunction(() => window.__GEN2_DONE__ && window.__GEN2_DONE__.mugs && window.__GEN2_DONE__.mugs.count >= 1 && window.__GEN2_DONE__.mugs.logos.every(Boolean), null, { timeout: 120_000 });
+  const a = await open('colors', { query: '&done=room&mugs=hotmakes-cookie' });
+  await ready(a.page);
+  const m = await a.page.evaluate(async () => {
+    const f = await import('/js/scenes/done-fit.js'), d = window.__GEN2_DONE__.mugs, v = window.__GEN2_VIEWER__;
+    const root = v.scene.getObjectByName('done-cookie'), desk = v.scene.getObjectByName('done-room').getObjectByName('desk_top');
+    const box = (o) => { o.updateWorldMatrix(true, true); const b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; o.traverse((c) => { if (!c.isMesh) return; c.geometry.computeBoundingBox(); const bb = c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld); ['x', 'y', 'z'].forEach((k, i) => { b.min[i] = Math.min(b.min[i], bb.min[k]); b.max[i] = Math.max(b.max[i], bb.max[k]); }); }); return b; };
+    const hot = d.placed.find((x) => x.look === 'hotmakes');
+    return { plan: d.plan.cookie, cookie: d.cookie, hot: hot && hot.at, ring: f.COOKIE.ring, rings: [...f.COOKIE_RINGS], radius: f.COOKIE.radius, thick: 2 * f.COOKIE.wafer + f.COOKIE.cream,
+      box: root && box(root), desk: desk && box(desk), meshes: root ? root.children.map((c) => ({ vis: c.visible, mats: [].concat(c.material).length })) : [] };
+  });
+  assert.ok(m.plan && m.cookie, `the plan lays a cookie and the room made it (${JSON.stringify({ plan: m.plan, cookie: m.cookie })})`);
+  assert.ok(m.cookie.visible && m.cookie.inScene && m.cookie.parts === 3, 'two wafers and the cream, drawn');
+  assert.equal(m.cookie.seen, true, 'on a free desk it lies where the room’s first camera sees it beside the mug, not behind it');
+  const dist = Math.hypot(m.cookie.at.x - m.hot.x, m.cookie.at.z - m.hot.z);
+  assert.ok(m.rings.some((k) => Math.abs(dist - m.ring * k) < 0.5), `on a ring about the HotMakes mug (${dist.toFixed(1)} mm from its axis, the rings ${m.rings.map((k) => m.ring * k)})`);
+  assert.ok(Math.abs(m.box.min[1] - m.desk.max[1]) < 1.5, `it lies ON the desk (its underside ${m.box.min[1].toFixed(2)}, the desk top ${m.desk.max[1].toFixed(2)})`);
+  assert.ok(Math.abs((m.box.max[1] - m.box.min[1]) - m.thick) < 0.2, `flat: ${m.thick} mm thick (${(m.box.max[1] - m.box.min[1]).toFixed(2)})`);
+  assert.ok(m.box.min[0] > m.desk.min[0] && m.box.max[0] < m.desk.max[0] && m.box.min[2] > m.desk.min[2] && m.box.max[2] < m.desk.max[2], 'all of it over the desk');
+  // its contact disc is the stand-in for a shadow map: shown on a tier without one, hidden on a tier with one, and it follows a tier change
+  const discs = await a.page.evaluate(async () => {
+    const v = window.__GEN2_VIEWER__, out = {};
+    for (const tier of ['fast', 'veryhigh']) { v.setQuality(tier, { user: true }); await new Promise((r) => setTimeout(r, 400)); out[tier] = { disc: window.__GEN2_DONE__.mugs.cookie.disc, shadow: !!(v.QUALITY[tier] || {}).shadow }; }
+    return out;
+  });
+  for (const tier of ['fast', 'veryhigh']) assert.equal(discs[tier].disc, !discs[tier].shadow, `on ${tier} the disc is ${discs[tier].shadow ? 'hidden (a shadow map draws)' : 'shown'}`);
+  assert.notEqual(discs.fast.shadow, discs.veryhigh.shadow, 'the two tiers differ, so the check is not blind');
+  assert.deepEqual(clean(a.errors), []);
+  await a.ctx.close();
+  // a build with no HotMakes mug (two ordinary mugs, as this build's link plans them): no cookie in the plan, none on the desk
+  const b = await open('colors', { query: '&done=room&mugs=2' });
+  await ready(b.page);
+  const n = await b.page.evaluate(() => ({ plan: window.__GEN2_DONE__.mugs.plan.cookie, cookie: window.__GEN2_DONE__.mugs.cookie, inScene: !!window.__GEN2_VIEWER__.scene.getObjectByName('done-cookie'), hot: window.__GEN2_DONE__.mugs.plan.mugs.some((x) => x.look === 'hotmakes') }));
+  assert.deepEqual(n, { plan: null, cookie: null, inScene: false, hot: false }, 'this build draws neither (if the default build changed and now draws the rare mug, pick another for this half)');
+  assert.deepEqual(clean(b.errors), []);
+  await b.ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

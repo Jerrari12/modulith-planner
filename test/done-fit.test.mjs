@@ -1023,7 +1023,7 @@ test('where the drift runs and the steam is drawn: no drift on Very High or unde
 });
 
 /* ---- the rare HotMakes mug (Joey, 2026-12-08) ---- */
-import { mugPlanFor, HOTMAKES_SHARE, hotmakesBack } from '../js/scenes/done-fit.js';
+import { mugPlanFor, HOTMAKES_SHARE, hotmakesBack, HOTMAKES_COOKIE_SHARE, COOKIE, cookieSpot, cookieSeen, COOKIE_RINGS } from '../js/scenes/done-fit.js';
 
 test('the HotMakes mug is rare, takes one mug and nothing else of the plan, and always carries #hotmakes', () => {
   const keys = Array.from({ length: 6000 }, (_, i) => '#build=hm' + i);
@@ -1081,4 +1081,79 @@ test('the HotMakes mug: its look is the colors of the logo, every saying fits a 
     const p = mugPlan(rngFrom(i + 1), { count: 2, force: 'hotmakes' });
     assert.equal(p.mugs.filter((m) => m.look === 'hotmakes').length, p.mugs.length >= 1 && !(MUG_PAIRS.some(([x, y]) => p.mugs[0].back === x && p.mugs[1].back === y)) ? 1 : 0);
   }
+});
+
+test('the HotMakes cookie: one HotMakes mug in four has one, no other build does, and the mug is the same with or without it', () => {
+  assert.equal(HOTMAKES_COOKIE_SHARE, 0.25, 'Joey, 2026-12-08: a 1 in 4 chance');
+  // every build made to stand the mug: a quarter of them lay the cookie
+  let withCookie = 0, N = 0;
+  for (let i = 0; i < 6000; i++) {
+    const p = mugPlanFor('cookie-' + i, { force: 'hotmakes' });
+    if (!p.mugs.some((m) => m.look === 'hotmakes')) { assert.equal(p.cookie, null, 'a pair kept both its mugs: no HotMakes mug, no cookie'); continue; }
+    N++;
+    if (p.cookie) { withCookie++; assert.ok(p.cookie.azDeg >= 0 && p.cookie.azDeg <= 360 && p.cookie.turnDeg >= 0 && p.cookie.turnDeg <= 360, JSON.stringify(p.cookie)); }
+  }
+  assert.ok(N > 3000 && withCookie > N * 0.22 && withCookie < N * 0.28, `about a quarter of the builds with the mug (${withCookie} of ${N})`);
+  // builds as visitors get them: a cookie only ever with the mug, and never without
+  let lone = 0, both = 0, mugOnly = 0;
+  for (let i = 0; i < 12000; i++) {
+    const p = mugPlanFor('visitor-' + i), hot = p.mugs.some((m) => m.look === 'hotmakes');
+    if (p.cookie && !hot) lone++;
+    if (p.cookie && hot) both++;
+    if (!p.cookie && hot) mugOnly++;
+    if (!hot) assert.equal(p.cookie, null);
+  }
+  assert.equal(lone, 0, 'no cookie without its mug');
+  assert.ok(both > 0 && mugOnly > both, `the mug mostly stands alone (${both} with a cookie, ${mugOnly} without)`);
+  // the debug switch: always the cookie; and the mug it lies beside is the mug the plain switch stands
+  for (let i = 0; i < 200; i++) {
+    const a = mugPlanFor('same-' + i, { count: 1, force: 'hotmakes' }), b = mugPlanFor('same-' + i, { count: 1, force: 'hotmakes-cookie' });
+    assert.ok(b.cookie, 'the switch lays one');
+    assert.deepEqual(b.mugs, a.mugs, 'the same mug, the same saying, the same turn');
+  }
+});
+
+test('the HotMakes cookie: it lies on a ring about its mug, in the first free direction, on the desk and clear of everything', () => {
+  const desk = { min: { x: -500, z: -300 }, max: { x: 500, z: 300 } }, mug = { x: 0, z: 0 };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  // a free desk: the first direction, at the ring's distance (azimuth 0 = toward +z, 90 = toward +x)
+  let p = cookieSpot(mug, 0, [], desk);
+  assert.ok(near(p.x, 0) && near(p.z, COOKIE.ring), JSON.stringify(p));
+  p = cookieSpot(mug, 90, [], desk);
+  assert.ok(near(p.x, COOKIE.ring) && near(p.z, 0), JSON.stringify(p));
+  assert.ok(COOKIE.ring - COOKIE.radius > 60, 'clear of a mug body (its radius about 41 mm) with room between');
+  // a prop in the way: the next eighth of a turn
+  const prop = { min: { x: -30, z: 70 }, max: { x: 30, z: 130 } };
+  p = cookieSpot(mug, 0, [prop], desk);
+  assert.ok(near(p.x, Math.sin(Math.PI / 4) * COOKIE.ring) && near(p.z, Math.cos(Math.PI / 4) * COOKIE.ring), `a prop at the first spot: 45 degrees on (${JSON.stringify(p)})`);
+  // a box that only comes within the gap of the cookie's rim blocks it too, one a little further does not
+  const rim = (d) => ({ min: { x: -5, z: COOKIE.ring + COOKIE.radius + d }, max: { x: 5, z: COOKIE.ring + COOKIE.radius + d + 10 } });
+  assert.ok(!near(cookieSpot(mug, 0, [rim(4)], desk).z, COOKIE.ring), 'four mm from the rim: too near');
+  assert.ok(near(cookieSpot(mug, 0, [rim(8)], desk).z, COOKIE.ring), 'eight mm from the rim: clear');
+  // the desk's edge: a mug near the front edge lays no cookie over it
+  const front = { x: 0, z: 300 - 60 };
+  p = cookieSpot(front, 0, [], desk);
+  assert.ok(p && p.z + COOKIE.radius <= 300 - 12, `on the desk (${JSON.stringify(p)})`);
+  // nowhere free: no cookie
+  const wall = { min: { x: -400, z: -400 }, max: { x: 400, z: 400 } };
+  assert.equal(cookieSpot(mug, 0, [wall], desk), null);
+  assert.equal(cookieSpot(mug, 0, [], { min: { x: -50, z: -50 }, max: { x: 50, z: 50 } }), null, 'a desk too small for the ring');
+  // a crowded spot (the room's own mug: the desk's front edge 70 mm away, a prop on either side): the ring drawn in finds one
+  const tight = { min: { x: -500, z: -300 }, max: { x: 500, z: 70 } }, left = { min: { x: -340, z: -30 }, max: { x: -100, z: 60 } }, right = { min: { x: 110, z: -100 }, max: { x: 550, z: 40 } }, body = { min: { x: -46, z: -46 }, max: { x: 46, z: 46 } };
+  const camFront = { x: 0, z: 900 }, seenFront = (q) => cookieSeen(camFront, mug, q);
+  p = cookieSpot(mug, 0, [left, right, body], tight, { allow: seenFront });
+  assert.ok(p, 'a spot beside the mug, in sight');
+  assert.ok(near(Math.hypot(p.x, p.z), COOKIE.ring * COOKIE_RINGS[1]), `on the nearer ring (${Math.hypot(p.x, p.z).toFixed(1)} mm)`);
+  assert.ok(p.z + COOKIE.radius <= 70 - 12 && Math.hypot(Math.max(Math.abs(p.x) - 46, 0), Math.max(Math.abs(p.z) - 46, 0)) > COOKIE.radius + 6, `on the desk and clear of the mug (${JSON.stringify(p)})`);
+  assert.deepEqual([...COOKIE_RINGS], [1, 0.84, 1.2]);
+  // in sight: from a camera in front of the mug (+z), a cookie behind the mug (-z) is hidden, one beside or in front is seen
+  const cam = { x: 0, z: 900 };
+  assert.equal(cookieSeen(cam, mug, { x: 0, z: -COOKIE.ring }), false, 'straight behind');
+  assert.equal(cookieSeen(cam, mug, { x: COOKIE.ring * Math.sin(Math.PI / 4), z: -COOKIE.ring * Math.cos(Math.PI / 4) }), false, '45 degrees off straight behind: still covered');
+  assert.equal(cookieSeen(cam, mug, { x: COOKIE.ring, z: 0 }), true, 'beside');
+  assert.equal(cookieSeen(cam, mug, { x: 0, z: COOKIE.ring }), true, 'in front');
+  // ... and the spot takes the first direction that is allowed: asked for straight behind, it lies beside
+  p = cookieSpot(mug, 180, [], desk, { allow: (q) => cookieSeen(cam, mug, q) });
+  assert.ok(cookieSeen(cam, mug, p) && near(Math.hypot(p.x, p.z), COOKIE.ring), JSON.stringify(p));
+  assert.ok(near(p.x, -COOKIE.ring) && Math.abs(p.z) < 1e-6, `two eighths on from straight behind (${JSON.stringify(p)})`);
 });
