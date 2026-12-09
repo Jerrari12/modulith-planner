@@ -93,7 +93,7 @@ test('the extraction actually found the catalog and the presets', () => {
   /* the four of 2026-08 plus the palette study's seven (the Colors plan §2, landed with the gallery in step 3, 2026-10-18).
      Tool-chest red is not among them: the plan admits it only once it is scored as a full palette */
   assert.equal(PRESETS.length, 14, 'expected fourteen presets');
-  assert.deepEqual(PRESETS.slice(4).map((p) => p.name), ['Racing silver & teal', 'Grey & sunlight yellow', 'Safety yellow & black', 'Printer black & red', 'Tri-stripe racing white', 'Black & gold', 'Flight-team navy & gold', 'Neon yellow & black', 'Coffee station', 'Teal & orange']);   // Neon: Joey's 3D Printopia build, 2026-10-18; the two Chevron strip-mix looks, 2026-11-23
+  assert.deepEqual(PRESETS.slice(4).map((p) => p.name), ['Racing silver & teal', 'Gray & sunlight yellow', 'Safety yellow & black', 'Printer black & red', 'Tri-stripe racing white', 'Black & gold', 'Flight-team navy & gold', 'Neon yellow & black', 'Coffee station', 'Teal & orange']);   // Neon: Joey's 3D Printopia build, 2026-10-18; the two Chevron strip-mix looks, 2026-11-23
   assert.ok(COLORS && Object.keys(COLORS).length > 10, 'COLORS did not extract');
   assert.ok(TYPES.includes('ShelfInsert') && TYPES.includes('CaseExtender') && TYPES.includes('SideCover'),
     'the type list is missing the newest parts - the extraction is stale');
@@ -248,4 +248,17 @@ test('the strip-mix looks carry five distinct strip colours with no gap, and the
   }
   const coffee = PRESETS.find((p) => p.name === 'Coffee station');
   assert.deepEqual(slotsOf(coffee).slice(0, 4).map((f) => f.name), ['Prusament rPLA Algae', 'Prusament rPLA Corn', 'Prusament rPLA Risotto', 'Prusament rPLA Wine']);
+});
+
+/* A preset's analytics event is "preset:" + its name as a slug (main.js applyPreset). "Grey & sunlight yellow" became
+   "Gray & sunlight yellow" for US spelling (Joey, 2026-12-09); its `event` keeps the old slug, so its GoatCounter count
+   stays one row rather than splitting in two. No two presets may share an event. */
+test('a renamed preset keeps its analytics event, and no two presets share one', () => {
+  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  assert.match(main, /track\('preset:' \+ \(p\.event \|\| slug\(p\.name\)\)\)/, 'applyPreset sends `event` when a preset has one');
+  const gray = PRESETS.find((p) => p.name === 'Gray & sunlight yellow');
+  assert.ok(gray, 'the gray preset is there under its US name');
+  assert.equal(gray.event, 'grey-sunlight-yellow', 'its event is the one its count was kept under');
+  const events = PRESETS.map((p) => p.event || slug(p.name));
+  assert.equal(new Set(events).size, events.length, `every preset's event is its own (${events.join(', ')})`);
 });

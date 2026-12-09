@@ -828,7 +828,7 @@ export function mountBuild(stage, ctx) {
         el('span', { text: !S().placed.length ? (st.view === '2d' ? `${isPhone() ? 'Tap' : 'Click'} the + on the board to place your first unit.` : `${isPhone() ? 'Tap' : 'Click'} the amber + to place your first unit.`) : (st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.') + (swapSpots().length ? ' A blue ⇄ replaces the units under it.' : '') }),   // the replace spots (2026-12-03)
         el('button.key.sm', { text: 'Stop placing', onclick: () => { st.armed = false; renderAll(); } }),
       ]));
-    } else sz.appendChild(el('p.hint', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : isPhone() ? 'Pick a size to start placing. Tap a greyed size to see why.' : 'Pick a size to start placing. Greyed sizes say why on hover or click.' }));
+    } else sz.appendChild(el('p.hint', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : isPhone() ? 'Pick a size to start placing. Tap a grayed size to see why.' : 'Pick a size to start placing. Grayed sizes say why on hover or click.' }));
     lib.appendChild(sz);
   }
   /* BUILD STYLE IN THREE GROUPS (2026-11-23, Joey: "i have a decor cabinet door here and i can't figure out how to change it
@@ -1629,7 +1629,7 @@ export function mountBuild(stage, ctx) {
     coach = startCoach([
       { title: 'Pick what to add', text: 'A drawer, a shelf or a cabinet. Decor Drawer is selected: keep it or pick another.', button: 'Next',
         target: () => lib.querySelector('.units'), done: () => coachDid.type || st.armed, enter: () => { if (phone) phone.open(lib); } },
-      { title: 'Pick a size', text: 'W is the width and H the height: 2W·1H is two wide and one high. Greyed sizes say why.',
+      { title: 'Pick a size', text: 'W is the width and H the height: 2W·1H is two wide and one high. Grayed sizes say why.',
         target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
       { title: `${tap} the + to place it`, text: 'The amber + is where your first unit goes.',
         target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },

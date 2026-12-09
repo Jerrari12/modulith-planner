@@ -153,7 +153,7 @@ export function partsDrawerTools(stage, ctx) {
     if (res.error) { say(res.error[0].toUpperCase() + res.error.slice(1) + '.'); renderInspector(); return; }
     commitLayout((x) => { x.comps = res.comps; });
     const c = comps()[i]; st.sel = c ? closure(G.compBox(c)) : null;
-    if (res.clamped) say(`Limited to ${fmt(dim === 'w' ? c.x1 - c.x0 : c.y1 - c.y0)} mm: the neighbouring compartments can't get smaller than ${G.C.MIN_CELL} mm.`);
+    if (res.clamped) say(`Limited to ${fmt(dim === 'w' ? c.x1 - c.x0 : c.y1 - c.y0)} mm: the neighboring compartments can't get smaller than ${G.C.MIN_CELL} mm.`);
   }
   function setGrid(nc, nr) {
     const u = editedUnit(); if (!u) return;
@@ -612,7 +612,7 @@ export function partsDrawerTools(stage, ctx) {
     opts.appendChild(el('label.pd-check', {}, [el('input', { type: 'checkbox', checked: work.labels ? true : null, onchange: (e) => { work.labels = e.target.checked; invChanged(); } }), ' Label holders']));
     // Part outlines (2026-11-09, consult Sol 01a1c0ec): the printed way to say what goes where, labels or not; it changes the print
     opts.appendChild(el('label.pd-check', { title: 'Each part cut into its compartment\u2019s floor at 1:1: printed, and you can lay a screw on it to check the length' }, [el('input', { type: 'checkbox', checked: work.outlines ? true : null, onchange: (e) => { work.outlines = e.target.checked; invChanged(); } }), ' Part outlines cut into the floors (printed)']));
-    opts.appendChild(el('div.row', {}, ['Floor colours', sel([['none', 'Leave as they are'], ['size', 'By thread size'], ['type', 'By part type']], work.colorBy, (v) => { work.colorBy = v; }, { 'aria-label': 'Floor colours' })]));
+    opts.appendChild(el('div.row', {}, ['Floor colors', sel([['none', 'Leave as they are'], ['size', 'By thread size'], ['type', 'By part type']], work.colorBy, (v) => { work.colorBy = v; }, { 'aria-label': 'Floor colors' })]));
     opts.appendChild(el('p.hint', { text: 'Exact fills each bin to the engine’s limit, Comfortable leaves room for a third more, Plenty for twice as many. The fill and the label say what you counted, bag or not. The cells no part uses become spare compartments.' }));
     lib.appendChild(opts);
     lib.appendChild(el('p.pd-inv-sum' + (warn ? '.warn' : ''), { text }));
@@ -1032,7 +1032,7 @@ export function partsDrawerTools(stage, ctx) {
   const contentsChip = el('button.chip.pd-contents', { type: 'button', title: 'Each compartment\u2019s part, in the plan and in 3D: real size, enlarged (not to scale), or off. Not printed. Click to change', onclick: () => setContents(CONTENTS[(CONTENTS.indexOf(st.contents) + 1) % CONTENTS.length]) });
   editBar.el.appendChild(contentsChip);
   function syncContents() { contentsChip.setAttribute('aria-pressed', st.contents !== 'off' ? 'true' : 'false'); contentsChip.textContent = CONTENTS_WORDS[st.contents]; }
-  function setContents(v) { st.contents = v; try { localStorage.setItem(CONTENTS_KEY, v); } catch {} syncContents(); pl.render(); update3d(); stage.invalidateFrame(); say(v === 'actual' ? 'Contents shown at real size, not printed.' : v === 'large' ? 'Contents enlarged to recognise them: not to scale, not printed.' : 'Contents hidden.'); }
+  function setContents(v) { st.contents = v; try { localStorage.setItem(CONTENTS_KEY, v); } catch {} syncContents(); pl.render(); update3d(); stage.invalidateFrame(); say(v === 'actual' ? 'Contents shown at real size, not printed.' : v === 'large' ? 'Contents enlarged to recognize them: not to scale, not printed.' : 'Contents hidden.'); }
   syncContents();
 
   /* a phone on its side (the phone chrome below 1024 wide, under 520 high): the toolbar above and the sheets below leave no
@@ -1137,14 +1137,14 @@ export function partsDrawerTools(stage, ctx) {
      list from the planner's catalogue), the quick fills */
   function renderFloorColor(lib, lay, full) {
     const sec = el('section');
-    sec.appendChild(el('h2.h2', { text: 'Floor colour' }));
+    sec.appendChild(el('h2.h2', { text: 'Floor color' }));
     const m = lay.floor.mode;
-    sec.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Floor colour' }, [['off', 'Off'], ['one', 'One colour'], ['paint', 'Paint']].map(([id, name]) =>
+    sec.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Floor color' }, [['off', 'Off'], ['one', 'One color'], ['paint', 'Paint']].map(([id, name]) =>
       el('button.seg.sm' + (m === id ? '.on' : ''), { text: name, onclick: () => { if (m !== id) setFloorMode(id); } }))));
     if (m !== 'off') {
       const k = m === 'one' ? 1 : lay.floor.slots, hexes = floorHexes();
       const sw = el('div.pd-swatches');
-      if (m === 'paint') sw.appendChild(el('div.pd-swatch', { title: 'The body colour · key 0' }, [el('span.sw', { style: `background:${stage.activeHex('Drawer')}` }), el('span.lbl', { text: 'Body' })]));
+      if (m === 'paint') sw.appendChild(el('div.pd-swatch', { title: 'The body color · key 0' }, [el('span.sw', { style: `background:${stage.activeHex('Drawer')}` }), el('span.lbl', { text: 'Body' })]));
       for (let i = 1; i <= k; i++) {
         const pick = floorPick(i);
         sw.appendChild(el('button.pd-swatch.key' + (st.picker === i ? '.on' : ''), { title: pick ? pick.name : 'Pick a filament', 'aria-pressed': String(st.picker === i), onclick: () => { st.picker = st.picker === i ? null : i; lib.replaceChildren(); renderLib(lib); } },
@@ -1153,14 +1153,14 @@ export function partsDrawerTools(stage, ctx) {
       sec.appendChild(sw);
       if (st.picker) sec.appendChild(filamentList(st.picker, lib));
       if (m === 'paint') {
-        sec.appendChild(el('div.row', {}, ['4th floor colour', el('div.track.mini.seg2', { role: 'group' }, [
+        sec.appendChild(el('div.row', {}, ['4th floor color', el('div.track.mini.seg2', { role: 'group' }, [
           el('button.seg.sm' + (lay.floor.slots !== 4 ? '.on' : ''), { text: 'Off', onclick: () => { if (lay.floor.slots === 4) commitLayout((x) => { x.floor.slots = 3; }); } }),
           el('button.seg.sm' + (lay.floor.slots === 4 ? '.on' : ''), { text: 'On', title: 'MMU3, XL', onclick: () => { if (lay.floor.slots !== 4) commitLayout((x) => { x.floor.slots = 4; }); } }),
         ])]));
         sec.appendChild(el('div.pd-btns', {}, [['row', 'By row'], ['col', 'By column'], ['mix', 'Mix'], ['clear', 'Clear']].map(([id, name]) => el('button.key.sm', { text: name, onclick: () => fill(id) }))));
       }
     }
-    sec.appendChild(el('p.hint', { text: m === 'off' ? 'Off: the drawer prints in one colour.' : m === 'one' ? 'Every floor in one colour. Single-nozzle printers swap filament once at 1.4 mm (the files come with it set); multi-material printers swap only on the three floor layers.' : 'Click compartments in the plan or the 3D view, then pick a floor colour in This compartment, or press 0 to 4. Body plus three floor colours fits one AMS.' }));
+    sec.appendChild(el('p.hint', { text: m === 'off' ? 'Off: the drawer prints in one color.' : m === 'one' ? 'Every floor in one color. Single-nozzle printers swap filament once at 1.4 mm (the files come with it set); multi-material printers swap only on the three floor layers.' : 'Click compartments in the plan or the 3D view, then pick a floor color in This compartment, or press 0 to 4. Body plus three floor colors fits one AMS.' }));
     lib.appendChild(sec);
   }
   /* the filament list for a floor slot: the planner's catalogue (filament-db.js), searched, a pick stored as the palette
@@ -1193,7 +1193,7 @@ export function partsDrawerTools(stage, ctx) {
   }
   async function download(id) {
     const u = unitById(id); if (!u || !engineReady() || st.downloading) return;
-    st.downloading = true; st.status = u.partsLayout && layoutOfUnit(u).floor.mode !== 'off' ? 'Building the colour parts…' : 'Packing STL and 3MF…'; ctx.renderAll();
+    st.downloading = true; st.status = u.partsLayout && layoutOfUnit(u).floor.mode !== 'off' ? 'Building the color parts…' : 'Packing STL and 3MF…'; ctx.renderAll();
     try {
       const { bytes, filename } = await zipFor(fullOf(u), { bodyHex: stage.activeHex('Drawer'), name: unitName(u) });
       saveBytes(bytes, filename);
@@ -1258,8 +1258,8 @@ export function partsDrawerTools(stage, ctx) {
       el('button.seg.sm' + (all((c) => G.trayMM(c) === v) ? '.on' : ''), { text: v ? String(v) : 'Off', 'aria-label': v ? `${v} mm` : 'Off', title: 'T steps through', onclick: () => setSelProp('tray', v) })))]));
     if (lay.floor.mode === 'paint') {
       const hexes = floorHexes(), eff = (c) => (c.color >= 1 && c.color <= lay.floor.slots ? c.color : 0);
-      insp.appendChild(el('div.row', {}, ['Floor colour', el('div.pd-colors', { role: 'group', 'aria-label': 'Floor colour for the selection' }, [...Array(lay.floor.slots + 1).keys()].map((k) =>
-        el('button.pd-swatch.key.sm' + (all((c) => eff(c) === k) ? '.on' : ''), { title: k ? `Floor colour ${k} · key ${k}` : 'The body colour · key 0', 'aria-pressed': String(all((c) => eff(c) === k)), onclick: () => setSelProp('color', k) },
+      insp.appendChild(el('div.row', {}, ['Floor color', el('div.pd-colors', { role: 'group', 'aria-label': 'Floor color for the selection' }, [...Array(lay.floor.slots + 1).keys()].map((k) =>
+        el('button.pd-swatch.key.sm' + (all((c) => eff(c) === k) ? '.on' : ''), { title: k ? `Floor color ${k} · key ${k}` : 'The body color · key 0', 'aria-pressed': String(all((c) => eff(c) === k)), onclick: () => setSelProp('color', k) },
           [el('span.sw', { style: `background:${k ? hexes[k - 1] : stage.activeHex('Drawer')}` }), el('span.lbl', { text: k ? String(k) : 'Body' })])))]));
     }
     insp.appendChild(el('div.actions', {}, [
@@ -1295,7 +1295,7 @@ export function partsDrawerTools(stage, ctx) {
     const codeEl = el('span.mono', { text: codes.get(key) || 'MD-···-···' });
     if (!codes.has(key)) Mk.codeOf(full).then((c) => { codes.set(key, Mk.pretty(c)); if (codeEl.isConnected) codeEl.textContent = Mk.pretty(c); }).catch(() => {});
     sec.append(
-      el('div.pd-plan', {}, [el('div.wellbox.well', {}, [planThumb(full)]), el('div.col', {}, [el('div', { text: `${n(full.comps.length, 'compartment')} · ${G.holderOf(full).name} labels${full.comps.some((c) => c.item) ? ` · ${n(full.comps.filter((c) => c.item).length, 'part')}` : ''}` }), el('div.src', {}, ['Layout code ', codeEl]), el('div.src', { text: full.floor.mode === 'off' ? 'One colour' : full.floor.mode === 'one' ? 'Coloured floors' : 'Painted floors' })])]),
+      el('div.pd-plan', {}, [el('div.wellbox.well', {}, [planThumb(full)]), el('div.col', {}, [el('div', { text: `${n(full.comps.length, 'compartment')} · ${G.holderOf(full).name} labels${full.comps.some((c) => c.item) ? ` · ${n(full.comps.filter((c) => c.item).length, 'part')}` : ''}` }), el('div.src', {}, ['Layout code ', codeEl]), el('div.src', { text: full.floor.mode === 'off' ? 'One color' : full.floor.mode === 'one' ? 'Colored floors' : 'Painted floors' })])]),
       el('div.actions', {}, [
         el('button.key.strong', { text: 'Edit compartments', title: 'Open the drawer and lay out its compartments', onclick: () => { start(u.id); ctx.renderAll(); } }),
         el('button.key', { text: st.downloading ? 'Building…' : 'Download', title: engineReady() ? 'STL and 3MF, as the generator makes them (.zip)' : 'The geometry engine is still loading', disabled: !engineReady() || st.downloading, onclick: () => download(u.id) }),

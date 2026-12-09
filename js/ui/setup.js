@@ -35,7 +35,7 @@ export function maxW(len, bed) {
 }
 export function fitLine(len, printer, customBed) {
   const bed = bedOf(printer, customBed);
-  if (!bed) return 'Any printer · every size is available. Pick a printer to grey out the sizes that won’t fit its bed.';
+  if (!bed) return 'Any printer · every size is available. Pick a printer to gray out the sizes that won’t fit its bed.';
   const k = maxW(len, bed);
   return k ? `Bed ${bed.x}×${bed.y} · at ${len} mm you can print cases up to ${k}W.` : `Bed ${bed.x}×${bed.y} · a ${len} mm case won’t fit this bed even at 1W. Pick a shorter length or another printer.`;
 }
@@ -153,7 +153,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     const had = document.activeElement && box.contains(document.activeElement) ? (document.activeElement.matches('select.printer') ? 'printer' : document.activeElement.closest('.body') ? 'body' : document.activeElement.closest('.namerow') ? 'name' : 'tab') : null;
     box.replaceChildren();
     box.appendChild(el('div.head', {}, [
-      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build settings' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer greys out sizes that won’t fit and sets how long rail sections are.' })]),
+      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build settings' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer grays out sizes that won’t fit and sets how long rail sections are.' })]),
       first ? el('button.key.skip', { text: 'Skip', title: 'Look around the example build first · New build in the build menu brings this back', onclick: skip }) : fresh ? null : el('button.x', { title: 'Close', 'aria-label': 'Close', onclick: close }, [icon('x', { size: 18 })]),
     ]));
     const nameIn = el('input.name', { type: 'text', maxlength: '60', value: draft.name, placeholder: 'Build name · e.g. Garage bench', 'aria-label': 'Build name', autocomplete: 'off' });

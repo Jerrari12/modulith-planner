@@ -194,7 +194,7 @@ export function createPicker(env) {
       // one meaning: its row's picker; a spool two meanings share: the rows, none guessed (the palette says they share it)
       if (ms.length) { if (ctx.memo) ctx.memo.labelPalette = { pick: ms.length === 1 ? ms[0] : null }; ctx.switchTo('labels'); return; }
       // a stripe in a colour the palette does not hold (one the Label Studio has and the planner does not offer): its own
-      if (fc.unpicked.some((u) => u.stripe && u.hex.toLowerCase() === h)) say('That spool prints the label stripes: their colour is set on each label, in Labels.');
+      if (fc.unpicked.some((u) => u.stripe && u.hex.toLowerCase() === h)) say('That spool prints the label stripes: their color is set on each label, in Labels.');
       return;
     }
     st.pickToken = (st.pickToken || 0) + 1; st.swap = t; st.key = null; st.strips = false; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker);
@@ -303,9 +303,9 @@ export function createPicker(env) {
       regionTabs(key.split(':')[0], key),
       el('div.track.seg2', { role: 'group', 'aria-label': 'Apply to' }, [
         el('button.seg' + (st.scope === 'all' ? '.on' : ''), { text: `All ${typePlural(key)} · ${count}`, onclick: () => { st.scope = 'all'; renderAll(); } }),
-        el('button.seg' + (st.scope === 'unit' ? '.on' : ''), { text: uid != null ? `This ${unitWord()} only` : 'This unit only', disabled: uid == null, title: uid == null ? 'Click a part of a unit on the model first' : `Only unit ${unitNo().replace(/[() ]|unit /g, '')} keeps this pick; the other ${typePlural(key)} follow the build colour`, onclick: () => { st.scope = 'unit'; renderAll(); } }),
+        el('button.seg' + (st.scope === 'unit' ? '.on' : ''), { text: uid != null ? `This ${unitWord()} only` : 'This unit only', disabled: uid == null, title: uid == null ? 'Click a part of a unit on the model first' : `Only unit ${unitNo().replace(/[() ]|unit /g, '')} keeps this pick; the other ${typePlural(key)} follow the build color`, onclick: () => { st.scope = 'unit'; renderAll(); } }),
       ]),
-      st.scope === 'unit' ? el('p.note', { text: unitPick ? `This ${unitWord()} wears its own ${regionOf(key).toLowerCase()} colour. The build colour for ${typePlural(key)} is ${worn(key) ? short(worn(key).name) : 'the instruction colour'}.` : `Picks here colour this ${unitWord()} alone; the build colour stays for the others.` }) : (own ? el('p.note', { text: `${n(own, 'unit')} keep${own === 1 ? 's' : ''} ${own === 1 ? 'its' : 'their'} own colour for this region; the build colour applies to the rest.` }) : null),
+      st.scope === 'unit' ? el('p.note', { text: unitPick ? `This ${unitWord()} wears its own ${regionOf(key).toLowerCase()} color. The build color for ${typePlural(key)} is ${worn(key) ? short(worn(key).name) : 'the instruction color'}.` : `Picks here color this ${unitWord()} alone; the build color stays for the others.` }) : (own ? el('p.note', { text: `${n(own, 'unit')} keep${own === 1 ? 's' : ''} ${own === 1 ? 'its' : 'their'} own color for this region; the build color applies to the rest.` }) : null),
       // the search and the chips: one row on a phone, stacked on a desktop (app.css .find)
       el('div.find', {}, [el('input.search', { type: 'search', placeholder: 'Search filaments', value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } }), matRow].filter(Boolean)),
       isFeet(key) ? el('p.note.feet', { text: 'Feet print in TPU, the flexible filament, so only TPU is listed. PolyFlex TPU95 Black is the default.' }) : null,
@@ -325,8 +325,8 @@ export function createPicker(env) {
       // a filament with no shop page (one of the visitor's own, or an uploaded color without a link) has nothing to buy here
       w && !buyUrl ? el('span.nobuy', { text: customOf(w) ? 'Your own filament' : 'No shop link for this color' }) : buyArea(buyUrl, w ? `Buy ${short(w.name)} →` : 'Shop filament →', w),
       el('div.resets', {}, st.scope === 'unit'
-        ? [el('button.key.sm', { text: 'Use build colour', title: `Drop this ${unitWord()}’s own ${regionOf(key).toLowerCase()} colour · it follows the build again`, disabled: !unitPick, onclick: () => commitColors('color-unit', () => stage.setOverride(uid, key, null)) })]
-        : [el('button.key.sm', { text: isFeet(key) ? 'Reset to TPU95 Black' : 'Reset to instruction colour', title: isFeet(key) ? 'Every foot back to PolyFlex TPU95 Black, own colours included' : `Every ${typePlural(key).replace(/s$/, '')} ${regionOf(key).toLowerCase()} back to the kit’s colour, own colours included`, disabled: isFeet(key) ? !!w && w.name === 'Polymaker PolyFlex TPU95 Black' && !own : !w && !own, onclick: () => commitColors('color', () => { stage.setColor(key, null); if (own) stage.clearOverrides(null, key); }) })]),
+        ? [el('button.key.sm', { text: 'Use build color', title: `Drop this ${unitWord()}’s own ${regionOf(key).toLowerCase()} color · it follows the build again`, disabled: !unitPick, onclick: () => commitColors('color-unit', () => stage.setOverride(uid, key, null)) })]
+        : [el('button.key.sm', { text: isFeet(key) ? 'Reset to TPU95 Black' : 'Reset to instruction color', title: isFeet(key) ? 'Every foot back to PolyFlex TPU95 Black, own colors included' : `Every ${typePlural(key).replace(/s$/, '')} ${regionOf(key).toLowerCase()} back to the kit’s color, own colors included`, disabled: isFeet(key) ? !!w && w.name === 'Polymaker PolyFlex TPU95 Black' && !own : !w && !own, onclick: () => commitColors('color', () => { stage.setColor(key, null); if (own) stage.clearOverrides(null, key); }) })]),
     ]));
   }
 
@@ -629,7 +629,7 @@ export function createPicker(env) {
     notch.style.top = `${Math.round(at - 6)}px`;
   }
   /* the picker on a spool (swapTarget): what it prints, and one pick changes all of it */
-  const swapName = (t) => t.names.length === 1 ? short(t.names[0]) : t.names.length ? t.names.map(short).join(' & ') : 'Instruction colour';
+  const swapName = (t) => t.names.length === 1 ? short(t.names[0]) : t.names.length ? t.names.map(short).join(' & ') : 'Instruction color';
   function renderSwap(t) {
     const name = swapName(t);
     const brands = el('div.brands');
@@ -664,7 +664,7 @@ export function createPicker(env) {
   // the strip palettes: js/chevron-mix.js STRIP_PALETTES (named catalog filaments; test/chevron-mix.test.mjs checks them)
   const sameFil = (a, b) => !!filamentId(a) && filamentId(a) === filamentId(b);
   const stripState = () => { const S = stage.stripInfo(st.sel ? st.sel.id : null); return { S, slots: S.slots, backer: S.backer, step: stripStep(S.slots, S.backer) }; };
-  const stepWord = (step, nslots) => step === 'one' ? 'One colour' : step === 'two' ? 'Two-tone' : `${nslots} colours`;
+  const stepWord = (step, nslots) => step === 'one' ? 'One color' : step === 'two' ? 'Two-tone' : `${nslots} colors`;
   function openStrips() { st.pickToken = (st.pickToken || 0) + 1; st.strips = true; st.key = null; st.swap = null; st.query = ''; st.mat = 'all'; st.stripSel = 1; st.stripMore = stripState().slots.length > 5; renderAll(); if (env.phone) env.phone.open(picker); }
   function commitStrips(slots, backer) { commitColors('strips', () => stage.setStrips({ slots, backer })); }
   const colorMaterialOf = (b, c) => (lineMaterials(b.line).length <= 1 ? lineMaterials(b.line)[0] : wordMaterial(`${c.name} ${c.label}`));
@@ -694,7 +694,7 @@ export function createPicker(env) {
     if (step === 'one') {
       if (!sameFil(backer, s1)) stripPrevBacker = backer;
       commitStrips([s1], { ...s1 });
-      say('One colour · the backer is strip colour 1’s filament.');
+      say('One color · the backer is strip color 1’s filament.');
     } else if (step === 'two') {
       let b = backer;
       if (sameFil(b, s1)) b = stripPrevBacker && !sameFil(stripPrevBacker, s1) ? stripPrevBacker : (nextStripFilament([s1]) || filOf('Panchroma Black'));
@@ -704,7 +704,7 @@ export function createPicker(env) {
       for (let i = 2; i <= MAX_STRIPS && stripAside[i]; i++) back.push(stripAside[i]);
       const add = back.length ? back : [was === 'two' && !sameFil(backer, s1) ? backer : nextStripFilament([s1, backer])].filter(Boolean);
       commitStrips([s1, ...add]);
-      if (!back.length && !st.mixSeen) { st.mixSeen = true; say('From here, colours change inside every strip layer, so a strip mix needs a printer that switches filament by itself: an MMU, an AMS or several tool heads.'); }
+      if (!back.length && !st.mixSeen) { st.mixSeen = true; say('From here, colors change inside every strip layer, so a strip mix needs a printer that switches filament by itself: an MMU, an AMS or several tool heads.'); }
     }
   }
   function setCount(nNew) {
@@ -729,7 +729,7 @@ export function createPicker(env) {
     if (st.stripSel === 'backer') { commitColors('color', () => stage.setStrips({ backer: fil })); return; }
     const i = st.stripSel - 1, next = slots.slice();
     const j = next.findIndex((g, q) => q !== i && sameFil(g, fil));
-    if (j >= 0 && !sameFil(next[i], fil)) { next[j] = next[i]; next[i] = fil; commitColors('color', () => stage.setStrips({ slots: next })); say(`Swapped strip colours ${i + 1} and ${j + 1}.`); return; }
+    if (j >= 0 && !sameFil(next[i], fil)) { next[j] = next[i]; next[i] = fil; commitColors('color', () => stage.setStrips({ slots: next })); say(`Swapped strip colors ${i + 1} and ${j + 1}.`); return; }
     next[i] = fil;
     commitColors('color', () => stage.setStrips({ slots: next }));
   }
@@ -768,10 +768,10 @@ export function createPicker(env) {
   /* the Colors list's row for the strips as a set: its swatches, the step and the parts */
   function stripsRow(SI) {
     const step = stripStep(SI.slots, SI.backer);
-    return el('button.crow.key.stripsrow' + (st.strips ? '.on' : ''), { title: 'Strip colours: one colour, two-tone or a mix of up to 9', onclick: openStrips }, [
+    return el('button.crow.key.stripsrow' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: openStrips }, [
       el('span.sws', {}, SI.slots.slice(0, 5).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))),
       el('span.lbl', {}, [el('b', { text: 'Chevron strips' }), el('span.cnt', { text: ` ×${SI.parts}` })]),
-      el('span.fil', { text: SI.on ? stepWord(step, SI.slots.length) : 'Instruction colour' }),
+      el('span.fil', { text: SI.on ? stepWord(step, SI.slots.length) : 'Instruction color' }),
     ]);
   }
   function renderStrips() {
@@ -781,34 +781,34 @@ export function createPicker(env) {
     const fnum = fNumbers(slots, backer), need = filamentsAtOnce(slots, backer);
     const body = el('div.sbody');
     picker.append(
-      el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Strip colours' }), ` · ${n(S.parts, 'Chevron part')}`]), el('button.x', { title: 'Close', 'aria-label': 'Close strip colours', onclick: closePicker }, [icon('x', { size: 16 })])]),
+      el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Strip colors' }), ` · ${n(S.parts, 'Chevron part')}`]), el('button.x', { title: 'Close', 'aria-label': 'Close strip colors', onclick: closePicker }, [icon('x', { size: 16 })])]),
       ...[regionTabs('Faceplate', 'strips')].filter(Boolean),
       body,
     );
     // the ladder: three steps, each saying what printing it takes
-    const STEPS = [['one', 'One colour', 'any printer'], ['two', 'Two-tone', 'one filament change'], ['mix', 'Strip mix', 'switches filament by itself']];
+    const STEPS = [['one', 'One color', 'any printer'], ['two', 'Two-tone', 'one filament change'], ['mix', 'Strip mix', 'switches filament by itself']];
     body.appendChild(el('div.sladder', { role: 'radiogroup', 'aria-label': 'How the strips print' }, STEPS.map(([id, t, sub]) => el('button.sstep' + (step === id ? '.on' : ''), {
       role: 'radio', 'aria-checked': String(step === id), tabindex: step === id ? '0' : '-1', 'data-v': id, onclick: () => setStep(id), onkeydown: radioKeys,
     }, [el('b', { text: t }), el('span', { text: sub })]))));
     // the count, in a mix: [2] [3] [4] [5] [More], or [‹] [6] [7] [8] [9]
     if (step === 'mix') {
       const nums = st.stripMore ? [6, 7, 8, 9] : [2, 3, 4, 5];
-      const opt = (v) => el('button.scount' + (nS === v ? '.on' : ''), { role: 'radio', 'aria-checked': String(nS === v), 'aria-label': `${v} strip colours`, tabindex: nS === v || (!nums.includes(nS) && v === nums[0]) ? '0' : '-1', 'data-v': 'c' + v, text: String(v), onclick: () => setCount(v), onkeydown: radioKeys });
+      const opt = (v) => el('button.scount' + (nS === v ? '.on' : ''), { role: 'radio', 'aria-checked': String(nS === v), 'aria-label': `${v} strip colors`, tabindex: nS === v || (!nums.includes(nS) && v === nums[0]) ? '0' : '-1', 'data-v': 'c' + v, text: String(v), onclick: () => setCount(v), onkeydown: radioKeys });
       const flip = st.stripMore
-        ? el('button.scount.more', { text: '‹', 'aria-label': 'Fewer strip colours: 2 to 5', onclick: () => { st.stripMore = false; st.focusStrip = 'c5'; renderPicker(); } })
-        : el('button.scount.more', { text: 'More', 'aria-label': 'More strip colours: 6 to 9', onclick: () => { st.stripMore = true; st.focusStrip = 'c6'; renderPicker(); } });
-      body.appendChild(el('div.scounts', { role: 'radiogroup', 'aria-label': 'Strip colours' }, st.stripMore ? [flip, ...nums.map(opt)] : [...nums.map(opt), flip]));
-      if (st.stripMore) body.appendChild(el('p.note', { text: `Most strip colours: ${MAX_STRIPS} · the smallest faceplate (1W-0.5H) has 10 strips, so all ${MAX_STRIPS} can show. Each extra colour adds filament changes in every strip layer.` }));
+        ? el('button.scount.more', { text: '‹', 'aria-label': 'Fewer strip colors: 2 to 5', onclick: () => { st.stripMore = false; st.focusStrip = 'c5'; renderPicker(); } })
+        : el('button.scount.more', { text: 'More', 'aria-label': 'More strip colors: 6 to 9', onclick: () => { st.stripMore = true; st.focusStrip = 'c6'; renderPicker(); } });
+      body.appendChild(el('div.scounts', { role: 'radiogroup', 'aria-label': 'Strip colors' }, st.stripMore ? [flip, ...nums.map(opt)] : [...nums.map(opt), flip]));
+      if (st.stripMore) body.appendChild(el('p.note', { text: `Most strip colors: ${MAX_STRIPS} · the smallest faceplate (1W-0.5H) has 10 strips, so all ${MAX_STRIPS} can show. Each extra color adds filament changes in every strip layer.` }));
     }
     // what it takes
     const takes = step === 'one' ? 'Prints in one filament, on any printer.'
       : step === 'two' ? 'One filament change where the backer starts: the first layer above 2.0 mm (2.2 mm with 0.2 mm layers), on any printer that can pause for it.'
-        : `${n(nS, 'strip colour')} with this backer: ${need} filaments at once. It needs a printer that switches filament by itself, such as one with an MMU, an AMS or several tool heads.`;
+        : `${n(nS, 'strip color')} with this backer: ${need} filaments at once. It needs a printer that switches filament by itself, such as one with an MMU, an AMS or several tool heads.`;
     body.appendChild(el('p.note.takes', { role: 'status', 'aria-live': 'polite', text: takes }));
-    if (S.others) body.appendChild(el('p.note', { text: `The backer and strip colour 1 also colour ${n(S.others, 'other faceplate-shaped part')} in this build.` }));
-    if (S.own) body.appendChild(el('p.note', { text: `Mix on ${S.parts - S.own} of ${S.parts} Chevron parts · ${S.own} ${S.own === 1 ? 'has its' : 'have their'} own colour.` }));
+    if (S.others) body.appendChild(el('p.note', { text: `The backer and strip color 1 also color ${n(S.others, 'other faceplate-shaped part')} in this build.` }));
+    if (S.own) body.appendChild(el('p.note', { text: `Mix on ${S.parts - S.own} of ${S.parts} Chevron parts · ${S.own} ${S.own === 1 ? 'has its' : 'have their'} own color.` }));
     // the swatches: Strip 1 .. Strip n | Backer, each with its F number
-    const sw = (sel, f, label, fn) => el('button.sslot' + (st.stripSel === sel ? '.on' : ''), { 'aria-pressed': String(st.stripSel === sel), 'aria-label': `${label}: ${f.name || 'instruction colour'}`, title: `${label}: ${f.name || 'instruction colour'} · pick its filament below`, onclick: () => { st.stripSel = sel; renderPicker(); } }, [
+    const sw = (sel, f, label, fn) => el('button.sslot' + (st.stripSel === sel ? '.on' : ''), { 'aria-pressed': String(st.stripSel === sel), 'aria-label': `${label}: ${f.name || 'instruction color'}`, title: `${label}: ${f.name || 'instruction color'} · pick its filament below`, onclick: () => { st.stripSel = sel; renderPicker(); } }, [
       el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }), el('span.snm', { text: label }), ...String(fn).split(' = ').map((t, i) => el('span.fnum', { text: i ? '= ' + t : t })),   // "F1 = backer" on two lines: a swatch is 55 px wide
     ]);
     body.appendChild(el('div.sslots', {}, [
@@ -819,21 +819,21 @@ export function createPicker(env) {
     if (step === 'mix') {
       const ids = slots.map(filamentId);
       const dup = ids.findIndex((id, i) => ids.indexOf(id) !== i);
-      if (dup >= 0) body.appendChild(el('p.note.warn', { text: `Strip colours ${ids.indexOf(ids[dup]) + 1} and ${dup + 1} are the same filament · it counts once.` }));
+      if (dup >= 0) body.appendChild(el('p.note.warn', { text: `Strip colors ${ids.indexOf(ids[dup]) + 1} and ${dup + 1} are the same filament · it counts once.` }));
       let alike = null;
-      for (let i = 0; i < nS && !alike; i++) for (let j = i + 1; j < nS && !alike; j++) if (ids[i] !== ids[j] && dE(slots[i].hex, slots[j].hex) < 10) alike = `Strip colours ${i + 1} and ${j + 1} look almost alike.`;
+      for (let i = 0; i < nS && !alike; i++) for (let j = i + 1; j < nS && !alike; j++) if (ids[i] !== ids[j] && dE(slots[i].hex, slots[j].hex) < 10) alike = `Strip colors ${i + 1} and ${j + 1} look almost alike.`;
       if (alike) body.appendChild(el('p.note.warn', { text: alike }));
       /* each strip draws its own silk or plain finish (main.js mixMatFor, 2026-11-23); glitter is still strip colour 1's, on every
          strip or on none, so only a mix that glitters in part says so (the catalog's family, not the swatch class's flake tint) */
       const glit = new Set(slots.map((f) => finishOfLabel(f.name) === 'glitter'));
-      if (glit.size > 1) body.appendChild(el('p.note', { text: 'Glitter shows as strip colour 1’s in the preview: on every strip or on none.' }));
+      if (glit.size > 1) body.appendChild(el('p.note', { text: 'Glitter shows as strip color 1’s in the preview: on every strip or on none.' }));
     }
     // palettes and Shuffle
     const own = buildStripColours(backer);
     const palBtn = (name, title, hexes, on, dis = false) => el('button.spal', { title, disabled: dis, onclick: on }, [el('span.sws', {}, hexes.slice(0, 6).map((h) => el('i', { style: `background:${h}` }))), el('span', { text: name })]);
     body.appendChild(el('div.spals', {}, [
       ...STRIP_PALETTES.filter((pp) => !pp.group).map((pp) => palBtn(pp.name, pp.title, pp.strips.map((l) => (filOf(l) || {}).hex || '#888888'), () => applyStripPalette(pp))),
-      palBtn('This build’s colours', own.length >= 2 ? `The ${own.length} filaments this build already prints in, as strip colours` : 'Needs two filaments in the build besides the backer', own.map((f) => f.hex), () => { stage.track('strips:palette:build'); commitStrips(own); st.stripSel = 1; st.stripMore = own.length > 5; say('This build’s colours on the strips · Undo to go back.'); }, own.length < 2),
+      palBtn('This build’s colors', own.length >= 2 ? `The ${own.length} filaments this build already prints in, as strip colors` : 'Needs two filaments in the build besides the backer', own.map((f) => f.hex), () => { stage.track('strips:palette:build'); commitStrips(own); st.stripSel = 1; st.stripMore = own.length > 5; say('This build’s colors on the strips · Undo to go back.'); }, own.length < 2),
     ]));
     /* POPULAR COMBOS (2026-11-23): the most liked Coolors palettes as named filaments (chevron-mix.js), behind a disclosure so the
        panel's own palettes stay short; open or shut is remembered for the session */
@@ -841,11 +841,11 @@ export function createPicker(env) {
     if (popular.length) {
       body.appendChild(el('button.spopular', { 'aria-expanded': String(!!st.popOpen), onclick: () => { st.popOpen = !st.popOpen; renderPicker(); } }, [el('span', { text: `Popular combos · ${popular.length}` }), el('span.chev', { text: st.popOpen ? '▾' : '▸' })]));
       if (st.popOpen) {
-        body.appendChild(el('p.note', { text: 'The most liked palettes on Coolors, each colour matched to the nearest filament you can buy.' }));
+        body.appendChild(el('p.note', { text: 'The most liked palettes on Coolors, each color matched to the nearest filament you can buy.' }));
         body.appendChild(el('div.spals', {}, popular.map((pp) => palBtn(pp.name, pp.title, pp.strips.map((l) => (filOf(l) || {}).hex || '#888888'), () => applyStripPalette(pp)))));
       }
     }
-    if (step === 'mix') body.appendChild(el('button.key.sm.shuffle', { title: 'Every Chevron part rolls new strips in the same colours', onclick: shuffleStrips }, [icon('arrow-clockwise', { size: 14 }), 'Shuffle strips']));
+    if (step === 'mix') body.appendChild(el('button.key.sm.shuffle', { title: 'Every Chevron part rolls new strips in the same colors', onclick: shuffleStrips }, [icon('arrow-clockwise', { size: 14 }), 'Shuffle strips']));
     // what a buyer gets
     if (step === 'mix' && S.part) {
       const links = stage.partInfo(S.part.id)?.links || [];
@@ -856,8 +856,8 @@ export function createPicker(env) {
     }
     // the filament list, for the swatch being edited
     const selF = st.stripSel === 'backer' ? backer : slots[st.stripSel - 1];
-    const selName = st.stripSel === 'backer' ? 'Backer' : nS > 1 ? `Strip colour ${st.stripSel}` : 'Strip colour';
-    body.appendChild(el('p.note.editing', {}, [el('b', { text: selName }), ` · ${selF && selF.name ? short(selF.name) : 'instruction colour'}`]));
+    const selName = st.stripSel === 'backer' ? 'Backer' : nS > 1 ? `Strip color ${st.stripSel}` : 'Strip color';
+    body.appendChild(el('p.note.editing', {}, [el('b', { text: selName }), ` · ${selF && selF.name ? short(selF.name) : 'instruction color'}`]));
     body.appendChild(el('div.find', {}, [el('input.search', { type: 'search', placeholder: 'Search filaments', value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } })]));
     const brands = el('div.brands');
     body.appendChild(brands);

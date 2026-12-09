@@ -23,7 +23,7 @@ export function withPartsDrawers(rows, build, GEN2, length, on = true) {
     const labels = lay.label === 'small' ? 'Small' : 'Large';
     const row = { section: PARTS_DRAWER_SECTION, mountSection: false, name: GEN2.partNames.drawer(length, size, 'Decor Parts Drawer'), variant: unitName(u) || `unit ${idx + 1}`, qty: 1,
       partsDrawer: { unitId: u.id, compartments: lay.comps.length, parts: lay.comps.filter((c) => c.item).length },
-      note: `Custom: ${lay.comps.length} compartments, ${labels} labels${lay.floor.mode !== 'off' ? ', coloured floors' : ''} · generated to this unit's layout.`,
+      note: `Custom: ${lay.comps.length} compartments, ${labels} labels${lay.floor.mode !== 'off' ? ', colored floors' : ''} · generated to this unit's layout.`,
       links: null, requirement: base ? base.requirement : undefined, basis: base ? base.basis : undefined };
     // right after the row it left (where that row stood, when it is gone), else at the end of the Drawers section, so the
     // list keeps one Drawers group (the Parts list groups consecutive rows by section)
