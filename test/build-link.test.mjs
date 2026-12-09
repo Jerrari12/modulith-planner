@@ -323,7 +323,9 @@ test('the page unpacks before app.js loads, packs after each address write, and 
   assert.ok(writes.length >= 2, `the store's save and the stood-layout write (${writes.length})`);
   assert.equal(packed.length, writes.length, 'every write of the build into the address is followed by a pack');
   const done = readFileSync(join(root, 'js/scenes/done.js'), 'utf8');
-  assert.match(done, /hashSeed\(plainHash\(location\.hash\)/);
+  // the mugs' plan takes the link's PLAIN form (mugPlanFor, 2026-12-08: it hashes it for the plan and again, salted, for the rare mug)
+  assert.match(done, /mugPlanFor\(plainHash\(location\.hash\)/);
+  assert.match(readFileSync(join(root, 'js/scenes/done-fit.js'), 'utf8'), /return mugPlan\(rngFrom\(hashSeed\(key\)\), \{ \.\.\.opts, rare: rngFrom\(hashSeed\('hotmakes\|' \+ key\)\) \}\);/);
   const wf = readFileSync(join(root, '.github/workflows/pages.yml'), 'utf8');
   assert.match(wf, /'\.\/link-boot\.js\?v=\$V'\|" js\/boot\.js/);
   assert.match(wf, /'\.\/build-link\.js\?v=\$V'\|" js\/app\.js js\/link-boot\.js/);
