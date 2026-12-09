@@ -366,6 +366,9 @@ export function sanitizeBuild(d, GEN2) {
     { const nm = cleanUnitName(u.name); if (nm) unit.name = nm; }   // the unit's own name (2026-11-06)
     // a label's icon or letter lives and dies with its words (cleanLabelBadge)
     if (unit.label) { const b = cleanLabelBadge(u.labelBadge); if (b) unit.labelBadge = b; }
+    // the top of this case, where it differs from the build's topCover (2026-12-08): "glass" or "standard"; absence
+    // follows the build. Kept on any unit, since any case can become a top case (generate.js glassPlan decides).
+    if (u.top === "glass" || u.top === "standard") unit.top = u.top;
     // closures: drawers only, whitelisted to released options ("none" is
     // simply the field's absence)
     if ((u.fill === "classic" || u.fill === "decor") &&

@@ -41,7 +41,7 @@ import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '.
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
-import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassTopOk, GLASS_TOP } from '../generate.js';
+import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
 
 /* `const GEN2` at a classic script's top level is a global LEXICAL binding: visible to modules by name, absent from globalThis */
 // eslint-disable-next-line no-undef
@@ -50,6 +50,7 @@ const TT = globalThis.GEN2_TABLETOP;
 const INSIDE = { 59: 45, 115: 101, 165: 151, 185: 171, 240: 226, 270: 256 };   // interior length per collection, mm
 const FACE_LABEL = Object.fromEntries((G?.faceplateStyles || []).map((f) => [f.id, f.label]));
 const CLUB = { edgelabel: 1, classicpro: 1, chevron: 1 };
+const GLASS_SIZES = GLASS_TOP.widths.map((w) => w + 'W').join(' and ');   // "2W and 4W": the widths a glass board exists in
 const UNIT_CAP = 80;   // the viewer's instruction cap (the plan's risk register: a Build warning, not a refusal)
 const VIEWER_UT_LENGTHS = [59, 115, 165, 185, 240, 270];
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -77,6 +78,7 @@ const STYLE_HINTS = {
   handles: { title: 'Handles and knobs', text: 'The handle on Decor faceplates that take one, and the grip on each cabinet door: a knob on a 1H door, a handle on a taller one. One choice dresses both.' },
   sidecovers: HINTS.sidecovers,
   feet: { title: 'Feet', text: 'Feet for a tabletop build, in the slots under the bottom row. Print them in TPU, or buy adhesive rubber feet instead: the same count, in the same spots.' },
+  topcover: { title: 'Top cover', text: 'Standard covers are two printed layers that lock the top cases together. A glass top is a printed frame on a top case with a tempered glass cutting board resting on it, for a 2W or 4W case on a 240 mm tabletop build. Boards are a little wider than their case, so only about three 2W boards sit side by side. Click a case to give only that one glass or covers.' },
 };
 /* ONE PLAIN LINE UNDER EACH HEADING (2026-12-08, the new-visitor review: every meaning sat behind a "?" or a hover, and a
    hover does not exist on a phone). What the thing is, in a dozen words; the "?" keeps the longer note. */
@@ -91,7 +93,7 @@ const STYLE_LINES = {
   handles: 'One choice for every handle and knob.',
   sidecovers: 'Panels on the build’s outer walls.',
   feet: 'Under the bottom row of a tabletop build.',
-  topcover: 'What closes the top of the build.',
+  topcover: 'What closes the top of the build: printed covers, or glass.',
 };
 /* THE CLUB, SAID WHERE IT IS CHOSEN (Joey 2026-12-08: "if we have club here we need a clear path for the user to know how to
    get these faceplates, like what does club mean and where do i go to get it?"). A Club design is paid: in the Club
@@ -112,6 +114,13 @@ function seriesStores(kind, key) {
   let list = []; try { list = (PART_LINKS(name).stores || []).filter((x) => x.exact); } catch { list = []; }
   let pick = null; try { pick = localStorage.getItem(STORE_KEY); } catch { /* private mode */ }
   return [...list.filter((x) => x.id === pick), ...list.filter((x) => x.id !== pick)];
+}
+/* one page by its catalog title (the Glass Top Coffee Station Kit): the chosen store's, else the first real one */
+function seriesPage(name) {
+  if (!name || !PART_LINKS) return null;
+  let list = []; try { list = (PART_LINKS(name).stores || []).filter((x) => x.exact); } catch { list = []; }
+  let pick = null; try { pick = localStorage.getItem(STORE_KEY); } catch { /* private mode */ }
+  return (list.find((x) => x.id === pick) || list[0] || {}).url || null;
 }
 /* door styles still being designed that the catalog has no id for yet (Joey 2026-11-23: Classic, Classic Pro and EdgeLabel
    doors are to come); a catalog id, when it is added, takes over the tile */
@@ -704,11 +713,19 @@ export function mountBuild(stage, ctx) {
       if (st.flexOn) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst), fix: { label: 'Hide marks', run: () => setFlex(false) } });
       else out.push({ kind: 'flex-off', sev: 'caution', ids: [], worst, worstCount: count(worst), title, text: 'Heavy contents could bend a case here. Show where, and what helps.', fix: { label: 'Show where', run: () => setFlex(true) } });
     }
+    /* GLASS CHOSEN, COVERS USED (2026-12-08): a caution, as the flex one is - the layout is valid, and the card says which
+       cases and why for as long as it is so (a reload and a shared link included: Sol 01a2584a). An unfinished top says it
+       in its own guide line below instead. */
+    const gp = glassPlan(s);
+    if (gp.asked && gp.why === 'build') out.push({ kind: 'glass', sev: 'caution', ids: [], pill: 'no glass top here', title: 'Glass top chosen, standard covers used.', text: glassWhy(s, gp),
+      fix: { label: 'Use standard covers', run: async () => { await stage.setTopCover('standard'); await adopt(); } } });
+    else if (gp.asked && !gp.why && gp.refused.length) out.push({ kind: 'glass', sev: 'caution', ids: gp.refused.map((r) => r.id), pill: `glass on ${gp.ids.size} of ${gp.asked}`, title: `Glass on ${gp.ids.size} of ${gp.asked} top cases.`, text: glassRefusals(s, gp),
+      fix: { label: gp.refused.length > 1 ? 'Use standard covers there' : 'Use standard covers on it', run: () => edit((d) => { const def = d.topCover === 'glass' ? 'glass' : 'standard'; for (const r of gp.refused) { const p = d.placed.find((q) => q.id === r.id); if (p) { if (def === 'standard') delete p.top; else p.top = 'standard'; } } }, 'option', { gravity: false }) } });
     const untiled = s.placed.filter((p) => { const f = Rs.interiorFill(p); return f && !f.complete; });
     if (untiled.length) { const cells = untiled.reduce((k, p) => k + Rs.interiorCellsLeft(p), 0); out.push({ kind: 'cabinet', sev: 'hard', ids: untiled.map((p) => p.id), title: `${n(untiled.length, 'cabinet')} with an unfinished interior.`, text: `Fill the whole cabinet (${n(cells, 'cell')} left).` }); }
     const low = Rs.wallTopHalfHeight();
     if (low.size) out.push({ kind: 'walltop', sev: 'hard', ids: [...low], title: `${n(low.size, 'top-row case')} 0.5H on a Wall Mount.`, text: 'A Wall Mount hangs the top row from a bracket course, and 0.5H cases are too low-profile for wall-mount holes. Grow them to 1H, or cap them with a taller unit above.', fix: { label: 'Grow top row to 1H', run: fixWallTops } });
-    if (s.mount === 'tabletop') { const d = Rs.tabletopCompletion(); if (!d.complete) { const k = d.areas.length; out.push({ kind: 'completion', sev: 'guide', ids: [], title: k === 1 ? 'Almost there · one area left to fill.' : 'Finish the top to complete your tabletop kit.', text: `Fill the ${k === 1 ? 'hatched space' : k + ' hatched areas'} so every column supports the top cover · any drawer combination that fits.` }); } }
+    if (s.mount === 'tabletop') { const d = Rs.tabletopCompletion(); if (!d.complete) { const k = d.areas.length; out.push({ kind: 'completion', sev: 'guide', ids: [], title: k === 1 ? 'Almost there · one area left to fill.' : 'Finish the top to complete your tabletop kit.', text: `Fill the ${k === 1 ? 'hatched space' : k + ' hatched areas'} so every column supports the top cover · any drawer combination that fits.` + (gp.why === 'level' ? ' The glass top shows once the top is level.' : '') }); } }
     if (s.mount === 'under-table' && !VIEWER_UT_LENGTHS.includes(+s.length)) out.push({ kind: 'ut', sev: 'soft', ids: [], title: `No 3D guide for under-table ${s.length} yet.`, text: 'The rail models aren’t in the 3D part library. You can still plan and print this build.' });
     if (s.placed.length > UNIT_CAP) out.push({ kind: 'cap', sev: 'soft', ids: [], title: `Instructions stop at ${UNIT_CAP} units.`, text: `This build has ${s.placed.length}. The parts list and the board still work; the 3D instructions cover the first ${UNIT_CAP}.` });
     // the generator's own refusal, when no planner rule above already explains it (its floating/hanging checks restate `unsupported`)
@@ -883,6 +900,72 @@ export function mountBuild(stage, ctx) {
     ].filter(Boolean));
     sec.appendChild(card);
   }
+  /* THE TOP COVER, SAID WHERE IT IS (2026-12-08, Joey: "i don't know how or when or what makes it show up, or like if i want
+     to switch it back to a regular top, we just seem to be lacking controls and rules around it"). The rule is
+     generate.js glassPlan; these are its words. What was chosen is always what the switch shows; where glass was chosen
+     and cannot be had, the line under it says "standard covers used" and why (no state word such as "paused": Sol
+     01a2584a). Three places carry it: Build style (the whole top), a top case's own card (that case), the dock's card. */
+  // function declarations, not consts: issues() reads them and can run before a const down here is initialised
+  function glassCan(s) { return s.mount === 'tabletop' && GLASS_TOP.lengths.includes(+s.length); }
+  function glassWhy(s, plan, unit) {
+    if (plan.why === 'build') return `A glass top is for ${GLASS_TOP.lengths.join(', ')} mm Tabletop builds.`;
+    if (plan.why === 'level') return 'It shows once the top row is level.';
+    const r = unit && plan.refused.find((x) => x.id === unit.id);
+    if (!r) return '';
+    return r.why === 'width' ? `Glass boards come in ${GLASS_SIZES} only · this case is ${unit.w}W.`
+      : 'A glass board is a little wider than its case, so boards side by side push each other outward · one more here would sit too far off its frame.';
+  }
+  /* the refusals as one sentence for the whole top: each reason once, with its cases counted */
+  function glassRefusals(s, plan) {
+    const by = (why) => plan.refused.filter((r) => r.why === why).map((r) => s.placed.find((u) => u.id === r.id)).filter(Boolean);
+    const wide = by('width'), run = by('run'), out = [];
+    if (wide.length) out.push(`The ${[...new Set(wide.map((u) => u.w + 'W'))].join(' and ')} ${wide.length > 1 ? 'cases keep' : 'case keeps'} the standard covers: glass boards come in ${GLASS_SIZES} only.`);
+    if (run.length) out.push(`${wide.length ? 'And a' : 'A'} glass board is a little wider than its case, so boards side by side push each other outward: ${n(run.length, 'case')} where one more would sit too far off its frame ${run.length > 1 ? 'keep' : 'keeps'} the standard covers.`);
+    return out.join(' ');
+  }
+  function glassBoards(s, plan) {
+    const mix = {}; s.placed.forEach((u) => { if (plan.ids.has(u.id)) mix[u.w] = (mix[u.w] || 0) + 1; });
+    const sizes = Object.keys(mix).map(Number).sort((a, b) => a - b);
+    return sizes.length === 1 ? `${n(mix[sizes[0]], 'tempered glass cutting board')}, ${GLASS_TOP.board[sizes[0]]}`
+      : sizes.map((w) => `${mix[w]} × ${GLASS_TOP.board[w]}`).join(' and ') + ' tempered glass cutting boards';
+  }
+  /* which refusal the dock's card last opened for: it opens by itself once for each new set of cases (a reload and a shared
+     link included), on a desktop, and never again for the same set once closed */
+  function glassKey() { const p = glassPlan(S()); return !p.asked ? '' : p.why === 'build' ? 'build' : !p.why && p.refused.length ? p.refused.map((r) => r.id + r.why).join(',') : ''; }
+  const setTopOf = (id, v) => setUnitOption(id, (p, s) => { if (v === (s.topCover === 'glass' ? 'glass' : 'standard')) delete p.top; else p.top = v; });
+  let glassShow = 0;
+  const showRefused = (plan) => { if (plan.refused.length) select(plan.refused[glassShow++ % plan.refused.length].id); };
+  /* the whole top's switch: Build style, and the card of a standard cover clicked on the stage */
+  function topCoverTrack(s) {
+    const top = Math.min(...s.placed.map((u) => u.y)), wishes = s.placed.filter((u) => u.y === top).map((u) => wantsGlass(s, u));
+    // (no top case at all reads the build's own choice: an empty list is not "every case asks for glass", Sol 01a25866)
+    const wish = !wishes.length ? (s.topCover === 'glass' ? 'glass' : 'standard') : wishes.every(Boolean) ? 'glass' : wishes.some(Boolean) ? null : 'standard', can = glassCan(s);
+    return { wish, track: el('div.track.seg2', { role: 'group', 'aria-label': 'Top cover' }, [
+      el('button.seg.sm' + (wish === 'standard' ? '.on' : ''), { text: 'Standard covers', 'aria-pressed': String(wish === 'standard'), title: 'Lower and upper covers on every top case, staggered so they tie the cases together',
+        onclick: async () => { await stage.setTopCover('standard'); await adopt(); } }),
+      el('button.seg.sm' + (wish === 'glass' ? '.on' : ''), { text: 'Glass top', 'aria-pressed': String(wish === 'glass'), disabled: !can && wish !== 'glass',
+        title: can ? `A printed frame and a tempered glass cutting board on every ${GLASS_TOP.widths.map((w) => w + 'W').join(' or ')} top case · Club kit` : `A glass top is for ${GLASS_TOP.lengths.join(', ')} mm Tabletop builds`,
+        onclick: async () => { await stage.setTopCover('glass'); await adopt(); } }),
+    ]) };
+  }
+  function topCoverLines(sec, s, plan, wish) {
+    if (plan.why) {
+      sec.appendChild(el('p.note.used', {}, [el('b', { text: 'Glass chosen · standard covers used. ' }), glassWhy(s, plan)]));
+    } else if (plan.asked) {
+      if (plan.refused.length) sec.appendChild(el('p.note.used', {}, [el('b', { text: `Glass on ${plan.ids.size} of ${plan.asked} top cases. ` }), glassRefusals(s, plan) + ' ',
+        el('button.lnk', { type: 'button', text: 'Show me', onclick: () => showRefused(plan) })]));
+      if (plan.ids.size) {
+        sec.appendChild(el('p.cost', {}, [el('b', { text: 'To buy:' }), ' ' + glassBoards(s, plan)]));
+        const row = s.placed.filter((u) => u.y === Math.min(...s.placed.map((q) => q.y))).length;
+        sec.appendChild(el('p.note.scope', { text: 'No stoppers under the glass.' + (row > 1 ? ' A frame doesn’t lock to the case beside it · only the foot rails do, so lift the build with care.' : '') }));
+      }
+    }
+    if (glassCan(s) || wish !== 'standard') {
+      const page = seriesPage(G?.glassTop?.page);   // the kit's own page on the visitor's store, where it has one
+      sec.appendChild(el('p.clubline', {}, [el('span.clubtag', { text: 'CLUB' }), ' The glass frame comes with the Glass Top Coffee Station Kit, a Club design.',
+        ...(page ? [' ', el('a.lnk', { href: page, target: '_blank', rel: 'noopener', text: 'Kit page ↗', onclick: () => { try { stage.track?.('club:kit:glasstop'); } catch { /* counting only */ } } })] : [])]));
+    }
+  }
   function renderStyle() {
     const s = S();
     // nothing to style yet: the controls below act on the units the stage holds
@@ -1038,6 +1121,19 @@ export function mountBuild(stage, ctx) {
         [preview(el('span.shape.' + shape(h.label), { style: `background:${colors.handle}` }), { fill: 'decor', w: 1, hh: 2, faceStyle: faceFor, handleStyle: h.planner, handle: h, view: 'three', frame: 'handle', fit: 1.0 }, 'handle'), h.label]))));
       lib.appendChild(hs);
     }
+    /* the top cover (2026-11-25; out of the fold and per case since 2026-12-08): shown wherever a frame exists at all (a
+       tabletop build in its length), and wherever glass is still chosen on a build that cannot carry it, so the choice
+       can be seen and taken back */
+    const gplan = glassPlan(s);
+    if (glassCan(s) || gplan.asked) {
+      if (!(cur?.hasHandle || cabinets.length)) group('Whole build');
+      const tc = el('section.topcover');
+      const { wish, track } = topCoverTrack(s);
+      head(tc, 'topcover', 'Top cover', { all: true, mixed: wish === null });
+      tc.appendChild(track);
+      topCoverLines(tc, s, gplan, wish);
+      lib.appendChild(tc);
+    }
 
     // side covers: on every build since 2026-10-17; the toggle (2026-10-20) is the record's own field, off only when
     // switched off here. Beside Feet on a tabletop, alone on the other mounts.
@@ -1065,28 +1161,6 @@ export function mountBuild(stage, ctx) {
       two2.appendChild(ft);
     }
     more.appendChild(two2);
-    /* the top cover (2026-11-25): the standard two-layer covers, or a Glass Top Cover with a tempered glass board on
-       each top case. Shown wherever the frame exists at all (a tabletop build in its length); inside that, Glass is
-       greyed with what this layout is missing. Glass reads as on only where the generator draws it (glassTopOk). */
-    if (s.mount === 'tabletop' && GLASS_TOP.lengths.includes(+s.length)) {
-      const can = glassTopOk(s), on = s.topCover === 'glass' && can;
-      const why = can ? 'A printed frame on each top case with a tempered glass cutting board resting on it'
-        : `A glass top needs a level top row of ${GLASS_TOP.widths.map((w) => w + 'W').join(' or ')} cases · those are the two glass boards that exist`;
-      const tc = el('section');
-      head(tc, 'topcover', 'Top cover');
-      tc.appendChild(el('div.track.seg2', { role: 'group', 'aria-label': 'Top cover' }, [
-        el('button.seg.sm' + (!on ? '.on' : ''), { text: 'Standard', title: 'Lower and upper covers, staggered so they tie the cases together',
-          onclick: async () => { await stage.setTopCover('standard'); await adopt(); } }),
-        el('button.seg.sm' + (on ? '.on' : ''), { text: 'Glass top', disabled: !can, title: why,
-          onclick: async () => { await stage.setTopCover('glass'); await adopt(); } }),
-      ]));
-      tc.appendChild(el('p.note.scope', { text: !can ? why + '.'
-        : on ? 'No stoppers under the glass' + (s.placed.filter((u) => u.y === Math.min(...s.placed.map((q) => q.y))).length > 1
-            ? ', and the frames don’t tie the cases together across the top · only the foot rails do.' : '.')
-          : 'Glass top: a printed frame and a tempered glass cutting board on each top case.' }));
-      more.appendChild(tc);
-      sum.push(['Top cover', on ? 'Glass, boards to buy' : 'Standard']);
-    }
     const fold = el('button.more', { type: 'button', 'aria-expanded': String(st.moreOpen), 'aria-controls': 'ws-style-more',
       onclick: () => { st.moreOpen = !st.moreOpen; refocus('.more'); } },
       // closed: each choice on its own row, name left and value right, so it scans as a list (the critique: five items in one
@@ -1111,6 +1185,17 @@ export function mountBuild(stage, ctx) {
         el('div.head', {}, [el('h2.h2', { text: 'Build part' }), closeBtn]),
         el('div.ident', {}, [el('div.wellbox.well', {}, [icon('stack', { size: 28 })]), el('div.col', {}, [el('h3', { text: sel.label || sel.node }), el('div.src', { text: 'Covers, rails and feet belong to the whole build, not to one unit.' })])]),
       );
+      // a cover is where "what is on top?" gets asked: the whole top's switch, here too (2026-12-08)
+      if ((sel.type === 'CoverL' || sel.type === 'CoverU') && s.placed.length) {
+        const plan = glassPlan(s);
+        if (glassCan(s) || plan.asked) {
+          const { wish, track } = topCoverTrack(s);
+          const box = el('div.topbox', {}, [el('div.row', {}, ['Top cover', wish === null ? el('span.mixed', { text: 'Mixed' }) : null].filter(Boolean)), track]);
+          topCoverLines(box, s, plan, wish);
+          box.appendChild(el('p.note.scope', { text: 'Click a case to change only its top.' }));
+          insp.appendChild(box);
+        }
+      }
       return;
     }
     const idx = s.placed.indexOf(unit) + 1;
@@ -1132,7 +1217,7 @@ export function mountBuild(stage, ctx) {
       ]),
     );
     // the issue card's warning for this unit, repeated here (the brief)
-    for (const i of issues()) if (i.ids.includes(unit.id)) insp.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
+    for (const i of issues()) if (i.kind !== 'glass' && i.ids.includes(unit.id)) insp.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
     const Rs = R();
     {
       // the Type row: all four units on every unit (2026-12-03). One this unit cannot become is greyed, never hidden, and
@@ -1152,6 +1237,21 @@ export function mountBuild(stage, ctx) {
     const stepper = (label, value, onMinus, onPlus) => el('div.row', {}, [label, el('div.stepper', {}, [el('button.key', { text: '−', 'aria-label': `${label} smaller`, onclick: onMinus }), el('b.mono', { text: value }), el('button.key', { text: '+', 'aria-label': `${label} larger`, onclick: onPlus })])]);
     insp.appendChild(stepper('Width', `${unit.w}W`, () => resize(unit.id, -1, 0), () => resize(unit.id, 1, 0)));
     insp.appendChild(stepper('Height', `${unit.hh / 2}H`, () => resize(unit.id, 0, -1), () => resize(unit.id, 0, 1)));
+    /* this case's top (2026-12-08): on a top-row case of a build that can carry glass, or one that still asks for it.
+       What it asks for is what the switch shows; where that is glass and it gets covers, the line says why */
+    if (unit.y === Math.min(...s.placed.map((q) => q.y))) {
+      const plan = glassPlan(s), want = wantsGlass(s, unit), got = plan.ids.has(unit.id);
+      if (glassCan(s) || want) {
+        const fits = glassCan(s) && GLASS_TOP.widths.includes(unit.w);
+        insp.appendChild(el('div.row.toprow', {}, ['Top', el('div.track.seg2.mini', { role: 'group', 'aria-label': 'Top of this case' }, [
+          el('button.seg.sm' + (!want ? '.on' : ''), { text: 'Covers', 'aria-pressed': String(!want), onclick: () => setTopOf(unit.id, 'standard') }),
+          el('button.seg.sm' + (want ? '.on' : ''), { text: 'Glass', 'aria-pressed': String(want), disabled: !fits && !want,
+            title: fits ? 'A printed frame and a tempered glass cutting board on this case · no stoppers under it' : glassCan(s) ? `Glass boards come in ${GLASS_SIZES} only` : `A glass top is for ${GLASS_TOP.lengths.join(', ')} mm Tabletop builds`,
+            onclick: () => setTopOf(unit.id, 'glass') }),
+        ])]));
+        if (want && !got) insp.appendChild(el('p.note.used', {}, [el('b', { text: 'Glass chosen · standard covers used. ' }), glassWhy(s, plan, unit)]));
+      }
+    }
     if (unit.fill === 'classic' || unit.fill === 'decor') {
       insp.appendChild(el('div.row', {}, ['Closure', el('div.track.seg2.mini', { role: 'group' }, [
         el('button.seg.sm' + (unit.closure !== 'magnet' ? '.on' : ''), { text: 'None', onclick: () => setUnitOption(unit.id, (p) => { delete p.closure; }) }),
@@ -1320,9 +1420,10 @@ export function mountBuild(stage, ctx) {
     const cautions = list.filter((i) => i.sev === 'caution'), c = cautions.reduce((a, i) => a + i.ids.length, 0);
     // the pill names the worst level and its count, in that level's colour (the card lists the rest)
     const fx = cautions.find((i) => i.kind === 'flex'), fxOff = cautions.find((i) => i.kind === 'flex-off'), FLEX_PILL = { severe: 'will bow', likely: 'likely to bow', slight: 'may flex' };
-    const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : `· ${c} may flex`;
+    const gl = cautions.find((i) => i.kind === 'glass');   // glass chosen, covers used (2026-12-08): the flex caution's place when there is none
+    const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : gl ? `· ${gl.pill}` : `· ${c} may flex`;
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : c ? '.caution' : ''), { title: k ? 'Open the issue card' : c ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && c && !isPhone() ? el('span.caut.' + (fx ? fx.worst : 'slight'), { text: cautWord }) : null,
+      el('button.status' + (k ? '.issue' : (c || gl) ? '.caution' : ''), { title: k ? 'Open the issue card' : (c || gl) ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && (c || gl) && !isPhone() ? el('span.caut.' + (fx ? fx.worst : gl ? 'note' : 'slight'), { text: cautWord }) : null,
         // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
         (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
@@ -1486,6 +1587,7 @@ export function mountBuild(stage, ctx) {
 
   function renderAll() {
     if (pd) pd.sync();   // the parts drawers' bodies follow the record (cached geometry; the edited drawer rebuilds on a shape change)
+    { const gk = glassKey(); if (gk !== st.glassKey) { st.glassKey = gk; if (gk && !isPhone() && !editing()) st.issuesOpen = true; } }
     renderLib(); renderInspector(); renderDock(); renderIssues();
     const ed = editing(), v2d = ed ? pd.view === '2d' : st.view === '2d';
     tools.hidden = ed; if (pd) { pd.toolbar.el.hidden = !ed; pd.plan.el.hidden = !(ed && v2d); }

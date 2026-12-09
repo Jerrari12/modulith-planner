@@ -207,33 +207,85 @@ export const gridfinitySizeOk = (L, u) =>
 export const isGridfinity = (L, u) => gridfinitySizeOk(L, u) && u.variant === 'gridfinity';
 
 /* GLASS TOP and DRAWER INSERTS (Joey, 2026-11-25; vault decisions.md, "The Glass Top Coffee Station").
-   Two ADDITIVE build fields, both absent on every build that predates them:
-     build.topCover === 'glass'   one printed Glass Top Cover per top case, in place of BOTH cover layers, and a
-                                  bought tempered glass cutting board resting on it. Anything else, absence
-                                  included, is the standard covers (the record keeps 'standard').
+   Additive record fields, absent on every build that predates them:
+     build.topCover === 'glass'   the build's choice for EVERY top case: one printed Glass Top Cover per top case, in
+                                  place of BOTH cover layers, and a bought tempered glass cutting board resting on
+                                  it. Anything else, absence included, is the standard covers (the record keeps
+                                  'standard').
+     u.top === 'glass' | 'standard'   one case's own choice, where it differs from the build's (2026-12-08: Joey, "yes"
+                                  to glass on some top cases and standard covers on others). Absence follows the build.
      u.insert === 'kcup'          a printed insert dropped into a 1H drawer. Absence IS no insert.
-   ⚠ A glass top is offered only where it can be built: tabletop, a length the frame exists in, a level top, and
-   every top case 2W or 4W wide (the two boards Joey could find). Anywhere else the field is ignored and the
-   standard covers are drawn, with a warning, so a hand-edited link can never bill a part that does not exist.
-   ⚠ Under a glass top a drawer takes NO stoppers (they would show through the glass and snag the cups), and the
-   frames do not overlap, so they tie nothing together across the top. Both are Joey's, not a simplification here. */
+   ⚠ THE CHOICE IS KEPT, THE PLAN IS WHAT IS DRAWN AND BILLED. glassPlan() below is the one answer to "which top cases
+   carry glass": the stage, the guide, the stoppers and the bill (rules/bom.js glassPlan, the same rule step for step)
+   all read it, and none reads the fields on its own. A case that asks for glass and cannot have it keeps asking (the
+   record is not rewritten), gets the standard covers, and is named in `refused` so the planner can say why.
+   A case gets glass when ALL of these hold:
+     - the build is a tabletop one in a length the frame exists in;
+     - the top is level and solid (every occupied column a stack from the floor to the one top row), so an unfinished
+       top shows the standard covers until it is finished;
+     - the case is on the top row and asks for glass;
+     - it is 2W or 4W wide, the two boards Joey could find ('width');
+     - its board still sits on its frame in a side-by-side row ('run'). A board is a little wider than its case (the
+       nominal 7 in and 14 in against 176 and 352 mm: `over`, 0.9 mm for every 1W), so boards that touch push each
+       other outward: "if two are next to each out, each are shift out slightly, centered from where they touch, if
+       3, then the middle one is centered and the outer two are shifted out slightly", and "there's wiggle room in
+       the pockets of the cover pieces that allow them to shift over as needed" (Joey, 2026-12-08). The row is laid
+       edge to edge and centred over its frames (glassShifts), and "you can only position about up to 3 next to each
+       other before they no longer fit well": three 2W boards put the outer two 1.8 mm out, which is `maxShift`. The
+       limit is that shift and not a count of boards, so it holds for a 4W as well: two 4W, or a 4W and a 2W, shift
+       no further than three 2W do; a 4W with two 2W, or three 4W, shift as far as a 4th 2W would or further
+       (Sol 01a2584a: a count of three is not a rule for mixed widths). Taken left to right; a case with the standard
+       covers, refused ones included, ends the row.
+   ⚠ Under glass a drawer takes NO stoppers (they would show through the glass and snag the cups), and a frame
+   overlaps nothing, so nothing ties its case to its neighbour across the top, glass or covers: only the foot rails
+   do. Both are Joey's, not a simplification here. */
 export const GLASS_TOP = {
   lengths: [240], widths: [2, 4],
+  over: 0.9,             // mm a board is wider than its case, for every 1W of it (7 in on 176 mm, 14 in on 352 mm)
+  maxShift: 1.8,         // mm a board may sit off its frame's centre: what the outer two of three 2W boards need (Joey, 2026-12-08)
   frameH: 8.75,          // the frame's height (release STL)
-  glassSeat: 7.75,       // the underside of the glass feet above the frame's underside: they sit in its grooves
+  glassSeat: 6.0,        // the floor of the frame's corner pockets above its underside: the board's feet stand on it. The board GLB is in
+                         // the frame's own X and Z, so one point places both (derive_glass_top.py measures the pockets; 2026-12-08)
   board: { 2: '7 × 10 in', 4: '14 × 10 in' },
 };
-export function glassTopOk(build) {
-  if (!build || build.mount !== 'tabletop' || !GLASS_TOP.lengths.includes(+build.length)) return false;
-  const placed = Array.isArray(build.placed) ? build.placed : [];
-  if (!placed.length) return false;
+/* what one case asks for: its own choice, else the build's */
+export const wantsGlass = (build, u) => !!build && !!u && (u.top === 'glass' || (u.top !== 'standard' && build.topCover === 'glass'));
+/* how far each board of a side-by-side row sits off its own frame, in mm (+ = toward the row's right end): the boards
+   lie edge to edge, centred over the row, so a board moves by half the difference between the widths on its two sides */
+export function glassShifts(widths) {
+  const total = widths.reduce((a, w) => a + w, 0); let left = 0;
+  return widths.map(w => { const d = GLASS_TOP.over * (left - (total - left - w)) / 2; left += w; return d; });
+}
+const glassRowFits = widths => glassShifts(widths).every(d => Math.abs(d) <= GLASS_TOP.maxShift + 1e-9);
+/* The plan: { ids: the units that carry glass, refused: [{ id, why: 'width' | 'run' }] the top cases that ask and
+   cannot, asked: how many top cases ask, why: null | 'build' | 'level' when nothing can carry glass at all,
+   shift: Map(unit id -> mm its board sits off its frame) }. */
+export function glassPlan(build) {
+  const placed = build && Array.isArray(build.placed) ? build.placed : [];
+  const plan = { ids: new Set(), refused: [], asked: 0, why: null, shift: new Map() };
+  if (!placed.length) return plan;
   const top = Math.min(...placed.map(u => u.y)), floor = Math.max(...placed.map(u => u.y + u.hh));
+  const row = placed.filter(u => u.y === top).sort((a, b) => a.x - b.x);
+  plan.asked = row.filter(u => wantsGlass(build, u)).length;
+  if (!plan.asked) return plan;
+  if (build.mount !== 'tabletop' || !GLASS_TOP.lengths.includes(+build.length)) { plan.why = 'build'; return plan; }
   // every occupied column is a SOLID stack from the floor to the one top row: level, and with no gap inside it. A
   // gap would leave a drawer with neither a case nor a Cover Lower above it to seat its stoppers in (Sol 01a214c5).
   const cols = new Map();   // column -> the half-rows its units fill
   for (const u of placed) for (let c = u.x; c < u.x + u.w; c++) cols.set(c, (cols.get(c) || 0) + u.hh);
-  if ([...cols.values()].some(h => h !== floor - top)) return false;
-  return placed.filter(u => u.y === top).every(u => GLASS_TOP.widths.includes(u.w));
+  if ([...cols.values()].some(h => h !== floor - top)) { plan.why = 'level'; return plan; }
+  let run = [], edge = null;   // the side-by-side row being laid
+  const close = () => { glassShifts(run.map(u => u.w)).forEach((d, i) => plan.shift.set(run[i].id, d)); run = []; };
+  for (const u of row) {
+    if (edge !== u.x) close();   // not side by side
+    edge = u.x + u.w;
+    if (!wantsGlass(build, u)) { close(); continue; }
+    if (!GLASS_TOP.widths.includes(u.w)) { plan.refused.push({ id: u.id, why: 'width' }); close(); continue; }
+    if (!glassRowFits([...run.map(v => v.w), u.w])) { plan.refused.push({ id: u.id, why: 'run' }); close(); continue; }
+    plan.ids.add(u.id); run.push(u);
+  }
+  close();
+  return plan;
 }
 /* holes: the cup positions, measured off the release STLs (GLB Pipeline/derive_glass_top.py prints them);
    shown: which of them carry a cup in the guide - "we can show a few, that would illustrate it better" (Joey).
@@ -1273,11 +1325,15 @@ export function generateManifest(build, opts = {}) {
   const completion = hangs ? null : TABLETOP.completion(build.placed);
   const unfinishedTop = !!completion && !completion.complete;
   const incomplete = unfinishedTop || voids;
-  // glassTopOk alone decides, as in the bill (rules/bom.js glassTopOn): a level top is part of it, so an unfinished
+  // glassPlan alone decides, as in the bill (rules/bom.js glassPlan): a level top is part of it, so an unfinished
   // top can never pass, and nothing else about the layout changes the answer
-  const glassTop = build.topCover === 'glass' && glassTopOk(build);
-  if (build.topCover === 'glass' && !glassTop)
-    warnings.push('A glass top needs a level 240 tabletop build whose top cases are each 2W or 4W wide · the standard covers are shown instead.');
+  const gPlan = glassPlan(build);
+  if (gPlan.why === 'build')
+    warnings.push(`A glass top exists for ${GLASS_TOP.lengths.join(', ')} mm tabletop builds · the standard covers are shown instead.`);
+  else if (gPlan.why === 'level')
+    warnings.push('A glass top needs a level top row · the standard covers are shown until the top is finished.');
+  else if (gPlan.refused.length)
+    warnings.push(`A glass top needs a ${GLASS_TOP.widths.map(w => w + 'W').join(' or ')} top case, and only so many boards sit side by side · ${gPlan.refused.length} top ${gPlan.refused.length > 1 ? 'cases keep' : 'case keeps'} the standard covers.`);
   // sanity cap: each unit becomes ~9 parts and its own step — beyond this the
   // instructions stop being instructions
   if (units.length > 80)
@@ -2516,7 +2572,7 @@ export function generateManifest(build, opts = {}) {
     // the CU); under-table top-row drawers need none at all — the rail has
     // stoppers built in (planner note).
     if (hangs && u.topIdx === maxTop) return;
-    if (glassTop && u.topIdx === maxTop) return;   // no stoppers under a glass top (GLASS_TOP)
+    if (gPlan.ids.has(u.id)) return;   // no stoppers under glass (GLASS_TOP)
     const sy = row0 + u.topIdx * PITCH_HALF_Y - 2;
     for (let c = u.col; c < u.col + u.w; c++) {
       if (stopperOff(u, c)) continue; // user removed this 1W's stopper pair
@@ -2570,26 +2626,29 @@ export function generateManifest(build, opts = {}) {
   const coverRuns = [];
   for (let c = 0, run = null; !hangs && c < totalW; c++) {
     const t = bottomCols.size ? topOf(c) : 0;
-    const occupied = units.some(v => c >= v.col && c < v.col + v.w);
+    // a column under glass has no covers: it ends the run on either side of it (GLASS_TOP)
+    const occupied = units.some(v => c >= v.col && c < v.col + v.w) && !units.some(v => gPlan.ids.has(v.id) && c >= v.col && c < v.col + v.w);
     if (occupied && run && run.c1 === c - 1) { run.c1 = c; run.top = Math.max(run.top, t); }
     else if (occupied) coverRuns.push(run = { c0: c, c1: c, top: t });
     else run = null;
   }
   const plannedTile = t => [...Array(t.w).keys()].some(k => shortCols.has(t.col + k));
   const gtcIds = [], glassIds = [];
-  if (glassTop) units.filter(u => u.topIdx === maxTop).forEach(u => {
+  units.filter(u => gPlan.ids.has(u.id)).forEach(u => {
     // one frame per top case, where the Cover Lower would sit, and the board on it. No brick stagger: a frame
-    // is as wide as its case and overlaps nothing.
+    // is as wide as its case and overlaps nothing. Both belong to their case (`owner`): a click on the glass selects
+    // the case, whose card has the switch back to the standard covers.
     const i = gtcIds.length, y = row0 + maxTop * PITCH_HALF_Y, x = spanCenter(u);
-    inst.push({ id: `gtc${i}`, node: `GlassTopCover_${L}-${u.w}W`, pos: [x, y, 0] });
-    inst.push({ id: `glass${i}`, node: `GlassTop_${L}-${u.w}W`, pos: [x, y + GLASS_TOP.glassSeat, 0] });
+    inst.push({ id: `gtc${i}`, node: `GlassTopCover_${L}-${u.w}W`, pos: [x, y, 0], owner: u.id });
+    // the board, moved off its frame by what its row needs: boards that touch push each other outward (glassShifts)
+    inst.push({ id: `glass${i}`, node: `GlassTop_${L}-${u.w}W`, pos: [x + (gPlan.shift.get(u.id) || 0), y + GLASS_TOP.glassSeat, 0], owner: u.id });
     gtcIds.push(`gtc${i}`); glassIds.push(`glass${i}`);
     add(`GlassTopCover_${L}-${u.w}W`, `Glass Top Cover ${L}-${u.w}W`, 'CoverGlass', links.glassTop, 1, false, false,
       { requirement: REQ.core('top.enclosure') });
     add(`GlassTop_${L}-${u.w}W`, `Tempered glass cutting board ${GLASS_TOP.board[u.w]}`, 'GlassTop', { buy: BUY.glassBoard[u.w] }, 1, true, false,
       { requirement: REQ.core('top.enclosure') }, 'About 3 mm thick · its own rubber feet sit in the frame’s grooves.');
   });
-  if (!glassTop) coverRuns.forEach(r => {
+  coverRuns.forEach(r => {
     const n = r.c1 - r.c0 + 1;
     const clY = row0 + r.top * PITCH_HALF_Y;
     // CL/CU brick-stagger like the rails: seams offset so the CU ties the CLs
@@ -3023,42 +3082,17 @@ export function generateManifest(build, opts = {}) {
   // wall covers were already attached to the top cases (before hanging), so they
   // aren't a separate step here.
   const postSteps = [];
-  if (glassTop) {
-    const topQls = [];
-    units.forEach((v, j) => { if (v.topIdx === maxTop) topQls.push(`ql${j}L`, `ql${j}R`); });
-    postSteps.push({
-      title: gtcIds.length > 1 ? 'Glass top covers' : 'Glass top cover',
-      // Joey's words where he has them (the kit video, uploaded 2025-12-10, transcribed 2026-11-25): "our frame for our
-      // tempered glass ... you slide this on and snaps in place"
-      note: (gtcIds.length > 1 ? 'Slide a frame for the tempered glass onto each top case from the back until it snaps in place.'
-        : 'Slide the frame for the tempered glass onto the top from the back until it snaps in place.') +
-        ' One frame takes the place of both the lower and the upper cover, and the drawer under it gets no stoppers.' +
-        (gtcIds.length > 1 ? ' The frames don’t overlap, so they don’t tie the cases together across the top · only the foot rails do.' : ''),
-      camera: cam(0, H_MM, totalW, gridBottom, FIT),
-      phases: [
-        { enter: gtcIds.map(id => ({ id, from: [0, 0, slideBack] })), dip: dipItems(topQls, Math.abs(slideBack)) },
-        { pop: popItems(topQls) },
-      ],
-    });
-    postSteps.push({
-      title: 'Set the glass',
-      // "it's got the indents for the rubber feet on the cutting board ... It's just sitting on there and it's not going
-      // anywhere unless you take it off ... If the feet don't match ... they're just stuck on there" (Joey, same video)
-      note: (glassIds.length > 1 ? 'Set a tempered glass cutting board on each frame' : 'Set the tempered glass cutting board on the frame') +
-        ', feet down · its rubber feet sit in the frame’s indents. It just sits there and is not going anywhere unless you take it off.' +
-        ' If the feet on your board don’t line up, they are only stuck on: peel them off and move them.',
-      camera: cam(0, H_MM, totalW, gridBottom, FIT),
-      phases: [{ enter: glassIds.map(id => ({ id, from: [0, 60, 0] })) }],
-    });
-  } else if (!hangs) {
+  // a mixed top (2026-12-08) has both: the standard covers over their cases first, then the frames and the glass. Each
+  // step dips and pops only the QuickLocks of the cases it covers.
+  const topQlsOf = glassed => { const a = []; units.forEach((v, j) => { if (v.topIdx === maxTop && gPlan.ids.has(v.id) === glassed) a.push(`ql${j}L`, `ql${j}R`); }); return a; };
+  if (!hangs && clIds.length) {
     postSteps.push({
       title: clIds.length > 1 ? 'Lower covers' : 'Lower cover',
       note: 'The lower covers slide over the top from the back · the top cases’ QuickLocks lock them.' +
         (coverStoppers.length ? ' Then drop the remaining stoppers into the covers’ slots to protect the top-row drawers.' : ''),
       camera: cam(0, H_MM, totalW, gridBottom, FIT),
       phases: (() => {
-        const topQls = [];
-        units.forEach((v, j) => { if (v.topIdx === maxTop) topQls.push(`ql${j}L`, `ql${j}R`); });
+        const topQls = topQlsOf(false);
         return [
           { enter: clIds.map(id => ({ id, from: [0, 0, slideBack] })), dip: dipItems(topQls, Math.abs(slideBack)) },
           { pop: popItems(topQls) },
@@ -3075,6 +3109,35 @@ export function generateManifest(build, opts = {}) {
           : ' They’re not a doubling-up: the lower cover carries the stopper slots and dovetails, and this one locks them in - on wider builds the two layers’ seams also offset to tie sections together.'),
       camera: cam(0, H_MM, totalW, gridBottom, FIT),
       phases: [{ enter: cuIds.map(id => ({ id, from: [0, 0, slideBack] })) }],
+    });
+  }
+  if (gtcIds.length) {
+    const topQls = topQlsOf(true);
+    postSteps.push({
+      title: gtcIds.length > 1 ? 'Glass top covers' : 'Glass top cover',
+      // Joey's words where he has them (the kit video, uploaded 2025-12-10, transcribed 2026-11-25): "our frame for our
+      // tempered glass ... you slide this on and snaps in place"
+      note: (gtcIds.length > 1 ? 'Slide a frame for the tempered glass onto each top case from the back until it snaps in place.'
+        : 'Slide the frame for the tempered glass onto the top from the back until it snaps in place.') +
+        ' One frame takes the place of both the lower and the upper cover, and the drawer under it gets no stoppers.' +
+        (gtcIds.length > 1 ? ' The frames don’t overlap, so they don’t tie the cases together across the top · only the foot rails do.' : '') +
+        // where a frame meets the standard covers nothing bridges that seam either (Joey, 2026-12-08: "takes a little more care")
+        (clIds.length ? ' A frame doesn’t lock into the covers beside it · only the foot rails hold those cases together, so lift the finished build with care.' : ''),
+      camera: cam(0, H_MM, totalW, gridBottom, FIT),
+      phases: [
+        { enter: gtcIds.map(id => ({ id, from: [0, 0, slideBack] })), dip: dipItems(topQls, Math.abs(slideBack)) },
+        { pop: popItems(topQls) },
+      ],
+    });
+    postSteps.push({
+      title: 'Set the glass',
+      // "it's got the indents for the rubber feet on the cutting board ... It's just sitting on there and it's not going
+      // anywhere unless you take it off ... If the feet don't match ... they're just stuck on there" (Joey, same video)
+      note: (glassIds.length > 1 ? 'Set a tempered glass cutting board on each frame' : 'Set the tempered glass cutting board on the frame') +
+        ', feet down · its rubber feet sit in the frame’s indents. It just sits there and is not going anywhere unless you take it off.' +
+        ' If the feet on your board don’t line up, they are only stuck on: peel them off and move them.',
+      camera: cam(0, H_MM, totalW, gridBottom, FIT),
+      phases: [{ enter: glassIds.map(id => ({ id, from: [0, 60, 0] })) }],
     });
   }
   /* the cabinets' doors (2026-11-19): every case is home by now, so each shot frames a part where it finally sits -
@@ -3197,7 +3260,7 @@ export function generateManifest(build, opts = {}) {
       // the bought glass board and the illustration cups ride in conditionally too, shown as what they are. The
       // printed frame and the insert carry NO colour of their own: they follow the Cover Lower and the drawer body
       // (PALETTE_PARENT), in the guide's colours and in a palette alike (Joey: "use the cl instruction color").
-      ...(glassTop ? { GlassTop: '#cfe9ee' } : {}),
+      ...(gPlan.ids.size ? { GlassTop: '#cfe9ee' } : {}),
       ...(units.some(u => insertOf(L, u)) ? { KCup: '#f1ede4' } : {}),
     },
     parts: [...bom.values()],

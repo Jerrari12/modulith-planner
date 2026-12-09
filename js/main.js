@@ -13088,7 +13088,8 @@ for (const m of ['toDataURL', 'toBlob']) {
     async setSideCovers(v) { track('opt:sidecovers:' + (v ? 'on' : 'off')); build.sideCovers = !!v; await regenerate(); },   // the generator reads build.sideCovers === false
     async setFeet(v) { track('opt:feet:' + v); build.feet = v; await regenerate(); },
     // the top cover style: 'glass' or 'standard', the two cover layers (generate.js GLASS_TOP)
-    async setTopCover(v) { track('opt:topcover:' + (v === 'glass' ? 'glass' : 'standard')); build.topCover = v === 'glass' ? 'glass' : 'standard'; await regenerate(); },
+    // the build's choice for every top case: it also clears each case's own (u.top), as Closures sets every drawer
+    async setTopCover(v) { track('opt:topcover:' + (v === 'glass' ? 'glass' : 'standard')); build.topCover = v === 'glass' ? 'glass' : 'standard'; build.placed.forEach(u => { delete u.top; }); await regenerate(); },
     /* the cabinets' door style (2026-11-23): one per build, like the faceplate family; only a style the catalog lists and
        has released is taken (a "Soon" style would draw the Essential door with a warning, generate.js CABINET.styles) */
     async setDoorStyle(id) {

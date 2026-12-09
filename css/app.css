@@ -219,6 +219,21 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-lib .h2 .qhelp { margin-left: auto; width: 18px; height: 18px; padding: 0; border-radius: 99px; border: 1px solid var(--hair); background: transparent; color: var(--ink-3); font-size: 11px; font-weight: 700; line-height: 16px; cursor: help; flex: none; }
 #ws-lib .h2 .qhelp[aria-expanded="true"] { color: var(--ink); border-color: var(--ink-3); }
 #ws-lib .note.explain { margin: -2px 2px 8px; line-height: 1.4; }
+/* The top cover (2026-12-08): what was chosen is the switch; where glass was chosen and covers are used, one calm line says so
+   and why (ink, not the warning amber: nothing is wrong with the build), in Build style, a case's card and a cover's card. */
+#ws .note.used { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--well); border: 1px solid var(--well-border); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+#ws .note.used b { color: var(--ink); }
+#ws-lib .topcover .clubline { margin-top: 8px; }
+#ws-lib .topcover .seg, #ws-insp .topbox .seg { white-space: nowrap; }
+#ws-insp .topbox { display: flex; flex-direction: column; gap: 6px; }
+#ws-insp .topbox .row { justify-content: flex-start; gap: 8px; font-weight: 600; }
+#ws-insp .topbox .mixed { font-size: 9px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-border); font-weight: 600; }
+#ws-insp .topbox .cost, #ws-insp .topbox .clubline { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+#ws-insp .topbox .cost b { color: var(--ink); }
+#ws-insp .topbox .clubtag { display: inline-block; padding: 1px 5px; border-radius: 5px; background: var(--club); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .06em; vertical-align: 1px; }
+[data-mode="dark"] #ws-insp .topbox .clubtag { color: #0A0824; }
+#ws-insp .note.used { margin: 0; }
+#ws-dock .status .caut.note { color: var(--ink-2); }   /* glass chosen, covers used: a fact, in ink */
 #ws .face .soon { position: absolute; top: 4px; left: 5px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); }
 #ws .lnk { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 #ws-insp .doorrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }

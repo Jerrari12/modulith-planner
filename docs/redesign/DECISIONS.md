@@ -7692,3 +7692,42 @@ Joey: "since this is the parts tab, should we also include non printed parts on 
 - **With a filter:** every bought row with no filter; those of the picked types with a type filter; none while a color is picked. A filter that leaves nothing printed but something bought draws the tray alone and says "Showing N bought items · nothing printed matches".
 - **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a25890-c933-7632-aa2c-45700de46e95`, route substantial: 1 returned, 1 confirmed and fixed (a 600 mm framing floor meant for the tray alone also loosened small printed plans).
 - **Not covered by a test:** the tray alone. No kit I have has a section of only bought rows; it was run once by hand with the filter forced, in both views, with no error.
+## 2026-12-08 · The glass top is per top case, has its own controls, and says why wherever covers are used instead
+
+Joey, building a glass top by hand: "I'm a bit confused by what controls the glass top, for instance if i try to do a custom glass top build the top turns back to a normal top? If i make it a 2W it appears again... right now i don't know how or when or what makes it show up, or like if i want to switch it back to a regular top, we just seem to be lacking controls and rules around it."
+
+**What it did until now.** One build-wide field, `topCover`. Glass was drawn only when every top case was 2W or 4W on a level 240 mm tabletop build. Anything else drew and billed the standard covers without a word, while the record kept "glass", so it came back by itself. The one switch sat at the bottom of Build style's closed More options and read "Standard" while the record said glass. The generator's warning was never shown anywhere.
+
+**His answers (2026-12-08), which are the rule's source:**
+
+- Glass on some top cases and the standard covers on others: "yes, but keep in mind it doesn't stagger, so the table top build will only be united by the foot rails where those two cover types meet. not a huge concern until the user attempts to move the unit, takes a little more care."
+- "the glass covers arent exactly the same width so you can only position about up to 3 next to each other before they no longer fit well on top of the cover."
+- "the glass just sits on top, what happens when you have two or 3 glass tops on top next to each other, they end up having to shift over slightly, there's wiggle room in the pockets of the cover pieces that allow them to shift over as needed, so like if two are next to each out, each are shift out slightly, centered from where they touch, if 3, then the middle one is centered and the outer two are shifted out slightly."
+- On keeping or dropping the choice, and on the word for it: "I'm not sure, consult."
+
+**The rule** (`js/generate.js` `glassPlan`, mirrored step for step in `js/rules/bom.js`; `test/glass-top.test.mjs` compares the two on about 1,600 layouts):
+
+- **The record keeps what was chosen.** `topCover` is the build's choice for every top case. A unit's own `top` (`"glass"` or `"standard"`) says otherwise for that case; absence follows the build. No edit rewrites either one because a case stopped fitting (the consult: keep the choice, so a 2W made 3W and back gets its glass back).
+- **The plan is what is drawn and billed.** A top case carries glass when the build is a 240 mm tabletop one, the top is level, the case asks for glass, it is 2W or 4W, and its board still sits on its frame in a side-by-side row. Every other top case gets the standard covers, tiled over its own stretch of columns.
+- **Side by side.** A board is 0.9 mm wider than its case for every 1W (7 in on 176 mm, 14 in on 352 mm). A row of boards is laid edge to edge and centered over its frames, so two each sit 0.9 mm out and the outer two of three sit 1.8 mm out, as Joey described. **The limit is that 1.8 mm, not a count of boards**: three 2W, two 4W, or a 4W and a 2W are fine; a 4th 2W, a third 4W, or a 2W beside a 4W and a 2W would sit 2.7 mm out or more and keeps the standard covers. This reads his "about up to 3" as three 2W boards. ⚠ The 4W cases are derived from the nominal sizes, not from a bench test: his to confirm.
+- **No stoppers under glass**, case by case. Where a frame meets a neighbor, glass or covers, nothing ties the two across the top; the guide's step and Build style say to lift the build with care.
+- **Leaving 240 mm tabletop** keeps the choice. Build style still shows the switch and says "A glass top is for 240 mm Tabletop builds", so it can be taken back.
+- **An unfinished top** shows the standard covers, as before; the "finish the top" guide line adds that the glass shows once the top is level.
+
+**The controls:**
+
+- **Build style, Top cover**, out of More options: Standard covers / Glass top sets every top case and clears their own choices, as Closures does. "Mixed" when cases differ. Under it: what to buy, and where glass was chosen and covers are used, "Glass on 1 of 2 top cases. The 3W case keeps the standard covers: glass boards come in 2W and 4W only." with Show me. No state word such as "paused" (the consult: it suggests something that resumes by itself).
+- **A top case's card** has a Top row, Covers / Glass, with the reason under it when it asked for glass and got covers. A click on the glass or its frame selects that case (both are the case's own on the stage, `owner`).
+- **A standard cover's card** (a click on the cover) carries the whole top's switch.
+- **The dock:** "Layout valid · glass on 1 of 2", and the card opens by itself once for each new set of cases that could not have glass, a reload and a shared link included. It offers Show me and "Use standard covers on it".
+- **The Club:** the frame is part of the Glass Top Coffee Station Kit, a Club design; the section says so with the kit's page, before glass is chosen.
+
+**The board's model** (gen2-parts, `GlassTop_240-2W/4W`; `derive_glass_top.py` on the viewer repo's `glass-top-inserts`): Joey, "the feet on these, can we position them in further, in reality they center well in these pockets. The cutting boards also have about a 6mm radiused corners and there is a slight maybe 1mm bevel along the top and bottom edges." The feet now stand where a round foot centers in the frame's four corner pockets, measured on the frame itself (2W: x ±65.5, z −106.6 and +101.4, which is 23 mm in from the board's edges), on the pockets' floor (`glassSeat` 6.0, was 7.75). The board has 6 mm corners and 1 mm bevels. The bevels' normals are written near horizontal so the pane shader keeps the green rim over the whole edge: the first build of the shape drew them as a pale band, and Joey saw it as "harder to see through then the model we had before". The feet draw clear.
+
+**Limits:**
+
+- The foot height (4.25 mm, so the glass stays 1.5 mm above the frame, where it has been since 2026-11-25) and the boards' true sizes are not measured.
+- On a phone the dock's pill takes the caution color without the words; Build style and the case's card carry them.
+- A glass top is still drawn only on a level top, so stacking a unit on a glass build shows the standard covers until the row is finished.
+- `js/catalog/data.js` changed (its pin is bumped): the MODULITH site needs a re-vendor. Deploy gen2-parts before the planner: the board and the planner's seat height change together.
+- **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus). The design consult, thread `01a2584a-23b9-7143-b6af-77e76ff62bdf`: keep the choice, no state word, one resolved plan; of its 13 points, the count of three as a rule for mixed widths (now the shift), the circular run rule (defined left to right, a covered case ends the row), the compatibility change (an old glass build with a 3W top case now gets glass on its other cases, deliberately) and the return to the build's setting (a case's choice equal to the build's is simply removed) changed the design. The diff, thread `01a25866-a351-7663-8b33-a0321f86ddd7`, route substantial: 1 returned, 0 confirmed (the switch on a build with no units, which neither caller reaches; guarded anyway).

@@ -12444,6 +12444,90 @@ test('Build style: plain lines, costs where they are chosen, the Club with its w
   await ctx.close();
 });
 
+/* THE GLASS TOP HAS CONTROLS AND SAYS ITS RULES (Joey 2026-12-08: "i don't know how or when or what makes it show up, or like
+   if i want to switch it back to a regular top, we just seem to be lacking controls and rules around it"). Until now one
+   switch at the bottom of a closed fold, a top that went back to the standard covers without a word when a top case was
+   made 3W, and a switch that then read Standard while the build still said glass. Now: glass is per top case
+   (generate.js glassPlan), the whole top's switch is out of the fold, each top case has its own, and wherever glass was
+   chosen and covers are used the dock's card, Build style and the case's card say so and why. */
+test('the glass top: a switch for the whole top and one for each top case, glass kept where it fits, and the reason said wherever covers are used instead', async () => {
+  const rec = (length, widths) => { let x = 0; return { mount: 'tabletop', length, topCover: 'glass', gridW: widths.reduce((a, w) => a + w, 0), gridH: 4, nextId: widths.length + 1,
+    placed: widths.map((w, i) => { const u = { id: i + 1, x, y: 6, w, hh: 2, fill: 'decor', shelves: 0 }; x += w; return u; }) }; };
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(rec(240, [2, 3])) });
+  const view = () => page.evaluate(() => {
+    const t = (n) => n && n.checkVisibility() ? n.innerText.replace(/\s+/g, ' ').trim() : null, V = window.__GEN2_VIEWER__, s = window.__GEN2_STORE__.state;
+    const sec = document.querySelector('#ws-lib section.topcover'), segs = (root) => [...document.querySelectorAll(root + ' .seg')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '') + (b.disabled ? '-' : '')).join('|');
+    return { topCover: s.topCover, tops: s.placed.map((u) => u.top || '').join(','), frames: [...V.instances.keys()].filter((k) => /^gtc\d/.test(k)).length, covers: [...V.instances.keys()].filter((k) => /^c[lu]\d/.test(k)).length,
+      owner: V.instances.get('glass0')?.cfg.owner ?? null, pill: t(document.querySelector('#ws-dock .status')), caution: document.querySelector('#ws-dock .status').classList.contains('caution'),
+      card: t(document.getElementById('ws-issues')), sec: t(sec), inFold: !!sec?.closest('.morebody'), segs: segs('#ws-lib section.topcover'), mixed: !!sec?.querySelector('.h2 .mixed'),
+      cost: t(sec?.querySelector('.cost')), club: t(sec?.querySelector('.clubline')), sum: [...document.querySelectorAll('#ws-lib .more .srow .k')].map((k) => k.textContent),
+      row: segs('#ws-insp .toprow'), used: t(document.querySelector('#ws-insp .note.used')), sel: s.selectedUnit };
+  });
+  const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 120_000 });
+  const staged = (frames) => until((n) => { const V = window.__GEN2_VIEWER__; return !V.regenBusy && [...V.instances.keys()].filter((k) => /^gtc\d/.test(k)).length === n; }, frames);
+  await staged(1);
+  await page.click('#ws-lib .tabs .seg:has-text("Build style")');
+  let v = await view();
+  // the 2W case keeps its glass beside a 3W one; the 3W wears covers, and three places say so
+  assert.deepEqual([v.topCover, v.frames, v.owner], ['glass', 1, 1], 'one frame, and it belongs to its case: a click on the glass selects the case');
+  assert.equal(v.covers, 4, 'a lower and an upper layer over the 3W case only');
+  assert.ok(v.caution && /Layout valid/.test(v.pill) && /glass on 1 of 2/.test(v.pill), 'the pill: ' + v.pill);
+  assert.match(v.card, /Glass on 1 of 2 top cases\. The 3W case keeps the standard covers: glass boards come in 2W and 4W only\./, 'the card opened by itself and says why');
+  assert.deepEqual([v.inFold, v.segs, v.mixed], [false, 'Standard covers|Glass top*', false], 'the switch is out of the fold and shows what was chosen');
+  assert.match(v.sec, /Glass on 1 of 2 top cases\. The 3W case keeps the standard covers/);
+  assert.equal(v.cost, 'To buy: 1 tempered glass cutting board, 7 × 10 in');
+  assert.match(v.club, /^CLUB The glass frame comes with the Glass Top Coffee Station Kit/);
+  assert.ok(!v.sum.includes('Top cover'), 'and no longer a row of More options: ' + v.sum);
+  // Show me selects the case, whose own card has the switch and the reason
+  await page.click('#ws-issues .iact button:has-text("Show me")');
+  await until(() => window.__GEN2_STORE__.state.selectedUnit === 2 && document.querySelector('#ws-insp .toprow'));
+  v = await view();
+  assert.deepEqual([v.row, v.used], ['Covers|Glass*', 'Glass chosen · standard covers used. Glass boards come in 2W and 4W only · this case is 3W.']);
+  // the card's fix writes that case's own choice: nothing is drawn differently, and nothing is left to say
+  await page.click('#ws-issues .iact button:has-text("Use standard covers on it")');
+  await until(() => window.__GEN2_STORE__.state.placed[1].top === 'standard' && document.getElementById('ws-issues').hidden);
+  v = await view();
+  assert.deepEqual([v.tops, v.frames, v.caution, v.mixed, v.segs, v.row, v.used], [',standard', 1, false, true, 'Standard covers|Glass top', 'Covers*|Glass-', null], 'Mixed, and a 3W case cannot be asked for glass');
+  // one case's own switch: the 2W goes to covers, and back
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await until(() => window.__GEN2_STORE__.state.selectedUnit === 1 && document.querySelector('#ws-insp .toprow'));
+  assert.equal((await view()).row, 'Covers|Glass*');
+  await page.click('#ws-insp .toprow .seg:has-text("Covers")');
+  await until(() => window.__GEN2_STORE__.state.placed[0].top === 'standard'); await staged(0);
+  v = await view();
+  assert.deepEqual([v.frames, v.segs, v.cost], [0, 'Standard covers*|Glass top', null], 'every top case asks for covers now, so the whole top reads Standard');
+  await page.click('#ws-insp .toprow .seg:has-text("Glass")');
+  await until(() => !window.__GEN2_STORE__.state.placed[0].top); await staged(1);
+  // the whole top's switch sets every case and clears their own choices
+  await page.click('#ws-lib section.topcover .seg:has-text("Standard covers")');
+  await until(() => window.__GEN2_STORE__.state.topCover === 'standard'); await staged(0);
+  v = await view();
+  assert.deepEqual([v.tops, v.segs, v.card], [',', 'Standard covers*|Glass top', null]);
+  assert.match(v.club, /^CLUB/, 'the Club line is there before glass is chosen');
+  await page.click('#ws-lib section.topcover .seg:has-text("Glass top")');
+  await until(() => window.__GEN2_STORE__.state.topCover === 'glass'); await staged(1);
+  // back to 2W the choice is still there: glass on both, boards moved apart from where they touch
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed[1].w = 2; s.gridW = 4; }));
+  await staged(2);
+  v = await view();
+  assert.deepEqual([v.caution, v.cost], [false, 'To buy: 2 tempered glass cutting boards, 7 × 10 in']);
+  const gap = await page.evaluate(() => { const I = window.__GEN2_VIEWER__.instances, x = (id) => I.get(id).cfg.pos[0]; return [x('glass0') - x('gtc0'), x('glass1') - x('gtc1')]; });
+  assert.ok(Math.abs(gap[0] + 0.9) < 1e-6 && Math.abs(gap[1] - 0.9) < 1e-6, 'each board 0.9 mm out from the seam: ' + gap);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+
+  // a build that cannot carry glass at all still shows the choice, says why, and lets it be taken back
+  const other = await open('build', { query: hashOfRec(rec(185, [2])) });
+  await other.page.click('#ws-lib .tabs .seg:has-text("Build style")');
+  const w = await other.page.evaluate(() => { const t = (n) => n && n.checkVisibility() ? n.innerText.replace(/\s+/g, ' ').trim() : null; return { sec: t(document.querySelector('#ws-lib section.topcover')), pill: t(document.querySelector('#ws-dock .status')), card: t(document.getElementById('ws-issues')), frames: [...window.__GEN2_VIEWER__.instances.keys()].filter((k) => /^gtc\d/.test(k)).length }; });
+  assert.match(w.sec, /Glass chosen · standard covers used\. A glass top is for 240 mm Tabletop builds\./);
+  assert.match(w.pill, /no glass top here/); assert.match(w.card, /Glass top chosen, standard covers used\./); assert.equal(w.frames, 0);
+  await other.page.click('#ws-issues .iact button:has-text("Use standard covers")');
+  await other.page.waitForFunction(() => window.__GEN2_STORE__.state.topCover === 'standard' && !document.querySelector('#ws-lib section.topcover') && document.getElementById('ws-issues').hidden, null, { timeout: 120_000 });
+  assert.deepEqual(clean(other.errors), []);
+  await other.ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

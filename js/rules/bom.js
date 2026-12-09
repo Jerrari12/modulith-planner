@@ -64,23 +64,38 @@ export function computeBom(build, GEN2) {
       return true;
     });
   }
-  /* The glass top (GEN2.glassTop, 2026-11-25): on only where it can be built - a tabletop build in a length the frame
-     exists in, with a level top whose top cases are each a width a board exists for. Anywhere else the record's
-     topCover is ignored and the standard covers are billed, as the stage draws them (generate.js glassTopOk). */
-  function glassTopOn() {
-    const G = GEN2.glassTop;
-    if (build.topCover !== "glass" || build.mount !== "tabletop" || !G.lengths.includes(+build.length) || !build.placed.length) return false;
-    // ⚠ the SAME rule, step for step, as generate.js glassTopOk: every occupied column is a solid stack from the floor
-    // to the one top row, and every unit on that row is a width a board exists for. (Not topCases(): a 2W case on a
-    // 4W one is its only "top case", and would pass while half the lower case stands uncovered.)
+  /* The glass top (GEN2.glassTop, 2026-11-25; per case since 2026-12-08): the units that carry glass. A case asks for it
+     by its own `top`, else by the build's `topCover`; it gets it on a tabletop build in a length the frame exists in,
+     with a level and solid top, where the case is on the top row, is a width a board exists for, and its board
+     need not shift further off its frame than maxShift in a side-by-side row (a board is `over` wider than its
+     case for every 1W). Anywhere else the choice is kept on the record and the standard covers are billed,
+     as the stage draws them.
+     ⚠ the SAME rule, step for step, as generate.js glassPlan (its comment has the reasons): the two must agree unit
+     for unit, and test/glass-top.test.mjs holds them together over every layout it tries. */
+  function glassPlan() {
+    const G = GEN2.glassTop, ids = new Set();
+    const wants = (p) => p.top === "glass" || (p.top !== "standard" && build.topCover === "glass");
+    if (!build.placed.length) return ids;
     const top = Math.min(...build.placed.map((p) => p.y)), floor = Math.max(...build.placed.map((p) => p.y + p.hh));
+    const row = build.placed.filter((p) => p.y === top).sort((a, b) => a.x - b.x);
+    if (!row.some(wants) || build.mount !== "tabletop" || !G.lengths.includes(+build.length)) return ids;
+    // (Not topCases(): a 2W case on a 4W one is its only "top case", and would pass while half the lower case stands uncovered.)
     const cols = new Map();   // column -> the half-rows its units fill: a solid stack from the floor to the top row
     build.placed.forEach((p) => { for (let c = p.x; c < p.x + p.w; c++) cols.set(c, (cols.get(c) || 0) + p.hh); });
-    if ([...cols.values()].some((h) => h !== floor - top)) return false;
-    return build.placed.filter((p) => p.y === top).every((p) => G.widths.includes(p.w));
+    if ([...cols.values()].some((h) => h !== floor - top)) return ids;
+    // a row of boards lies edge to edge, centred over its frames: a board moves by half the difference of the widths
+    // on its two sides, times `over`; the row holds while none moves further than maxShift
+    const fits = (ws) => { const total = ws.reduce((a, w) => a + w, 0); let left = 0;
+      return ws.every((w) => { const d = G.over * (left - (total - left - w)) / 2; left += w; return Math.abs(d) <= G.maxShift + 1e-9; }); };
+    let run = [], edge = null;
+    for (const p of row) {
+      if (edge !== p.x) run = [];
+      edge = p.x + p.w;
+      if (!wants(p) || !G.widths.includes(p.w) || !fits([...run, p.w])) { run = []; continue; }
+      ids.add(p.id); run.push(p.w);
+    }
+    return ids;
   }
-  // under the glass = on the top row. The stage's rule exactly (generate.js: u.topIdx === maxTop), not "nothing above".
-  const underGlass = (p) => p.y === Math.min(...build.placed.map((q) => q.y));
   /* Drawer inserts (GEN2.inserts): the one a drawer is wearing, where its size takes it. A plain drawer only: a
      Gridfinity, chip or parts drawer has its own interior. Kept on the record anywhere else, and billed as none. */
   function insertOf(p) {
@@ -543,7 +558,7 @@ export function computeBom(build, GEN2) {
        (stoppers seat into it, which is one of the reasons it can be required).
        One definition, so the stopper rows and the cover row cannot disagree
        about whether this build has stoppers at all. */
-    const glassOn = glassTopOn();   // a glass top: no stoppers under it, and a frame + a board per top case
+    const glassIds = glassPlan();   // the cases under glass: no stoppers there, and a frame + a board for each
     const hasUnitAbove = (p) => {
       for (let cx = p.x; cx < p.x + p.w; cx++) if (unitAt(cx, p.y - 1)) return true;
       return false;
@@ -632,7 +647,7 @@ export function computeBom(build, GEN2) {
       const stopperW = build.placed
         .filter((p) => (p.fill === "classic" || p.fill === "decor") &&
                        (build.mount !== "under-table" || hasUnitAbove(p)) &&
-                       !(glassOn && underGlass(p)))           // no stoppers under a glass top
+                       !glassIds.has(p.id))                   // no stoppers under glass
         .reduce((sum, p) => sum + keptCols(p), 0);
       if (stopperW) items.push(
         {
@@ -665,6 +680,18 @@ export function computeBom(build, GEN2) {
       bottomCases: build.placed.filter((p) =>
         p.y + p.hh === floor && p.x >= run.start && p.x < run.start + run.len).length,
     }));
+    /* the standard covers' own runs on a top that has glass: the occupied columns not under a glass case, in unbroken
+       stretches. (`runs` above stays whole: the foot rails and the feet run under every column, glass or not.) */
+    const coverRunsBesideGlass = (ids) => {
+      const under = new Set();
+      build.placed.forEach((p) => { if (ids.has(p.id)) for (let c = p.x; c < p.x + p.w; c++) under.add(c); });
+      const out = []; let prev = null;
+      occupiedColumns().filter((c) => !under.has(c)).forEach((c) => {
+        if (prev !== null && c === prev + 1) out[out.length - 1].width++; else out.push({ width: 1 });
+        prev = c;
+      });
+      return out;
+    };
     /* ⚠ Does this build actually bill stoppers? The COVER LOWER is what they
        seat into, so their presence is one of the reasons a Cover Lower can be
        required (Joey, 2026-08-22). buildCoverItems lives in data.js and cannot
@@ -675,7 +702,7 @@ export function computeBom(build, GEN2) {
     const hasStoppers = build.placed.some((p) =>
       (p.fill === "classic" || p.fill === "decor") &&
       (build.mount !== "under-table" || hasUnitAbove(p)) &&
-      !(glassOn && underGlass(p)) &&
+      !glassIds.has(p.id) &&
       Array.from({ length: p.w }, (_, k) => k)
         .some((k) => !removedStopCtx.has(`${p.id}:${k}`) && !shelfAbove(p, p.x + k)));
     const ctx = {
@@ -686,8 +713,10 @@ export function computeBom(build, GEN2) {
       wallStagger: build.wallStagger,
       feet: build.feet,                       // tabletop: "tpu" | "adhesive" (the BOM bills the pick)
       topCases: topCases().map((p) => p.w),   // top-row case widths (per-column covers)
-      // a glass top bills one frame + one board per top case: on a level top those are exactly the units on the top row
-      glassTop: glassOn ? build.placed.filter(underGlass).map((p) => p.w) : null,
+      // glass bills one frame + one board per case that carries it; on a mixed top the standard covers run over the
+      // columns between them (coverRuns), each stretch tiled on its own, since a frame overlaps nothing
+      glassTop: glassIds.size ? build.placed.filter((p) => glassIds.has(p.id)).map((p) => p.w) : null,
+      coverRuns: glassIds.size ? coverRunsBesideGlass(glassIds) : null,
       railMix: mix,
       railScrews: Object.entries(mix).reduce((sum, [w, n]) => sum + n * GEN2.railScrews(+w), 0),
       wallMix: mixOf(wallSections()),

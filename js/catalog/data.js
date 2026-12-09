@@ -390,8 +390,12 @@ const GEN2 = {
     "tabletop": (ctx) => {
       const P = GEN2.partNames;
       const kit = `GEN2 Table Top Kit V2 - ${ctx.len}`;
-      const cov = ctx.glassTop ? buildGlassTopItems(ctx.len, ctx.glassTop)
+      // glass on some or all top cases (ctx.glassTop: their widths); on a mixed top the standard covers come first,
+      // tiled over their own stretches of columns (ctx.coverRuns), then the frames and the boards
+      const std = ctx.glassTop
+        ? (ctx.coverRuns && ctx.coverRuns.length ? buildCoverItems(ctx.len, ctx.coverRuns, { hasStoppers: ctx.hasStoppers }) : { items: [], screws: 0 })
         : buildCoverItems(ctx.len, ctx.runs, { hasStoppers: ctx.hasStoppers });
+      const cov = ctx.glassTop ? { items: std.items.concat(buildGlassTopItems(ctx.len, ctx.glassTop).items), screws: std.screws } : std;
       const items = cov.items.slice();
 
       // Foot rails only where a run's bottom row is more than one case (separate
@@ -698,15 +702,17 @@ const GEN2 = {
   },
 
   /* GLASS TOP and DRAWER INSERTS (Joey, 2026-11-25).
-     topCover "glass": one printed Glass Top Cover per top case, in place of BOTH cover layers, with a bought
-     tempered glass cutting board resting on it. Only where it can be built: a 240 tabletop build with a level
-     top whose top cases are each 2W or 4W (the two boards that exist). Under a glass top a drawer takes no
-     stoppers, and the frames tie nothing together across the top.
+     topCover "glass" (the build's choice) or a unit's own top "glass" (2026-12-08): one printed Glass Top Cover on
+     that top case, in place of BOTH cover layers, with a bought tempered glass cutting board resting on it. Only
+     where it can be built: a 240 tabletop build with a level top, on a top case that is 2W or 4W (the two boards
+     that exist), whose board need not shift more than maxShift mm off its frame in a side-by-side row (a board
+     is `over` mm wider than its case for every 1W, so boards that touch push each other outward). Under glass a
+     drawer takes no stoppers, and a frame ties nothing together across the top.
      inserts: a printed insert dropped into a plain 1H drawer, Classic or Decor. A list, because more are planned.
      Both fields are ADDITIVE and absent on every older build, which reads as the standard covers / no insert.
      ⚠ Mirrored as GLASS_TOP and INSERTS in js/generate.js - keep the two in step. */
   glassTop: {
-    lengths: [240], widths: [2, 4],
+    lengths: [240], widths: [2, 4], over: 0.9, maxShift: 1.8,
     board: { 2: "7 × 10 in", 4: "14 × 10 in" },
     page: "MODULITH Glass Top Coffee Station Kit 240",
   },
