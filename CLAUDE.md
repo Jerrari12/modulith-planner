@@ -33,9 +33,20 @@ request, Joey merges.
    locally only: no Vercel or other hosted previews.
    - **Your own port.** Other sessions may be previewing at the same time, so never use a port another preview might hold.
      Leave 8743 (README.md's, Joey's own) and 8000 (used in tests) alone. Pick a port between 8750 and 8799, start
-     `python -m http.server <port>` in the background from your checkout's root, and if it fails because the port is in
-     use, try the next one. Give Joey the address on the port that actually started, such as
-     `http://127.0.0.1:8752/?ws=labels`, and say which branch it is serving. Stop the server once Joey has answered.
+     `python -m http.server <port> --bind 127.0.0.1` in the background from your checkout's root (without `--bind`,
+     Python serves on every network the laptop is on), and if it fails because the port is in use, try the next one. Give
+     Joey the address on the port that actually started, such as `http://127.0.0.1:8752/?ws=labels`, and say which branch
+     it is serving. Stop the server once Joey has answered.
+   - **Reachable from Joey's desktop and phone.** Joey also opens previews from his desktop and phone, which reach the
+     laptop over Tailscale. Keep the server itself on 127.0.0.1 and share that same port with the tailnet:
+     `tailscale serve --bg --http=<port> http://127.0.0.1:<port>`. Read the laptop's tailnet name from
+     `tailscale status --json` (`Self.DNSName`, without the trailing dot); never guess or hard-code it. Then give Joey
+     both links: the `127.0.0.1` one and the tailnet one, such as `http://<tailnet name>:8752/?ws=labels`. If
+     `tailscale serve` isn't available or fails, start a second `python -m http.server <port> --bind <address>` on the
+     laptop's own Tailscale address from `tailscale ip -4` instead. Tailnet only: never `tailscale funnel`, never bind to
+     `0.0.0.0` or the home network, and no other tunnels to the internet. When Joey has answered, take the share down
+     with `tailscale serve --http=<port> off` (or stop the second server) along with the preview. If Tailscale isn't
+     running on the laptop, say so and give the 127.0.0.1 link alone.
    - **Cloud sessions.** Most sessions run on Joey's laptop. If yours runs in the cloud, he can't open your local address:
      push your branch (never `main`) and give him the commands to try it on his computer (`git fetch origin <branch>`,
      `git switch <branch>`, then serve it on a free port as above), and still wait for his okay before the pull request.
