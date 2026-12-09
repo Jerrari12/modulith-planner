@@ -434,25 +434,47 @@ export function computeBom(build, GEN2) {
         note: "Stacks above a case to add cabinet height · interchangeable with full cases.",
         requirement: GEN2.req.core("unit.enclosure"),
       }));
-      // optional side covers for units on the outer edges of the layout.
-      // Covers pair to a case via the side dovetails, so cabinets (stacked
-      // 1H cases/extenders) take 1H covers per level.
+      // optional side covers for units on the outer edges of the layout: per exposed side, the covers coverPieces gives
+      // (one as tall as the unit where made, else the made sizes that add up to it; never one across two units).
       // the outer sides of EACH run of columns: a tabletop with a gap is two separate sections, and the sides facing
       // the gap are exposed too (2026-10-16: a gap build billed 2 side covers where its two sections need 4; on a
       // build without a gap this is the old outermost-edge rule)
       const runStarts = new Set(columnRuns().map((r) => r.start));
       const runEnds = new Set(columnRuns().map((r) => r.start + r.len));
       const sideCovers = new Map(); // height -> qty
-      // a shelf taller than any side cover made for its length is a 1H case with extenders, so it takes 1H covers per level
-      // as a cabinet does (2026-11-08: the 59's covers stop at 1H, and its wall shelf kit's 3H shelf takes three a side).
       // The made sizes in half-rows, generate.js's sideCoverHH; test/side-covers.test.mjs holds the stage to this bill.
       const sideCoverHH = (L) => (L === 59 ? [1, 2] : [1, 2, 3, 4, 6]);
-      const stackedCovers = (p) => p.fill === "shelf" && p.hh > 2 && p.hh % 2 === 0 && !sideCoverHH(len).includes(p.hh) && sideCoverHH(len).includes(2);
+      /* THE COVERS ON ONE EXPOSED SIDE OF A UNIT, bottom first, in half-rows (Joey, 2026-12-09). A cover goes on one unit and never
+         across two: two units stacked one on the other each take their own, so they still come apart. Within a unit - a case,
+         or a case with extenders on it (a cabinet, a tall shelf), which is not taken apart - the cover is as tall as made
+         ("i prefer combining case extenders to cases with a taller side cover where possible, it can also ... reenforce the
+         structure to make it a bit stiffer which is nice for cabinets"): one cover of the unit's height where that size is made,
+         else the fewest made whole-row covers that add up to it, the most even split first and the tallest at the bottom (a 4H
+         unit at 185: two 2H; 5H: 3H and 2H; the 59, whose covers stop at 1H: one 1H a level). A unit with no such split (an odd
+         half-row height that no cover is made at) gets none: []. Until 2026-12-09 the bill gave a cabinet one 1H cover a level
+         whatever its height while the stage drew one tall cover, so a 2H cabinet's list asked for 1H covers the instructions did
+         not show. js/generate.js and js/rules/bom.js keep this function alike; test/side-covers.test.mjs holds them together. */
+      function coverPieces(u, L) {
+        const made = sideCoverHH(L);
+        if (made.includes(u.hh)) return [u.hh];
+        if (!(u.fill === 'shelf' || u.fill === 'cabinet') || u.hh % 2 || u.hh <= 2) return [];
+        const rows = made.filter((h) => h % 2 === 0).sort((a, b) => b - a);
+        let best = null;
+        const walk = (left, from, acc) => {
+          if (best && acc.length > best.length) return;
+          if (!left) { if (!best || acc.length < best.length || acc[0] - acc[acc.length - 1] < best[0] - best[best.length - 1]) best = acc.slice(); return; }
+          for (let k = from; k < rows.length; k++) if (rows[k] <= left) { acc.push(rows[k]); walk(left - rows[k], k, acc); acc.pop(); }
+        };
+        walk(u.hh, 0, []);
+        return best || [];
+      }
       // switched off in Build style (build.sideCovers === false, 2026-10-20): no rows, as the stage places none
       if (build.sideCovers !== false) build.placed.forEach((p) => {
         const exposedSides = (runStarts.has(p.x) ? 1 : 0) + (runEnds.has(p.x + p.w) ? 1 : 0);
         if (!exposedSides) return;
-        if (p.fill === "cabinet" || stackedCovers(p)) count(sideCovers, 1, exposedSides * (p.hh / 2));
+        const pieces = coverPieces(p, len);
+        // a unit with no made split keeps its own height on the bill, a size nothing makes: the stage says so (sideTooTall)
+        if (pieces.length) for (const h of pieces) count(sideCovers, h / 2, exposedSides);
         else count(sideCovers, p.hh / 2, exposedSides);
       });
       [...sideCovers.entries()].sort().forEach(([h, qty]) => items.push({

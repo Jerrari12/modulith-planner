@@ -7960,3 +7960,13 @@ Seen while showing Joey how a multicolor part's colors are changed from its row 
   `01a25d28-2dd7-76a1-a691-b703276c4c0f` (the output rename and setup's check: no findings), 🟣 SOL
   `01a25da3-9809-75d3-bbc8-3879bdbb8130` (this entry: 14 confirmed and reworded, 9 discarded as facts in the record that
   the payload left out).
+
+## 2026-12-09 · Side covers: as tall as the unit, never across two units; the list and the 3D agree for cabinets
+
+Joey, on a stress test's finding that a 2H cabinet's parts list asked for 1H covers the 3D did not show: a tall cover across two separate cases "will cause them to stay locked together", but "i prefer combining case extenders to cases with a taller side cover where possible, it can also make also reenforce the structure to make it a bit stiffer which is nice for cabinets", and of how to split the heights no cover is made at: "that sounds correct for how to tackle the heights".
+
+- **The rule** (`coverPieces`, the same function in `js/rules/bom.js` and `js/generate.js`): per exposed side, one cover as tall as the unit where that size is made; else the fewest made whole-row covers that add up to it, the most even split first, the tallest at the bottom (a 4H unit at 185: two 2H; the 59, whose covers stop at 1H: one 1H a level). A cover goes on one unit and never across two, so stacked units still come apart.
+- **What changed:** the parts list gave every cabinet one 1H cover a level while the 3D drew one tall cover (since the cabinets came to 3D on 2026-11-19); now both follow the rule. A 4H shelf or cabinet takes two 2H a side instead of four 1H. The official kits are unchanged.
+- **Why the test missed it:** `test/side-covers.test.mjs`'s random builds held only drawers and shelves (written when the 3D refused cabinets). They now include cabinets, with hand-picked cabinet cases; the test fails on the old rule.
+- **Kept:** the side-cover row's wording. New wording would make every kit's list differ from the old planner and the website's saved kit lists (the parity tests); that is a separate change with the website's lists regenerated.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25bdf-44b8-7e80-91ac-ad2953e28035`, route routine: no findings.

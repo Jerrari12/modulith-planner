@@ -136,13 +136,43 @@ test('edge cases the rule has to get right, on every mount', () => {
   const count = (name) => Object.values(drawn(holdsToTheBill(name, cases[name]).g.manifest)).reduce((a, n) => a + n, 0);
   assert.equal(count('tabletop gap'), 4, 'two sections, four ends');
   assert.equal(count('tabletop inset upper'), 2, 'the inset 1W on top takes none');
-  // since 2026-11-08 a stacked shelf with no cover made at its height takes a 1H cover per level (it once took none, bare)
-  assert.equal(count('tabletop shelves'), 5, 'the 3H shelf at the right end takes one 3H; the 4H at the left end, with no 4H made, four 1H');
+  // a shelf with no cover made at its height takes the fewest made covers that add up to it (since 2026-12-09; from 2026-11-08
+  // one 1H a level, and before that none, bare)
+  assert.equal(count('tabletop shelves'), 3, 'the 3H shelf at the right end takes one 3H; the 4H at the left end, with no 4H made, two 2H');
   assert.equal(count('59 wall tall shelf'), 4, 'a 2H 59 shelf, with no 2H made for the 59, takes two 1H on its outer side');
 });
 
+/* A CABINET'S COVERS ARE AS TALL AS THE CABINET (Joey, 2026-12-09). A cabinet is a case with extenders on it, which is not
+   taken apart, so a cover as tall as made spans it and stiffens it ("i prefer combining case extenders to cases with a
+   taller side cover where possible"); two separate units stacked each keep their own, so they still come apart. Until
+   then the bill gave a cabinet one 1H cover a level while the stage drew one tall cover: a 2H cabinet's list asked for
+   four 1H covers where the instructions fitted two 2H. */
+test('a cabinet takes covers as tall as it is, the bill and the stage alike; separate stacked units keep their own', () => {
+  const at = (b) => { const { g } = holdsToTheBill(JSON.stringify(b.placed.map((u) => `${u.fill}${u.hh}`)), b); return g; };
+  const nodes = (g, owner) => g.manifest.instances.filter((i) => /^SideCover_/.test(i.node) && (owner == null || i.owner === owner)).map((i) => i.node).sort();
+  // a 2H cabinet beside a 2H drawer: one 2H cover on each outer side
+  let g = at(rec({ placed: [unit(1, 0, 8, 2, 4, 'cabinet'), unit(2, 2, 8, 1, 4)] }));
+  assert.deepEqual(nodes(g, 1), ['SideCover_185-2H'], 'the cabinet: one 2H on its outer side, not two 1H');
+  assert.deepEqual(nodes(g, 2), ['SideCover_185-2H']);
+  // a 3H cabinet alone: one 3H a side
+  g = at(rec({ placed: [unit(1, 0, 6, 2, 6, 'cabinet')] }));
+  assert.deepEqual(nodes(g), ['SideCover_185-3H', 'SideCover_185-3H']);
+  // a 4H cabinet: no 4H is made, so two 2H a side, the upper one a 2H (112 mm) above the lower
+  g = at(rec({ placed: [unit(1, 0, 4, 2, 8, 'cabinet')] }));
+  assert.deepEqual(nodes(g), Array(4).fill('SideCover_185-2H'), 'two 2H a side');
+  const left = g.manifest.instances.filter((i) => /^SideCover_/.test(i.node) && /L\d$/.test(i.id)).map((i) => i.pos[1]).sort((a, b) => a - b);
+  assert.deepEqual([+(left[1] - left[0]).toFixed(3)], [112], 'stacked one on the other');
+  // a 1H drawer on a 1H cabinet: two units, so each keeps its own 1H cover - one cover never joins them
+  g = at(rec({ placed: [unit(1, 0, 10, 2, 2, 'cabinet'), unit(2, 0, 8, 2, 2)] }));
+  assert.deepEqual(nodes(g, 1), ['SideCover_185-1H', 'SideCover_185-1H']);
+  assert.deepEqual(nodes(g, 2), ['SideCover_185-1H', 'SideCover_185-1H']);
+  // the 59 makes covers up to 1H: its 2H cabinet takes two 1H a side
+  g = at(rec({ length: 59, mount: 'wall', placed: [unit(1, 0, 0, 2, 4, 'cabinet')], gridH: 2 }));
+  assert.deepEqual(nodes(g), Array(4).fill('SideCover_59-1H'));
+});
+
 /* seeded random builds of every mount and length: towers of units side by side, a gap now and then on a tabletop, a
-   flat top on the hanging mounts (they must have one), drawers and shelves */
+   flat top on the hanging mounts (they must have one), drawers, shelves and cabinets */
 function mulberry(seed) { let s = seed >>> 0; return () => { s += 0x6D2B79F5; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function randomBuild(seed) {
   const r = mulberry(seed), pick = (a) => a[Math.floor(r() * a.length)];
@@ -161,9 +191,10 @@ function randomBuild(seed) {
     let used = 0;
     while (used < height) {
       const room = height - used;
-      const shelf = r() < 0.25 && room >= 2;
-      const hh = shelf ? 2 * (1 + Math.floor(r() * Math.min(4, Math.floor(room / 2)))) : pick(drawerHH.filter((h) => h <= room));
-      placed.push(unit(id++, x, 12 - used - hh, w, hh, shelf ? 'shelf' : 'decor', shelf ? {} : { closure: r() < 0.3 ? 'magnet' : 'none' }));
+      // a case with extenders (a shelf or, since 2026-12-09, a cabinet) a quarter of the time each where there is a whole row of room
+      const roll = r(), shelf = roll < 0.25 && room >= 2, cabinet = !shelf && roll < 0.5 && room >= 2;
+      const hh = shelf || cabinet ? 2 * (1 + Math.floor(r() * Math.min(4, Math.floor(room / 2)))) : pick(drawerHH.filter((h) => h <= room));
+      placed.push(unit(id++, x, 12 - used - hh, w, hh, shelf ? 'shelf' : cabinet ? 'cabinet' : 'decor', shelf || cabinet ? {} : { closure: r() < 0.3 ? 'magnet' : 'none' }));
       used += hh;
     }
     x += w + (!hangs && r() < 0.2 ? 1 + Math.floor(r() * 2) : 0);   // a gap makes two tabletop sections

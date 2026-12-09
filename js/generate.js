@@ -593,10 +593,30 @@ const isCabinet3D = (u, build) => u.fill === 'cabinet' && !(Array.isArray(u.inte
 /* the 27 released sizes: the 59 in 0.5H and 1H, the other five collections in 0.5H/1H/1.5H/2H/3H (in half-rows).
    js/rules/bom.js keeps the same table in its side cover rows; test/side-covers.test.mjs holds the stage to that bill. */
 const sideCoverHH = L => (L === 59 ? [1, 2] : [1, 2, 3, 4, 6]);
-/* A shelf taller than any side cover made for its length is a 1H case with case extenders on it, so it takes one 1H
-   cover per level on each exposed side - as a cabinet of stacked 1H rings does (vault rules.md, "Side covers"). The 59's
-   covers stop at 1H, so its 3H shelf takes three a side (Joey, 2026-11-08, for the 59 wall shelf kit). The bill's rule. */
-const stackedSideCovers = (u, L) => (u.fill === 'shelf' || u.fill === 'cabinet') && u.hh > 2 && u.hh % 2 === 0 && !sideCoverHH(L).includes(u.hh) && sideCoverHH(L).includes(2);
+/* THE COVERS ON ONE EXPOSED SIDE OF A UNIT, bottom first, in half-rows (Joey, 2026-12-09). A cover goes on one unit and never
+   across two: two units stacked one on the other each take their own, so they still come apart. Within a unit - a case,
+   or a case with extenders on it (a cabinet, a tall shelf), which is not taken apart - the cover is as tall as made
+   ("i prefer combining case extenders to cases with a taller side cover where possible, it can also ... reenforce the
+   structure to make it a bit stiffer which is nice for cabinets"): one cover of the unit's height where that size is made,
+   else the fewest made whole-row covers that add up to it, the most even split first and the tallest at the bottom (a 4H
+   unit at 185: two 2H; 5H: 3H and 2H; the 59, whose covers stop at 1H: one 1H a level). A unit with no such split (an odd
+   half-row height that no cover is made at) gets none: []. Until 2026-12-09 the bill gave a cabinet one 1H cover a level
+   whatever its height while the stage drew one tall cover, so a 2H cabinet's list asked for 1H covers the instructions did
+   not show. js/generate.js and js/rules/bom.js keep this function alike; test/side-covers.test.mjs holds them together. */
+function coverPieces(u, L) {
+  const made = sideCoverHH(L);
+  if (made.includes(u.hh)) return [u.hh];
+  if (!(u.fill === 'shelf' || u.fill === 'cabinet') || u.hh % 2 || u.hh <= 2) return [];
+  const rows = made.filter((h) => h % 2 === 0).sort((a, b) => b - a);
+  let best = null;
+  const walk = (left, from, acc) => {
+    if (best && acc.length > best.length) return;
+    if (!left) { if (!best || acc.length < best.length || acc[0] - acc[acc.length - 1] < best[0] - best[best.length - 1]) best = acc.slice(); return; }
+    for (let k = from; k < rows.length; k++) if (rows[k] <= left) { acc.push(rows[k]); walk(left - rows[k], k, acc); acc.pop(); }
+  };
+  walk(u.hh, 0, []);
+  return best || [];
+}
 
 // Amazon affiliate buy links for purchased hardware (Joey's, 2026-07-12) —
 // rendered as extra chips after Printables/Thangs in the BOM checklist +
@@ -1596,10 +1616,10 @@ export function generateManifest(build, opts = {}) {
   const occupied = new Set();
   units.forEach(u => { for (let c = u.col; c < u.col + u.w; c++) occupied.add(c); });
   const sideOf = u => [-1, 1].filter(s => s < 0 ? !occupied.has(u.col - 1) : !occupied.has(u.col + u.w));
-  /* A size the bill names but nothing models. A stacked shelf takes 1H covers per level instead (stackedSideCovers), so
-     what is left is a unit with no whole-H stack to cover. It is said, never drawn - a GLB that does not exist would stop
-     the whole page loading. */
-  const sideTooTall = build.sideCovers === false ? [] : units.filter(u => sideOf(u).length && !sideCoverHH(L).includes(u.hh) && !stackedSideCovers(u, L));
+  /* A size the bill names but nothing models. A case with extenders takes the made covers that add up to it instead
+     (coverPieces), so what is left is a unit with no whole-row split to cover. It is said, never drawn - a GLB that does
+     not exist would stop the whole page loading. */
+  const sideTooTall = build.sideCovers === false ? [] : units.filter(u => sideOf(u).length && !coverPieces(u, L).length);
   if (sideTooTall.length)
     warnings.push(`Side covers stop at ${L === 59 ? '1H' : '3H'} · the ${[...new Set(sideTooTall.map(u => u.hh / 2 + 'H'))].join(' and ')} shelf ends are shown bare, although the parts list counts a cover for them.`);
   /* The order the steps PLAY in (hanging builds assemble top-down, see caseStepOrder), so the first cover a reader
@@ -1607,7 +1627,7 @@ export function generateManifest(build, opts = {}) {
   const shownOrder = !hangs ? units.map((_, i) => i)
     : isStaggered ? [...units.keys()].filter(i => units[i].topIdx === maxTop).concat([...units.keys()].filter(i => units[i].topIdx !== maxTop).reverse())
     : [...units.keys()].reverse();
-  const firstSide = shownOrder.find(i => sideOf(units[i]).length && (sideCoverHH(L).includes(units[i].hh) || stackedSideCovers(units[i], L)));
+  const firstSide = shownOrder.find(i => sideOf(units[i]).length && coverPieces(units[i], L).length);
   const sideWords = n => n > 2 ? `the ${n} side covers` : n > 1 ? 'both side covers' : 'the side cover';
   /* the fit in words: the release copy's sentence ("Hold the side cover against the outer wall just above its seat,
      press it in so the clips enter the slots, then slide it down to lock"), said in full once */
@@ -1901,18 +1921,18 @@ export function generateManifest(build, opts = {}) {
     /* `sideCovers: false` on the record draws none. No planner record can carry it (sanitizeBuild keeps BUILD_FIELDS
        only, pinned to the old planner); it is for a FIXED workload that must not move with this feature - the orbit
        benchmark's 80-unit build (orbit-bench.js benchBuild), whose 2026-09-14 series compares part for part. */
-    const stacked = build.sideCovers !== false && stackedSideCovers(u, L);
-    const scH = build.sideCovers !== false && (sideCoverHH(L).includes(u.hh) || stacked) ? H_LABEL[stacked ? 2 : u.hh] : null;
-    const scNode = `SideCover_${L}-${scH}H`;
     const scStaged = isWall && isTop;
-    // one cover per side, or one per level of a stacked shelf (the case, then each extender), bottom first
-    const scLevels = stacked ? [...Array(u.hh / 2).keys()] : [0];
-    const scIds = scH ? sideOf(u).flatMap(side => scLevels.map(level => {
-      const id = `sc${i}${side < 0 ? 'L' : 'R'}${stacked ? level : ''}`;
-      inst.push({ id, node: scNode, pos: [side < 0 ? left + SIDE.x : right - SIDE.x, bottom + SIDE.y + level * 2 * PITCH_HALF_Y, SIDE.z], ...(side > 0 ? { yaw: 180 } : {}), owner: u.id, ...(scStaged ? stg : {}) });
-      add(scNode, `Side Cover ${L}-${scH}H`, 'SideCover', links.sideCover, 1, false, false, { requirement: REQ.enhancement('unit.side_finish') });
+    // the covers on each exposed side, bottom first (coverPieces): one as tall as the unit where that size is made, else the
+    // made sizes that add up to it, each at its own height up the unit
+    const scPieces = build.sideCovers !== false ? coverPieces(u, L) : [];
+    const scAt = scPieces.map((h, k) => scPieces.slice(0, k).reduce((a, x) => a + x, 0));   // half-rows up from the unit's bottom
+    const scIds = sideOf(u).flatMap(side => scPieces.map((h, k) => {
+      const scNode = `SideCover_${L}-${H_LABEL[h]}H`;
+      const id = `sc${i}${side < 0 ? 'L' : 'R'}${scPieces.length > 1 ? k : ''}`;
+      inst.push({ id, node: scNode, pos: [side < 0 ? left + SIDE.x : right - SIDE.x, bottom + SIDE.y + scAt[k] * PITCH_HALF_Y, SIDE.z], ...(side > 0 ? { yaw: 180 } : {}), owner: u.id, ...(scStaged ? stg : {}) });
+      add(scNode, `Side Cover ${L}-${H_LABEL[h]}H`, 'SideCover', links.sideCover, 1, false, false, { requirement: REQ.enhancement('unit.side_finish') });
       return { id, side, x: side < 0 ? left + SIDE.x : right - SIDE.x };
-    })) : [];
+    }));
     if (hangs) members.push(...scIds.map(s => s.id));
     /* ---- cabinet door + hardware ---- */
     const cab = isCabinet3D(u, build) ? (() => {
