@@ -23,7 +23,7 @@ import { sanitizeBuild, serializeBuild, BUILD_FIELDS } from '../js/rules/schema.
 import { typeOf } from '../js/workspaces/parts.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { generateManifest, glassPlan, glassShifts, wantsGlass, insertOf, GLASS_TOP, INSERTS, paletteParentOf } = await import(pathToFileURL(join(root, 'js', 'generate.js')).href);
+const { generateManifest, glassPlan, glassShifts, wantsGlass, cupSpots, insertOf, GLASS_TOP, INSERTS, paletteParentOf } = await import(pathToFileURL(join(root, 'js', 'generate.js')).href);
 const ctx = vm.createContext({ console });
 for (const f of ['js/vendor/requirement-scope.js', 'js/catalog/data.js']) vm.runInContext(readFileSync(join(root, f), 'utf8'), ctx, { filename: f });
 const GEN2 = vm.runInContext('GEN2', ctx);
@@ -274,6 +274,33 @@ test('the K-cup insert: one per drawer that chose it, riding its drawer, with a 
   assert.equal(qty(rows, /K-cup Insert - 2W/), 2);
   assert.equal(qty(rows, /K-cup Insert - 4W/), 1);
   assert.equal(typeOf('GEN2 240 K-cup Insert - 2W'), 'Insert');
+});
+
+test('each drawer has its own cups: how many and where follow the build\'s id and the unit\'s, the same on every regenerate', () => {
+  const ins = INSERTS.kcup;
+  // no id (a kit's record, the catalog's previews): the fixed list, as before
+  assert.deepEqual(cupSpots(ins, { id: 1, w: 2 }, undefined), ins.shown[2]); assert.deepEqual(cupSpots(ins, { id: 1, w: 4 }, ''), ins.shown[4]);
+  for (const w of [2, 4]) {
+    const holes = ins.holesX[w].length * 4, seen = new Set();
+    for (let i = 0; i < 400; i++) {
+      const id = 'build' + String(i).padStart(4, '0'), a = cupSpots(ins, { id: 3, w }, id);
+      assert.deepEqual(a, cupSpots(ins, { id: 3, w }, id), 'the same drawer, the same cups');
+      assert.ok(a.length >= Math.ceil(holes / 4) && a.length <= Math.floor(holes * 3 / 4), `${w}W: ${a.length} of ${holes}`);
+      assert.ok(a.length >= 3, 'always a third cup, which is where a rare lid sits');
+      assert.equal(new Set(a.map((p) => p.join())).size, a.length, 'no hole twice');
+      assert.ok(a.every(([x, y]) => x >= 0 && x < ins.holesX[w].length && y >= 0 && y < 4), 'real holes');
+      assert.ok(a.every((p, k) => !k || a[k - 1][1] > p[1] || (a[k - 1][1] === p[1] && a[k - 1][0] < p[0])), 'front row first, left to right: the order the lids are dealt in');
+      seen.add(a.length);
+    }
+    assert.ok(seen.size >= 5, `${w}W: the count varies (${[...seen].sort((x, y) => x - y)})`);
+  }
+  // another drawer of the same build has another handful
+  const differ = Array.from({ length: 50 }, (_, i) => JSON.stringify(cupSpots(ins, { id: 1, w: 4 }, 'abc' + i + 'defgh')) !== JSON.stringify(cupSpots(ins, { id: 2, w: 4 }, 'abc' + i + 'defgh'))).filter(Boolean).length;
+  assert.ok(differ >= 48, 'a new drawer, a new handful');
+  // and the stage draws exactly those
+  const b = kit({ buildId: 'cupsbuild01' }, { insert: 'kcup' });
+  const want = b.placed.reduce((n, u) => n + cupSpots(ins, u, 'cupsbuild01').length, 0);
+  assert.equal(man(b).manifest.instances.filter((i) => i.node === 'KCup').length, want);
 });
 
 test('an insert is for a plain 1H drawer of a size it exists in, Classic or Decor: anywhere else it is kept and not billed', () => {

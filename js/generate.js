@@ -300,6 +300,27 @@ export const INSERTS = {
     cavity: { decor: { cz: -0.15, floor: 1.8 }, classic: { cz: -8, floor: 2.0 } },
   },
 };
+/* EACH DRAWER'S OWN CUPS (Joey, 2026-12-08: "can we also randomize the quantity and placement of k-cups as well, each time
+   a drawer is added?"). The cups are an illustration, so how many stand in an insert and in which holes is free; a
+   drawer that is always the same five in the same holes reads as a stamp. Which holes hold a cup comes from the build's
+   id and the unit's id, hashed: every drawer gets its own handful, between a quarter and three quarters of its holes,
+   and the SAME handful on every regenerate, reload and shared link (the generator runs on every edit, so a cup that
+   moved whenever anything changed would be worse than none moving). A new drawer has a new id, so a new handful.
+   A build with no id (the catalog's own previews, a kit's record) shows the fixed `shown` list, as before.
+   The order is front row first, left to right: it is the order the lids are dealt in (kcup-lid.js: the 3rd cup, the 7th). */
+export function cupSpots(ins, u, buildId) {
+  if (!ins || !u) return [];
+  const cols = ins.holesX[u.w].length, rows = KCUP_Z.length;
+  if (typeof buildId !== 'string' || !buildId) return ins.shown[u.w];
+  let h = 0x811c9dc5; const key = buildId + ':' + u.id + ':' + u.w;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  let s = (h >>> 0) || 1; const rand = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const all = []; for (let b = 0; b < rows; b++) for (let a = 0; a < cols; a++) all.push([a, b]);
+  const lo = Math.ceil(all.length * 0.25), hi = Math.floor(all.length * 0.75), n = lo + Math.floor(rand() * (hi - lo + 1));
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return all.slice(0, n).sort((p, q) => q[1] - p[1] || p[0] - q[0]);
+}
 export const insertOf = (L, u) => {
   const k = u && INSERTS[u.insert];
   // a plain drawer only: a Gridfinity, chip or parts drawer has its own interior (the planner's insertOf, rules/bom.js)
@@ -2752,7 +2773,7 @@ export function generateManifest(build, opts = {}) {
         requirement: REQ.option('drawer.insert', `drawer.insert.${u.insert}`),
         basis: REQ.basis('drawer.insert', u.insert, 'unit', 1),
       });
-      ins.shown[u.w].forEach(([a, b], k) => {
+      cupSpots(ins, u, build.buildId).forEach(([a, b], k) => {
         inst.push({ id: `kc${i}_${k}`, node: 'KCup', pos: [ix + ins.holesX[u.w][a], iy, iz + KCUP_Z[b]], rides: `drw${i}`, type: 'KCup', prop: true });   // no row of its own: an illustration, never billed
         insIds.push(`kc${i}_${k}`);
       });

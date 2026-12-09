@@ -5084,6 +5084,15 @@ function cupLidAssets() {
     return { geo, mat };
   }).catch((e) => { cupLidKit = null; throw e; }));
 }
+/* does the build already wear a Club design, apart from the insert the cups stand in (which is the Club's coffee kit's own,
+   so it would make every build with cups one): a Club faceplate on a Decor drawer, a Club door on a cabinet, or glass on top */
+const CLUB_STYLES = new Set(['edgelabel', 'classicpro', 'chevron']);
+function clubInBuild() {
+  if (!build || !Array.isArray(build.placed)) return false;
+  if (CLUB_STYLES.has(build.faceStyle) && build.placed.some((u) => u.fill === 'decor')) return true;
+  if (CLUB_STYLES.has(build.doorStyle) && build.placed.some((u) => u.fill === 'cabinet')) return true;
+  return [...instances.values()].some((i) => i.cfg.type === 'CoverGlass' || /^GlassTopCover_/.test(i.cfg.node));
+}
 function attachCupLids() {
   const tok = ++cupLidTok;
   if (IS_PART || CUP_LIDS_OFF) return;
@@ -5091,10 +5100,10 @@ function attachCupLids() {
   if (!cups.length) return;
   cupLidAssets().then(({ geo, mat }) => {
     if (tok !== cupLidTok) return;   // a later mount took over
-    const seed = CUP_LID_SEED != null ? CUP_LID_SEED : (build && build.buildId) || null;
+    const seed = CUP_LID_SEED != null ? CUP_LID_SEED : (build && build.buildId) || null, club = clubInBuild();
     cups.forEach((inst, k) => {
       if (inst.group.children.some((o) => o.userData.cupLid)) return;
-      const design = lidDesignAt(k, seed);
+      const design = lidDesignAt(k, seed, { club });
       const lid = new THREE.Mesh(geo, mat(design));
       lid.position.y = CUP_RIM.y + 0.08; lid.rotation.y = THREE.MathUtils.degToRad(lidTurnAt(k));
       lid.userData.cupLid = design.id; lid.receiveShadow = true;

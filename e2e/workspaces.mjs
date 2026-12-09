@@ -12532,7 +12532,8 @@ test('the glass top: a switch for the whole top and one for each top case, glass
    Modulith Mocha with logos as foil cover tops", and "is there anything we can do with a gen2 logo as a fun throwback
    easteregg?"). js/kcup-lid.js draws them; the stage lays one on every cup an insert shows, the 7th wearing GEN2's. */
 test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, each lid its cup\'s own and still itself after a repaint', async () => {
-  const rec = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
+  // each drawer's cups follow the build's id (generate.js cupSpots): this id gives the 4W drawer nine
+  const rec = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, buildId: 'e2ecups0012', placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
   const lids = (page) => page.evaluate(() => [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup').map((i) => {
     const l = i.group.children.find((o) => o.userData.cupLid); if (!l) return null;
     l.updateWorldMatrix(true, false); const cup = i.group.children[0]; let top = -Infinity;
@@ -12545,7 +12546,7 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
   const { ctx, page, errors } = await open('build', { query: '&lidseed=e2e' + hashOfRec(rec) });
   await page.waitForFunction(() => { const c = [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.some((o) => o.userData.cupLid)); }, null, { timeout: 120_000 });
   let v = await lids(page);
-  assert.deepEqual(v.map((l) => l.id), ['jerrari', 'mocha', 'hotmakes', 'latte', 'dark', 'jerrari', 'gen2', 'mocha', 'hotmakes'], 'the blends in turn, and the throwback on the 7th cup');
+  assert.deepEqual(v.map((l) => l.id), ['jerrari', 'mocha', 'hotmakes', 'quickbrew', 'latte', 'dark', 'gen2', 'jerrari', 'mocha'], 'the blends in turn, and the throwback on the 7th cup');
   assert.ok(v.every((l) => l.mat === l.id && l.size === 512 && l.drawn), 'each wears its own drawing: ' + JSON.stringify(v[0]));
   assert.ok(v.every((l) => l.y > 0 && l.y < 0.5), 'on the rim, a hair above it: ' + v.map((l) => l.y));
   // laminated, wrinkled foil; as metallic as the tier can show (this suite runs on Fast, which has no room to reflect: 0.3)
@@ -12567,9 +12568,10 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
   assert.deepEqual(clean(errors), []);
   await ctx.close();
   // a build whose number falls in a rare lid's share wears it on the 3rd cup ("demo35" is such a build: test/kcup-lid.test.mjs finds it the same way)
-  const rare = await open('build', { query: '&lidseed=demo35' + hashOfRec(rec) });
+  // (and with a Club faceplate on its Decor drawer, the Club's lid sits beside it on the 5th)
+  const rare = await open('build', { query: '&lidseed=demo35' + hashOfRec({ ...rec, faceStyle: 'chevron' }) });
   await rare.page.waitForFunction(() => { const c = [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.some((o) => o.userData.cupLid)); }, null, { timeout: 120_000 });
-  assert.deepEqual((await lids(rare.page)).map((l) => l.id).slice(0, 4), ['jerrari', 'mocha', 'founder', 'latte']);
+  assert.deepEqual((await lids(rare.page)).map((l) => l.id).slice(0, 6), ['jerrari', 'mocha', 'founder', 'hotmakes', 'club', 'quickbrew']);
   assert.deepEqual(clean(rare.errors), []);
   await rare.ctx.close();
   // ?lids=off: the plain cups

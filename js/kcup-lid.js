@@ -22,6 +22,17 @@
    in a rare lid's share wears it on the cup at RARE_AT, every time that build is opened, on anyone's screen. So a
    rare cup can be shown to someone by sharing the build. Nothing is rolled at load, and a build without an id has none.
 
+   JOEY'S SECOND PASS (2026-12-08, on the drawn set). Kept as drawn: the foil and its crimped rim, First Layer Dark Roast
+   ("my favorite"), MODULITH Mocha, Layer Line Latte ("exactly as drawn"), silver Jerrari beside gold Founder's Reserve,
+   GEN2 on the seventh cup, and both rare lids at their odds. Changed: Spaghetti Roast gets "a tiny tangle of filament
+   beneath the name" and the rim "Tasting notes: PLA" in place of its odds; on Hot Makes LIVE ROAST grows, "so the
+   coffee pun survives at Planner size" (the hashtag came off with it, then went back on his next word). Added: QuickLock Quick Brew in the turn, rim "Freshly clicked
+   into place"; and Club Reserve, "a quiet nod to a Club design already in the build", on "a different cup position so
+   it can appear alongside a rare lid", not in gold ("I'd save gold for Founder's Reserve"). "Make the rare outcomes
+   mutually exclusive ... The third cup can then be ordinary, gold, or spaghetti, and its identity stays consistent when
+   the build is reopened or shared": rareFor gives each rare lid its own stretch of the build's number, and the number
+   comes from the id alone, so the odds hold among builds of any size that have a third cup.
+
    NO THREE IMPORT and no DOM: drawLid takes any 2D context, so node can run every drawing against a recording context
    (test/kcup-lid.test.mjs). The stage (main.js attachCupLids) loads the logos, makes the canvases and the discs.
    ========================================================================= */
@@ -42,6 +53,7 @@ export const LID_FONTS = Object.freeze([font(DISPLAY, 46), font(BOLD, 34), font(
 
 /* Each design: the foil's colour, and its marks in drawing order.
      logo: [key, cx, cy, maxW, maxH]     text: [words, cy, font, size, colour]     top / bottom: [words, font, size, colour]
+     tangle: [cx, cy, w, h]   a snarl of filament (Spaghetti Roast)
    cx, cy are offsets from the lid's centre, in the 512 px drawing. A colour that is a list is a gradient, bottom to top. */
 export const LID_DESIGNS = Object.freeze([
   { id: 'jerrari', name: 'Jerrari Medium Roast', foil: '#c9ccd2',
@@ -52,9 +64,14 @@ export const LID_DESIGNS = Object.freeze([
     text: [['MOCHA', 62, DISPLAY, 78, '#fff3e4']],
     top: ['STACKS WELL WITH MORNINGS', MONO, 22, '#f2dcc6'], bottom: ['SINGLE SERVE · 1W', MONO, 22, '#f2dcc6'] },
   { id: 'hotmakes', name: 'Hot Makes Live Roast', foil: '#0094d9',   // the logo's own blue (its artboard's background)
-    logo: ['hotmakes', 0, -4, 350, 350],   // the artwork fills the middle of its square: about 320 x 200 here
-    text: [['LIVE ROAST', 124, BOLD, 28, '#ffffff']],
+    logo: ['hotmakes', 0, -22, 330, 330],   // the artwork fills the middle of its square: about 300 x 190 here
+    text: [['LIVE ROAST', 118, DISPLAY, 40, '#ffffff']],
+    // the hashtag came off in Joey's second pass and went back on his next word: "lets add #hotmakes back to the hotmakes k-cup"
     top: ['BREWED LIVE · BI-WEEKLY', MONO, 22, '#ffffff'], bottom: ['#HOTMAKES', MONO, 22, '#f8ef1a'] },
+  { id: 'quickbrew', name: 'QuickLock Quick Brew', foil: '#0f766e',
+    logo: ['square', 0, -52, 130, 102],
+    text: [['QUICKLOCK', 42, DISPLAY, 44, '#ffffff'], ['QUICK BREW', 90, DISPLAY, 40, '#ffd400']],
+    top: ['FRESHLY CLICKED INTO PLACE', MONO, 22, '#d5f5ef'] },
   { id: 'latte', name: 'Layer Line Latte', foil: '#e7dccb',
     logo: ['square', 0, -44, 150, 118],
     text: [['LAYER LINE', 50, DISPLAY, 44, '#2c2d31'], ['LATTE', 98, DISPLAY, 44, '#ff6a1a']],
@@ -73,14 +90,22 @@ export const THROWBACK_AT = 6;   // the 7th cup drawn
    separate stretches of the build's number, so a build wears one at most. */
 export const LID_RARE = Object.freeze([
   { id: 'spaghetti', name: 'Spaghetti Roast', odds: 500, foil: '#b23a2e',
-    logo: ['square', 0, -58, 120, 94],
-    text: [['SPAGHETTI', 34, DISPLAY, 50, '#fff3e4'], ['ROAST', 84, DISPLAY, 50, '#ffd400']],
-    top: ['THE FAILED PRINT BLEND', MONO, 22, '#ffe3d6'], bottom: ['1 BUILD IN 500', MONO, 22, '#ffe3d6'] },
+    logo: ['square', 0, -84, 104, 82],
+    text: [['SPAGHETTI', -6, DISPLAY, 46, '#fff3e4'], ['ROAST', 38, DISPLAY, 46, '#ffd400']],
+    tangle: [0, 106, 170, 58],
+    top: ['THE FAILED PRINT BLEND', MONO, 22, '#ffe3d6'], bottom: ['TASTING NOTES: PLA', MONO, 22, '#ffe3d6'] },
   { id: 'founder', name: "Founder's Reserve", odds: 20, foil: '#c9a24a',
     logo: ['jerrari', 0, -8, 124, 212],
     top: ["FOUNDER'S RESERVE", DISPLAY, 34, '#2c2416'], bottom: ['SINCE 2019', BOLD, 34, '#2c2416'] },
 ]);
-export const RARE_AT = 2;   // the 3rd cup drawn: even one 2W insert's five cups can hold it
+export const RARE_AT = 2;   // the 3rd cup drawn
+/* the Club's nod: on a build that already wears a Club design (the stage says which builds: main.js clubInBuild), on a cup
+   of its own so it can sit beside a rare lid. The Club's blue, not gold. */
+export const LID_CLUB = Object.freeze({ id: 'club', name: 'Club Reserve', foil: '#1d5fd1',
+  logo: ['square', 0, -52, 130, 102],
+  text: [['CLUB', 44, DISPLAY, 54, '#ffffff'], ['RESERVE', 92, DISPLAY, 38, '#cfe0ff']],
+  top: ['FOR THE CLUB · THANK YOU', MONO, 22, '#e3ecff'] });
+export const CLUB_AT = 4;   // the 5th cup drawn
 
 /* a build's number in [0, 1), from its id: FNV-1a over the id's characters, then one avalanche round. The same id gives
    the same number on every machine; an empty or missing id gives null (no rare lid). */
@@ -101,11 +126,15 @@ export function rareFor(seed) {
   return null;
 }
 
-/** the design the k-th cup of a build wears: the blends in turn, the throwback once, and the build's rare lid if it has one */
-export function lidDesignAt(k, seed = null) {
-  if (k === THROWBACK_AT) return LID_THROWBACK;
-  if (k === RARE_AT) { const rare = rareFor(seed); if (rare) return rare; }
-  return LID_DESIGNS[(k > THROWBACK_AT ? k - 1 : k) % LID_DESIGNS.length];
+/** the design the k-th cup of a build wears: the blends in turn, with the throwback on its cup, the build's rare lid on
+    its cup if the build has one, and the Club's on its cup if `club`. The turn passes over those cups, so the blends
+    keep their order whichever of them a build has. */
+export function lidDesignAt(k, seed = null, { club = false } = {}) {
+  const rare = rareFor(seed);
+  const special = new Map([[THROWBACK_AT, LID_THROWBACK], ...(rare ? [[RARE_AT, rare]] : []), ...(club ? [[CLUB_AT, LID_CLUB]] : [])]);
+  if (special.has(k)) return special.get(k);
+  let before = 0; for (const at of special.keys()) if (at < k) before++;
+  return LID_DESIGNS[(k - before) % LID_DESIGNS.length];
 }
 /** how far the k-th cup is turned in its hole, in degrees: nobody drops a cup in square */
 export const lidTurnAt = (k) => (k * 137 + 23) % 360;
@@ -183,6 +212,21 @@ export function lidNormals(h, size, strength = 1.0) {
   return out;
 }
 
+/* a snarl of filament: three strands wandering over and under each other inside a box, each a dark line with the
+   filament's colour on top so the crossings read. The same snarl every time (its numbers are fixed, not random). */
+function tangle(c, R, dx, dy, w, h) {
+  const strands = [['#ffd400', 3, 5, 0.4, 1.9], ['#ff8a1a', 5, 4, 2.1, 0.3], ['#fff3e4', 4, 7, 1.2, 2.6]];
+  c.save(); c.translate(R + dx, R + dy); c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const [col, a, b, pa, pb] of strands) for (const [style, width] of [['rgba(60,12,6,.55)', 8], [col, 5]]) {
+    c.strokeStyle = style; c.lineWidth = width; c.beginPath();
+    for (let i = 0; i <= 120; i++) { const t = i / 120 * Math.PI * 2, wob = 0.82 + 0.18 * Math.sin(3 * t + pa);
+      const x = Math.sin(a * t + pa) * w / 2 * wob, y = Math.sin(b * t + pb) * h / 2 * wob;
+      if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+    c.stroke();
+  }
+  c.restore();
+}
+
 /** Draw one lid into a 2D context `size` px square. `logos` maps a LID_LOGOS key to a loaded image (anything
     drawImage takes, with a width and a height); a logo that did not load is left out and the lid keeps its words. */
 export function drawLid(c, design, logos = {}, size = LID_SIZE) {
@@ -193,6 +237,7 @@ export function drawLid(c, design, logos = {}, size = LID_SIZE) {
     const [key, dx, dy, maxW, maxH] = design.logo, im = logos[key];
     if (im && im.width > 0 && im.height > 0) { const s = Math.min(maxW / im.width, maxH / im.height); c.drawImage(im, R + dx - im.width * s / 2, R + dy - im.height * s / 2, im.width * s, im.height * s); }
   }
+  if (design.tangle) tangle(c, R, ...design.tangle);
   for (const [words, dy, f, s, fill] of design.text || []) {
     c.font = font(f, s); c.textAlign = 'center'; c.textBaseline = 'middle';
     if (Array.isArray(fill)) { const g = c.createLinearGradient(0, R + dy + s / 2, 0, R + dy - s / 2); fill.forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col)); c.fillStyle = g; } else c.fillStyle = fill;

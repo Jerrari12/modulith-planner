@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LID_SIZE, LID_LOGOS, LID_FONTS, LID_DESIGNS, LID_THROWBACK, LID_RARE, THROWBACK_AT, RARE_AT, lidDesignAt, lidTurnAt, lidRoll, rareFor, drawLid, sizedSvg, lidWrinkles, lidNormals } from '../js/kcup-lid.js';
+import { LID_SIZE, LID_LOGOS, LID_FONTS, LID_DESIGNS, LID_THROWBACK, LID_RARE, LID_CLUB, THROWBACK_AT, RARE_AT, CLUB_AT, lidDesignAt, lidTurnAt, lidRoll, rareFor, drawLid, sizedSvg, lidWrinkles, lidNormals } from '../js/kcup-lid.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 /* a 2D context that takes any call and keeps what was asked of it */
@@ -19,11 +19,18 @@ const recorder = () => {
   });
   return ctx;
 };
-const ALL = [...LID_DESIGNS, LID_THROWBACK, ...LID_RARE];
+const ALL = [...LID_DESIGNS, LID_THROWBACK, ...LID_RARE, LID_CLUB];
 const logos = Object.fromEntries(Object.keys(LID_LOGOS).map((k) => [k, { width: 400, height: 200, key: k }]));
 
 test('the designs: Joey\'s two blends by name, each with a logo file that is in the repo, and words that fit the lid', () => {
-  assert.deepEqual(LID_DESIGNS.map((d) => d.name).slice(0, 3), ['Jerrari Medium Roast', 'MODULITH Mocha', 'Hot Makes Live Roast']);
+  assert.deepEqual(LID_DESIGNS.map((d) => d.name), ['Jerrari Medium Roast', 'MODULITH Mocha', 'Hot Makes Live Roast', 'QuickLock Quick Brew', 'Layer Line Latte', 'First Layer Dark Roast']);
+  // Joey's second pass, 2026-12-08: the rims and words he asked for, and the ones he asked to keep
+  const by = (id) => ALL.find((d) => d.id === id);
+  assert.equal(by('quickbrew').top[0], 'FRESHLY CLICKED INTO PLACE');
+  assert.equal(by('spaghetti').bottom[0], 'TASTING NOTES: PLA'); assert.ok(by('spaghetti').tangle, 'a tangle of filament under the name');
+  assert.equal(by('hotmakes').bottom[0], '#HOTMAKES', 'the hashtag is back (Joey: \"lets add #hotmakes back\")'); assert.ok(by('hotmakes').text[0][3] >= 38, 'LIVE ROAST large enough to read at Planner size');
+  assert.deepEqual([by('latte').top[0], by('dark').top[0], by('mocha').bottom[0]], ['SMOOTH · 0.2 MM', 'BOLD · STICKS TO THE BED', 'SINGLE SERVE · 1W'], 'kept exactly as drawn');
+  assert.notEqual(by('club').foil.toLowerCase(), by('founder').foil.toLowerCase(), 'gold stays the Founder\'s');
   assert.equal(new Set(ALL.map((d) => d.id)).size, ALL.length, 'every id once');
   for (const d of ALL) {
     assert.ok(d.logo && LID_LOGOS[d.logo[0]], d.id + ': its logo is one of the files');
@@ -59,6 +66,8 @@ test('every lid draws: foil, its logo straight onto the foil (no plate behind it
     const at = calls.indexOf(im[0]), foilEnd = calls.map((x) => x[0]).lastIndexOf('restore', at);
     assert.ok(!calls.slice(foilEnd, at).some((x) => /^(fill|fillRect|roundRect|rect)$/.test(x[0])), d.id + ': no plate behind the logo');
   }
+  // the tangle is drawn (strokes inside its own save/restore), under the name
+  { const c = recorder(); drawLid(c, LID_RARE.find((d) => d.id === 'spaghetti'), logos); assert.ok(c.calls.filter((x) => x[0] === 'stroke').length >= 6 && c.calls.filter((x) => x[0] === 'lineTo').length > 600, 'three strands, each drawn twice'); }
   // a logo that did not load is left out, and the lid still draws
   const c = recorder(); drawLid(c, LID_DESIGNS[0], {});
   assert.ok(!c.calls.some((x) => x[0] === 'drawImage') && c.calls.some((x) => x[0] === 'fillText'));
@@ -72,7 +81,7 @@ test('the throwback is on one cup only, the 7th drawn, and the blends take turns
   const ids = Array.from({ length: 40 }, (_, k) => lidDesignAt(k).id);
   assert.equal(ids.filter((id) => id === 'gen2').length, 1); assert.equal(ids[THROWBACK_AT], 'gen2'); assert.equal(THROWBACK_AT, 6);
   assert.ok(!ids.slice(0, 5).includes('gen2'), 'a 2W insert alone, five cups, has none');
-  assert.deepEqual(ids.slice(0, 9), ['jerrari', 'mocha', 'hotmakes', 'latte', 'dark', 'jerrari', 'gen2', 'mocha', 'hotmakes'], 'a 4W insert\'s nine: the turn carries on past the throwback');
+  assert.deepEqual(ids.slice(0, 9), ['jerrari', 'mocha', 'hotmakes', 'quickbrew', 'latte', 'dark', 'gen2', 'jerrari', 'mocha'], 'nine cups: the turn carries on past the throwback');
   const turns = Array.from({ length: 9 }, (_, k) => lidTurnAt(k));
   assert.ok(turns.every((t) => t >= 0 && t < 360) && new Set(turns).size === 9, 'each cup sits at its own turn');
 });
@@ -88,7 +97,14 @@ test('a rare lid is a build\'s own: the same id always gives the same lid, about
   let seed = null; for (let i = 0; !seed; i++) if (rareFor('demo' + i)?.id === 'founder') seed = 'demo' + i;
   const ids = Array.from({ length: 12 }, (_, k) => lidDesignAt(k, seed).id);
   assert.equal(ids[RARE_AT], 'founder'); assert.equal(ids.filter((id) => id === 'founder').length, 1); assert.equal(ids[THROWBACK_AT], 'gen2');
-  assert.ok(RARE_AT < 5, 'within one 2W insert\'s five cups');
+  assert.ok(RARE_AT < 3, 'every insert shows at least three cups (generate.js cupSpots), so every build with cups has this one');
+  // the rare lids are mutually exclusive: no id is in two stretches, and the turn passes over the rare cup without losing a blend
+  for (let i = 0; i < 20000; i++) { const id = 'x' + i, r = rareFor(id); if (r) assert.equal(LID_RARE.filter((d) => rareFor(id) === d).length, 1); }
+  assert.deepEqual(Array.from({ length: 9 }, (_, k) => lidDesignAt(k, seed).id), ['jerrari', 'mocha', 'founder', 'hotmakes', 'quickbrew', 'latte', 'gen2', 'dark', 'jerrari']);
+  // the Club's nod has a cup of its own, so it sits beside a rare lid; it is there only when the stage says the build wears a Club design
+  assert.notEqual(CLUB_AT, RARE_AT); assert.notEqual(CLUB_AT, THROWBACK_AT);
+  assert.deepEqual(Array.from({ length: 9 }, (_, k) => lidDesignAt(k, seed, { club: true }).id), ['jerrari', 'mocha', 'founder', 'hotmakes', 'club', 'quickbrew', 'gen2', 'latte', 'dark']);
+  assert.ok(!Array.from({ length: 30 }, (_, k) => lidDesignAt(k, seed).id).includes('club'));
   // and a build without one is the plain turn
   let plain = null; for (let i = 0; !plain; i++) if (!rareFor('plain' + i)) plain = 'plain' + i;
   assert.deepEqual(Array.from({ length: 9 }, (_, k) => lidDesignAt(k, plain).id), Array.from({ length: 9 }, (_, k) => lidDesignAt(k).id));
