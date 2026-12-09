@@ -294,7 +294,15 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
          the layout leaves the floor bare: its top a little below the last spool, as wide as fits (4 across, then 3, 2, 1)
          without touching a band, a part, a spool or a section bay. Only when nothing fits there does it go past the end of
          the plan, at its right, where it used to stand always and made every plan longer */
-      let cols = Math.min(hw.length, 4), x0 = 0, z0 = 0;
+      /* A BIG ITEM KEEPS SOME OF ITS SIZE (Joey, 2026-12-09, of the glass board shrunk into a screw's cell: "maybe it still
+         remains somewhat mid sized"): a bought part whose model is over BIG mm long takes a cell two wide and is drawn up to
+         2 x CELL - 40 mm. pack(c) lays the items out c cells across, row by row */
+      const BIG = 180;
+      const srcs = hw.map((h) => (h.node && findModel(stage.scene, h.node)) || null);
+      const spans = srcs.map((src) => { if (!src) return 1; const sz = new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3()); return Math.max(sz.x, sz.y, sz.z) > BIG ? 2 : 1; });
+      const units = spans.reduce((n, v) => n + v, 0);
+      const pack = (c) => { const cells = []; let col = 0, row = 0; spans.forEach((sp0) => { const sp = Math.min(sp0, c); if (col + sp > c) { col = 0; row++; } cells.push({ col, row, span: sp }); col += sp; }); return { cells, rows: row + 1 }; };
+      let cols = Math.min(units, 4), x0 = 0, z0 = 0;
       if (pb) {
         const pts = [], boxes = [], bandObjs = []; let spoolMinX = Infinity, spoolMaxZ = -Infinity;
         for (const o of world.children) {
@@ -316,12 +324,12 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
           && !under(ax0, az0, ax1, az1);
         let found = false;
         if (isFinite(spoolMinX)) for (let c = cols; c >= 1 && !found; c--) {
-          const w0 = c * CELL, d0 = HEADH + Math.ceil(hw.length / c) * CELL, tx = spoolMinX, tz = spoolMaxZ + 70;
+          const w0 = c * CELL, d0 = HEADH + pack(c).rows * CELL, tx = spoolMinX, tz = spoolMaxZ + 70;
           if (free(tx, tz, tx + w0, tz + d0)) { cols = c; x0 = tx; z0 = tz; found = true; }
         }
-        if (!found) { cols = Math.min(hw.length, 4); x0 = Math.max(pb.max.x, pb.min.x + cols * CELL) - cols * CELL; z0 = pb.max.z + 170; }
+        if (!found) { cols = Math.min(units, 4); x0 = Math.max(pb.max.x, pb.min.x + cols * CELL) - cols * CELL; z0 = pb.max.z + 170; }
       }
-      const rowsN = Math.ceil(hw.length / cols), w = cols * CELL, d = HEADH + rowsN * CELL, x1 = x0 + w;
+      const packed = pack(cols), rowsN = packed.rows, w = cols * CELL, d = HEADH + rowsN * CELL, x1 = x0 + w;
       const fm = floorMesh([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d]], material(mine.dark ? '#3a3b42' : '#e2e0ea', { roughness: 0.95 }), 0.4);
       fm.userData.tray = true; owned.push(fm.geometry); world.add(fm);
       const lg = new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d], [x0, z0]].map(([x, z]) => new THREE.Vector3(x, 1, z)));
@@ -329,14 +337,18 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const outline = new THREE.Line(lg, lm); outline.computeLineDistances(); outline.raycast = () => {}; outline.userData.tray = true; owned.push(lg, lm); world.add(outline);
       trayBox = { x0, x1, z0, z1: z0 + d };
       hw.forEach((h, i) => {
-        const cx = x0 + (i % cols) * CELL + CELL / 2, cz = z0 + HEADH + Math.floor(i / cols) * CELL + CELL / 2;
-        const src = h.node && findModel(stage.scene, h.node);
+        const cell = packed.cells[i], cw = cell.span * CELL;
+        const cx = x0 + cell.col * CELL + cw / 2, cz = z0 + HEADH + cell.row * CELL + CELL / 2;
+        const src = srcs[i];
         let o;
         if (src) {
           o = cloneModel(src);
           let b = new THREE.Box3().setFromObject(o);
-          const sz = b.getSize(new THREE.Vector3()), longest = Math.max(sz.x, sz.y, sz.z), want = Math.min(CELL - 34, Math.max(MIN_SHOW, longest));
+          const sz = b.getSize(new THREE.Vector3()), longest = Math.max(sz.x, sz.y, sz.z), want = Math.min(cw - (cell.span > 1 ? 40 : 34), Math.max(MIN_SHOW, longest));
           if (longest > 0 && Math.abs(want - longest) > 0.5) { o.scale.multiplyScalar(want / longest); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o); }
+          // ...and no deeper than its row (a wide pane is deep too: Terra 01a2590a)
+          const deep = b.max.z - b.min.z;
+          if (deep > CELL - 16) { o.scale.multiplyScalar((CELL - 16) / deep); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o); }
           o.position.set(cx - (b.min.x + b.max.x) / 2, -b.min.y, cz - (b.min.z + b.max.z) / 2);
         } else if (!h.thumb || /screw|bolt|\bnut\b/i.test(h.name)) {
           /* no model on the stage and no photo (the screws and nuts): a plain stand-in in steel, told by the row's name -
