@@ -97,7 +97,7 @@ function studio(renderer) {
 
 /* the 3D view in `host`. opts: { stage, spoolUrl, onPick(partIndex, rect), onEmpty() }. draw(input): { flow, nodeOf(part),
    labelOf(fl), D(hex), dark, gramsText } */
-export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null, onSpool = null } = {}) {
+export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null, onSpool = null, onHardware = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -142,6 +142,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     return { W, H, w, h, x: insets.left, y: insets.top, cx: insets.left + w / 2, cy: insets.top + h / 2 };
   };
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
+  let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
   if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; } };   // ?debug=1, as the stage's hook
 
   function clear() {
@@ -149,7 +150,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     for (const g of spoolGroups) disposeSpool(g);
     // the see-through copies go with the scene they dimmed (Terra 01a2530c: kept across rebuilds, a stage material swap grew them)
     for (const d of dimCache.values()) d.dispose(); dimCache.clear();
-    owned = []; parts = []; spoolGroups = [];
+    owned = []; parts = []; spoolGroups = []; tray = []; trayBox = null;
     world.clear();
   }
   function material(hex, opts = {}) {
@@ -213,7 +214,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       m.userData.box = b;
       return { w: b.max.x - b.min.x, d: b.max.z - b.min.z };
     });
-    plan = layoutFloor(flow, sizes);
+    // a filter can leave nothing printed and still something bought (the tray below): then there is no floor plan to lay out
+    plan = flow.parts.length ? layoutFloor(flow, sizes) : { dir: 'floor', scale: 0, minW: 0, parts: [], towers: [], bands: [], hairs: [], nodes: [], bays: [], rows: [], depth: 0 };
     for (const pl of plan.parts) {
       let m = models[pl.part];
       if (m) {
@@ -275,6 +277,62 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         world.add(o);
       }
     }
+    /* THE TRAY OF WHAT IS BOUGHT (Joey, 2026-12-09: "since this is the parts tab, should we also include non printed parts on
+       the screen, maybe in their own section off to the bottom right?"). The list's hardware rows - screws, magnets, a glass
+       board - stand in a tray past the end of the plan, at its right: no band reaches them (nothing is printed), a dashed
+       outline says "bought" as the list's dashed chip did, and each wears its count. A part the stage has a model of is that
+       model (a small one enlarged to MIN_SHOW, a big one shrunk to its cell, neither to scale); one it has not lies there
+       as its catalog photo. The tray is not part of the flow's figures */
+    const hw = mine.hardware || [];
+    if (hw.length) {
+      const CELL = 130, HEADH = 64, cols = Math.min(hw.length, 4), rowsN = Math.ceil(hw.length / cols);
+      const pb = world.children.length ? new THREE.Box3().setFromObject(world) : null;
+      const w = cols * CELL, d = HEADH + rowsN * CELL;
+      const x1 = pb ? Math.max(pb.max.x, pb.min.x + w) : w, x0 = x1 - w, z0 = pb ? pb.max.z + 170 : 0;
+      const fm = floorMesh([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d]], material(mine.dark ? '#3a3b42' : '#e2e0ea', { roughness: 0.95 }), 0.4);
+      fm.userData.tray = true; owned.push(fm.geometry); world.add(fm);
+      const lg = new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d], [x0, z0]].map(([x, z]) => new THREE.Vector3(x, 1, z)));
+      const lm = new THREE.LineDashedMaterial({ color: mine.dark ? 0xa1a1aa : 0x55565c, dashSize: 14, gapSize: 9 });
+      const outline = new THREE.Line(lg, lm); outline.computeLineDistances(); outline.raycast = () => {}; outline.userData.tray = true; owned.push(lg, lm); world.add(outline);
+      trayBox = { x0, x1, z0, z1: z0 + d };
+      hw.forEach((h, i) => {
+        const cx = x0 + (i % cols) * CELL + CELL / 2, cz = z0 + HEADH + Math.floor(i / cols) * CELL + CELL / 2;
+        const src = h.node && findModel(stage.scene, h.node);
+        let o;
+        if (src) {
+          o = cloneModel(src);
+          let b = new THREE.Box3().setFromObject(o);
+          const sz = b.getSize(new THREE.Vector3()), longest = Math.max(sz.x, sz.y, sz.z), want = Math.min(CELL - 34, Math.max(MIN_SHOW, longest));
+          if (longest > 0 && Math.abs(want - longest) > 0.5) { o.scale.multiplyScalar(want / longest); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o); }
+          o.position.set(cx - (b.min.x + b.max.x) / 2, -b.min.y, cz - (b.min.z + b.max.z) / 2);
+        } else if (!h.thumb || /screw|bolt|\bnut\b/i.test(h.name)) {
+          /* no model on the stage and no photo (the screws and nuts): a plain stand-in in steel, told by the row's name -
+             a screw lying on its side, a hex nut, else a small block. A shape to recognise, not the part's own size */
+          const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.85, roughness: 0.35 }); owned.push(steel);
+          const mesh = (g) => { owned.push(g); const m = new THREE.Mesh(g, steel); m.castShadow = true; return m; };
+          o = new THREE.Group();
+          if (/screw|bolt/i.test(h.name)) {
+            const shaft = mesh(new THREE.CylinderGeometry(7.5, 7.5, 50, 20)), head = mesh(new THREE.CylinderGeometry(15, 15, 13, 24));
+            shaft.rotation.z = Math.PI / 2; head.rotation.z = Math.PI / 2; shaft.position.set(6, 15, 0); head.position.set(-25, 15, 0);
+            o.add(shaft, head); o.rotation.y = -0.5;
+          } else if (/\bnut\b/i.test(h.name)) {
+            const nut = mesh(new THREE.CylinderGeometry(24, 24, 17, 6)); nut.position.y = 8.5;
+            const hole = new THREE.Mesh(new THREE.CircleGeometry(11, 24), new THREE.MeshBasicMaterial({ color: mine.dark ? 0x1d1e21 : 0x55565c })); hole.rotation.x = -Math.PI / 2; hole.position.y = 17.3;
+            owned.push(hole.geometry, hole.material); o.add(nut, hole);
+          } else { const blk = mesh(new THREE.BoxGeometry(56, 22, 56)); blk.position.y = 11; o.add(blk); }
+          o.position.set(cx, 0, cz);
+        } else {   // no model on the stage: its catalog photo lying in the tray (a plain tile if the photo will not load)
+          const g = new THREE.PlaneGeometry(92, 92); g.rotateX(-Math.PI / 2);
+          const m = new THREE.MeshBasicMaterial({ color: h.thumb ? 0xffffff : (mine.dark ? 0x55565c : 0xb9bcc2) });
+          if (h.thumb) new THREE.TextureLoader().load(h.thumb, (t) => { if (input !== mine) { t.dispose(); return; } t.colorSpace = THREE.SRGBColorSpace; m.map = t; m.needsUpdate = true; draw(); }, undefined, () => { m.color.set(mine.dark ? 0x55565c : 0xb9bcc2); draw(); });
+          o = new THREE.Mesh(g, m); o.position.set(cx, 1.4, cz); owned.push(g, m);
+        }
+        o.traverse((c) => { c.userData.hwOf = i; });
+        o.userData.tray = true;
+        world.add(o);
+        tray.push({ obj: o, hw: i, box: new THREE.Box3().setFromObject(o), cx, cz });
+      });
+    }
     // a text summary for screen readers: the canvas itself says nothing (design review #5)
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `3D filament flow: ${flow.filaments.length} filament${flow.filaments.length === 1 ? '' : 's'} on ${flow.spools} spool${flow.spools === 1 ? '' : 's'}, ${Math.round(flow.grams)} g, to ${flow.parts.length} parts (${flow.pieces} pieces). Each part's pill opens its details.`);
@@ -327,7 +385,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
      the pills: more on the right (the xN labels) and the left (the spool labels) */
   function frame(all = false) {
     const e = extentOf(view.box), H = clearArea().h, aspect = clearArea().w / H;
-    view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect);
+    // the tray alone (a filter that leaves nothing printed) is never framed closer than 600 mm tall: a magnet is not a reason
+    // to fill the window. A plan with printed parts is fitted as before (Sol 01a25890: the floor loosened small plans too)
+    view.fitH = Math.max(plan && !plan.parts.length ? 600 : 0, (e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect);
     view.span = alongOf(view.box); view.zoom = 1;
     const a = view.span, wide = ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x));   // the plan's width across its run must fit
     const capH = Math.max(MAX_MM_PX * H, wide);
@@ -524,6 +584,20 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       }
       if (!place(el, spots, anchor, !mine)) off();
     }
+    /* the tray's heading and each bought item's count (they open its card, as a part's tag does) */
+    if (trayBox && tray.length) {
+      const hd = pill([`To buy · ${tray.length} item${tray.length === 1 ? '' : 's'}`], 'group tray');
+      hd.title = 'Bought, not printed';
+      const a0 = toScreen(new THREE.Vector3(trayBox.x0 + 26, 0, trayBox.z0 + 30));
+      place(hd, [[a0.x, a0.y, 'left'], [a0.x, a0.y - 22, 'left']]);
+      for (const t of tray) {
+        const h = input.hardware[t.hw]; if (!h) continue;
+        const el = pill([`×${h.qty}`], 'qty hw');
+        el.dataset.hw = String(t.hw); el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${h.name} ×${h.qty}: bought, not printed. Details`);
+        const sp = toScreen(new THREE.Vector3(t.cx + 44, 0, t.cz + 44));
+        place(el, [[sp.x, sp.y, 'left'], [sp.x, sp.y + 22, 'left'], [sp.x - 70, sp.y + 22, 'left']]);
+      }
+    }
     if (was) {
       const sel = was.part != null ? `[data-part="${was.part}"]` : was.spool != null ? `[data-spool="${CSS.escape(was.spool)}"]` : was.group != null ? `[data-group="${was.group}"]` : was.bay != null ? `[data-bay="${was.bay}"]` : null;
       const n = sel && overlay.querySelector(sel);
@@ -618,6 +692,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
        about a third; a spotlight overrides it */
     const doneAll = (pi) => !!(input && input.done && input.done[pi] >= input.flow.parts[pi].qty);
     for (const o of world.children) {
+      if (o.userData.tray) continue;   // the tray of bought parts is outside the flow: no spotlight reaches it, no tick fades it
       if (!r && o.userData.shareOf != null) { o.visible = false; continue; }
       let lit = true;
       if (r) {
@@ -695,6 +770,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
     const hit = ray.intersectObjects(parts.map((p) => p.obj), true)[0];
     const i = hit ? hit.object.userData.partOf : null;
+    // a bought part in the tray names itself too
+    const th = i == null && tray.length ? ray.intersectObjects(tray.map((t) => t.obj), true)[0] : null, hi = th ? th.object.userData.hwOf : null;
+    if (hi != null && input.hardware && input.hardware[hi]) { canvas.style.cursor = 'pointer'; canvas.title = `${input.hardware[hi].name} ×${input.hardware[hi].qty} · bought, not printed`; return; }
     canvas.style.cursor = i != null ? 'pointer' : '';
     const pi = i != null ? parts.find((q) => q.part === i) : null;
     canvas.title = pi && input.nameOf ? `${input.nameOf(input.flow.parts[i])} ×${input.flow.parts[i].qty}${pi.display > 1.01 ? ` (shown ${pi.display.toFixed(1)}× life size; actual ${displayInfo(pi).dims.join(' × ')} mm)` : ''}` : '';
@@ -709,6 +787,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (hit && onPick) {
       const p = parts.find((q) => q.part === hit.object.userData.partOf), b = screenBox(p.box);
       onPick(p.part, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h }, displayInfo(p));
+    } else if (tray.length && onHardware && ray.intersectObjects(tray.map((t) => t.obj), true)[0]) {
+      const t = tray.find((q) => q.hw === ray.intersectObjects(tray.map((x) => x.obj), true)[0].object.userData.hwOf), b = screenBox(t.box);
+      focusOn(null); onHardware(t.hw, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h });
     } else {
       // a click on a section bay frames it (Sol 01a25323: a section is a big target where its parts are small)
       const bayHit = ray.intersectObjects(world.children.filter((o) => o.userData.bay != null), false)[0];
@@ -755,7 +836,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   overlay.addEventListener('keydown', (e) => { const el = e.target.closest && e.target.closest('.pf3-pill.bay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); frameBay(Number(el.dataset.bay)); } });
   /* a keyboard user tabbing to a tag that is off (its part scrolled away or in a far bay) brings that part into view */
   overlay.addEventListener('focusin', (e) => {
-    const el = e.target.closest && e.target.closest('.pf3-pill.qty.off'); if (!el) return;
+    const el = e.target.closest && e.target.closest('.pf3-pill.qty.off'); if (!el || el.dataset.hw != null) return;
     const p = parts.find((q) => q.part === Number(el.dataset.part)); if (!p) return;
     frameBox(p.box.clone().expandByScalar(250), 1.4);   // off for want of room or out of view: either way, close in on it (Sol 01a25338)
   });
@@ -766,6 +847,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   });
   overlay.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('.pf3-pill.qty');
+    if (el && el.dataset.hw != null) {   // a bought item's count: its card
+      const t = tray.find((q) => q.hw === Number(el.dataset.hw)), cr0 = canvas.getBoundingClientRect(), b0 = t ? screenBox(t.box) : null;
+      if (t && onHardware) onHardware(t.hw, { left: cr0.left + b0.x, top: cr0.top + b0.y, right: cr0.left + b0.x + b0.w, bottom: cr0.top + b0.y + b0.h });
+      return;
+    }
     if (!el || !onPick) return;
     // the card goes beside the PART, as for a click on the part itself (beside its tag it covered the part)
     const pp = parts.find((q) => q.part === Number(el.dataset.part)), cr = canvas.getBoundingClientRect(), tb = el.getBoundingClientRect();

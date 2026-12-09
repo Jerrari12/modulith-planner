@@ -2243,6 +2243,9 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-flow .pf-pop button { align-self: flex-start; margin-top: 2px; }
 #ws-parts .prow.pf-flash { box-shadow: 0 0 0 2px var(--orange); transition: box-shadow var(--d-hover); }
 .pf-hit { fill: transparent; }
+/* the tray of what is bought (flow-3d.js THE TRAY, parts-flow.js flowSvg): dashed, as "bought" was in the list */
+.pf-trayb { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-dasharray: 6 4; }
+#ws-flow .pf3-pill.tray { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink-2); font-weight: 700; }
 /* a spool is the Color filter's button (parts-flow.js A SPOOL, SELECTED): its chip in 3D, its pill in Top-down */
 .pf-spoolpill { cursor: pointer; outline: none; }
 .pf-spoolpill:hover rect, .pf-spoolpill:focus-visible rect, .pf-spoolpill.on rect { stroke: var(--orange); stroke-width: 1.4; }

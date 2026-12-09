@@ -7680,3 +7680,15 @@ Joey: "I wonder if we should make the controls button a tool tip, like we did fo
 - **No way back to the tips** once seen or skipped, as on the Build tab.
 - **The pattern is in memory** (`coach-tips-pattern.md`, the Modulith-Planner-2 project's memory) at Joey's ask, so other pages can get tips the same way.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25882-07eb-7652-8f39-9cbf7e7785cc`, route routine: 4 returned, 1 confirmed and fixed (a dashed band in 3D had no explanation left). Discarded as wrong: tips on a normal first visit (that is the point); a step with a Next button called a dead end. Discarded as known: the removal itself.
+
+## 2026-12-09 · What is bought stands in a "To buy" tray at the end of the flow
+
+Joey: "since this is the parts tab, should we also include non printed parts on the screen, maybe in their own section off to the bottom right? or top left?"
+
+- **Where:** past the end of the plan, at its right, which is the bottom-right of the 3D view. Top-left is the spools' corner, where the flow starts; hardware there would read as a source of filament.
+- **What it is:** the list's bought rows (screws, nuts, magnets, a glass board) in a dashed-outlined tray, each with its count. No band reaches them, and they are not in the flow's figures. In Top-down the same tray sits under the drawing, each tile with its name.
+- **How an item is drawn in 3D:** the stage's own model where it has one (a magnet), enlarged or shrunk to fit its cell, not to scale; a steel stand-in for a screw or a nut, which the stage has no model or photo of; else its catalog photo lying flat.
+- **A click** on an item or its count opens a card: its name, its count, "bought, not printed", and Show in list, whose row has the link to buy it.
+- **With a filter:** every bought row with no filter; those of the picked types with a type filter; none while a color is picked. A filter that leaves nothing printed but something bought draws the tray alone and says "Showing N bought items · nothing printed matches".
+- **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a25890-c933-7632-aa2c-45700de46e95`, route substantial: 1 returned, 1 confirmed and fixed (a 600 mm framing floor meant for the tray alone also loosened small printed plans).
+- **Not covered by a test:** the tray alone. No kit I have has a section of only bought rows; it was run once by hand with the filter forced, in both views, with no error.

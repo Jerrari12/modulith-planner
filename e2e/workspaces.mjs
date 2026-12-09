@@ -12041,6 +12041,29 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     const dx = Math.max(0, k.left - t.right, t.left - k.right), dy = Math.max(0, k.top - t.bottom, t.top - k.bottom); return Math.round(Math.hypot(dx, dy)); });
   assert.ok(near <= 320, `the part's card opens beside its part (${near} px from its tag)`);
   await on.page.keyboard.press('Escape');
+  /* THE TRAY OF WHAT IS BOUGHT (Joey, 2026-12-09: "should we also include non printed parts on the screen, maybe in their own
+     section off to the bottom right?"). The list's hardware rows stand in a tray past the end of the plan: one item a row,
+     each with its count, none a printed part of the flow; an item's count opens its card, whose Show in list finds its row.
+     Top-down has the same tray under the drawing */
+  const tray = await on.page.evaluate(() => { const F = window.__GEN2_FLOW3D__;
+    const items = F.world.children.filter((o) => o.userData.hwOf != null), rows = [...document.querySelectorAll('#ws-parts .prow')].filter((r) => r.querySelector('.chip.cart'));
+    const box = (o) => { const b = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] }; o.traverse((m) => { if (m.isMesh) { m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); b.min = [Math.min(b.min[0], bb.min.x), Math.min(b.min[1], bb.min.z)]; b.max = [Math.max(b.max[0], bb.max.x), Math.max(b.max[1], bb.max.z)]; } }); return b; };
+    const partsMaxZ = Math.max(...F.parts.map((q) => q.box.max.z));
+    return { items: items.length, rows: rows.length, tags: [...document.querySelectorAll('#ws-flow .pf3-pill.qty.hw')].map((t) => t.textContent), qtys: rows.map((r) => r.querySelector('.qty').textContent),
+      heading: document.querySelector('#ws-flow .pf3-pill.tray')?.textContent || '', past: items.every((o) => box(o).min[1] > partsMaxZ), parts: F.parts.length }; });
+  assert.ok(tray.rows > 0 && tray.items === tray.rows, `one tray item for each bought row of the list (${tray.items} of ${tray.rows})`);
+  assert.deepEqual(tray.tags.slice().sort(), tray.qtys.slice().sort(), 'each wears its row\'s count');
+  assert.match(tray.heading, new RegExp(`^To buy · ${tray.rows} item`), 'the tray is headed: ' + tray.heading);
+  assert.ok(tray.past && tray.parts === flow.parts, 'the tray stands past the end of the plan and adds no printed part');
+  await on.page.locator('#ws-flow .pf3-pill.qty.hw').first().click();
+  await on.page.waitForSelector('#ws-flow .pf-pop', { timeout: 15_000 }).catch(() => assert.fail('a bought item\'s count opened no card'));
+  assert.match(await on.page.locator('#ws-flow .pf-pop .mono').textContent(), /bought, not printed$/);
+  await on.page.locator('#ws-flow .pf-pop button', { hasText: 'Show in list' }).click();
+  await on.page.waitForSelector('#ws-parts .prow.pf-flash .chip.cart', { timeout: 15_000 }).catch(() => assert.fail('Show in list did not reach the bought row'));
+  await on.page.locator('#ws-flow .flowmode button', { hasText: 'Top-down' }).click(); await settle(on.page, 500);
+  const flat = await on.page.evaluate(() => ({ tiles: document.querySelectorAll('#ws-flow .pf-hw').length, parts: document.querySelectorAll('#ws-flow .pf-tile:not(.pf-hw)').length, heading: document.querySelector('#ws-flow .pf-tray text')?.textContent || '' }));
+  assert.deepEqual([flat.tiles, flat.parts], [tray.rows, flow.parts], 'Top-down: the same tray under the drawing, beside the printed parts\' tiles: ' + JSON.stringify(flat));
+  await on.page.locator('#ws-flow .flowmode button', { hasText: '3D flow' }).click(); await settle(on.page, 500);
   assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
   assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
   assert.deepEqual(clean(on.errors), []);
@@ -12148,6 +12171,14 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await page.locator('#ws-flow .pf-clear').click(); await drawn(before.parts); await settle(page, 500);
   const after = await read();
   assert.deepEqual([after.parts, after.towers, after.rows, after.line, after.on, after.clear], [before.parts, before.towers, before.rows, null, 0, false], 'Clear filters restores the picture and the list');
+  // a type with nothing printed in it but something bought: the picture is the tray, and says so (it was an empty picture)
+  const boughtOnly = await page.evaluate(() => { const secs = new Map(); for (const r of document.querySelectorAll('#ws-parts .prow')) { let h = r.parentElement.previousElementSibling; const sec = h ? h.textContent : ''; const e = secs.get(sec) || { bought: 0, printed: 0 }; if (r.querySelector('.chip.cart')) e.bought++; else if (!r.querySelector('.badge')) e.printed++; secs.set(sec, e); } return [...secs].filter(([, e]) => e.bought && !e.printed).map(([n]) => n)[0] || null; });
+  if (boughtOnly) {
+    await page.locator('#ws-flow .pf-frow[aria-label="Filter by part type"] .pf-fchip', { hasText: new RegExp('^' + boughtOnly, 'i') }).click(); await settle(page, 900);
+    const only = await page.evaluate(() => ({ figs: document.querySelector('#ws-flow .pf-figs').textContent, box: !document.querySelector('#ws-flow .pf-nonebox').hidden, items: window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.hwOf != null).length, parts: window.__GEN2_FLOW3D__.parts.length }));
+    assert.ok(/^Showing \d+ bought item/.test(only.figs) && !only.box && only.items > 0 && only.parts === 0, 'a bought-only filter draws the tray alone: ' + JSON.stringify(only));
+    await page.locator('#ws-flow .pf-clear').click(); await drawn(before.parts); await settle(page, 500);
+  }
   // a color and a type narrow each other: the type chips then count what the color leaves
   await page.locator('#ws-flow .pf-frow[aria-label="Filter by color"] .pf-fchip').first().click(); await drawn(await shownNow()); await settle(page, 500);
   const col = await read();

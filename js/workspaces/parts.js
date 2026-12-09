@@ -941,23 +941,26 @@ export function mountParts(stage, ctx) {
   /* THE FILAMENT FLOW (off with ?partsflow=0, js/workspaces/parts-flow.js): the list's own rows and palette, so its figures are the
      Filament lines'. It is the tab's whole background everywhere but a phone, which has the Flow list in its sheet; the
      finished build is not shown here since 2026-12-08 (Joey), so "This unit · parts" opens only on a phone or with the flow off */
+  function flowNode(p) {
+    const list = stage.manifest?.parts || [], t = partThumb(p.name, p.variant);
+    const hit = t && list.find((m) => m.img === t);
+    if (hit) return hit.node;
+    /* rows with no render of their own, or one the manifest names differently, found by their node's name (the stress test,
+       2026-12-07: these drew as plain boxes): Essential faceplates share one photo, a door latch's set render is not the
+       side clip the stage shows, and K-cup inserts have no render (flowNodeName, above) */
+    const node = flowNodeName(p.name);
+    return node && list.some((x) => x.node === node) ? node : null;
+  }
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
     getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf,
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
-    nodeOf: (p) => {
-      const list = stage.manifest?.parts || [], t = partThumb(p.name, p.variant);
-      const hit = t && list.find((m) => m.img === t);
-      if (hit) return hit.node;
-      /* rows with no render of their own, or one the manifest names differently, found by their node's name (the stress test,
-         2026-12-07: these drew as plain boxes): Essential faceplates share one photo, a door latch's set render is not the
-         side clip the stage shows, and K-cup inserts have no render (flowNodeName, above) */
-      const node = flowNodeName(p.name);
-      return node && list.some((x) => x.node === node) ? node : null;
-    },
+    nodeOf: flowNode,
     onLocate: locateRow,
+    // the bought rows, for the tray of what is bought: each as the list names it, with its photo and, where the stage has one, its model
+    hardwareOf: (rs) => rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })),
     // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)
     spoolActions: (fl) => (canSwap(fl) ? [{ text: 'Change color', title: 'Change this filament everywhere it is used', run: () => changeSpool(fl) }] : []),
     // a spool selected in the picture: its filament list opens on the right at once; unselected, that list closes

@@ -108,7 +108,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 }
 
 /* the drawing, as one SVG string. opts: { flow, geom, labelOf, nameOf, thumbOf, uid } */
-export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light', colorsOn = null }) {   // colorsOn: the filaments the filter has picked
+export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light', colorsOn = null, hardware = [] }) {   // colorsOn: the filaments the filter has picked; hardware: the bought rows, for the tray
   const out = [];
   const D = (hex) => displayHex(hex, mode);
   const defs = [];
@@ -182,14 +182,33 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
     const g = flow.groups[r.group];
     out.push(`<g class="pf-railrow"><rect x="16" y="${y}" width="12" height="12" rx="3" fill="${r.hex ? D(r.hex) : `url(#${uid}-mix-${r.group})`}"/><text class="pf-t2" x="34" y="${y + 10}">${esc(`${groupLabel(g)}: ${r.lines.join(', ')}`)}</text></g>`);
   });
-  const h = geom.height + (geom.rail.length ? geom.rail.length * 22 + 12 : 0);
+  let h = geom.height + (geom.rail.length ? geom.rail.length * 22 + 12 : 0);
+  /* THE TRAY OF WHAT IS BOUGHT (flow-3d.js has its note): under the flow, a dashed box of the list's hardware rows as tiles,
+     each with its count; no band reaches them. A tile opens its card, as a part's does */
+  if (hardware.length) {
+    // a tile and its name beside it (a bought part's photo is often missing: the name is what tells a nut from a screw)
+    const s = TILE, cellW = 250, per = Math.max(1, Math.floor((geom.width - 36) / cellW)), rowsN = Math.ceil(hardware.length / per);
+    const y0 = h + 22, boxH = 34 + rowsN * (s + 22);
+    out.push(`<g class="pf-tray"><rect class="pf-trayb" x="8" y="${f1(y0)}" width="${f1(geom.width - 16)}" height="${boxH}" rx="10"/><text class="pf-t1" x="22" y="${f1(y0 + 21)}">${esc(`To buy · ${hardware.length} item${hardware.length === 1 ? '' : 's'}`)}</text>`);
+    hardware.forEach((hw, i) => {
+      const x = 22 + (i % per) * cellW, y = y0 + 32 + Math.floor(i / per) * (s + 22);
+      const q = `×${hw.qty}`, bw = Math.max(18, measure(q, 'badge') + 8), said = `${hw.name} ×${hw.qty}: bought, not printed`;
+      out.push(`<g class="pf-tile pf-hw" data-hw="${i}" tabindex="0" role="button" aria-label="${esc(said)}"><rect class="pf-hit" x="${f1(x - 4)}" y="${f1(y - 4)}" width="${cellW - 12}" height="${s + 12}"/><rect class="pf-card" x="${f1(x)}" y="${f1(y)}" width="${s}" height="${s}" rx="8"/>`
+        + (hw.thumb ? `<image href="${esc(hw.thumb)}" x="${f1(x + 2)}" y="${f1(y + 2)}" width="${s - 4}" height="${s - 4}" preserveAspectRatio="xMidYMid meet"/>` : '')
+        + `<rect class="pf-badge" x="${f1(x + s - bw + 7)}" y="${f1(y + s - 11)}" width="${f1(bw)}" height="16" rx="8"/><text class="pf-qty" x="${f1(x + s - bw / 2 + 7)}" y="${f1(y + s + 1)}" text-anchor="middle">${q}</text>`
+        + `<text class="pf-t2" x="${f1(x + s + 16)}" y="${f1(y + s / 2 + 4)}">${esc(fit(hw.name, cellW - s - 34, 'sub'))}</text><title>${esc(said)}</title></g>`);
+    });
+    out.push('</g>');
+    h = y0 + boxH + 8;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" class="pf-svg" width="${geom.width}" height="${f1(h)}" viewBox="0 0 ${geom.width} ${f1(h)}" role="img" aria-label="Filament flow: ${esc(flow.filaments.map((x) => labelOf(x)).join(', '))}"><defs>${defs.join('')}</defs>${out.join('')}</svg>`;
 }
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, isPhone = () => false, filter = null, rightLimit = () => null }) {
-  /* spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
+  /* hardwareOf(rows) -> [{ key, name, qty, section, thumb, node }]: the bought rows, for the tray of what is bought.
+     spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
      spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
   /* rightLimit(): the x where something of the tab's own begins on the right (its color picker, open), or null: the clear
      area ends 12 px before it */
@@ -216,7 +235,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onHardware: (i, r) => openHardwareCard(i, r), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
   /* THE FILTER'S PANEL (Joey, 2026-12-08, of the chip rows in the bar: "the filter menu eats up so much of our vertical
      realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen,
      otherwise it shrinks down the size and detail of the diagram"). The bar keeps one line and a small Filter button; the
@@ -262,6 +281,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
         ...cardActions(p).map((a) => el('button.key.sm', { text: a.text, title: a.title || null, onclick: () => { closeCard(); a.run(); } })),
       ]),
     ].filter(Boolean));
+    placeCard(tr, tile);
+  }
+  /* the card beside what was clicked */
+  function placeCard(tr, tile = null) {
     pane.appendChild(card);
     if (tile) { cardTile = tile; tile.classList.add('sel'); }
     const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight, c = clear();
@@ -313,14 +336,29 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     Object.assign(card.style, { left: `${Math.max(c.left + 12, c.right - card.offsetWidth - 12)}px`, top: `${c.top + 12}px` });
     const b = card.querySelector('button'); if (b) b.focus({ preventScroll: true });
   }
+  /* a bought part's card (THE TRAY): what it is, how many, and its row in the list, where its link to buy is */
+  let hardwareNow = [];
+  function openHardwareCard(i, tr, tile = null) {
+    const h = hardwareNow[i]; if (!h) return;
+    if (tile && cardTile === tile) { closeCard(); return; }
+    closeCard();
+    card = el('div.pf-pop', { role: 'dialog', 'aria-label': h.name }, [
+      el('h3', { text: h.name }),
+      el('div.mono', { text: `×${h.qty} · bought, not printed` }),
+      el('div.acts', {}, [onLocate ? el('button.key.sm', { text: 'Show in list', title: 'Its row has the link to buy it', onclick: () => { onLocate(h.key); closeCard(); } }) : null].filter(Boolean)),
+    ]);
+    placeCard(tr, tile);
+  }
   scroll.addEventListener('click', (e) => {
     const sp = e.target.closest && e.target.closest('[data-spool]');
     if (sp) { pickSpool(sp.getAttribute('data-spool')); return; }
+    const hwt = e.target.closest && e.target.closest('[data-hw]');
+    if (hwt) { openHardwareCard(Number(hwt.getAttribute('data-hw')), hwt.getBoundingClientRect(), hwt); return; }
     const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard();
   });
   scroll.addEventListener('keydown', (e) => {
-    const t = e.target.closest && e.target.closest('[data-part], [data-spool]');
-    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (t.hasAttribute('data-spool')) pickSpool(t.getAttribute('data-spool')); else openCard(t); }
+    const t = e.target.closest && e.target.closest('[data-part], [data-spool], [data-hw]');
+    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (t.hasAttribute('data-spool')) pickSpool(t.getAttribute('data-spool')); else if (t.hasAttribute('data-hw')) openHardwareCard(Number(t.getAttribute('data-hw')), t.getBoundingClientRect(), t); else openCard(t); }
   });
   // Escape closes the card wherever focus is (a click on a 3D part or its pill leaves focus outside the pane)
   const onKey = (e) => { if (e.key === 'Escape' && card) { const t = cardTile; closeCard(); if (t) t.focus(); } };
@@ -375,14 +413,20 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const input = getInput();
     const whole = filamentFlow(input.rows, input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {});
     const f = filter ? filter.get() : null, match = matchOf(whole, f);
-    return { input, whole, f, match, flow: match ? subFlow(whole, match) : whole, facets: filter ? filter.facets() : null };
+    /* what is bought (THE TRAY): every hardware row with no filter; with one, the rows of the picked types, and none while a
+       color is picked (nothing bought prints in a filament) */
+    const bought = hardwareOf(input.rows);
+    const hardware = !match ? bought : f.colors.size ? [] : bought.filter((h) => !f.types.size || f.types.has(h.section));
+    return { input, whole, f, match, hardware, flow: match ? subFlow(whole, match) : whole, facets: filter ? filter.facets() : null };
   }
   /* the bar and the filter's panel, from the figures; the panel opening or closing redraws these alone (`chromeOnly`) */
-  function chrome({ whole, flow, f, match, facets }, progress, theme) {
+  function chrome({ whole, flow, f, match, facets, hardware }, progress, theme) {
     const spools = whole.spools;   // the list's own total (filamentUse), never re-added here
     /* nothing printed is in: say so, and where the rows are if the list has some (Hardware is bought, so it is never in the
        picture) rather than "Showing 0 of 14 parts · 0 g" (the design critique) */
-    const none = match && !match.size ? `No printed part matches${facets.shown ? ` · ${facets.shown} row${facets.shown === 1 ? '' : 's'} in the list` : ''}` : null;
+    // (the tray shows bought rows a filter leaves in: then the picture is not empty, and the caption counts them)
+    const boughtOnly = match && !match.size && hardware.length ? `Showing ${hardware.length} bought item${hardware.length === 1 ? '' : 's'} · nothing printed matches` : null;
+    const none = match && !match.size && !hardware.length ? `No printed part matches${facets.shown ? ` · ${facets.shown} row${facets.shown === 1 ? '' : 's'} in the list` : ''}` : null;
     const act = (cls, text, attrs, kids = null) => el('button' + cls, { type: 'button', ...attrs }, kids || [text]);
     dyn.replaceChildren(
       el('div.chip.view.pf-acts', { role: 'group', 'aria-label': 'The picture' }, [
@@ -394,7 +438,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
         mode === 'flow3d' && !none ? act('.pf3-fit', 'Fit all', { title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }) : null,
       ].filter(Boolean)),
       // the figures, a quiet caption on the row; filtered, they are the filter's, with the caveat that goes with it
-      el('span.mono.pf-figs' + (match ? '.on' : ''), { 'aria-live': 'polite', title: match && !none ? 'Band widths are scaled to what is shown; the spool figures are the whole build’s' : null, text: none || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${gramsText(flow.grams)} · widths scaled to this view` : null)
+      el('span.mono.pf-figs' + (match ? '.on' : ''), { 'aria-live': 'polite', title: match && !none ? 'Band widths are scaled to what is shown; the spool figures are the whole build’s' : null, text: none || boughtOnly || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${gramsText(flow.grams)} · widths scaled to this view` : null)
         || `${whole.pieces} required pieces · ${whole.parts.length} parts · ${gramsText(whole.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${whole.pieces} in hand` : ''}` }),
     );
     // the panel's chips are rebuilt with every change: the chip that was pressed keeps the focus
@@ -411,37 +455,38 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   }
   function update(chromeOnly = false) {
     if (!layout()) return;
-    const fig = figures(), { input, whole, flow, match } = fig;
+    const fig = figures(), { input, whole, flow, match, hardware } = fig;
     const theme = document.documentElement.dataset.mode || 'light';
     // Track my build: each part's pieces in hand (capped at what it needs), and the build's total for the header
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
     const progress = input.inHand ? { done: whole.parts.reduce((n, p) => n + Math.min(p.qty, input.inHand(p.key)), 0) } : null;
-    const empty = !!match && !match.size;
+    const empty = !!match && !match.size && !hardware.length;
     chrome(fig, progress, theme);
     if (chromeOnly) { layout(); return; }   // the picture is as it was; the clear area beside the panel or over the notes is not (layout)
     /* THE FILTER CHANGED: another picture, framed afresh (the 3D flow by its own rule, the flat one back at its top). Told by
        the parts that are in, so a redraw for anything else (a tick, a store link) leaves the view where the visitor has it */
-    const fkey = match ? JSON.stringify(flow.parts.map((p) => p.key)) : '', refit = fkey !== lastFilter;
+    const fkey = match ? JSON.stringify([flow.parts.map((p) => p.key), hardware.map((h) => h.key)]) : '', refit = fkey !== lastFilter;
     lastFilter = fkey;
     // the 3D flow lays its floor out at one fixed width (it is framed by its camera, not by the pane); the flat view at the pane's
     const room = clear(), width = mode === 'flow3d' ? 1000 : Math.max(FIT_W - 24, room.right - room.left - 24);   // beside the filter's panel when it is open
     // Top-down's spools named as the 3D flow's chips (design review #6); the full name stays in each spool's tooltip
     const chips = chipNames(flow.filaments), chipOf = (fl) => chips[flow.filaments.indexOf(fl)] || labelOf(fl);
-    const geom = empty ? null : layoutTopDown(flow, { width, measure, label: chipOf });
+    // nothing printed is in but something bought is: the flat drawing is the tray alone
+    const geom = empty ? null : flow.parts.length ? layoutTopDown(flow, { width, measure, label: chipOf }) : { width, height: 0, hairs: [], bands: [], spools: [], pills: [], rows: [], rail: [] };
     // nothing is in: an empty picture that says so, never the whole build behind it (the lists beside it are empty too)
     pane.classList.toggle('pf-none', empty);
     none.hidden = !empty;
     // any redraw closes the card, even one whose drawing is unchanged: the card holds the row's key, which a commit can change
     // without changing the picture (Terra 01a25270)
     closeCard();
-    current = flow;
+    current = flow; hardwareNow = hardware;
     if (empty) { last = ''; layout(); return; }
     if (mode === 'flow3d') {
       layout();   // the row has its chips now: the clear area under it is final before the first frame
-      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null }); });
+      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null, hardware }); });
       return;
     }
-    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme, colorsOn: fig.f ? fig.f.colors : null });
+    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme, colorsOn: fig.f ? fig.f.colors : null, hardware });
     if (svg !== last) { scroll.innerHTML = svg; last = svg; }
     if (refit) { scroll.scrollTop = 0; scroll.scrollLeft = 0; }
     layout();   // the row has its chips now
