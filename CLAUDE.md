@@ -5,8 +5,10 @@ to test it.
 
 ## Working alongside other sessions
 
-Joey often runs several sessions on the planner at the same time. When they all push to `main`, they collide. These rules
-keep each session in its own lane, and leave the order things land in to Joey.
+Joey runs two or three sessions on the planner at the same time, each on a different part of it. When they all pushed to
+`main`, they collided, and fixes went live before he had seen them. These rules keep each session in its own lane and leave
+what goes live, and when, to Joey. The order of a change is: branch, fix, test, preview, Joey's okay, rebase, push, pull
+request, Joey merges.
 
 1. **Never push to `main`.** Not directly, not with `--force`, not for a one-line fix. `main` is the live planner: every push
    to it is tested and deployed (`.github/workflows/pages.yml`).
@@ -15,18 +17,31 @@ keep each session in its own lane, and leave the order things land in to Joey.
 3. **One checkout per session.** When more than one session works on the same computer, give each its own git worktree
    instead of sharing one folder, so one session's edits and branch switches never land in another's files:
    `git worktree add ../planner-<branch> -b <branch> origin/main`.
-4. **Stay in your area.** Keep a session's changes to the part of the planner its task is about (a workspace in
+4. **Fix only what was asked.** Change what the task asks for and nothing else: no bonus refactors, no tidying of nearby
+   code, no fixes to other things you noticed. Write those down in your report or the pull request for Joey to decide on
+   instead.
+5. **Stay in your area.** Keep a session's changes to the part of the planner its task is about (a workspace in
    `js/workspaces/`, the shell in `js/ui/`, the store, the rules, a test). If the work has to reach outside that area, say
-   so in the pull request. If you know another session is changing the same files, tell Joey before you start rather than
-   racing it.
-5. **Rebase onto `main` before you push.** Just before pushing, run `git fetch origin main` and `git rebase origin/main`,
-   resolve any conflicts, and re-run the tests that cover what you changed. Don't merge `main` into your branch.
-6. **Open a pull request; Joey merges.** Push your branch and open a pull request against `main`. Don't merge it, turn on
-   auto-merge, or approve it: Joey picks which pull request goes in, one at a time, and in what order. After one merges,
-   the others rebase onto the new `main` again before they go in.
-7. **Test before you open the pull request.** The GitHub workflow runs on pushes to `main` only, not on pull requests, so a
-   pull request gets no checks on GitHub. Run `npm test`, and `npm run e2e:changed` (or the e2e suite) when you touched
-   anything a browser test covers. Say in the pull request what you ran and what passed.
-8. **Don't wait on another session's checks.** The full checks take about 30 minutes on GitHub. Don't hold your rebase or
-   your pull request until another session's run finishes: rebase onto whatever `main` is now and carry on. If `main` moves
-   again before Joey merges yours, rebase again.
+   so in the pull request. If another session or an open pull request is changing the same files, tell Joey before you
+   start rather than racing it.
+6. **Test it.** The GitHub workflow runs on pushes to `main` only, not on branches or pull requests, so nothing checks your
+   work on GitHub before it merges. Run `npm test`, and `npm run e2e:changed` (or the e2e suite) when you touched anything a
+   browser test covers.
+7. **Show Joey before you push.** Once the fix works and the tests pass, run the planner locally from your checkout
+   (`python -m http.server 8743`, as in README.md) and give Joey the address that opens the fixed part, such as
+   `http://127.0.0.1:8743/?ws=labels`, with what to click to see the change. Then stop and wait for his okay. Don't push or
+   open a pull request until he says it looks right; if he asks for changes, make them and show him again. Preview locally
+   only: no Vercel or other hosted previews. If Joey can't open your local address because the session runs in the cloud,
+   push your branch (never `main`) and give him the commands to try it on his computer
+   (`git fetch origin <branch>`, `git switch <branch>`, then serve it as above), and still wait for his okay before the
+   pull request.
+8. **Rebase onto `main` before you push.** After Joey's okay, run `git fetch origin main` and `git rebase origin/main`,
+   resolve any conflicts, and re-run the tests that cover what you changed. Don't merge `main` into your branch. If the
+   rebase changed how your fix behaves, show Joey again.
+9. **Open a pull request; Joey merges.** Push your branch and open a pull request against `main`. Say in it what you changed,
+   what you ran and what passed, and that Joey previewed it. Don't merge it, turn on auto-merge, or approve it: Joey picks
+   which pull request goes in, one at a time, and in what order. After one merges, the others rebase onto the new `main`
+   again before they go in.
+10. **Don't wait on another session's checks.** The full checks take about 30 minutes on GitHub. Don't hold your rebase or
+    your pull request until another session's run finishes: rebase onto whatever `main` is now and carry on. If `main` moves
+    again before Joey merges yours, rebase again.
