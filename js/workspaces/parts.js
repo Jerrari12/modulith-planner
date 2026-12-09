@@ -650,6 +650,12 @@ export function mountParts(stage, ctx) {
     const { rs, printCount, files, toGo, missing, optMissing } = counts();
     pal = paletteSnapshot(stage);
     hideHint();   // a control under a bubble is about to be rebuilt; a removed button never fires mouseleave
+    /* THE LIST KEEPS ITS PLACE (2026-12-09, seen while showing Joey a row's Change color): every redraw rebuilt the list and
+       left it at its top, so a color picked from a row far down (or a piece ticked off, or a store link) threw the visitor
+       back to the Filament section. The scroll is carried over from the list to the list only: the phone's Flow list is
+       another body, and a switch between them starts at the top (Terra 01a25b82); a list that got shorter clamps it */
+    const prevBody = panel.querySelector(':scope > .body');
+    const keepScroll = prevBody && !prevBody.classList.contains('flowbody') ? prevBody.scrollTop : 0;
     panel.replaceChildren();
     const head = el('div.head');
     head.append(...[
@@ -742,6 +748,7 @@ export function mountParts(stage, ctx) {
     const urls = rs.flatMap((r) => { const l = hwLink(r); if (l) return [l.url]; const regions = printLook(r); return regions ? printRegions(regions).flatMap((p) => p.items.map((it) => it.url)).filter(Boolean) : []; }).concat(use.lines.map((l) => l.url).filter(Boolean));
     body.appendChild(el('p.foot', { text: [disclosureFor(urls), 'Any equivalent hardware works.'].filter(Boolean).join(' ') }));
     panel.appendChild(body);
+    if (keepScroll) body.scrollTop = keepScroll;
     if (flowView && !quiet) flowView.update();   // the same rows and palette, drawn
     if (coach) coach.sync();   // the tips follow the page (a spool clicked ends the third)
   }

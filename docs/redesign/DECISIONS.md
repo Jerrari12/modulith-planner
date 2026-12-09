@@ -7887,3 +7887,11 @@ Joey, of the Filter · Reset view pill: "is it just me or does the font look odd
 - **Law of Proximity / Common Region:** two labels of one weight in one pill, with no shape at rest, read as one phrase. Now: an icon before each label (sliders for Filter, × for Clear filters, a reset arrow for Reset view, expand arrows for Fit all), its own hover fill, and a hairline between neighbours, hidden beside a hovered or pressed one.
 - **Affordance:** the buttons showed they were buttons only on hover; the icon and the hover fill carry it now.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b6f-6182-7652-83bf-a6bb8d58212d`, route routine: no findings.
+
+## 2026-12-09 · Parts: the list keeps its place when it redraws
+
+Seen while showing Joey how a multicolor part's colors are changed from its row ("are you able to show me how the multicolor parts can now have their colors assigned in this parts tab?"): after a pick, the list was back at its top (its scroll went from 1,959 px to 0), so the row just changed was out of sight.
+
+- **Cause:** `renderPanel()` rebuilds the list on every change (a pick, a tick in Track my build, a store link) and never put the scroll back.
+- **Now:** the list's scroll is carried over the rebuild, from the list to the list only; the phone's Flow list is another body, and a switch between them still starts at the top.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b82-918a-7860-90d2-d63cda978434`, route routine: 1 finding, confirmed and fixed (the phone's Flow list scroll carried into the List).

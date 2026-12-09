@@ -12366,8 +12366,12 @@ test('Parts: Change color on a multi-color part offers its regions as tabs - Bod
   assert.equal(await head(), 'Face');
   assert.deepEqual(await tabs(), ['Body', 'Face*', 'Strips']);
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Face', 'the focus stays on the pressed tab');
+  const scrolled = await page.evaluate(() => { const b = document.querySelector('#ws-parts > .body'); const r = [...document.querySelectorAll('#ws-parts .prow')].find((x) => /Chevron Decor Faceplate/.test(x.textContent)); r.scrollIntoView({ block: 'center' }); return b.scrollTop; });
   await page.locator('#ws-picker .brands button.sw').filter({ hasNot: page.locator('.on') }).nth(3).click();
   await settle(page, 600);
+  // THE LIST KEEPS ITS PLACE: the pick redraws the list, which used to land back at its top
+  const after = await page.evaluate(() => document.querySelector('#ws-parts > .body').scrollTop);
+  assert.ok(scrolled > 0 && Math.abs(after - scrolled) <= 2, `the list stays where it was after a pick from a row (${scrolled} -> ${after})`);
   const face = await page.evaluate(() => { const c = window.__GEN2_VIEWER__.palette().colors; return { face: c['Faceplate:FACE'] && c['Faceplate:FACE'].name, body: c.Faceplate && c.Faceplate.name }; });
   assert.notEqual(face.face, 'Test Teal', 'the pick changed the face');
   assert.equal(face.body, 'Test Black', '...and left the body as it was');
