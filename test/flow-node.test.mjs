@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { flowNodeName } from '../js/workspaces/parts.js';
+import { flowNodeName, typeOf } from '../js/workspaces/parts.js';
 
 const gen = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'js', 'generate.js'), 'utf8');
 
@@ -19,4 +19,15 @@ test('the rows found by name give the node names generate.js uses', () => {
   assert.equal(flowNodeName('GEN2 Case 185 - 2W-1H'), null, 'a row its render finds needs no name rule');
   // the generator still names the glass cover's node this way (the rule above follows it)
   assert.ok(gen.includes('`GlassTopCover_${L}-${u.w}W`'), 'generate.js names the node GlassTopCover_<length>-<width>W');
+});
+
+// A CABINET DOOR PRINTS IN THE FACEPLATE'S FILAMENTS (Joey, 2026-12-09, of a Chevron door under the flow's "Not picked" spool:
+// "should be the same as the faceplates"). The row's palette type comes from its name; the door's had no rule.
+test('a cabinet door row is a Faceplate to the palette; its hinge and latch keep their own types', () => {
+  assert.equal(typeOf('GEN2 Chevron Door - 2W-2H'), 'Faceplate');
+  assert.equal(typeOf('GEN2 Essential Door - 1W-2H - Right-Hinged'), 'Faceplate');
+  assert.equal(typeOf('GEN2 Classic Decor Faceplate - 1W-1H'), 'Faceplate');
+  assert.equal(typeOf('GEN2 Door Latch (1H) - Left-Hinged Door'), 'CabinetLatch');
+  assert.equal(typeOf('GEN2 Cabinet Hinge (1H) - Right-Hinged Door'), 'CabinetHinge');
+  assert.ok(gen.includes('export function paletteKeyOf'), 'generate.js still maps the material of a door to the key of the faceplate');
 });

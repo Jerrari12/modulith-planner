@@ -116,6 +116,11 @@ export function typeOf(name) {
   if (/Foot ?rail Lower/i.test(name)) return 'FootrailL';
   if (/Back Cover/.test(name)) return 'BackCover';
   if (/Faceplate/.test(name)) return 'Faceplate';
+  /* a cabinet door is colored as a faceplate: its row's type is 'Faceplate' and its picks are the faceplate's (generate.js
+     paletteKeyOf). The names had no rule here, so a door read as "No filament picked yet" in the list and stood under the
+     "Not picked" spool in the flow (Joey, 2026-12-09: "should be the same as the faceplates"). The hinge and the latch,
+     whose names also say Door, are matched above */
+  if (/^GEN2 (Essential|Chevron) Door - /.test(name)) return 'Faceplate';
   if (/Handle/.test(name)) return 'Handle';
   if (/Drawer/.test(name)) return 'Drawer';
   if (/Case Extender/.test(name)) return 'CaseExtender';

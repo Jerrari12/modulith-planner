@@ -7793,3 +7793,11 @@ Joey, of the chip "Tabletop | 240 mm" and the sheet behind it: "do we feel this 
 - **Supersedes**, for existing builds only, the 2026-10-27 and 2026-12-07 button rules on this sheet.
 - **Not done:** a length dropdown straight from the chip (mount and length limit each other, and the sheet is where the lost units are shown); moving the Name field or the Printer page out of the sheet (the consult's suggestions).
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), the design consult, thread `01a258e1-e5a1-7c22-a58a-0ba1dcd4bbb1`, route routine: 8 returned, 5 taken (open on Length and do not split the chip; tabs once a build exists; the Name field out of focus; one stable button label with the consequence beside it; Apply never disabled without saying why). Discarded: cancel already loses nothing (a draft until Apply); moving Printer out is a larger change; the phone's landing page is Length by choice, without data either way.
+
+## 2026-12-09 · A cabinet door prints in the faceplate's filaments on the Parts tab
+
+Joey, of a Chevron door under the flow's "Not picked" spool: "should be the same as the faceplates".
+
+- **Cause:** the Parts tab finds a row's filaments from its name (`parts.js` `typeOf`), and a door's name ("GEN2 Chevron Door - 2W-2H") had no rule. The door read "No filament picked yet" in the list and stood under "Not picked" in the flow, while the stage colored it as a faceplate.
+- **Fix:** a door row is a `Faceplate` to the palette, as its BOM row and its picks already are (`generate.js` `paletteKeyOf`). Its color square and "Change color" open the Faceplate picker.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25ad4-14db-75c0-98ac-ca5124644cfc`, route routine: no findings. Checked by the unit test and on a cabinet build in the browser.
