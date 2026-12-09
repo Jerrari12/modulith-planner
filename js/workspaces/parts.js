@@ -21,6 +21,7 @@ import { layoutRules } from '../rules/layout.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { partName, noteText } from '../ui/names.js';   // shown names: "Case 185 · 2W-1H", the rows keep their GEN2 keys
 import { assetUrl } from '../config.js';
+import { startCoach, coachSeen } from '../ui/coach.js';   // the first-visit tips (the Build tab's module; stamped in pages.yml)
 import { createPicker } from './color-picker.js';   // the Colors tab's filament picker, opened here by a part's Change color (stamped in pages.yml)
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament, regionWords } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
@@ -702,6 +703,7 @@ export function mountParts(stage, ctx) {
     body.appendChild(el('p.foot', { text: [disclosureFor(urls), 'Any equivalent hardware works.'].filter(Boolean).join(' ') }));
     panel.appendChild(body);
     if (flowView && !quiet) flowView.update();   // the same rows and palette, drawn
+    if (coach) coach.sync();   // the tips follow the page (a spool clicked ends the third)
   }
   /* a row's badges, both layouts. A Club part is also sold on its own page (data.js doorStyles: "in the Club and for sale
      on their own", Joey 2026-11-20), so it carries FOR SALE beside CLUB (Joey, 2026-11-23, on the Chevron doors: "its club
@@ -992,10 +994,31 @@ export function mountParts(stage, ctx) {
       picker.closePicker();
     }, { signal });
   }
+  /* THE FLOW'S FIRST-VISIT TIPS (Joey, 2026-12-09; js/ui/coach.js, as the Build tab's first unit): what the picture is, how
+     to move in it, what a spool does, where the filter is. One at a time beside what it is about, each with Skip tips; the
+     third goes when the visitor clicks a spool. Once per browser ('gen2-coach-flow'); never in a harness (?debug=) unless
+     the address says ?firstrun=on. They replaced a block of notes under the picture and its "?" button */
+  let coach = null;
+  const FLOW_TIPS = 'gen2-coach-flow';
+  function startFlowTips() {
+    if (coach || phone || !flowView || coachSeen(FLOW_TIPS)) return;
+    const q = (sel) => root.querySelector(sel);
+    coach = startCoach([
+      { title: 'Your build, by filament', text: 'Each spool is a filament in this build. Its band is as wide as the grams it carries, and ends at the parts it prints.', button: 'Next',
+        target: () => q('#ws-flow .pf3-pill.chip') || q('#ws-flow .pf-spoolpill') },
+      { title: 'Move around it', text: 'Drag to move and scroll to zoom. Click a part for its name and weight, and to change its color.', button: 'Next',
+        target: () => q('#ws-flow .pf3-pill.qty:not(.off)') || q('#ws-flow .pf-tile') },
+      { title: 'Click a spool', text: 'A spool shows only the parts it prints, and opens its colors so you can swap that filament everywhere.', button: 'Next',
+        target: () => q('#ws-flow .pf3-pill.chip') || q('#ws-flow .pf-spoolpill'), done: () => st.filter.colors.size > 0 },
+      { closing: true, title: 'Filter and Top-down', text: 'Filter narrows the picture by color or part type; Top-down draws the same flow flat. A dashed band is too light to draw to scale: its grams are beside the part.', button: 'Got it', side: 'below',
+        target: () => q('#ws-flow .pf-acts') },
+    ], { root, phone: false, key: FLOW_TIPS, label: 'How to read the filament flow', onEnd: (how) => { coach = null; try { stage.track?.('firstrun:flowtips-' + how); } catch { /* counting only */ } } });
+    coach.sync();
+  }
   // the flow's modules arrive after the first draw: the 3D pane mounts then (desktop), the Flow list redraws (phone)
   if (flowReady) flowReady.then(() => {
     if (signal.aborted) return;
-    if (!phone) { flowView = mountFlow(); flowView.update(); safe(); }
+    if (!phone) { flowView = mountFlow(); flowView.update(); safe(); startFlowTips(); }
     else if (st.view === 'flow') renderPanel();
   }).catch((e) => {   // a phone on Flow says so rather than waiting for ever (Terra 01a25715)
     console.warn('[parts] the filament flow did not load', e); flowFailed = true;
@@ -1009,7 +1032,7 @@ export function mountParts(stage, ctx) {
 
   return {
     onSelect(sel) { st.sel = sel; renderInspector(); if (phone) { if (sel) phone.open(insp); else phone.collapse(insp); phone.refresh(); safe(); } },
-    unmount() { ac.abort(); if (unsub) unsub(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); if (flowView) flowView.destroy(); root.remove(); },
+    unmount() { ac.abort(); if (coach) { coach.stop(); coach = null; } if (unsub) unsub(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); if (flowView) flowView.destroy(); root.remove(); },
   };
 }
 

@@ -7669,3 +7669,14 @@ Joey, of the list's head: it "feels like a cluster of buttons, some not very rel
 - **A row's color square is a button:** it is the filament the part prints in, and a click opens Change color for that part type. With colors off it is an empty dashed square that still opens the picker. The identification-color ring is gone from the list (the unit inspector keeps its older mark). Bought hardware wears a cart icon (`shopping-cart-simple`, added to the sprite).
 - **The paper is a checklist:** titled "Parts checklist", a box to tick for each piece of a row (up to 12, then one box and the count), the part's picture at 34 px, and no store links. This reverses 2026-10-27's "no renders on paper" (they were full size then). The expanded tracking table prints as itself, and its menu item says "Print this table".
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25873-44b9-72c3-887d-ea52b519847c`, route routine: 2 returned, 1 confirmed and fixed (the print item promised pictures and boxes that the tracking table does not print). The other listed the approved removals.
+
+## 2026-12-09 · The flow has first-visit tips; the notes under the picture and the "?" are gone
+
+Joey: "I wonder if we should make the controls button a tool tip, like we did for first time visitors on the build tab? that would eliminate this text box along the bottom and the dedicated ? button."
+
+- **The tips** are the Build tab's module (`js/ui/coach.js`), with a key of their own so one set does not hide the other (`gen2-coach-flow`): what the picture is, how to move in it, what a spool does (it goes when a spool is clicked), then a closing tip on Filter and Top-down. Desktop only, once per browser, never in a harness without `?firstrun=on`.
+- **Removed:** the block of notes under the picture, its ×, and the row's "?". The picture now runs down to the dock.
+- **Where the caveats went:** a filtered picture's is in the row's caption; a multi-filament part's is in its card; optional parts and "pick colors" are in the list's Filament block; a dashed band is explained by the closing tip, by Top-down's tooltip, and on the part's tag in 3D.
+- **No way back to the tips** once seen or skipped, as on the Build tab.
+- **The pattern is in memory** (`coach-tips-pattern.md`, the Modulith-Planner-2 project's memory) at Joey's ask, so other pages can get tips the same way.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25882-07eb-7652-8f39-9cbf7e7785cc`, route routine: 4 returned, 1 confirmed and fixed (a dashed band in 3D had no explanation left). Discarded as wrong: tips on a normal first visit (that is the point); a step with a Next button called a dead end. Discarded as known: the removal itself.

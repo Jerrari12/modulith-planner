@@ -12094,23 +12094,15 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   const shut = await page.evaluate(() => ({ chips: document.querySelectorAll('#ws-flow .pf-fchip').length, bar: document.querySelector('#ws-flow .pf-head').getBoundingClientRect().height }));
   assert.ok(shut.chips === 0 && shut.bar <= 60, 'closed, no chip shows and the bar is one line: ' + JSON.stringify(shut));
   /* ONE ROW (Joey, 2026-12-08: the titled bar under the view switch "seems to eat up a lot of realestate"): the switch, the
-     picture's buttons and the figures share the row where the switch sat, level with the list's top; and the notes under the
-     picture go with their ×, stay gone through a reload's worth of state (this browser's storage), and come back with "?" */
+     picture's buttons and the figures share the row where the switch sat, level with the list's top. Nothing stands under the
+     picture: the notes and their "?" went for the first-visit tips (2026-12-09, the tips' own case below) */
   const row = await page.evaluate(() => { const h = document.querySelector('#ws-flow .pf-head').getBoundingClientRect(), l = document.querySelector('#ws-parts').getBoundingClientRect(), sw = document.querySelector('#ws-flow .pf-head .flowmode').getBoundingClientRect(), f = document.querySelector('#ws-flow .pf-filterbtn').getBoundingClientRect();
     const tags = [...document.querySelectorAll('#ws-flow .pf3-pill:not(.off)')].map((t) => t.getBoundingClientRect().top);
-    return { top: Math.round(h.top - l.top), sameRow: Math.abs(sw.top - f.top) <= 6, glass: document.querySelector('#ws-flow .pf-head').classList.contains('glass'), figs: document.querySelector('#ws-flow .pf-figs').textContent, tagsBelow: tags.every((y) => y >= h.bottom), note: !document.querySelector('#ws-flow .pf-note').hidden }; });
+    return { top: Math.round(h.top - l.top), sameRow: Math.abs(sw.top - f.top) <= 6, glass: document.querySelector('#ws-flow .pf-head').classList.contains('glass'), figs: document.querySelector('#ws-flow .pf-figs').textContent, tagsBelow: tags.every((y) => y >= h.bottom),
+      notes: document.querySelectorAll('#ws-flow .pf-note, #ws-flow .pf-help').length, tips: document.querySelectorAll('#ws-coach').length }; });
   assert.ok(Math.abs(row.top) <= 4 && row.sameRow && !row.glass && row.tagsBelow, 'one row, level with the list, the labels under it: ' + JSON.stringify(row));
   assert.match(row.figs, /\d+ parts · [\d,]+ g/, 'the figures are on the row: ' + row.figs);
-  assert.equal(row.note, true, 'the control: the notes show');
-  const roomOf = () => page.evaluate(() => { const n = document.querySelector('#ws-flow .pf-note'), d = document.getElementById('ws-dock').getBoundingClientRect(); const F = window.__GEN2_FLOW3D__; return { note: !n.hidden, stored: localStorage.getItem('gen2-flow-note'), mmPerPx: F.view.frameH / F.view.zoom, help: document.querySelector('#ws-flow .pf-help').getAttribute('aria-pressed') }; });
-  const withNote = await roomOf();
-  await page.locator('#ws-flow .pf-note .x').click(); await settle(page, 400);
-  const noNote = await roomOf();
-  assert.deepEqual([noNote.note, noNote.stored, noNote.help], [false, 'off', 'false'], 'the × puts the notes away and this browser remembers');
-  assert.ok(noNote.mmPerPx <= withNote.mmPerPx + 1e-6, 'the picture is drawn no smaller for it');
-  await page.locator('#ws-flow .pf-help').click(); await settle(page, 400);
-  const back = await roomOf();
-  assert.deepEqual([back.note, back.stored, back.help], [true, null, 'true'], '"?" brings them back');
+  assert.deepEqual([row.notes, row.tips], [0, 0], 'no notes under the picture, and no tips in a harness');
   await page.locator('#ws-flow .pf-filterbtn').click();
   await page.waitForSelector('#ws-flow .pf-side .pf-frow .pf-fchip', { timeout: 15_000 });
   await settle(page, 600);
@@ -12123,7 +12115,7 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
     const head = document.querySelector('#ws-flow .pf-head .mono').textContent, m = /^Showing (\d+) of (\d+) parts/.exec(head);
     return { parts: F.parts.length, towers: F.plan.towers.length, dimmed: F.parts.filter((q) => dim(q.obj)).length, rows: document.querySelectorAll('#ws-parts .prow').length, head, n: m ? +m[1] : null, of: m ? +m[2] : null,
       line: document.querySelector('#ws-parts .pfilt')?.textContent || null, on: document.querySelectorAll('#ws-flow .pf-fchip.on').length,
-      mmPerPx: F.view.frameH / F.view.zoom, clear: !!document.querySelector('#ws-flow .pf-clear'), note: document.querySelector('#ws-flow .pf-note').textContent };
+      mmPerPx: F.view.frameH / F.view.zoom, clear: !!document.querySelector('#ws-flow .pf-clear'), note: document.querySelector('#ws-flow .pf-figs').textContent };
   });
   // the scene is rebuilt after a chip: wait until it holds the number of parts the bar says
   const drawn = (n) => page.waitForFunction((k) => window.__GEN2_FLOW3D__.parts.length === k, n, { timeout: 30_000 }).catch(() => assert.fail(`the 3D flow did not come to ${n} parts`));
@@ -12139,7 +12131,7 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   assert.deepEqual([one.parts, one.dimmed], [one.n, 0], 'the picture holds the parts that are in and no other, none of them faded');
   assert.ok(one.towers <= before.towers && one.towers >= 1, `only the spools that print them stand (${one.towers} of ${before.towers})`);
   assert.ok(one.mmPerPx <= before.mmPerPx + 1e-6, `framed afresh, no smaller than before (${one.mmPerPx.toFixed(2)} mm a px, was ${before.mmPerPx.toFixed(2)})`);
-  assert.match(one.note, /scaled to what is shown/, 'the note says the widths are this picture\'s own');
+  assert.match(one.note, /widths scaled to this view/, 'the row\'s caption says the widths are this picture\'s own');
   assert.ok(one.rows > 0 && one.rows < before.rows, `the list shows only the rows that are in (${one.rows} of ${before.rows})`);
   assert.ok(new RegExp(`^Showing ${one.rows} of ${before.rows}`).test(one.line) && one.line.includes(name), 'the list says what it shows and by which filter: ' + one.line);
   assert.equal(await type(0).getAttribute('aria-pressed'), 'true');
@@ -12205,6 +12197,42 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await ph.page.waitForFunction((n) => document.querySelectorAll('#ws-parts .pfl-row').length === n, all, { timeout: 15_000 }).catch(() => assert.fail('a second tap did not bring the rows back'));
   assert.deepEqual(clean(ph.errors), []);
   await ph.ctx.close();
+});
+
+/* THE FLOW'S FIRST-VISIT TIPS (Joey, 2026-12-09: "make the controls ... a tool tip, like we did for first time visitors on
+   the build tab ... that would eliminate this text box along the bottom and the dedicated ? button"). The Build tab's module
+   (js/ui/coach.js) with its own key: four tips, one at a time beside what each is about; the third goes when the visitor
+   clicks a spool; shown once per browser, and apart from the Build tab's own tips. A harness sees them only with ?firstrun=on. */
+test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Next walks them, a spool click ends the third, once per browser and apart from Build\'s', async () => {
+  const { ctx, page, errors } = await open('parts', { query: '&firstrun=on' });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 }).catch(() => assert.fail('the 3D flow drew no parts'));
+  await page.waitForSelector('#ws-coach', { timeout: 15_000 }).catch(() => assert.fail('no tips on a first visit to the flow'));
+  const tip = () => page.evaluate(() => { const b = document.querySelector('#ws-coach'); if (!b) return null; const r = document.getElementById('ws-coach-ring');
+    return { n: b.querySelector('.n')?.textContent || '', title: b.querySelector('.t').textContent, ring: !r.hidden, skip: !!b.querySelector('.lnk'), button: b.querySelector('.key')?.textContent || '' }; });
+  // the ring is over a spool's chip, and it blocks nothing: the page under it still takes its clicks
+  await page.waitForFunction(() => !document.getElementById('ws-coach-ring').hidden, null, { timeout: 15_000 }).catch(() => assert.fail('the first tip rings nothing'));
+  assert.deepEqual(await tip(), { n: '1 of 3', title: 'Your build, by filament', ring: true, skip: true, button: 'Next' });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('ws-coach-ring')).pointerEvents), 'none');
+  await page.locator('#ws-coach .key').click();
+  assert.deepEqual([(await tip()).n, (await tip()).title], ['2 of 3', 'Move around it']);
+  await page.locator('#ws-coach .key').click();
+  assert.deepEqual([(await tip()).n, (await tip()).title], ['3 of 3', 'Click a spool']);
+  // doing the thing ends the tip: a spool clicked
+  await page.evaluate(() => document.querySelector('#ws-flow .pf3-pill.chip').click());
+  await page.waitForFunction(() => document.querySelector('#ws-coach .t')?.textContent === 'Filter and Top-down', null, { timeout: 15_000 }).catch(() => assert.fail('clicking a spool did not end the third tip'));
+  const last = await tip();
+  assert.deepEqual([last.n, last.skip, last.button], ['', false, 'Got it'], 'the closing tip is not counted and has no Skip');
+  await page.locator('#ws-coach .key').click();
+  await page.waitForFunction(() => !document.getElementById('ws-coach'), null, { timeout: 10_000 });
+  assert.deepEqual(await page.evaluate(() => [localStorage.getItem('gen2-coach-flow'), localStorage.getItem('gen2-coach')]), ['1', null], 'remembered under its own key, the Build tab\'s untouched');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).includes('firstrun:flowtips-done'));
+  // once per browser
+  await page.reload({ waitUntil: 'load' }); await waitBoot(page);
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 });
+  await settle(page, 800);
+  assert.equal(await page.locator('#ws-coach').count(), 0, 'the tips do not come back');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
 });
 
 /* CHANGE COLOR STAYS ON THE PARTS TAB (Joey, 2026-12-08: the Colors picker on the right side of the Parts tab; he chose

@@ -498,6 +498,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // a part in a row has one line, "×1 · 67 g", to fit the gap in front of it
       const el = pill(p.row != null ? [sub ? `${q} · ${sub}` : q] : [q, ...(sub ? [sub] : [])], (all ? 'done ' : '') + 'qty' + (p.display > 1.01 ? ' enlarged' : '') + (fp.qty === 1 && !sub ? ' one' : ''));   // a lone ×1 steps back (design review: 13 of 18 pills said ×1)
       el.dataset.part = String(p.part);
+      // a dashed band says why here: the notes that said it under the picture are gone (Terra 01a25882)
+      if (floored && !fp.unpriced) el.title = 'Its band is dashed: too little filament to draw to scale';
       // a keyboard way in to every part (design review #5): Enter or Space opens its card
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
       const anchor = toScreen(new THREE.Vector3(p.box.max.x, 0, p.cz));

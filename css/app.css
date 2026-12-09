@@ -436,7 +436,7 @@ html[data-ws="assemble"] #ws-tools { left: 320px; right: 20px; }
 #ws-parts button.chip.sq { cursor: pointer; }
 #ws-parts button.chip.sq:hover, #ws-parts button.chip.sq:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 #ws-parts .chip.sq.none { background: transparent; border-style: dashed; border-color: var(--ink-3); }
-#ws-parts .chip.sq.multi { display: inline-flex; gap: 0; width: 20px; overflow: hidden; background: transparent; }
+#ws-parts .chip.sq.multi { display: inline-flex; gap: 0; width: 20px; overflow: hidden; background: transparent; border: 1px solid rgba(128,128,128,.45); }
 #ws-parts .chip.sq.multi i { flex: 1; width: auto; height: 100%; border: none; border-radius: 0; }
 #ws-parts .chip.cart { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; background: none; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--ink-3); }
 /* with the visitor's colours on, the chip is the filament the part prints in (several side by side when its zones or its
@@ -2159,16 +2159,11 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 #ws-flow .pf-head .view button:hover { color: var(--ink); }
 #ws-flow .pf-head .view button.on { background: var(--toggle-on); color: var(--ink); font-weight: 600; }
 #ws-flow .pf-head .view button[hidden] { display: none; }
-#ws-flow .pf-head .pf-help { width: 36px; padding: 0; justify-content: center; font-weight: 700; }
 #ws-flow .pf-head .pf-clear { color: var(--ink); }
 #ws-flow .pf-figs { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); padding-left: 4px; }
 #ws-flow .pf-figs.on { color: var(--ink); }
 #ws-flow .pf-scroll { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; }
 #ws-flow .pf-scroll .pf-svg { margin: 4px 12px; }
-#ws-flow .pf-note { position: absolute; box-sizing: border-box; margin: 0; padding: 6px 6px 6px 12px; border-radius: 10px; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--ink-2); background: color-mix(in srgb, var(--pf-ground) 94%, transparent); z-index: 2; }
-#ws-flow .pf-note .t { flex: 1; min-width: 0; }
-#ws-flow .pf-note .x { flex: none; width: 24px; height: 24px; margin-top: -2px; border: none; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: 16px; line-height: 1; cursor: pointer; }
-#ws-flow .pf-note .x:hover { background: var(--well); color: var(--ink); }
 /* the filter: two chip rows under the bar's title (parts-flow.js filterRows), the same chips in the phone's Filter sheet */
 .pf-frow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pf-flabel { flex: none; width: 74px; white-space: nowrap; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
@@ -2198,7 +2193,7 @@ html.ws-phone #ws-picker .cform .cbody { flex: none; overflow: visible; }
 /* a filter nothing printed meets: the picture is empty and says so (parts-flow.js) */
 #ws-flow.pf-none .pf3, #ws-flow.pf-none .pf-scroll { visibility: hidden; }
 #ws-flow .pf-nonebox { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--ink-2); z-index: 1; }
-#ws-flow .pf-nonebox[hidden], #ws-flow .pf-note[hidden] { display: none; }
+#ws-flow .pf-nonebox[hidden] { display: none; }
 #ws-parts .pfilt { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; padding: 6px 10px; border-radius: 10px; background: var(--well); font-size: 12px; font-weight: 600; }
 #ws-parts .pfilt .n { flex: none; }
 #ws-parts .pfilt .key { flex: none; margin-left: auto; }

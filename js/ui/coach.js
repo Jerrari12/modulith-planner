@@ -16,26 +16,30 @@ export function firstRunOff(search = (typeof location !== 'undefined' ? location
   const q = new URLSearchParams(search); const v = q.get('firstrun');
   return v === 'off' || (!!q.get('debug') && v !== 'on');
 }
-export const coachSeen = () => { if (firstRunOff()) return true; try { return !!localStorage.getItem(KEY); } catch { return true; } };   // no storage: never (it would show on every visit)
-const markSeen = () => { try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } };
+/* `key`: each set of tips is remembered on its own (the Build tab's first unit: KEY; the Parts tab's flow: 'gen2-coach-flow'),
+   so having seen one does not hide another */
+export const coachSeen = (key = KEY) => { if (firstRunOff()) return true; try { return !!localStorage.getItem(key); } catch { return true; } };   // no storage: never (it would show on every visit)
+const markSeen = (key = KEY) => { try { localStorage.setItem(key, '1'); } catch { /* private mode */ } };
 
 const PAD = 6;   // the ring stands this far off its target
 const POINT = 30;   // a point target's ring radius (the "+" marker on the stage)
 
 /* steps: [{ title, text, target(): Element | { x, y } | null, done(): boolean, side?: 'right' | 'below', button?: string,
             closing?: true (not counted in "n of m"), enter?(): void }]
-   opts: { root (the workspace root the bubble joins), phone: boolean, onEnd(how: 'done' | 'skipped') }
+   opts: { root (the workspace root the bubble joins), phone: boolean, onEnd(how: 'done' | 'skipped'), key (where "seen" is
+           kept; the Build tab's by default), label (the bubble's accessible name) }
+   A step with no `done` waits for its button (give it one: "Next").
    returns { sync(), stop(), get step() } */
-export function startCoach(steps, { root, phone = false, onEnd = null } = {}) {
+export function startCoach(steps, { root, phone = false, onEnd = null, key = KEY, label = 'Getting started' } = {}) {
   let i = -1, over = false, timer = 0;
   const counted = steps.filter((s) => !s.closing).length;
   const ring = el('div', { id: 'ws-coach-ring', 'aria-hidden': 'true', hidden: true });
-  const bubble = el('div.glass', { id: 'ws-coach', role: 'region', 'aria-label': 'Getting started', 'aria-live': 'polite' });
+  const bubble = el('div.glass', { id: 'ws-coach', role: 'region', 'aria-label': label, 'aria-live': 'polite' });
   root.append(ring, bubble);
 
   function end(how) {
     if (over) return;
-    over = true; clearInterval(timer); markSeen();
+    over = true; clearInterval(timer); markSeen(key);
     ring.remove(); bubble.remove();
     removeEventListener('resize', place);
     if (onEnd) onEnd(how);
