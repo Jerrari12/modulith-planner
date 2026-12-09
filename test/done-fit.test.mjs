@@ -1066,7 +1066,7 @@ test('the HotMakes mug is rare, takes one mug and nothing else of the plan, and 
 test('the HotMakes mug: its look is the colors of the logo, every saying fits a mug and ends in the tag, and the debug switch stands one', () => {
   const h = MUGS.hotmakes;
   assert.deepEqual([h.body, h.ink, h.accent, h.tag], ['#0094d9', '#ffffff', '#f8ef1a', '#hotmakes']);
-  assert.equal(h.logo.src, 'img/hotmakes-logo.svg');
+  assert.equal(h.logo.src, 'img/hotmakes-mug-logo.svg');
   assert.ok(h.sayings.length >= 8);
   for (const sy of h.sayings) {
     assert.ok(sy.lines.every((l) => l.length <= 20 && l === l.toUpperCase()), `a line over 20 characters or not in capitals: ${sy.lines.join(' / ')}`);

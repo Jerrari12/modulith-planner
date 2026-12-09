@@ -974,8 +974,8 @@ export const MUGS = {
   /* THE RARE ONE (Joey, 2026-12-08: "can we add a rare coffee cup that is Hotmakes branded, maybe some random but themed
      hotmakes saying on the back, and always #hotmakes"; "the saying would be related to something hotmakes"). HotMakes is
      the bi-weekly live show about the maker community that Joey co-hosts. The mug: its glaze the logo's own blue
-     (#0094D9), the logo in its white, red and yellow on the front (img/hotmakes-logo.svg: Joey's file, without its blue
-     square), a saying on the back in white with the punchline in the flame's yellow, and `tag` under every one of them.
+     (#0094D9), the logo in its white, red and yellow on the front (img/hotmakes-mug-logo.svg: Joey's file, without its blue
+     square, cropped to the artwork; img/hotmakes-logo.svg is the K-cup lid's, the whole square artboard), a saying on the back in white with the punchline in the flame's yellow, and `tag` under every one of them.
      It is not in MUG_LOOKS: no build draws it by the ordinary pick; mugPlan's `rare` source gives it to one mug of about
      one build in twenty that has a mug to give (HOTMAKES_SHARE).
      THE SAYINGS ARE THE SHOW'S OWN WORDS, from two sources read 2026-12-08:
@@ -989,7 +989,7 @@ export const MUGS = {
        friends, and raccoons post their favorite makes", "three friends who absolutely should not be trusted with power
        tools", "it's occasionally educational", "the glorious chaos of the maker world", the producer's card ("pushing
        buttons is his specialty") and "The Oreos, water, and frozen chicken are in Craft Services." */
-  hotmakes: { voice: 'hotmakes', body: '#0094d9', ink: '#ffffff', accent: '#f8ef1a', tag: '#hotmakes', logo: { src: 'img/hotmakes-logo.svg', aspect: 928 / 582, hMm: 46 }, sayings: [
+  hotmakes: { voice: 'hotmakes', body: '#0094d9', ink: '#ffffff', accent: '#f8ef1a', tag: '#hotmakes', logo: { src: 'img/hotmakes-mug-logo.svg', aspect: 928 / 582, hMm: 46 }, sayings: [
     { lines: ['BUT HOW DOES', 'IT ATTACH?'], type: 'wide', accent: [1] },
     { lines: ['IT ATTACHES USING', 'WITCHCRAFT.'], accent: [1] },
     { lines: ['SURPRISINGLY', 'CRISP.'], type: 'wide', accent: [1] },
@@ -1004,6 +1004,16 @@ export const MUGS = {
     { lines: ['GLORIOUS', 'CHAOS.'], type: 'wide', accent: [1] },
     { lines: ['SUBMITTED BY', 'A RACCOON.'], accent: [1] },
     { lines: ['PUSHING BUTTONS', 'IS MY SPECIALTY.'], type: 'mono', accent: [0] },
+    // from a read of all eight captioned episodes (2026-12-08): banana for scale (5 of 8), the Oreo fund, the giveaway's
+    // chicken, the show that pays nobody and wanders off its subject
+    { lines: ['NO BANANA', 'FOR SCALE.'], type: 'wide', accent: [1] },
+    { lines: ['PROUD DONOR TO', 'THE OREO FUND.'], accent: [1] },
+    { lines: ['CHICKEN DINNER', 'WINNER.'], type: 'wide', accent: [1] },
+    { lines: ['WAIT, WE DON’T', 'GET PAID?'], accent: [1] },
+    { lines: ['THERE WAS 3D', 'PRINTING IN THERE', 'SOMEWHERE.'], accent: [2] },
+    { lines: ['HANG ON.', 'HANG ON.'], type: 'wide', accent: [1] },
+    { lines: ['SEE YOU IN', 'TWO WEEKS.'], type: 'wide', accent: [1] },
+    { lines: ['I FAILED', 'SUCCESSFULLY.'], accent: [1] },
   ] },
 };
 export const MUG_LOOKS = ['jerrari', 'modulith', 'paper'];
