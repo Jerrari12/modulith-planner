@@ -13096,7 +13096,7 @@ test('the room: the HotMakes cookie lies on the desk beside its mug, clear of it
 /* Joey's 4K screen (2026-12-09): "this preview image of the preset looks pretty low quality or pixelated". A look's details
    drew their picture at 544 x 408 with no anti-aliasing and showed it about 470 CSS px wide, so a 2x screen stretched it
    1.7 times. It is drawn at its shown width times the pixel ratio now (544 the floor, 1280 the ceiling), with 4x MSAA. */
-test('Colors: a look\u2019s details draw their picture at its shown size on a 2x screen, with 4x anti-aliasing', async () => {
+test('Colors: a look’s details draw their picture at its shown size on a 2x screen, with 4x anti-aliasing', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }); contexts.add(context);
   await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-sheet-nudged', '1'); localStorage.setItem('gen2-showcase-hinted', '1'); } catch {} });
   const { ctx, page, errors } = await open('colors', { context });

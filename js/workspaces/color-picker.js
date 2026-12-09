@@ -244,7 +244,7 @@ export function createPicker(env) {
     const go = (open) => { open(); const b = picker.querySelector('.rtabs button.on'); if (b) b.focus({ preventScroll: true }); };
     const tab = (label, sw, on, title, open) => el('button.seg.sm' + (on ? '.on' : ''), { type: 'button', title, 'aria-pressed': String(on), onclick: () => { if (!on) go(open); } }, [sw, el('span', { text: label })]);
     const tabs = keys.map((k) => tab(regionOf(k.key), swOf(k.key), active === k.key, `Pick the filament for the ${regionOf(k.key).toLowerCase()} of every ${typePlural(k.key).replace(/s$/, '')}`, () => openPicker(k.key, st.regionScope)));
-    if (strips) tabs.push(tab('Strips', el('span.sws', { 'aria-hidden': 'true' }, SI.slots.slice(0, 3).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))), active === 'strips', 'Strip colours: one colour, two-tone or a mix of up to 9', openStrips));
+    if (strips) tabs.push(tab('Strips', el('span.sws', { 'aria-hidden': 'true' }, SI.slots.slice(0, 3).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))), active === 'strips', 'Strip colors: one color, two-tone or a mix of up to 9', openStrips));
     return el('div.track.rtabs', { role: 'group', 'aria-label': 'Part of it to color' }, tabs);
   }
   function renderPicker() {
