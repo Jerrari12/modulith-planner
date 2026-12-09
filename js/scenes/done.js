@@ -549,7 +549,7 @@ function contactTexture() {
    the orbit free, no drifts and no drawer moment; the toolbar's camera button returns to the hero through `recenter()`. */
 /* `orbit: false` is the FINAL SCENE (Assemble, Joey 2026-10-23: "don't let them rotate the camera"): the controls are off,
    the shots are the only views, and the handle's `nextShot()` cuts to the next one. */
-export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, sequence = true, orbit = true, onSpool = null, returnCam = null } = {}) {   // returnCam: { position, target, fov }, a camera to come back to, no entrance
+export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, sequence = true, orbit = true, onSpool = null, onSurface = null, surfaceReady = null, returnCam = null } = {}) {   // returnCam: { position, target, fov }, a camera to come back to, no entrance
   const { scene, camera, controls, renderer } = stage;
   let cancelled = false, on = false, status = null;   // status: the loading pill, while the room is on its way (roomStatus)
   const parts = { group: null, catcher: null, wall: null, sprite: null, masks: [], slid: {}, env: null, tex: null, mats: [], raf: 0, fade: null };
@@ -1839,7 +1839,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     };
     for (const [key, list, label] of [['wall', p.walls, 'Wall'], ['desk', p.desks, 'Desk']]) {
       const row = document.createElement('div');
-      row.className = 'row';
+      row.className = 'row'; row.dataset.key = key;   // 'wall' | 'desk': the row a click on that surface leads to
       const cap = document.createElement('span');
       cap.textContent = label;
       const sw = document.createElement('div');
@@ -2082,7 +2082,30 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
         let o = h.object; while (o && !o.userData.spool) o = o.parent;
         return o || null;
       };
-      stage.setTapTargets({ onTap: (r, buildAt) => { const s = spoolHit(r, buildAt); if (s) onSpool(s.userData.spool.color); return !!s; } });
+      /* ... AND THE DESK AND THE WALLS ARE THE ROOM'S COLOURS TO CHANGE (Joey, 2026-12-08: "what if the user can just click
+         the table surface, or wall, should we make that a way they can select it and change the color as well?"): a tap
+         whose first solid hit is the desk's top or a wall, nearer than the build, hands 'desk' or 'wall' to the owner
+         (onSurface; Colors opens the room's colours on that row). A prop, a spool or the build in front hides the surface,
+         as for a spool. The owner may decline (returns false: a tap that only closes what is open), and then the tap is
+         the stage's own, selecting nothing. */
+      /* the room's meshes are never the stage's tap targets (their raycast is switched off, above), so the cast is made
+         here, on each drawn mesh's own geometry; a spool nearer than the surface hides it */
+      const surfaceHit = (r, beyond = Infinity) => {
+        const hits = [];
+        group.traverse((o) => { if (o.isMesh && shown(o)) THREE.Mesh.prototype.raycast.call(o, r, hits); });
+        const h = hits.sort((p, q) => p.distance - q.distance).find(solid);
+        if (!h || h.distance >= beyond) return null;
+        const sp = parts.spools ? r.intersectObjects(parts.spools.groups, true)[0] : null;
+        if (sp && sp.distance < h.distance) return null;
+        return /^wall_/.test(h.object.name) ? 'wall' : h.object.name === 'desk_top' ? 'desk' : null;
+      };
+      parts.surfaceHit = surfaceHit;
+      stage.setTapTargets({ onTap: (r, buildAt) => {
+        const s = spoolHit(r, buildAt);
+        if (s) { onSpool(s.userData.spool.color); return true; }
+        const f = onSurface ? surfaceHit(r, buildAt) : null;
+        return f ? onSurface(f) !== false : false;
+      } });
       const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), el = renderer.domElement;
       parts.hover = (e) => {
         if (e.buttons || e.pointerType === 'touch') return;
@@ -2091,7 +2114,30 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
         ray.setFromCamera(ndc, camera);
         const s0 = spoolHit(ray), s = s0 && spoolHit(ray, stage.buildHitDistance(ray));   // the build first only when a spool is in line: one cast of it, not one a move
         const over = !!s;
-        if (over !== !!parts.hoverOn) { parts.hoverOn = over; el.style.cursor = over ? 'pointer' : ''; el.title = over ? 'Change this spool’s filament everywhere in the build' : ''; }
+        // the desk and the walls say what a click does, by the tooltip alone: a pointer over most of the picture would say nothing
+        /* (a cast of the whole room: at most one in 120 ms. Between two the last answer stands, and a move that came too soon
+           is cast again once the 120 ms are up, from where the pointer came to rest - so a pointer that stops says where it is) */
+        const tipOf = (f) => (f === 'desk' ? 'Click to change the desk color' : f === 'wall' ? 'Click to change the wall color' : '');
+        const t = performance.now();
+        clearTimeout(parts.surfaceT);
+        // the owner says whether a click on a surface would do anything now (surfaceReady): no promise of a click it would decline (Terra 01a25888)
+        const offer = !!onSurface && (!surfaceReady || surfaceReady());
+        if (!offer) parts.surfaceOver = null;
+        if (!over && offer) {
+          if (t - (parts.surfaceAt || 0) > 120) { parts.surfaceAt = t; parts.surfaceOver = surfaceHit(ray, stage.buildHitDistance(ray)); }
+          else {
+            const x = ndc.x, y = ndc.y;
+            parts.surfaceT = setTimeout(() => {
+              if (!on || parts.hoverOn || (surfaceReady && !surfaceReady())) return;
+              ndc.set(x, y); ray.setFromCamera(ndc, camera);
+              parts.surfaceAt = performance.now(); parts.surfaceOver = surfaceHit(ray, stage.buildHitDistance(ray));
+              const late = tipOf(parts.surfaceOver); if (el.title !== late) el.title = late;
+            }, 130);
+          }
+        }
+        const tip = over ? 'Change this spool’s filament everywhere in the build' : offer ? tipOf(parts.surfaceOver) : '';
+        if (over !== !!parts.hoverOn) { parts.hoverOn = over; el.style.cursor = over ? 'pointer' : ''; }
+        if (el.title !== tip) el.title = tip;
         if ((s || null) !== (parts.hovered || null)) { parts.hovered = s || null; glowSpools(); }
       };
       el.addEventListener('pointermove', parts.hover);
@@ -2259,7 +2305,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     controls.enabled = was.controls; controls.enablePan = was.pan; controls.maxPolarAngle = was.polar;
     if (parts.keepIn) { controls.removeEventListener('change', parts.keepIn); parts.keepIn = null; }
     controls.removeEventListener('change', nearFollow); camera.near = near.was; camera.updateProjectionMatrix();
-    if (parts.hover) { parts.hovered = null; parts.selectedHex = null; stage.setTapTargets(null); renderer.domElement.removeEventListener('pointermove', parts.hover); if (parts.hoverOn) { renderer.domElement.style.cursor = ''; renderer.domElement.title = ''; } parts.hover = null; parts.hoverOn = false; }
+    if (parts.hover) { parts.hovered = null; parts.selectedHex = null; clearTimeout(parts.surfaceT); renderer.domElement.title = ''; stage.setTapTargets(null); renderer.domElement.removeEventListener('pointermove', parts.hover); if (parts.hoverOn) { renderer.domElement.style.cursor = ''; renderer.domElement.title = ''; } parts.hover = null; parts.hoverOn = false; }
     stage.resetView();   // the guided camera of the page the stage is on (the finished step, or the one a click chose)
     stage.invalidateFrame();
   }

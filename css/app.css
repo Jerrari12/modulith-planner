@@ -948,6 +948,20 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 #ws-colors .fparts .crow .fil .own:not(:first-child) { margin-left: 6px; }
 #ws-colors .foldrow { display: flex; align-items: center; gap: var(--gap-ctl); width: 100%; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
 #ws-colors .foldrow .chev { flex: none; color: var(--ink-3); }
+/* the room, apart from the build (2026-12-08): under a line of its own, in a row without the build rows' key face */
+#ws-colors .foldrow, #ws-colors .roomcols, #ws-colors section.plate { flex: none; }   /* the panel is a column that scrolls: its last rows keep their height (the plate row was squeezed to 18 px once the room had a section of its own) */
+#ws-colors .roomcols { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--hair); }
+#ws-colors .foldrow.room { background: transparent; border: 1px dashed var(--key-border); color: var(--ink-2, var(--ink)); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+#ws-colors .foldrow.room:hover { border-style: solid; color: var(--ink); }
+#ws-colors .foldrow.room .ph { flex: none; color: var(--ink-3); }
+#ws-colors .foldrow.room .state { color: var(--ink-3); }
+#ws-colors .roomcols .note { margin: 0; }
+/* the surface that was clicked in the room: its row marked for a moment */
+#ws-colors .roomc .row.marked { outline: 2px solid var(--orange); outline-offset: 6px; border-radius: 6px; }
+/* a line above the plate finish too: it is the build's, but it is not one more filament in the list above */
+#ws-colors .foldrow.platefold { margin-top: 6px; }
+#ws-colors .foldrow.platefold { position: relative; }
+#ws-colors .foldrow.platefold::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; border-top: 1px solid var(--hair); pointer-events: none; }
 #ws-colors .foldrow .ftitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #ws-colors .foldrow .state { flex: none; color: var(--ink-2); font-weight: 400; }
 #ws-colors .foldrow:focus-visible, #ws-colors .swapall:focus-visible, #ws-colors .fewer:focus-visible, #ws-colors .iconbtn:focus-visible, #ws-colors .lookpick:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
