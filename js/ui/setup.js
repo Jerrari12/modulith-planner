@@ -85,7 +85,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
      keyboard starts on the chosen card of the page it opened on, not in the Name field (a stray key renamed the build).
      `fresh` is the difference, and a build stops being fresh the moment it is started. */
   const veil = el('div', { id: 'ws-setup', role: 'dialog', 'aria-modal': 'true', 'aria-label': fresh ? 'Set up your build' : 'Build settings' });
-  const box = el('div.glass.setup-box');   // not .sheet: that is the phone's bottom-sheet class (a collapsed peek)
+  const box = el('div.glass.setup-box' + (fresh ? '' : '.edit'));   // .edit: an existing build's sheet, compact on a phone (app.css)   // not .sheet: that is the phone's bottom-sheet class (a collapsed peek)
   veil.appendChild(box);
   (document.getElementById('ws') || document.body).appendChild(veil);   // inside the workspace root: the glass rules are scoped to #ws, and its children take pointer events
   const ret = document.activeElement;   // where focus goes back to when the sheet closes
@@ -209,7 +209,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
       body.appendChild(el('p.hint', { text: 'Using several printers? Pick the smallest one you want every part to fit.' }));
     }
     box.appendChild(body);
-    const fit = el('p.fit', { text: fitLine(draft.length, draft.printer, draft.customBed) });
+    const fit = el('p.fit' + (draft.printer === 'any' ? '.any' : ''), { text: fitLine(draft.length, draft.printer, draft.customBed) });   // .any: nothing is limited, so a phone's edit sheet leaves the sentence out
     const lost = stranded();
     const slots = !fresh && draft.mount !== s0.mount ? slotsAfter() : 0;
     const i = STEPS.indexOf(cur);

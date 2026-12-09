@@ -12694,6 +12694,51 @@ test('Colors: a look\u2019s details keep Add to Compare and In Compare a full bu
   await ctx.close();
 });
 
+/* THE SETUP SHEET'S BUTTONS ARE ON A PHONE'S SCREEN (Joey on his S23, 2026-12-09: "I'm trying to change my build to 240 on my
+   phone but I thing the done button is off screen where I can scroll", then a landscape shot of the same). The box was
+   92vh tall under a 64 px offset, so its last rows were below the screen and its own scrolling could not reach them: at
+   360 x 675 the box ended at 685, at 780 x 260 at 303. Now it is never taller than its veil; upright, the cards scroll
+   between a title, tabs and buttons that stay put, and an existing build's sheet leaves out the descriptions; on its side
+   the whole box scrolls. Every page, both sizes, an existing build and a new one. */
+test('the phone: the setup sheet ends on the screen at 360 x 675 and 780 x 260 - every page, its buttons in reach, an existing build\'s sheet compact', async () => {
+  const rec = { mount: 'tabletop', length: 185, gridW: 4, gridH: 4, nextId: 5, buildId: 'e2ephonesheet', placed: [[1, 0, 6], [2, 2, 6], [3, 0, 4], [4, 2, 4]].map(([id, x, y]) => ({ id, x, y, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const measure = (page) => page.evaluate(() => { const veil = document.getElementById('ws-setup'), box = veil.querySelector('.setup-box'), r = box.getBoundingClientRect();
+    const scroller = getComputedStyle(box).overflowY === 'auto' ? box : box.querySelector('.body'), btn = box.querySelector('.btns .cta'), b0 = btn.getBoundingClientRect();
+    const seen0 = b0.top >= 0 && b0.bottom <= innerHeight;
+    scroller.scrollTop = scroller.scrollHeight;
+    const b = btn.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    const out = { bottom: Math.round(r.bottom), top: Math.round(r.top), h: innerHeight, pinned: scroller !== box, seen0, reach: b.top >= 0 && b.bottom <= innerHeight + 0.5 && (hit === btn || btn.contains(hit)),
+      shown: (sel) => 0, use: [...box.querySelectorAll('.card .use, .card .blurb, .sub')].filter((n) => n.checkVisibility()).length, name: !!box.querySelector('.namerow')?.checkVisibility(), words: btn.textContent.trim() };
+    scroller.scrollTop = 0; delete out.shown; return out; });
+  for (const [size, viewport] of [['upright', { width: 360, height: 675 }], ['on its side', { width: 780, height: 260 }]]) {
+    for (const fresh of [false, true]) {
+      const { ctx, page, errors } = await open('build', { phone: true, viewport, query: hashOfRec(rec) });
+      if (fresh) await page.evaluate(() => window.__GEN2_CTX__().openSetup('mount', true)); else await page.locator('#ws-top .chip-btn.mount').tap();
+      await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+      for (const tab of ['Mount', 'Length', 'Printer']) {
+        await page.locator(`#ws-setup .steps .seg:has-text("${tab}")`).tap();
+        const m = await measure(page), where = `${size}, ${fresh ? 'a new build' : 'an existing build'}, ${tab}: ${JSON.stringify(m)}`;
+        assert.ok(m.top >= 0 && m.bottom <= m.h, 'the sheet ends on the screen · ' + where);
+        assert.ok(m.reach, 'its orange button can be reached and takes its own tap · ' + where);
+        if (size === 'upright') assert.ok(m.pinned && m.seen0, 'upright, the buttons stay put and are on the screen without a scroll · ' + where);
+        if (!fresh) assert.equal(m.use, 0, 'an existing build\'s sheet leaves the descriptions out · ' + where);
+        else if (tab !== 'Printer') assert.ok(m.use > 0, 'a new build keeps them · ' + where);
+        if (size === 'on its side' && !fresh) assert.equal(m.name, false, 'on its side the name row is left out · ' + where);
+      }
+      // and the change Joey was making goes through: 240, Apply changes
+      if (!fresh && size === 'upright') {
+        await page.locator('#ws-setup .steps .seg:has-text("Length")').tap();
+        await page.locator('#ws-setup .card.len:has-text("240")').tap();
+        await page.evaluate(() => { window.__e2eBeforeReload = 1; });
+        await page.locator('#ws-setup .btns .cta').tap();
+        await page.waitForFunction(() => window.__e2eBeforeReload === undefined && window.__GEN2_STORE__ && window.__GEN2_STORE__.state.length === 240, null, { timeout: 120_000 });
+      }
+      assert.deepEqual(clean(errors), []);
+      await ctx.close();
+    }
+  }
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

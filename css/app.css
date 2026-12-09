@@ -1362,8 +1362,6 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
 #ws-setup .btns .key { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
 #ws-setup .cta { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 12px; background: var(--orange); color: var(--on-orange); border: 1px solid var(--orange-edge); font-family: var(--font-display); font-weight: 800; font-size: 15px; font-stretch: 110%; cursor: pointer; box-shadow: var(--cta-shadow); }
 @media (max-width: 1023px) {
-  #ws-setup { padding: 0; align-items: flex-end; }
-  #ws-setup .setup-box { width: 100%; max-height: 92vh; border-radius: 18px 18px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
   #ws-setup .cards.mounts { grid-template-columns: 1fr; }
   #ws-setup .cards.mounts .card { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
   #ws-setup .cards.lengths { grid-template-columns: 1fr 1fr; }
@@ -1664,7 +1662,35 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
    top bar, scrolling inside. (Same specificity as `#ws .sheet`, so this must stay below the phone block.) */
 @media (max-width: 1023px) {
   #ws-setup { align-items: flex-start; padding: 64px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
-  #ws-setup .sheet, #ws-setup .sheet.open { position: relative; left: auto; right: auto; top: auto; bottom: auto; width: 100%; max-height: 100%; padding: 16px 16px 14px; border-radius: 18px; transform: none; clip-path: none; overflow-y: auto; z-index: auto; transition: none; }
+  /* ITS BUTTONS ARE ALWAYS ON THE SCREEN (Joey on his S23, 2026-12-09: "I'm trying to change my build to 240 on my phone but
+     I thing the done button is off screen where I can scroll"). The box was 92vh tall at most, and on a phone vh is the
+     screen with the address bar AWAY: with the bar showing, the box ran past the bottom of what is visible, and no scroll
+     inside it could bring its last rows up. (The rule that said `max-height: 100%` here named the class `sheet`, which the
+     box stopped wearing.) Now the box is never taller than the veil it sits in, its cards scroll inside it, and the title,
+     the tabs and the buttons stay put. */
+  #ws-setup .setup-box { width: 100%; max-height: 100%; padding: 14px 14px 12px; border-radius: 18px; overflow: hidden; gap: 10px; }
+  #ws-setup .setup-box > * { flex: none; }
+  /* (3 px of room round the cards: a scrolling box clips at its edge, and the chosen card's orange ring is drawn outside it) */
+  #ws-setup .setup-box > .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; }
+  /* and an existing build's sheet is compact there (his word: "compact some things ... like remove the description text"):
+     the sentence under the title, each card's description and the any-printer sentence go; names, sizes and warnings stay.
+     A new build keeps them: a newcomer choosing a length needs "power tools, spray cans" more than the space */
+  #ws-setup .setup-box.edit .sub, #ws-setup .setup-box.edit .card .use, #ws-setup .setup-box.edit .card .blurb, #ws-setup .setup-box.edit .fit.any, #ws-setup .setup-box.edit .tip { display: none; }
+  #ws-setup .setup-box.edit .card { padding: 10px; }
+}
+/* a phone on its side has about 250 px of height: the sheet covers the top bar there, the name row goes (it is in the build
+   menu too), the lengths stand three across, and the whole box scrolls, since a pinned title, tabs and buttons would leave
+   the cards no room at all */
+@media (max-width: 1023px) and (max-height: 480px) {
+  #ws-setup { padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  #ws-setup .setup-box { overflow-y: auto; }
+  #ws-setup .setup-box > .body { flex: none; overflow: visible; padding: 0; margin: 0; }
+  #ws-setup .setup-box.edit .namerow { display: none; }
+  #ws-setup h2 { font-size: 16px; }
+  #ws-setup .x { width: 28px; height: 24px; }
+  #ws-setup .steps .seg { flex-direction: row; align-items: baseline; gap: 6px; padding: 6px 10px; }   /* a tab on one line: "Length 185 mm" */
+  #ws-setup .cards.lengths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #ws-setup .cards.mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* THE STALE-TAB NOTICE (Joey, 2026-10-22: a tab whose build another tab saved since stops saving and offers Reload). One
