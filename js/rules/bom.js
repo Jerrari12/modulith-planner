@@ -66,9 +66,8 @@ export function computeBom(build, GEN2) {
   }
   /* The glass top (GEN2.glassTop, 2026-11-25; per case since 2026-12-08): the units that carry glass. A case asks for it
      by its own `top`, else by the build's `topCover`; it gets it on a tabletop build in a length the frame exists in,
-     with a level and solid top, where the case is on the top row, is a width a board exists for, and its board
-     need not shift further off its frame than maxShift in a side-by-side row (a board is `over` wider than its
-     case for every 1W). Anywhere else the choice is kept on the record and the standard covers are billed,
+     with a level and solid top, where the case is on the top row, is a width a board exists for, and is not past
+     the maxRun-th board in a side-by-side row. Anywhere else the choice is kept on the record and the standard covers are billed,
      as the stage draws them.
      ⚠ the SAME rule, step for step, as generate.js glassPlan (its comment has the reasons): the two must agree unit
      for unit, and test/glass-top.test.mjs holds them together over every layout it tries. */
@@ -83,16 +82,12 @@ export function computeBom(build, GEN2) {
     const cols = new Map();   // column -> the half-rows its units fill: a solid stack from the floor to the top row
     build.placed.forEach((p) => { for (let c = p.x; c < p.x + p.w; c++) cols.set(c, (cols.get(c) || 0) + p.hh); });
     if ([...cols.values()].some((h) => h !== floor - top)) return ids;
-    // a row of boards lies edge to edge, centred over its frames: a board moves by half the difference of the widths
-    // on its two sides, times `over`; the row holds while none moves further than maxShift
-    const fits = (ws) => { const total = ws.reduce((a, w) => a + w, 0); let left = 0;
-      return ws.every((w) => { const d = G.over * (left - (total - left - w)) / 2; left += w; return Math.abs(d) <= G.maxShift + 1e-9; }); };
-    let run = [], edge = null;
+    let run = 0, edge = null;   // boards side by side so far: at most G.maxRun, of either width
     for (const p of row) {
-      if (edge !== p.x) run = [];
+      if (edge !== p.x) run = 0;
       edge = p.x + p.w;
-      if (!wants(p) || !G.widths.includes(p.w) || !fits([...run, p.w])) { run = []; continue; }
-      ids.add(p.id); run.push(p.w);
+      if (!wants(p) || !G.widths.includes(p.w) || run >= G.maxRun) { run = 0; continue; }
+      ids.add(p.id); run++;
     }
     return ids;
   }

@@ -5,8 +5,8 @@
  *                                tempered glass cutting board resting on it; a drawer under it takes no stoppers.
  *                                The build's choice for every top case; a case's own `top` ('glass' | 'standard',
  *                                2026-12-08) says otherwise for that case. Drawn and billed only where glassPlan
- *                                allows: a 240 tabletop build with a level top, on a 2W or 4W top case, in a
- *                                side-by-side row no board of which must shift more than 1.8 mm off its frame.
+ *                                allows: a 240 tabletop build with a level top, on a 2W or 4W top case, at most
+ *                                three boards side by side.
  *                                Elsewhere the choice is kept and the standard covers are used.
  *   u.insert === 'kcup'          a printed insert in a plain 1H drawer, Classic or Decor, 240-2W or 240-4W.
  * The stage (generate.js) and the bill (rules/bom.js + catalog/data.js) must agree row for row, and a record without
@@ -186,14 +186,14 @@ test('one case decides for itself: glass on a standard build, the standard cover
   assert.equal(glassPlan(under).asked, 0); assert.equal(glassPlan(under).ids.size, 0);
 });
 
-test('boards side by side push each other outward: laid edge to edge over their row, and a board that would shift too far keeps the standard covers', () => {
-  assert.equal(GLASS_TOP.over, 0.9); assert.equal(GLASS_TOP.maxShift, 1.8);
-  assert.equal(GEN2.glassTop.over, GLASS_TOP.over, 'the catalog mirrors it'); assert.equal(GEN2.glassTop.maxShift, GLASS_TOP.maxShift);
+test('boards side by side push each other outward, laid edge to edge over their row; at most three, and the 4th case keeps the standard covers', () => {
+  assert.equal(GLASS_TOP.over, 0.9); assert.equal(GLASS_TOP.maxRun, 3);
+  assert.equal(GEN2.glassTop.maxRun, GLASS_TOP.maxRun, 'the catalog mirrors it');
   // Joey, 2026-12-08: "if two are next to each out, each are shift out slightly, centered from where they touch, if 3,
   // then the middle one is centered and the outer two are shifted out slightly"
   const near = (a, b) => assert.ok(a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-9), `${a} is not ${b}`);
   near(glassShifts([2]), [0]); near(glassShifts([2, 2]), [-0.9, 0.9]); near(glassShifts([2, 2, 2]), [-1.8, 0, 1.8]);
-  near(glassShifts([4, 4]), [-1.8, 1.8]); near(glassShifts([4, 2]), [-0.9, 1.8]);
+  near(glassShifts([4, 4]), [-1.8, 1.8]); near(glassShifts([4, 2]), [-0.9, 1.8]); near(glassShifts([4, 4, 4]), [-3.6, 0, 3.6]);
   // on the stage the frame stays on its case and the board moves; the boards then touch edge to edge (a 2W board is 177.8)
   const two = man(row([2, 2], { topCover: 'glass' })).manifest.instances, at = (id) => two.find((i) => i.id === id).pos[0];
   assert.ok(Math.abs(at('glass0') - at('gtc0') + 0.9) < 1e-9 && Math.abs(at('glass1') - at('gtc1') - 0.9) < 1e-9);
@@ -201,7 +201,7 @@ test('boards side by side push each other outward: laid edge to edge over their 
   const three = man(row([2, 2, 2], { topCover: 'glass' })).manifest.instances, at3 = (id) => three.find((i) => i.id === id).pos[0];
   assert.ok(Math.abs(at3('glass1') - at3('gtc1')) < 1e-9, 'the middle one is centered');
   assert.ok(Math.abs(at3('glass0') - at3('gtc0') + 1.8) < 1e-9 && Math.abs(at3('glass2') - at3('gtc2') - 1.8) < 1e-9);
-  // "you can only position about up to 3 next to each other": the 4th 2W would sit 2.7 mm out
+  // "you can only position about up to 3 next to each other", and "max 3" when asked about the 4W boards
   const four = row([2, 2, 2, 2], { topCover: 'glass' });
   assert.deepEqual([...glassPlan(four).ids], [1, 2, 3]); assert.deepEqual(glassPlan(four).refused, [{ id: 4, why: 'run' }]);
   agree(four, 'four 2W');
@@ -218,14 +218,16 @@ test('boards side by side push each other outward: laid edge to edge over their 
   const odd = row([2, 2, 2, 3, 2], { topCover: 'glass' });
   assert.deepEqual([...glassPlan(odd).ids], [1, 2, 3, 5]); assert.deepEqual(glassPlan(odd).refused, [{ id: 4, why: 'width' }]);
   agree(odd, 'three 2W, a 3W, a 2W');
-  // the limit is the shift, not a count: two 4W shift as far as three 2W; a third 4W, or a 2W past a 4W and a 2W, further
-  for (const [ws, ids, refused] of [[[4, 4], [1, 2], []], [[4, 2], [1, 2], []], [[2, 4], [1, 2], []], [[4, 4, 4], [1, 2], [{ id: 3, why: 'run' }]],
-    [[4, 2, 2], [1, 2], [{ id: 3, why: 'run' }]], [[2, 4, 2], [1, 2], [{ id: 3, why: 'run' }]], [[2, 2, 4], [1, 2], [{ id: 3, why: 'run' }]]]) {
+  // the limit is a count of boards, whatever their widths (Joey, "max 3"): three 4W all carry glass, and so does a 2W beside a 4W and a 2W
+  for (const [ws, ids, refused] of [[[4, 4], [1, 2], []], [[4, 2], [1, 2], []], [[4, 4, 4], [1, 2, 3], []], [[4, 2, 2], [1, 2, 3], []], [[2, 4, 2], [1, 2, 3], []],
+    [[2, 2, 4], [1, 2, 3], []], [[2, 2, 2, 4], [1, 2, 3], [{ id: 4, why: 'run' }]], [[4, 2, 2, 2], [1, 2, 3], [{ id: 4, why: 'run' }]]]) {
     const b = row(ws, { topCover: 'glass' }), plan = glassPlan(b);
     assert.deepEqual([...plan.ids], ids, ws.join('+')); assert.deepEqual(plan.refused, refused, ws.join('+'));
-    assert.ok([...plan.shift.values()].every((d) => Math.abs(d) <= GLASS_TOP.maxShift + 1e-9), ws.join('+') + ': no board further out than the limit');
     agree(b, ws.join('+'));
   }
+  // three 4W: the middle one centered, the outer two 3.6 mm out, edge to edge (a 4W board is 355.6)
+  const wide = man(row([4, 4, 4], { topCover: 'glass' })).manifest.instances, atW = (id) => wide.find((i) => i.id === id).pos[0];
+  assert.ok(Math.abs(atW('glass1') - atW('gtc1')) < 1e-9 && Math.abs(atW('glass2') - atW('gtc2') - 3.6) < 1e-9 && Math.abs((atW('glass1') - atW('glass0')) - 355.6) < 1e-9);
 });
 
 test('the stage and the bill agree on every mix of widths and choices tried', () => {

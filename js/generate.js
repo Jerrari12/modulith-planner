@@ -231,18 +231,18 @@ export const isGridfinity = (L, u) => gridfinitySizeOk(L, u) && u.variant === 'g
        3, then the middle one is centered and the outer two are shifted out slightly", and "there's wiggle room in
        the pockets of the cover pieces that allow them to shift over as needed" (Joey, 2026-12-08). The row is laid
        edge to edge and centred over its frames (glassShifts), and "you can only position about up to 3 next to each
-       other before they no longer fit well": three 2W boards put the outer two 1.8 mm out, which is `maxShift`. The
-       limit is that shift and not a count of boards, so it holds for a 4W as well: two 4W, or a 4W and a 2W, shift
-       no further than three 2W do; a 4W with two 2W, or three 4W, shift as far as a 4th 2W would or further
-       (Sol 01a2584a: a count of three is not a rule for mixed widths). Taken left to right; a case with the standard
-       covers, refused ones included, ends the row.
+       other before they no longer fit well". The limit is a COUNT, `maxRun` boards, whatever their widths: asked
+       whether the 4W boards follow a tighter limit (three 4W put the outer two 3.6 mm out, against 1.8 mm for three
+       2W), Joey said "max 3" (2026-12-08). An earlier cut of this rule limited the shift to 1.8 mm instead, which
+       refused a third 4W and a 2W beside a 4W and a 2W; his answer replaces it. Taken left to right; a case with
+       the standard covers, refused ones included, ends the row.
    ⚠ Under glass a drawer takes NO stoppers (they would show through the glass and snag the cups), and a frame
    overlaps nothing, so nothing ties its case to its neighbour across the top, glass or covers: only the foot rails
    do. Both are Joey's, not a simplification here. */
 export const GLASS_TOP = {
   lengths: [240], widths: [2, 4],
   over: 0.9,             // mm a board is wider than its case, for every 1W of it (7 in on 176 mm, 14 in on 352 mm)
-  maxShift: 1.8,         // mm a board may sit off its frame's centre: what the outer two of three 2W boards need (Joey, 2026-12-08)
+  maxRun: 3,             // boards side by side, of either width: "max 3" (Joey, 2026-12-08)
   frameH: 8.75,          // the frame's height (release STL)
   glassSeat: 6.0,        // the floor of the frame's corner pockets above its underside: the board's feet stand on it. The board GLB is in
                          // the frame's own X and Z, so one point places both (derive_glass_top.py measures the pockets; 2026-12-08)
@@ -256,7 +256,6 @@ export function glassShifts(widths) {
   const total = widths.reduce((a, w) => a + w, 0); let left = 0;
   return widths.map(w => { const d = GLASS_TOP.over * (left - (total - left - w)) / 2; left += w; return d; });
 }
-const glassRowFits = widths => glassShifts(widths).every(d => Math.abs(d) <= GLASS_TOP.maxShift + 1e-9);
 /* The plan: { ids: the units that carry glass, refused: [{ id, why: 'width' | 'run' }] the top cases that ask and
    cannot, asked: how many top cases ask, why: null | 'build' | 'level' when nothing can carry glass at all,
    shift: Map(unit id -> mm its board sits off its frame) }. */
@@ -281,7 +280,7 @@ export function glassPlan(build) {
     edge = u.x + u.w;
     if (!wantsGlass(build, u)) { close(); continue; }
     if (!GLASS_TOP.widths.includes(u.w)) { plan.refused.push({ id: u.id, why: 'width' }); close(); continue; }
-    if (!glassRowFits([...run.map(v => v.w), u.w])) { plan.refused.push({ id: u.id, why: 'run' }); close(); continue; }
+    if (run.length >= GLASS_TOP.maxRun) { plan.refused.push({ id: u.id, why: 'run' }); close(); continue; }
     plan.ids.add(u.id); run.push(u);
   }
   close();
@@ -1354,7 +1353,7 @@ export function generateManifest(build, opts = {}) {
   else if (gPlan.why === 'level')
     warnings.push('A glass top needs a level top row · the standard covers are shown until the top is finished.');
   else if (gPlan.refused.length)
-    warnings.push(`A glass top needs a ${GLASS_TOP.widths.map(w => w + 'W').join(' or ')} top case, and only so many boards sit side by side · ${gPlan.refused.length} top ${gPlan.refused.length > 1 ? 'cases keep' : 'case keeps'} the standard covers.`);
+    warnings.push(`A glass top needs a ${GLASS_TOP.widths.map(w => w + 'W').join(' or ')} top case, at most ${GLASS_TOP.maxRun} boards side by side · ${gPlan.refused.length} top ${gPlan.refused.length > 1 ? 'cases keep' : 'case keeps'} the standard covers.`);
   // sanity cap: each unit becomes ~9 parts and its own step — beyond this the
   // instructions stop being instructions
   if (units.length > 80)

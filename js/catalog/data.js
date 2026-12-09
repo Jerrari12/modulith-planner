@@ -705,14 +705,14 @@ const GEN2 = {
      topCover "glass" (the build's choice) or a unit's own top "glass" (2026-12-08): one printed Glass Top Cover on
      that top case, in place of BOTH cover layers, with a bought tempered glass cutting board resting on it. Only
      where it can be built: a 240 tabletop build with a level top, on a top case that is 2W or 4W (the two boards
-     that exist), whose board need not shift more than maxShift mm off its frame in a side-by-side row (a board
-     is `over` mm wider than its case for every 1W, so boards that touch push each other outward). Under glass a
-     drawer takes no stoppers, and a frame ties nothing together across the top.
+     that exist), at most maxRun boards side by side (a board is a little wider than its case, so boards that
+     touch push each other outward). Under glass a drawer takes no stoppers, and a frame ties nothing together
+     across the top.
      inserts: a printed insert dropped into a plain 1H drawer, Classic or Decor. A list, because more are planned.
      Both fields are ADDITIVE and absent on every older build, which reads as the standard covers / no insert.
      ⚠ Mirrored as GLASS_TOP and INSERTS in js/generate.js - keep the two in step. */
   glassTop: {
-    lengths: [240], widths: [2, 4], over: 0.9, maxShift: 1.8,
+    lengths: [240], widths: [2, 4], maxRun: 3,
     board: { 2: "7 × 10 in", 4: "14 × 10 in" },
     page: "MODULITH Glass Top Coffee Station Kit 240",
   },

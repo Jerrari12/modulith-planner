@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDORED = join(root, 'js', 'catalog', 'data.js');
-const PINNED_SHA256 = '3cc0de67bae19e0d9817a42c11ad3dbbcea3a556a57e707abfa7f77136fe1355';
-const SOURCE = 'this repo, 2026-12-08: a glass top per top case (a mixed top bills the standard covers over the cases without glass, tabletop mountBom; GEN2.glassTop over and maxShift, the side-by-side limit); before that, 2026-12-04: the Classic Open Bin Drawers (GEN2.openBin, a Classic 1H drawer variant), released with their six MODULITH pages on Printables, Thangs and Cults; before that, 2026-12-02: Cults 3D pages (`c:`) on the 89 link entries and the one free-to-try entry that have a live MODULITH page on Cults; before that, labelSpec text size up to 18 mm (was 6.5), matching the Label Studio, so labels printed at 10 mm in its first version keep their size';
+const PINNED_SHA256 = 'c04cf4d49d41a978a26bdfd470f6c8c96823fc78325cf5174a0c607503d9b8bb';
+const SOURCE = 'this repo, 2026-12-08: a glass top per top case (a mixed top bills the standard covers over the cases without glass, tabletop mountBom; GEN2.glassTop maxRun, at most three boards side by side); before that, 2026-12-04: the Classic Open Bin Drawers (GEN2.openBin, a Classic 1H drawer variant), released with their six MODULITH pages on Printables, Thangs and Cults; before that, 2026-12-02: Cults 3D pages (`c:`) on the 89 link entries and the one free-to-try entry that have a live MODULITH page on Cults; before that, labelSpec text size up to 18 mm (was 6.5), matching the Label Studio, so labels printed at 10 mm in its first version keep their size';
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 test(`the vendored catalog matches its pin (${SOURCE})`, () => {

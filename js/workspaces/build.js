@@ -78,7 +78,7 @@ const STYLE_HINTS = {
   handles: { title: 'Handles and knobs', text: 'The handle on Decor faceplates that take one, and the grip on each cabinet door: a knob on a 1H door, a handle on a taller one. One choice dresses both.' },
   sidecovers: HINTS.sidecovers,
   feet: { title: 'Feet', text: 'Feet for a tabletop build, in the slots under the bottom row. Print them in TPU, or buy adhesive rubber feet instead: the same count, in the same spots.' },
-  topcover: { title: 'Top cover', text: 'Standard covers are two printed layers that lock the top cases together. A glass top is a printed frame on a top case with a tempered glass cutting board resting on it, for a 2W or 4W case on a 240 mm tabletop build. Boards are a little wider than their case, so only about three 2W boards sit side by side. Click a case to give only that one glass or covers.' },
+  topcover: { title: 'Top cover', text: 'Standard covers are two printed layers that lock the top cases together. A glass top is a printed frame on a top case with a tempered glass cutting board resting on it, for a 2W or 4W case on a 240 mm tabletop build. Boards are a little wider than their case, so at most 3 sit side by side. Click a case to give only that one glass or covers.' },
 };
 /* ONE PLAIN LINE UNDER EACH HEADING (2026-12-08, the new-visitor review: every meaning sat behind a "?" or a hover, and a
    hover does not exist on a phone). What the thing is, in a dozen words; the "?" keeps the longer note. */
@@ -913,14 +913,14 @@ export function mountBuild(stage, ctx) {
     const r = unit && plan.refused.find((x) => x.id === unit.id);
     if (!r) return '';
     return r.why === 'width' ? `Glass boards come in ${GLASS_SIZES} only · this case is ${unit.w}W.`
-      : 'A glass board is a little wider than its case, so boards side by side push each other outward · one more here would sit too far off its frame.';
+      : `Glass boards are a little wider than their cases, so at most ${GLASS_TOP.maxRun} sit side by side · this one would be the next.`;
   }
   /* the refusals as one sentence for the whole top: each reason once, with its cases counted */
   function glassRefusals(s, plan) {
     const by = (why) => plan.refused.filter((r) => r.why === why).map((r) => s.placed.find((u) => u.id === r.id)).filter(Boolean);
     const wide = by('width'), run = by('run'), out = [];
     if (wide.length) out.push(`The ${[...new Set(wide.map((u) => u.w + 'W'))].join(' and ')} ${wide.length > 1 ? 'cases keep' : 'case keeps'} the standard covers: glass boards come in ${GLASS_SIZES} only.`);
-    if (run.length) out.push(`${wide.length ? 'And a' : 'A'} glass board is a little wider than its case, so boards side by side push each other outward: ${n(run.length, 'case')} where one more would sit too far off its frame ${run.length > 1 ? 'keep' : 'keeps'} the standard covers.`);
+    if (run.length) out.push(`${wide.length ? 'And glass' : 'Glass'} boards are a little wider than their cases, so at most ${GLASS_TOP.maxRun} sit side by side: ${n(run.length, 'case')} past that ${run.length > 1 ? 'keep' : 'keeps'} the standard covers.`);
     return out.join(' ');
   }
   function glassBoards(s, plan) {
