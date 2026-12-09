@@ -12399,7 +12399,7 @@ test('Parts: Change color on a multi-color part offers its regions as tabs - Bod
   assert.equal(face.body, 'Test Black', '...and left the body as it was');
   // the Strips tab: the strip colours panel, its tabs kept
   await page.locator('#ws-picker .rtabs button', { hasText: 'Strips' }).click();
-  assert.equal(await head(), 'Strip colours');
+  assert.equal(await head(), 'Strip colors');
   assert.deepEqual(await tabs(), ['Body', 'Face', 'Strips*']);
   // a one-region part (a case) opens with no tabs
   await page.keyboard.press('Escape');
