@@ -13043,7 +13043,7 @@ test('the room: the rare HotMakes mug stands with its blue glaze, its logo and a
     const room = v.scene.getObjectByName('done-room'), meshes = []; room.traverse((o) => { if (o.isMesh && (o.name === 'mug' || o.name === 'done-mug-more') && o.visible) meshes.push(o); });
     const bodies = meshes.map((o) => [].concat(o.material)[0]).filter((mt) => mt.userData.mug && mt.userData.mug.uMugPrint.value).map((mt) => '#' + mt.userData.mug.uMugBody.value.getHexString());
     return { hots: hot.length, at: i, back: hot[0] && { small: hot[0].back.small, tag: hot[0].back.tag, own: f.MUGS.hotmakes.sayings.some((sy) => sy.lines.join('|') === hot[0].back.lines.join('|')) },
-      placedLooks: d.placed.map((x) => x.look), logo: await fetch(new URL('/img/hotmakes-logo.svg', location.href)).then((r) => [r.status, r.headers.get('content-type')]), bodies };
+      placedLooks: d.placed.map((x) => x.look), logo: await fetch(new URL('/img/hotmakes-mug-logo.svg', location.href)).then((r) => [r.status, r.headers.get('content-type')]), bodies };
   });
   assert.equal(m.hots, 1, 'one HotMakes mug, no more');
   assert.deepEqual(m.back, { small: '#hotmakes', tag: true, own: true }, 'one of its sayings, and always the tag');
