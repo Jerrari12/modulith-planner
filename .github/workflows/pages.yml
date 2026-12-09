@@ -46,9 +46,43 @@ permissions:
 # The jobs: unit (npm test), build (the stamping, the module-graph guard, the site artifact - minutes, so a forgotten
 # sed line fails fast instead of after the browser suites), browser (smoke, profile-lands, relief-tier), e2e (the end-to-
 # end suite in shards, e2e/shard.mjs), e2e-coverage (every case ran exactly once across the shards), deploy (main only).
+#
+# ⚠ WHERE THE TESTS RUN (2026-12-09): node0, Joey's always-on server, when it is online, else GitHub's ubuntu-24.04. The
+# `runner` job below decides once per run, and unit, browser and the e2e shards follow its answer. node0 is a SELF-HOSTED
+# runner on a PUBLIC repo, so it takes only a push to main of this repo: never a pull request (this workflow has no PR
+# trigger, and node0 refuses any job that is not pages.yml on a push to refs/heads/main in its job-started hook), never a
+# manual run (workflow_dispatch stays on GitHub), never a fork. It asks GitHub's runner list with the RUNNER_STATUS_TOKEN
+# secret (a fine-grained token, this repo only, Administration: read); with no token, an expired one, or node0 offline,
+# the tests run on GitHub exactly as before. build, e2e-coverage and deploy always run on GitHub, so the site artifact is
+# never built on node0. node0 draws on its RTX A5000 (E2E_GPU=vulkan in its runner environment, test/lib/gpu-args.mjs):
+# its test jobs took 4.2 min there (run straight, not yet through Actions) against about 30 here, and the 20 room cases that skip on a software rasteriser
+# (ROOM_SOFT_SKIP) RUN on node0. A run that falls back to GitHub skips them, as before: the fallback is the old gate.
+# Setup and the timings that justified it: tools/node0-runner/README.md.
 
 jobs:
+  runner:
+    runs-on: ubuntu-24.04
+    outputs:
+      on: ${{ steps.pick.outputs.on }}
+    steps:
+      - id: pick
+        env:
+          TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          ELIGIBLE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Jerrari12/modulith-planner' }}
+        run: |
+          on='"ubuntu-24.04"'
+          if [ "$ELIGIBLE" = true ] && [ -n "$TOKEN" ]; then
+            n=$(curl -fsS -m 20 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" \
+                | jq '[.runners[] | select(.status == "online" and any(.labels[]; .name == "node0"))] | length') || n=0
+            if [ "${n:-0}" -gt 0 ]; then on='["self-hosted","node0"]'; fi
+            echo "::notice title=runner::$n node0 runner(s) online"
+          fi
+          echo "on=$on" >> "$GITHUB_OUTPUT"
+          echo "::notice title=runner::the test jobs run on $on"
+
   unit:
+    needs: runner
     concurrency:
       group: unit-${{ github.ref }}
       cancel-in-progress: ${{ github.run_attempt == '1' }}
@@ -56,7 +90,7 @@ jobs:
     # issue 14748), and on the 26.04 image this job's browser e2e step runs about twice as slow (33-35 min against 18 on
     # 24.04, the same Chrome for Testing 153 build) and dies on its waits: runs 39429860751 and 39433302069 were 26.04 and
     # failed, 39332085367 and 39335008933 were 24.04 and passed, the code the same. Revisit when the e2e bounds are retuned.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on
@@ -399,10 +433,11 @@ jobs:
           path: _site
 
   browser:
+    needs: runner
     concurrency:
       group: browser-${{ github.ref }}
       cancel-in-progress: ${{ github.run_attempt == '1' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on
@@ -465,6 +500,7 @@ jobs:
         run: bash tools/ci-named.sh relief-tier
 
   e2e:
+    needs: runner
     # the merged planner's five workspaces, the store and the setup sheet, driven end to end (2026-10-13), split across
     # runners by e2e/shard.mjs (2026-10-25): each shard runs a share balanced by e2e/shard-weights.json, every case in
     # exactly one shard, and writes what it ran for the coverage job below. Every shard runs to the end (no fail-fast), so
@@ -493,7 +529,7 @@ jobs:
     concurrency:
       group: e2e-${{ github.ref }}-${{ matrix.shard }}
       cancel-in-progress: ${{ github.run_attempt == '1' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on

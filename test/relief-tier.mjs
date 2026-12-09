@@ -25,6 +25,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localParts } from './lib/local-parts.mjs';
+import { gpuArgs } from './lib/gpu-args.mjs';   // E2E_GPU=vulkan on node0's runner: the GPU, not SwiftShader
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER = join(root);
@@ -51,7 +52,7 @@ function serve() {
 }
 
 async function launch(chromium) {
-  const args = ['--enable-unsafe-swiftshader'];
+  const args = ['--enable-unsafe-swiftshader', ...gpuArgs()];
   for (const opts of [{ channel: 'chrome', args }, { args }]) {
     try { return await chromium.launch(opts); } catch { /* next */ }
   }

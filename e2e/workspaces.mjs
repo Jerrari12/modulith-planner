@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localParts } from '../test/lib/local-parts.mjs';
+import { gpuArgs } from '../test/lib/gpu-args.mjs';   // E2E_GPU=vulkan on node0's runner: the GPU, not SwiftShader
 import { parseShard, registerShare, noteRetried } from './shard.mjs';
 import { watchWaits, ranOutOfTime, withRetry, LOAD_FLOOR_MS, WAIT_FLOOR_MS } from './patience.mjs';
 import { SHOT_HOLD, DRIFT, BEAT } from '../js/scenes/done-fit.js';
@@ -83,7 +84,7 @@ const SOFT = process.env.E2E_SOFT === '1';
    ship, skip them on a software rasteriser only, and make them runner-safe as a follow-up. They run on a GPU locally.
    The rasteriser is read from the launched browser itself (Sol 01a17823: not from CI's membership, which would skip them on
    a hardware runner too), the same test as main.js A SOFTWARE RASTERISER. */
-const launchArgs = ['--enable-unsafe-swiftshader', ...(SOFT ? ['--disable-gpu', '--use-angle=swiftshader'] : [])];
+const launchArgs = ['--enable-unsafe-swiftshader', ...gpuArgs(), ...(SOFT ? ['--disable-gpu', '--use-angle=swiftshader'] : [])];
 const launchBrowser = async () => { for (const o of [{ channel: 'chrome' }, {}]) { try { return await chromium.launch({ ...o, args: launchArgs }); } catch {} } throw new Error('no Chromium'); };
 let browser = await launchBrowser();
 const SOFTWARE_GL = await (async () => {

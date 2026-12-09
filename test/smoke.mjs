@@ -35,6 +35,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localParts } from './lib/local-parts.mjs';
+import { gpuArgs } from './lib/gpu-args.mjs';   // E2E_GPU=vulkan on node0's runner: the GPU, not SwiftShader
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER = join(root);
@@ -75,6 +76,7 @@ async function launch(chromium) {
     /* Chrome refuses SwiftShader for WebGL without this since 2024, and a CI runner has no GPU.
        It PERMITS a software fallback; it does not force one, so a real GPU is still used here. */
     '--enable-unsafe-swiftshader',
+    ...gpuArgs(),
   ];
   for (const opts of [{ channel: 'chrome', args }, { args }]) {
     try { return await chromium.launch(opts); } catch { /* try the next */ }
