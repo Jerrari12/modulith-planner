@@ -1,0 +1,22 @@
+// THE FLOW'S MODEL FOR A ROW ITS RENDER DOES NOT FIND (js/workspaces/parts.js flowNodeName). A row with no node draws as a
+// plain block in the 3D flow: the Glass Top Cover did (Joey, 2026-12-08: "glass top cover is like a cube?"). Each name here
+// must give the node generate.js makes for that part.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { flowNodeName } from '../js/workspaces/parts.js';
+
+const gen = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'js', 'generate.js'), 'utf8');
+
+test('the rows found by name give the node names generate.js uses', () => {
+  assert.equal(flowNodeName('GEN2 240 Glass Top Cover - 4W'), 'GlassTopCover_240-4W');
+  assert.equal(flowNodeName('GEN2 185 Glass Top Cover - 2W'), 'GlassTopCover_185-2W');
+  assert.equal(flowNodeName('GEN2 240 K-cup Insert - 2W'), 'KCupInsert_240-2W');
+  assert.equal(flowNodeName('GEN2 Door Latch (1H) - Left-Hinged Door'), 'CabinetLatch_Side_R');
+  assert.equal(flowNodeName('GEN2 Essential Decor Faceplate - 1W-0.5H'), 'Faceplate_Essential_1W-05H');
+  assert.equal(flowNodeName('GEN2 Case 185 - 2W-1H'), null, 'a row its render finds needs no name rule');
+  // the generator still names the glass cover's node this way (the rule above follows it)
+  assert.ok(gen.includes('`GlassTopCover_${L}-${u.w}W`'), 'generate.js names the node GlassTopCover_<length>-<width>W');
+});

@@ -12005,6 +12005,23 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   assert.deepEqual(clean(on.errors), []);
   await on.ctx.close();
 
+  /* EVERY PART IS ITS OWN MODEL, NONE A PLAIN BLOCK (Joey, 2026-12-08, of a Glass Top Cover in the flow: "glass top cover is
+     like a cube?"). A row whose model the flow cannot find draws as a 70 mm block; the glass cover's render is not the one
+     the manifest names, so it is found by its node's name (parts.js flowNodeName). A 240 mm glass-top build: no block */
+  const glassRec = { mount: 'tabletop', length: 240, faceStyle: 'chevron', handleStyle: 'deco', wallStagger: false, backCover: false, topCover: 'glass',
+    feet: 'tpu', removedStoppers: [], sideCovers: true, gridW: 6, gridH: 4, nextId: 4, buildId: 'e2eflowglass1',
+    placed: [{ id: 1, x: 1, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 3, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x: 1, y: 4, w: 4, hh: 2, fill: 'decor', shelves: 0 }] };
+  const glass = await open('parts', { query: `#build=${Buffer.from(JSON.stringify(glassRec), 'utf8').toString('base64')}` });
+  await glass.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts for the glass-top build'));
+  const models = await glass.page.evaluate(() => { const F = window.__GEN2_FLOW3D__;
+    const block = (o) => { let b = false; o.traverse((m) => { if (m.isMesh && m.geometry.type === 'BoxGeometry') b = true; }); return b; };
+    return { glassRow: [...document.querySelectorAll('#ws-parts .prow .name')].some((n) => /Glass Top Cover/.test(n.textContent)), parts: F.parts.length, blocks: F.parts.filter((q) => block(q.obj)).length }; });
+  assert.ok(models.glassRow, 'the control: the build has a Glass Top Cover row');
+  assert.deepEqual([models.blocks, models.parts > 5], [0, true], `every part is drawn as its own model (${models.blocks} blocks of ${models.parts})`);
+  assert.deepEqual(clean(glass.errors), []);
+  await glass.ctx.close();
+
   const ph = await open('parts', { phone: true });
   await ph.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 })
     .catch(() => assert.fail('no List | Flow switch on the phone'));

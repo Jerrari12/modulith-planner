@@ -900,11 +900,8 @@ export function mountParts(stage, ctx) {
       if (hit) return hit.node;
       /* rows with no render of their own, or one the manifest names differently, found by their node's name (the stress test,
          2026-12-07: these drew as plain boxes): Essential faceplates share one photo, a door latch's set render is not the
-         side clip the stage shows, and K-cup inserts have no render */
-      let m, node = null;
-      if ((m = /^GEN2 Essential Decor Faceplate - (.+)$/.exec(p.name))) node = `Faceplate_Essential_${m[1].replace(/\./g, '')}`;
-      else if ((m = /^GEN2 Door Latch \(1H\) - (Left|Right)-Hinged Door$/.exec(p.name))) node = `CabinetLatch_Side_${m[1] === 'Left' ? 'R' : 'L'}`;
-      else if ((m = /^GEN2 (\d+) K-cup Insert - (\dW)$/.exec(p.name))) node = `KCupInsert_${m[1]}-${m[2]}`;
+         side clip the stage shows, and K-cup inserts have no render (flowNodeName, above) */
+      const node = flowNodeName(p.name);
       return node && list.some((x) => x.node === node) ? node : null;
     },
     onLocate: locateRow,
@@ -957,6 +954,19 @@ export function mountParts(stage, ctx) {
     onSelect(sel) { st.sel = sel; renderInspector(); if (phone) { if (sel) phone.open(insp); else phone.collapse(insp); phone.refresh(); safe(); } },
     unmount() { ac.abort(); if (unsub) unsub(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); if (flowView) flowView.destroy(); root.remove(); },
   };
+}
+
+/* THE STAGE'S NODE FOR A ROW THE RENDERS DO NOT FIND (the filament flow's models, mountParts nodeOf): by the row's name,
+   as generate.js names its nodes. A row matched by neither its render nor this draws as a plain block.
+   The Glass Top Cover joined on 2026-12-08 (Joey, of the 4W in a Bold Workbench build: "glass top cover is like a cube?"):
+   its node is GlassTopCover_<length>-<width> (generate.js), and its render is not the one the manifest names. */
+export function flowNodeName(name) {
+  let m;
+  if ((m = /^GEN2 Essential Decor Faceplate - (.+)$/.exec(name))) return `Faceplate_Essential_${m[1].replace(/\./g, '')}`;
+  if ((m = /^GEN2 Door Latch \(1H\) - (Left|Right)-Hinged Door$/.exec(name))) return `CabinetLatch_Side_${m[1] === 'Left' ? 'R' : 'L'}`;
+  if ((m = /^GEN2 (\d+) K-cup Insert - (\dW)$/.exec(name))) return `KCupInsert_${m[1]}-${m[2]}`;
+  if ((m = /^GEN2 (\d+) Glass Top Cover - (\dW)$/.exec(name))) return `GlassTopCover_${m[1]}-${m[2]}`;
+  return null;
 }
 
 /* for the top bar's Parts badge: the printed-piece count of a build */
