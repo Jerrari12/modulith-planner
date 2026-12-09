@@ -998,7 +998,7 @@ export function mountParts(stage, ctx) {
   }
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
-    getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf,
+    getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p),
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
@@ -1054,12 +1054,12 @@ export function mountParts(stage, ctx) {
     const q = (sel) => root.querySelector(sel);
     coach = startCoach([
       { title: 'Your build, by filament', text: 'Each spool is a filament in this build. Its band is as wide as the grams it carries, and ends at the parts it prints.', button: 'Next',
-        target: () => q('#ws-flow .pf3-pill.chip') || q('#ws-flow .pf-spoolpill') },
+        target: () => q('#ws-flow .pf3-pill.chip') },
       { title: 'Move around it', text: 'Drag to move and scroll to zoom. Click a part for its name and weight, and to change its color.', button: 'Next',
-        target: () => q('#ws-flow .pf3-pill.qty:not(.off)') || q('#ws-flow .pf-tile') },
+        target: () => q('#ws-flow .pf3-pill.qty:not(.off)') },
       { title: 'Click a spool', text: 'A spool shows only the parts it prints, and opens its colors so you can swap that filament everywhere.', button: 'Next',
-        target: () => q('#ws-flow .pf3-pill.chip') || q('#ws-flow .pf-spoolpill'), done: () => st.filter.colors.size > 0 },
-      { closing: true, title: 'Filter and Top-down', text: 'Filter narrows the picture by color or part type; Top-down draws the same flow flat. A dashed band is too light to draw to scale: its grams are beside the part.', button: 'Got it', side: 'below',
+        target: () => q('#ws-flow .pf3-pill.chip'), done: () => st.filter.colors.size > 0 },
+      { closing: true, title: 'Filter and Reset view', text: 'Filter narrows the picture by color or part type; Reset view brings you back to the start. A dashed band is too light to draw to scale: its grams are beside the part.', button: 'Got it', side: 'below',
         target: () => q('#ws-flow .pf-acts') },
     ], { root, phone: false, key: FLOW_TIPS, label: 'How to read the filament flow', onEnd: (how) => { coach = null; try { stage.track?.('firstrun:flowtips-' + how); } catch { /* counting only */ } } });
     coach.sync();

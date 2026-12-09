@@ -6,12 +6,11 @@ import assert from 'node:assert/strict';
 // a fake page, not jsdom: the deploy's unit job installs no packages (test/lib/fake-dom.mjs)
 import { installFakeDocument } from './lib/fake-dom.mjs';
 
-let matchOf, matchGrams, subFlow, flowSvg, renderFlowList, layoutTopDown;
+let matchOf, matchGrams, subFlow, renderFlowList;
 before(async () => {
   installFakeDocument();
-  ({ matchOf, matchGrams, subFlow, flowSvg } = await import('../js/workspaces/parts-flow.js'));
+  ({ matchOf, matchGrams, subFlow } = await import('../js/workspaces/parts-flow.js'));
   ({ renderFlowList } = await import('../js/workspaces/flow-list.js'));
-  ({ layoutTopDown } = await import('../js/workspaces/flow-layout.js'));
 });
 
 const fil = (id, hex, grams) => ({ id, material: 'PLA', name: `Brand PLA ${id}`, hex, grams, spools: 1, recommended: 1, small: false });
@@ -70,15 +69,6 @@ test('a part found by one color keeps every filament it prints in; a filament no
   assert.deepEqual(face.groups.map((g) => [g.ids, g.multi, g.grams]), [[['black', 'orange'], true, 30]]);
   const drawers = subFlow(fl, matchOf(fl, F([], ['Drawers'])));
   assert.deepEqual(drawers.filaments.map((x) => x.id), ['black'], 'orange prints nothing that is shown');
-});
-
-test('the flat drawing of a filtered flow holds only what is in, and nothing faded', () => {
-  const fl = flow(), sub = subFlow(fl, matchOf(fl, F(['orange'], ['Cases & Extenders'])));   // the clip alone
-  const geom = layoutTopDown(sub, { width: 900, measure: (t) => t.length * 7, label: (x) => x.id });
-  const svg = flowSvg({ flow: sub, geom, labelOf: (x) => x.name, nameOf: (p) => p.name, thumbOf: () => null });
-  assert.deepEqual([...svg.matchAll(/<g class="pf-tile" data-part="(\d+)"[^>]*aria-label="([^":]+)/g)].map((x) => [Number(x[1]), x[2]]), [[0, 'C1 ×1']]);
-  assert.equal([...svg.matchAll(/<g class="pf-spool"/g)].length, 1, 'one spool: the orange one');
-  assert.equal(svg.includes('pf-fade'), false);
 });
 
 test('a filter nothing meets gives an empty flow, with nothing to lay out', () => {

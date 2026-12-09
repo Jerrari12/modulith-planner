@@ -7869,3 +7869,21 @@ Joey, of parts ticked off with Track my build: "when i mark certain models as do
 - **Now:** a trunk whose group has some parts in hand is drawn as lanes, each part's share of its width in the order the branches leave the node (`flow-layout.js` `lanes`), merged into runs; a run in hand fades like its branches, so a part in hand fades from spool to model in one piece. A trunk whose parts are all in hand fades whole. Where light parts make the branches leave the node wider than the trunk ends, the lanes ease out to meet each branch exactly (`spill`).
 - **Not done:** a group of more than 20 parts takes the bus layout, whose trunk is not split yet.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b59-1145-7793-b491-7a83c431df9b`, route routine: 1 finding, confirmed and fixed (a lane met its branch off where light parts are drawn wider than their grams).
+
+## 2026-12-09 · Parts: the Top-down view is gone; the 3D flow is the one picture
+
+Joey: "i don't think we need the top down view anymore on desktop, it's not very different from this don't you think?", then "filter and reset view should probably be their own pill?" and, of the last first-visit tip, that it talks about Top-down "but doesn't have it selected, would be updated anyway if we omit the top down as we would eliminate the toggle buttons".
+
+- **Why:** the flat drawing showed the same flow as the 3D one without the models: a choice that added no information, and a second pill in the row.
+- **Now:** the head row is one pill, Filter · Reset view (· Fit all), then the figures. The flat drawing (`parts-flow.js` `flowSvg`, `flow-layout.js` `layoutTopDown`), its switch, its scroll container and its tile handlers are removed, with their CSS and unit tests. The 3D flow needs WebGL, which the whole planner already needs, so the flat view was never a fallback. The phone keeps its Flow list.
+- **The last tip** is "Filter and Reset view": "Filter narrows the picture by color or part type; Reset view brings you back to the start. A dashed band is too light to draw to scale: its grams are beside the part."
+- **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a25b62-98fc-7fd0-8efa-e9876c61518c`, route substantial: 1 finding, discarded (the flat view's keyboard path is lost; the 3D flow's pills are focusable buttons Enter opens, the same path). Two leftovers caught before it (the Escape handler read the removed tile state; the 3D flow's life-size note came in the removed argument's place), fixed and now covered by the tray case.
+
+## 2026-12-09 · Parts flow: the picture's buttons read as buttons
+
+Joey, of the Filter · Reset view pill: "is it just me or does the font look odd for the filter and reset view button? I'm not a fan of how it looks like one continuous line of text with no division". A design critique (heuristics and UX laws) found:
+
+- **Law of Similarity / H4 consistency:** the buttons were set in the figures' monospace, so they read as more caption text; every other control in the planner (the tabs, Export, the card buttons) is in the interface face. Now: the interface face, semibold; the monospace stays with the figures, which are data.
+- **Law of Proximity / Common Region:** two labels of one weight in one pill, with no shape at rest, read as one phrase. Now: an icon before each label (sliders for Filter, × for Clear filters, a reset arrow for Reset view, expand arrows for Fit all), its own hover fill, and a hairline between neighbours, hidden beside a hovered or pressed one.
+- **Affordance:** the buttons showed they were buttons only on hover; the icon and the hover fill carry it now.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b6f-6182-7652-83bf-a6bb8d58212d`, route routine: no findings.

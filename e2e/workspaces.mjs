@@ -12038,14 +12038,14 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
       listOnTop: !!document.elementFromPoint(list.left + 60, list.top + 30)?.closest('#ws-parts'),
       // every label stands in the area the list and the dock leave clear
       tagsClear: tags.length > 0 && tags.every((b) => b.l >= list.right && b.b <= dock.top), tags: tags.length,
-      views: [...document.querySelectorAll('#ws-flow .flowmode button')].map((b) => b.textContent),
+      views: document.querySelectorAll('#ws-flow .flowmode, #ws-flow .pf-scroll, #ws-flow .pf-svg').length,
       parts: F.parts.length, towers: F.plan.towers.length, chips: pane.querySelectorAll('.pf3-pill.chip').length,
       rows: [...document.querySelectorAll('#ws-parts .prow')].length };
   });
   assert.ok(flow.visible && flow.canvas && flow.fills && flow.canvasW >= 1270, 'the flow is the whole background: ' + JSON.stringify(flow));
   assert.ok(flow.listOnTop, 'the list lies over the flow and takes its own clicks');
   assert.ok(flow.tagsClear, `the flow's labels stand clear of the list and the dock (${flow.tags})`);
-  assert.deepEqual(flow.views, ['3D flow', 'Top-down'], 'two views, and no Assembly');
+  assert.equal(flow.views, 0, 'one picture: no view switch, no flat Top-down drawing (Joey 2026-12-09), no Assembly');
   /* THE VIEW MOVES AS THE HAND DOES (Joey, 2026-12-08: dragging "drags diagonally which feels unnatural" and "feels really
      restrictive"; a scroll bar on zooming in "feels unnecessary"). A plan that fits was pinned to its axis: a drag straight
      down slid it sideways along a diagonal. Now a drag of 90 px down moves the picture 90 px down, and no scroll bar shows
@@ -12074,8 +12074,7 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   await on.page.keyboard.press('Escape');
   /* THE TRAY OF WHAT IS BOUGHT (Joey, 2026-12-09: "should we also include non printed parts on the screen, maybe in their own
      section off to the bottom right?"). The list's hardware rows stand in a tray on the bare floor under the spools: one item a row,
-     each with its count, none a printed part of the flow; an item's count opens its card, whose Show in list finds its row.
-     Top-down has the same tray under the drawing */
+     each with its count, none a printed part of the flow; an item's count opens its card, whose Show in list finds its row */
   const tray = await on.page.evaluate(() => { const F = window.__GEN2_FLOW3D__;
     const items = F.world.children.filter((o) => o.userData.hwOf != null), rows = [...document.querySelectorAll('#ws-parts .prow')].filter((r) => r.querySelector('.chip.cart'));
     const box = (o) => { const b = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] }; o.traverse((m) => { if (m.isMesh) { m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); b.min = [Math.min(b.min[0], bb.min.x), Math.min(b.min[1], bb.min.z)]; b.max = [Math.max(b.max[0], bb.max.x), Math.max(b.max[1], bb.max.z)]; } }); return b; };
@@ -12092,12 +12091,18 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   await on.page.locator('#ws-flow .pf3-pill.qty.hw').first().click();
   await on.page.waitForSelector('#ws-flow .pf-pop', { timeout: 15_000 }).catch(() => assert.fail('a bought item\'s count opened no card'));
   assert.match(await on.page.locator('#ws-flow .pf-pop .mono').textContent(), /bought, not printed$/);
+  // a screw or nut stand-in's card says how much it is enlarged (flow-3d.js hands the factor to the card), and Escape closes it
+  for (const k of [0, 1, 2, 3]) {
+    const n = await on.page.locator('#ws-flow .pf3-pill.qty.hw').count(); if (k >= n) break;
+    await on.page.keyboard.press('Escape');
+    assert.equal(await on.page.locator('#ws-flow .pf-pop').count(), 0, 'Escape closes the card');
+    await on.page.locator('#ws-flow .pf3-pill.qty.hw').nth(k).click();
+    await on.page.waitForSelector('#ws-flow .pf-pop', { timeout: 15_000 });
+    if (/life size/.test(await on.page.locator('#ws-flow .pf-pop').textContent())) break;
+    assert.ok(k < n - 1, 'some bought item is a stand-in drawn larger than life, and its card says so');
+  }
   await on.page.locator('#ws-flow .pf-pop button', { hasText: 'Show in list' }).click();
   await on.page.waitForSelector('#ws-parts .prow.pf-flash .chip.cart', { timeout: 15_000 }).catch(() => assert.fail('Show in list did not reach the bought row'));
-  await on.page.locator('#ws-flow .flowmode button', { hasText: 'Top-down' }).click(); await settle(on.page, 500);
-  const flat = await on.page.evaluate(() => ({ tiles: document.querySelectorAll('#ws-flow .pf-hw').length, parts: document.querySelectorAll('#ws-flow .pf-tile:not(.pf-hw)').length, heading: document.querySelector('#ws-flow .pf-tray text')?.textContent || '' }));
-  assert.deepEqual([flat.tiles, flat.parts], [tray.rows, flow.parts], 'Top-down: the same tray under the drawing, beside the printed parts\' tiles: ' + JSON.stringify(flat));
-  await on.page.locator('#ws-flow .flowmode button', { hasText: '3D flow' }).click(); await settle(on.page, 500);
   assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
   assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
   assert.deepEqual(clean(on.errors), []);
@@ -12150,10 +12155,10 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await settle(page, 600);
   const shut = await page.evaluate(() => ({ chips: document.querySelectorAll('#ws-flow .pf-fchip').length, bar: document.querySelector('#ws-flow .pf-head').getBoundingClientRect().height }));
   assert.ok(shut.chips === 0 && shut.bar <= 60, 'closed, no chip shows and the bar is one line: ' + JSON.stringify(shut));
-  /* ONE ROW (Joey, 2026-12-08: the titled bar under the view switch "seems to eat up a lot of realestate"): the switch, the
-     picture's buttons and the figures share the row where the switch sat, level with the list's top. Nothing stands under the
-     picture: the notes and their "?" went for the first-visit tips (2026-12-09, the tips' own case below) */
-  const row = await page.evaluate(() => { const h = document.querySelector('#ws-flow .pf-head').getBoundingClientRect(), l = document.querySelector('#ws-parts').getBoundingClientRect(), sw = document.querySelector('#ws-flow .pf-head .flowmode').getBoundingClientRect(), f = document.querySelector('#ws-flow .pf-filterbtn').getBoundingClientRect();
+  /* ONE ROW (Joey, 2026-12-08: the titled bar under the view switch "seems to eat up a lot of realestate"): the picture's
+     buttons and the figures share one row, level with the list's top (the view switch it began with went with Top-down,
+     2026-12-09). Nothing stands under the picture: the notes and their "?" went for the first-visit tips (the tips' own case) */
+  const row = await page.evaluate(() => { const h = document.querySelector('#ws-flow .pf-head').getBoundingClientRect(), l = document.querySelector('#ws-parts').getBoundingClientRect(), sw = document.querySelector('#ws-flow .pf-head .pf-acts').getBoundingClientRect(), f = document.querySelector('#ws-flow .pf-filterbtn').getBoundingClientRect();
     const tags = [...document.querySelectorAll('#ws-flow .pf3-pill:not(.off)')].map((t) => t.getBoundingClientRect().top);
     return { top: Math.round(h.top - l.top), sameRow: Math.abs(sw.top - f.top) <= 6, glass: document.querySelector('#ws-flow .pf-head').classList.contains('glass'), figs: document.querySelector('#ws-flow .pf-figs').textContent, tagsBelow: tags.every((y) => y >= h.bottom),
       notes: document.querySelectorAll('#ws-flow .pf-note, #ws-flow .pf-help').length, tips: document.querySelectorAll('#ws-coach').length }; });
@@ -12198,11 +12203,6 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   await type(1).click(); await drawn(await shownNow()); await settle(page, 500);
   const two = await read();
   assert.ok(two.n >= one.n && two.parts === two.n && two.rows > one.rows && two.on === 2, 'two types are alternatives: ' + JSON.stringify([one.n, two.n, one.rows, two.rows]));
-  // Top-down draws the same parts, and no other
-  await page.locator('#ws-flow .flowmode button', { hasText: 'Top-down' }).click(); await settle(page, 500);
-  const flat = await page.evaluate(() => ({ tiles: document.querySelectorAll('#ws-flow .pf-tile').length, faded: document.querySelectorAll('#ws-flow .pf-fade').length }));
-  assert.deepEqual(flat, { tiles: two.n, faded: 0 }, 'the flat drawing holds what is in');
-  await page.locator('#ws-flow .flowmode button', { hasText: '3D flow' }).click(); await drawn(two.n); await settle(page, 500);
   // Clear filters: all of it back
   await page.locator('#ws-flow .pf-clear').click(); await drawn(before.parts); await settle(page, 500);
   const after = await read();
@@ -12286,7 +12286,7 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
   assert.deepEqual([(await tip()).n, (await tip()).title], ['3 of 3', 'Click a spool']);
   // doing the thing ends the tip: a spool clicked
   await page.evaluate(() => document.querySelector('#ws-flow .pf3-pill.chip').click());
-  await page.waitForFunction(() => document.querySelector('#ws-coach .t')?.textContent === 'Filter and Top-down', null, { timeout: 15_000 }).catch(() => assert.fail('clicking a spool did not end the third tip'));
+  await page.waitForFunction(() => document.querySelector('#ws-coach .t')?.textContent === 'Filter and Reset view', null, { timeout: 15_000 }).catch(() => assert.fail('clicking a spool did not end the third tip'));
   const last = await tip();
   assert.deepEqual([last.n, last.skip, last.button], ['', false, 'Got it'], 'the closing tip is not counted and has no Skip');
   await page.locator('#ws-coach .key').click();

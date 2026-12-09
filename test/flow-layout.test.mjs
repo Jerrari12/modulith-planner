@@ -13,7 +13,7 @@ register(new URL('./lib/three-resolve.mjs', import.meta.url));
 import { computeBom, bomRows } from '../js/rules/bom.js';
 import { sanitizeBuild } from '../js/rules/schema.js';
 import { filamentFlow } from '../js/rules/filament-flow.js';
-import { layoutTopDown, ribbon, spread, MIN_W, ROW } from '../js/workspaces/flow-layout.js';
+import { ribbon, spread } from '../js/workspaces/flow-layout.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console });
@@ -24,7 +24,6 @@ const kitRows = (id) => {
   sanitizeBuild(rec, GEN2);
   return bomRows(computeBom(rec, GEN2) || [], null);
 };
-const measure = (t, kind) => t.length * (kind === 'sub' ? 6.6 : 7);
 
 /* 20 filaments: one 10.9 kg group, twelve light ones, three multi-colour groups (the harness's stress case) */
 function stress() {
@@ -46,66 +45,6 @@ function stress4() {
   const rows = [['Case 1W', 4], ['Case 2W', 1], ['Drawer 1W', 4], ['Drawer 2W', 1], ['Face 1W', 4], ['Face 2W', 1], ['QL', 10], ['Foot', 8]].map(([name, qty]) => ({ section: 'S', name, qty }));
   return filamentFlow(rows, { regionsOf: (r) => reg[r.name] || [{ zone: '', filaments: [black], bare: null }], filaments: [black, orange, silver, petg, tpu], table });
 }
-const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-
-for (const [name, make, width] of [['the stock 185 kit, colours off', () => filamentFlow(kitRows('185-tabletop-3w2h')), 1084], ['the 20-filament stress case', stress, 1076], ['the stress case on a narrow pane', stress, 600]]) {
-  test(`${name}: width is grams or marked floored; nothing overlaps; every group's grams said`, () => {
-    const flow = make();
-    const g = layoutTopDown(flow, { width, measure });
-    assert.ok(g.scale > 0 && Number.isFinite(g.height));
-    // rows: one per part, in group order, never overlapping, each a full tap target
-    assert.equal(g.rows.length, flow.parts.length);
-    for (let i = 1; i < g.rows.length; i++) assert.ok(g.rows[i].y >= g.rows[i - 1].y + ROW - 1e-9, 'rows stack without overlap');
-    assert.deepEqual(g.rows.map((r) => r.part), flow.groups.flatMap((gr) => gr.parts));
-    // bands: a drawn band's end is exactly its grams at the scale; anything under the floor is a marked line
-    for (const b of g.bands) {
-      const grams = b.kind === 'trunk' ? flow.groups[b.group].grams : flow.parts[b.part].grams;
-      const want = grams * g.scale;
-      if (b.floored) { assert.ok(want < MIN_W, `floored only under the floor (${want})`); assert.ok(b.d && !b.pts, 'a floored band is a line, never a filled band'); continue; }
-      assert.ok(want >= MIN_W - 1e-9);
-      const n = b.pts.length / 2;
-      const end = Math.abs(b.pts[n][1] - b.pts[n - 1][1]);
-      assert.ok(Math.abs(end - want) < 1e-6, `${b.kind} ${b.group}/${b.part}: end ${end} vs ${want}`);
-    }
-    // no branch wider than its row, so branches never overlap where they meet their tiles
-    for (const b of g.bands.filter((x) => x.kind === 'branch' && x.pts)) {
-      const n = b.pts.length / 2;
-      assert.ok(Math.abs(b.pts[n][1] - b.pts[n - 1][1]) <= ROW - 4 + 1e-6, `branch ${b.part} fits its row`);
-    }
-    // no trunk wider than three quarters of its own rows
-    for (const b of g.bands.filter((x) => x.kind === 'trunk' && x.pts)) {
-      const n = b.pts.length / 2;
-      assert.ok(Math.abs(b.pts[n][1] - b.pts[n - 1][1]) <= 0.75 * flow.groups[b.group].parts.length * ROW + 1e-6);
-    }
-    // spool blocks stack apart; labels clear the blocks, the column and each other
-    for (let i = 1; i < g.spools.length; i++) assert.ok(g.spools[i].y >= g.spools[i - 1].y + g.spools[i - 1].h, 'spool blocks do not overlap');
-    for (const p of g.pills) {
-      for (const s of g.spools) assert.ok(!overlap(p, s), 'a label clear of the spools');
-      assert.ok(p.x + p.w <= g.partsX, 'a label clear of the parts column');
-      for (const q of g.pills) if (q !== p) assert.ok(!overlap(p, q), 'labels apart');
-    }
-    // every group that weighs something is labelled on the drawing or listed on the rail, never dropped
-    const said = new Set([...g.pills.map((p) => p.group), ...g.rail.map((r) => r.group)]);
-    flow.groups.forEach((gr, gi) => { if (gr.grams > 0 && gr.ids.length) assert.ok(said.has(gi), `group ${gi} said`); });
-    // the strands leave their own spool's edge, and every spool a group needs is there
-    for (const gr of flow.groups) for (const id of gr.ids) assert.ok(g.spools.some((s) => s.id === id));
-  });
-}
-
-test('the 20-filament case: each spool sits level with what it feeds, so strands stay short', () => {
-  const flow = stress();
-  const g = layoutTopDown(flow, { width: 1076, measure });
-  const off = g.spools.map((s) => {
-    const gi = flow.groups.findIndex((gr) => gr.ids.length === 1 && gr.ids[0] === s.id);
-    return gi < 0 ? 0 : Math.abs(s.exit[1] - g.groupY[gi]);
-  });
-  assert.ok(Math.max(...off) < 4 * ROW, `the furthest spool is ${Math.round(Math.max(...off))} px from its group`);
-  /* the heavy filament also joins a faceplate group; weighed by grams its spool stays beside its own 10.9 kg (a plain mean of
-     the two groups put it 60 px off, between them) */
-  const heavy = flow.filaments[0], own = flow.groups.findIndex((gr) => gr.ids.length === 1 && gr.ids[0] === heavy.id);
-  assert.ok(flow.groups.some((gr) => gr.multi && gr.ids.includes(heavy.id)), 'the case has the heavy filament in a multi-colour group too');
-  assert.ok(Math.abs(g.spools.find((s) => s.id === heavy.id).exit[1] - g.groupY[own]) < ROW / 2);
-});
 
 test('a ribbon starts at w0 and ends at w1, its cross-sections vertical', () => {
   const pts = ribbon([0, 0], [100, 60], 1.2, 30);
@@ -115,37 +54,12 @@ test('a ribbon starts at w0 and ends at w1, its cross-sections vertical', () => 
   for (let i = 0; i < n; i++) assert.equal(pts[i][0], pts[2 * n - 1 - i][0], 'top and bottom share their x');
 });
 
-test('the drawing escapes every name and refuses a colour that is not #rrggbb (palettes travel in shared links)', async () => {
-  const { flowSvg, displayHex } = await import('../js/workspaces/parts-flow.js');
-  const evil = { name: 'Evil <script>"x"</script>', hex: '"/><script>alert(1)</script>', url: null, material: 'PLA' };
-  const ok = { name: 'Black & Co', hex: '#111111', url: null, material: 'PLA' };
-  const table = { 'Case <b>': [100, 100, null], Face: [20, 20, null] };
-  const regions = { 'Case <b>': [{ zone: '', filaments: [evil], bare: null }], Face: [{ zone: '', filaments: [ok], bare: null }, { zone: 'face', filaments: [evil], bare: null }] };
-  const flow = filamentFlow([{ section: 'S', name: 'Case <b>', qty: 2 }, { section: 'S', name: 'Face', qty: 1 }], { regionsOf: (r) => regions[r.name], filaments: [evil, ok], table });
-  const geom = layoutTopDown(flow, { width: 900, measure });
-  const svg = flowSvg({ flow, geom, labelOf: (fl) => fl.name, nameOf: (p) => p.name, thumbOf: () => 'img/a"b.png', mode: 'dark' });
-  assert.ok(!svg.includes('<script') && !svg.includes('<b>'), 'no markup from a name or a colour');
-  assert.ok(svg.includes('Evil &lt;script&gt;&quot;x&quot;') && svg.includes('Black &amp; Co') && svg.includes('img/a&quot;b.png'));
+test('a colour is drawn only as #rrggbb, and a black or a white filament stands off its pane (palettes travel in shared links)', async () => {
+  const { displayHex } = await import('../js/workspaces/parts-flow.js');
   assert.equal(displayHex('"/><x>', 'light'), '#888888');
   assert.equal(displayHex('#123456', 'light'), '#123456', 'an ordinary colour is drawn as picked');
   assert.notEqual(displayHex('#0a0a0a', 'dark'), '#0a0a0a', 'a black filament stands off the dark pane');
   assert.notEqual(displayHex('#fafafa', 'light'), '#fafafa', 'a white one off the light pane');
-});
-
-test('every part is one tile carrying its name, quantity and grams (the name is not drawn, it is the tile\'s label: Joey 2026-12-07)', async () => {
-  const { flowSvg } = await import('../js/workspaces/parts-flow.js');
-  const flow = filamentFlow(kitRows('185-tabletop-3w2h'));
-  const geom = layoutTopDown(flow, { width: 1000, measure });
-  const svg = flowSvg({ flow, geom, labelOf: (fl) => fl.name, nameOf: (p) => p.name, thumbOf: () => null });
-  const tiles = [...svg.matchAll(/<g class="pf-tile" data-part="(\d+)" tabindex="0" role="button" aria-label="([^"]*)">/g)];
-  assert.equal(tiles.length, flow.parts.length);
-  assert.deepEqual(tiles.map((t) => +t[1]).sort((a, b) => a - b), flow.parts.map((_, i) => i));
-  for (const [, i, label] of tiles) {
-    const p = flow.parts[+i];
-    assert.ok(label.startsWith(`${p.name} ×${p.qty}: `), label);
-    assert.ok(p.qty > 1 ? label.endsWith(`for all ${p.qty}`) : !label.includes('for all'), `one part reads plain grams: ${label}`);
-  }
-  assert.ok(!/class="pf-name"/.test(svg), 'no name text in the picture');
 });
 
 test('branches leave a node side by side, filling exactly their widths', () => {
@@ -154,7 +68,7 @@ test('branches leave a node side by side, filling exactly their widths', () => {
 });
 
 /* THE 3D FLOW'S FLOOR (layoutFloor, millimetres; Joey 2026-12-07: "those are way too small", "the filament ... could be
-   closer"): the same promises as the flat views, on real sizes */
+   closer"): width is grams or marked floored, on real sizes */
 import { layoutFloor, FLOOR, chipNames, RISE, riser } from '../js/workspaces/flow-layout.js';
 for (const [name, make] of [['the stock kit, colours off', () => filamentFlow(kitRows('185-tabletop-3w2h'))], ['the four-filament multi-colour build', () => stress4()], ['the 20-filament stress case', () => stress()]]) {
   test(`floor, ${name}: rows as deep as their parts, width is grams or floored, towers apart and true to the spool counts`, () => {
