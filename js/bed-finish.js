@@ -539,7 +539,7 @@ const planeAxes = (axis) => {
  *   uv  aBfUv per mesh: the bed-plane coordinates over the PART's longer side, the same scale on
  *       both axes (one unstretched pattern per part)
  */
-export function bedFaceAttributes(meshPositions, axis) {
+export function bedFaceAttributes(meshPositions, axis, tileMm = 0) {
   const ai = axis.findIndex((v) => Math.abs(v) > 0.5);
   if (ai < 0 || axis.some((v, i) => i !== ai && Math.abs(v) > 1e-9) || Math.abs(Math.abs(axis[ai]) - 1) > 1e-9) {
     throw new Error('bed finish: the build axis must be a signed unit axis, got ' + JSON.stringify(axis));
@@ -557,7 +557,9 @@ export function bedFaceAttributes(meshPositions, axis) {
   /* ⚠ ONE SCALE FOR BOTH AXES - the part's longer bed-plane side. Normalising each axis over its own
      extent (what the faceplate transfer's per-geometry UVs do) stretched the pattern 3:1 into
      horizontal streaks on a long, low accent (seen on the review render, 2026-09-14). */
-  const su = Math.max(uMax - uMin, vMax - vMin) || 1, sv = su;
+  /* `tileMm` (a TRIAL, 2026-12-08, main.js HOLO_TILE_MM): one physical scale instead, the pattern's tile that many mm on
+     every part, as a real plate's is. Joey: "feels like they are scaling huge". 0 keeps the scale per part above. */
+  const su = tileMm > 0 ? tileMm : Math.max(uMax - uMin, vMax - vMin) || 1, sv = su;
   const mm = [], uv = [];
   for (const p of meshPositions) {
     const a = new Float32Array(p.length), t = new Float32Array((p.length / 3) * 2);
