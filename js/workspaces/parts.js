@@ -948,6 +948,11 @@ export function mountParts(stage, ctx) {
     /* rows with no render of their own, or one the manifest names differently, found by their node's name (the stress test,
        2026-12-07: these drew as plain boxes): Essential faceplates share one photo, a door latch's set render is not the
        side clip the stage shows, and K-cup inserts have no render (flowNodeName, above) */
+    /* the glass board of a glass top (a bought row, in the flow's tray): the stage's own pane, GlassTop_<length>-<width>.
+       The row names its size in inches (7 x 10 for a 2W, 14 x 10 for a 4W), not the build's length, so the node is found by
+       its width (Joey, 2026-12-09, of the plain block it drew as: "what's the cube part in the hardware?") */
+    const gb = /^Tempered glass cutting board (7|14) /.exec(p.name);
+    if (gb) { const wide = gb[1] === '7' ? '2W' : '4W', pane = list.find((x) => /^GlassTop_\d+-\dW$/.test(x.node) && x.node.endsWith('-' + wide)); if (pane) return pane.node; }
     const node = flowNodeName(p.name);
     return node && list.some((x) => x.node === node) ? node : null;
   }

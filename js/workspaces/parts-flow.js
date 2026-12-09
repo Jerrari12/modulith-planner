@@ -235,7 +235,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onHardware: (i, r) => openHardwareCard(i, r), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onHardware: (i, r, shown) => openHardwareCard(i, r, null, shown), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
   /* THE FILTER'S PANEL (Joey, 2026-12-08, of the chip rows in the bar: "the filter menu eats up so much of our vertical
      realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen,
      otherwise it shrinks down the size and detail of the diagram"). The bar keeps one line and a small Filter button; the
@@ -338,15 +338,16 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   }
   /* a bought part's card (THE TRAY): what it is, how many, and its row in the list, where its link to buy is */
   let hardwareNow = [];
-  function openHardwareCard(i, tr, tile = null) {
+  function openHardwareCard(i, tr, tile = null, shown = null) {   // shown: how many times life size the 3D flow draws its stand-in
     const h = hardwareNow[i]; if (!h) return;
     if (tile && cardTile === tile) { closeCard(); return; }
     closeCard();
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': h.name }, [
       el('h3', { text: h.name }),
       el('div.mono', { text: `×${h.qty} · bought, not printed` }),
+      shown ? el('div.dim', { text: `Drawn ${shown}× life size, every screw and nut alike, so their sizes compare.` }) : null,
       el('div.acts', {}, [onLocate ? el('button.key.sm', { text: 'Show in list', title: 'Its row has the link to buy it', onclick: () => { onLocate(h.key); closeCard(); } }) : null].filter(Boolean)),
-    ]);
+    ].filter(Boolean));
     placeCard(tr, tile);
   }
   scroll.addEventListener('click', (e) => {

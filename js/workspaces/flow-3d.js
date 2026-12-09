@@ -28,6 +28,8 @@ const MAX_MM_PX = 4.5;   // the plan opens no smaller than this (the stock kit o
    side is under MIN_SHOW mm is drawn enlarged to it, and says so ("display 2.4x" in its pill, the factor and its real size in
    its card). The mesh only: its band and grams are never scaled. Provisional, to be tuned at overview zoom. */
 export const MIN_SHOW = 60;
+/* the tray's stand-ins for bought screws and nuts (no model, no photo): every one at this many times life size */
+export const HW_K = 5;
 /* a colour's relative luminance, for the parts that would vanish against the pane (black on the dark theme) */
 const lum = (c) => { const f = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
 
@@ -285,10 +287,41 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
        as its catalog photo. The tray is not part of the flow's figures */
     const hw = mine.hardware || [];
     if (hw.length) {
-      const CELL = 130, HEADH = 64, cols = Math.min(hw.length, 4), rowsN = Math.ceil(hw.length / cols);
+      const CELL = 130, HEADH = 64;
       const pb = world.children.length ? new THREE.Box3().setFromObject(world) : null;
-      const w = cols * CELL, d = HEADH + rowsN * CELL;
-      const x1 = pb ? Math.max(pb.max.x, pb.min.x + w) : w, x0 = x1 - w, z0 = pb ? pb.max.z + 170 : 0;
+      /* WHERE IT STANDS (Joey, 2026-12-09, circling the bare floor under the spools: "it would be better if we could position
+         the hardware here since these would be more like empty spots because of the layout"). Under the spool column, where
+         the layout leaves the floor bare: its top a little below the last spool, as wide as fits (4 across, then 3, 2, 1)
+         without touching a band, a part, a spool or a section bay. Only when nothing fits there does it go past the end of
+         the plan, at its right, where it used to stand always and made every plan longer */
+      let cols = Math.min(hw.length, 4), x0 = 0, z0 = 0;
+      if (pb) {
+        const pts = [], boxes = [], bandObjs = []; let spoolMinX = Infinity, spoolMaxZ = -Infinity;
+        for (const o of world.children) {
+          if (o.userData.band || o.userData.hair || o.userData.shareOf != null) {   // a band's own outline, not its bounding box: a slanted band's box covers bare floor
+            bandObjs.push(o);
+            o.traverse((m) => { const pa = m.geometry && m.geometry.getAttribute ? m.geometry.getAttribute('position') : null; if (pa) for (let k = 0; k < pa.count; k++) pts.push([pa.getX(k), pa.getZ(k)]); });
+          } else {
+            const b = new THREE.Box3().setFromObject(o); boxes.push(b);
+            if (o.userData.spoolOf != null) { spoolMinX = Math.min(spoolMinX, b.min.x); spoolMaxZ = Math.max(spoolMaxZ, b.max.z); }
+          }
+        }
+        const M = 36;   // mm kept clear around the tray
+        /* ...and a band wide enough to pass under the tray with both its edges outside it (Terra 01a258c1): the tray's own
+           floor is probed, a 5 x 5 grid of rays straight down onto the bands */
+        const probe = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+        const under = (ax0, az0, ax1, az1) => { for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { probe.set(new THREE.Vector3(ax0 + ((ax1 - ax0) * i) / 4, 500, az0 + ((az1 - az0) * j) / 4), down); if (probe.intersectObjects(bandObjs, true).length) return true; } return false; };
+        const free = (ax0, az0, ax1, az1) => !pts.some(([x, z]) => x > ax0 - M && x < ax1 + M && z > az0 - M && z < az1 + M)
+          && !boxes.some((b) => b.max.x > ax0 - M && b.min.x < ax1 + M && b.max.z > az0 - M && b.min.z < az1 + M)
+          && !under(ax0, az0, ax1, az1);
+        let found = false;
+        if (isFinite(spoolMinX)) for (let c = cols; c >= 1 && !found; c--) {
+          const w0 = c * CELL, d0 = HEADH + Math.ceil(hw.length / c) * CELL, tx = spoolMinX, tz = spoolMaxZ + 70;
+          if (free(tx, tz, tx + w0, tz + d0)) { cols = c; x0 = tx; z0 = tz; found = true; }
+        }
+        if (!found) { cols = Math.min(hw.length, 4); x0 = Math.max(pb.max.x, pb.min.x + cols * CELL) - cols * CELL; z0 = pb.max.z + 170; }
+      }
+      const rowsN = Math.ceil(hw.length / cols), w = cols * CELL, d = HEADH + rowsN * CELL, x1 = x0 + w;
       const fm = floorMesh([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d]], material(mine.dark ? '#3a3b42' : '#e2e0ea', { roughness: 0.95 }), 0.4);
       fm.userData.tray = true; owned.push(fm.geometry); world.add(fm);
       const lg = new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z0 + d], [x0, z0 + d], [x0, z0]].map(([x, z]) => new THREE.Vector3(x, 1, z)));
@@ -311,14 +344,26 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
           const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.85, roughness: 0.35 }); owned.push(steel);
           const mesh = (g) => { owned.push(g); const m = new THREE.Mesh(g, steel); m.castShadow = true; return m; };
           o = new THREE.Group();
+          /* THE SIZE IS THE ROW'S (Joey, 2026-12-09: "are the screws the same length or do they just look that way?" - they
+             did: one shape for every screw). A name like "M3×12mm socket head screw" gives the thread and the length; every
+             stand-in is drawn at ONE enlargement (HW_K), so an M3×12 is twice an M3×6 and a nut is its thread's nut.
+             Head: a socket head is as tall as the thread is wide, a button head about half that. A screw too long for its
+             cell is cut to fit (rare: the kit's screws are 6 to 12 mm) */
+          const dims = /M(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)\s*mm/i.exec(h.name), thread = /M(\d+(?:\.\d+)?)/i.exec(h.name);
+          const dia = thread ? Number(thread[1]) : 3, K = HW_K;
           if (/screw|bolt/i.test(h.name)) {
-            const shaft = mesh(new THREE.CylinderGeometry(7.5, 7.5, 50, 20)), head = mesh(new THREE.CylinderGeometry(15, 15, 13, 24));
-            shaft.rotation.z = Math.PI / 2; head.rotation.z = Math.PI / 2; shaft.position.set(6, 15, 0); head.position.set(-25, 15, 0);
+            const len = Math.min(dims ? Number(dims[2]) * K : 10 * K, CELL - 60), r = (dia / 2) * K, hr = dia * 0.92 * K, hh = (/button/i.test(h.name) ? 0.55 : 1) * dia * K;
+            const shaft = mesh(new THREE.CylinderGeometry(r, r, len, 20)), head = mesh(new THREE.CylinderGeometry(hr, hr, hh, 24));
+            shaft.rotation.z = Math.PI / 2; head.rotation.z = Math.PI / 2;
+            shaft.position.set(hh / 2, hr, 0); head.position.set(-len / 2, hr, 0);   // lying on its side, resting on its head's rim
             o.add(shaft, head); o.rotation.y = -0.5;
+            o.userData.shown = K;
           } else if (/\bnut\b/i.test(h.name)) {
-            const nut = mesh(new THREE.CylinderGeometry(24, 24, 17, 6)); nut.position.y = 8.5;
-            const hole = new THREE.Mesh(new THREE.CircleGeometry(11, 24), new THREE.MeshBasicMaterial({ color: mine.dark ? 0x1d1e21 : 0x55565c })); hole.rotation.x = -Math.PI / 2; hole.position.y = 17.3;
+            const nr = dia * 1.06 * K, nh = dia * 0.8 * K;   // an M3 nut: 5.5 mm across its flats, 2.4 mm tall
+            const nut = mesh(new THREE.CylinderGeometry(nr, nr, nh, 6)); nut.position.y = nh / 2;
+            const hole = new THREE.Mesh(new THREE.CircleGeometry((dia / 2) * K, 24), new THREE.MeshBasicMaterial({ color: mine.dark ? 0x1d1e21 : 0x55565c })); hole.rotation.x = -Math.PI / 2; hole.position.y = nh + 0.3;
             owned.push(hole.geometry, hole.material); o.add(nut, hole);
+            o.userData.shown = K;
           } else { const blk = mesh(new THREE.BoxGeometry(56, 22, 56)); blk.position.y = 11; o.add(blk); }
           o.position.set(cx, 0, cz);
         } else {   // no model on the stage: its catalog photo lying in the tray (a plain tile if the photo will not load)
@@ -330,7 +375,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         o.traverse((c) => { c.userData.hwOf = i; });
         o.userData.tray = true;
         world.add(o);
-        tray.push({ obj: o, hw: i, box: new THREE.Box3().setFromObject(o), cx, cz });
+        tray.push({ obj: o, hw: i, box: new THREE.Box3().setFromObject(o), cx, cz, shown: o.userData.shown || null });
       });
     }
     // a text summary for screen readers: the canvas itself says nothing (design review #5)
@@ -383,11 +428,25 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   /* FRAME: the whole plan when it fits at a readable size (MAX_MM_PX); a bigger plan opens at that size on its start (the
      heaviest group, the top of the flow) and scrolls along its axis (`all` frames everything regardless: Fit all). Margins for
      the pills: more on the right (the xN labels) and the left (the spool labels) */
+  /* WHAT IS DRAWN, as the camera sees it: each thing's own box, not one box round them all. On this leaning view the one
+     box's far corners are bare floor (above the last part, below the spools), and fitting to it left the plan small in the
+     window (Joey, 2026-12-09: "can we autozoom or frame the scene a little better, it feels a bit zoomed out") */
+  function sceneExtent() {
+    const e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }, b = new THREE.Box3();
+    for (const o of world.children) {
+      if (o.userData.shareOf != null) continue;   // a strand shown only while its part is picked
+      b.setFromObject(o); if (b.isEmpty()) continue;
+      const q = extentOf(b); e.x0 = Math.min(e.x0, q.x0); e.x1 = Math.max(e.x1, q.x1); e.y0 = Math.min(e.y0, q.y0); e.y1 = Math.max(e.y1, q.y1);
+    }
+    return isFinite(e.x0) ? e : extentOf(view.box);
+  }
+  // the margins: room at the right for the parts' tags and at the left and top for the spools' labels
+  const FIT_X = 1.2, FIT_Y = 1.1;
   function frame(all = false) {
-    const e = extentOf(view.box), H = clearArea().h, aspect = clearArea().w / H;
+    const e = sceneExtent(), H = clearArea().h, aspect = clearArea().w / H;
     // the tray alone (a filter that leaves nothing printed) is never framed closer than 600 mm tall: a magnet is not a reason
     // to fill the window. A plan with printed parts is fitted as before (Sol 01a25890: the floor loosened small plans too)
-    view.fitH = Math.max(plan && !plan.parts.length ? 600 : 0, (e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect);
+    view.fitH = Math.max(plan && !plan.parts.length ? 600 : 0, (e.y1 - e.y0) * FIT_Y, ((e.x1 - e.x0) * FIT_X) / aspect);
     view.span = alongOf(view.box); view.zoom = 1;
     const a = view.span, wide = ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x));   // the plan's width across its run must fit
     const capH = Math.max(MAX_MM_PX * H, wide);
@@ -789,7 +848,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       onPick(p.part, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h }, displayInfo(p));
     } else if (tray.length && onHardware && ray.intersectObjects(tray.map((t) => t.obj), true)[0]) {
       const t = tray.find((q) => q.hw === ray.intersectObjects(tray.map((x) => x.obj), true)[0].object.userData.hwOf), b = screenBox(t.box);
-      focusOn(null); onHardware(t.hw, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h });
+      focusOn(null); onHardware(t.hw, { left: rect.left + b.x, top: rect.top + b.y, right: rect.left + b.x + b.w, bottom: rect.top + b.y + b.h }, t.shown);
     } else {
       // a click on a section bay frames it (Sol 01a25323: a section is a big target where its parts are small)
       const bayHit = ray.intersectObjects(world.children.filter((o) => o.userData.bay != null), false)[0];
@@ -849,7 +908,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const el = e.target.closest && e.target.closest('.pf3-pill.qty');
     if (el && el.dataset.hw != null) {   // a bought item's count: its card
       const t = tray.find((q) => q.hw === Number(el.dataset.hw)), cr0 = canvas.getBoundingClientRect(), b0 = t ? screenBox(t.box) : null;
-      if (t && onHardware) onHardware(t.hw, { left: cr0.left + b0.x, top: cr0.top + b0.y, right: cr0.left + b0.x + b0.w, bottom: cr0.top + b0.y + b0.h });
+      if (t && onHardware) onHardware(t.hw, { left: cr0.left + b0.x, top: cr0.top + b0.y, right: cr0.left + b0.x + b0.w, bottom: cr0.top + b0.y + b0.h }, t.shown);
       return;
     }
     if (!el || !onPick) return;
@@ -875,8 +934,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
          plan when it reads at MAX_MM_PX, else its start, scrolling). Any other redraw keeps the visitor's view */
       if (first || next.refit) frame();
       else {   // the plan may have grown or shrunk under the view: its extent and Fit all's state follow, the view stays put
-        const e = extentOf(view.box), H = clearArea().h, aspect = clearArea().w / H;
-        view.fitH = Math.max((e.y1 - e.y0) * 1.16, ((e.x1 - e.x0) * 1.3) / aspect); view.span = alongOf(view.box);
+        const e = sceneExtent(), H = clearArea().h, aspect = clearArea().w / H;
+        view.fitH = Math.max((e.y1 - e.y0) * FIT_Y, ((e.x1 - e.x0) * FIT_X) / aspect); view.span = alongOf(view.box);
         const a = view.span, capH = Math.max(MAX_MM_PX * H, ((a.t1 - a.t0) * 1.25) / aspect / Math.max(0.2, Math.abs(a.p.x)));
         if (onView) onView({ capped: view.fitH > capH + 1e-6 });
         clampView(); draw();
