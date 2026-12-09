@@ -12483,6 +12483,13 @@ test('the glass top: a switch for the whole top and one for each top case, glass
   await until(() => window.__GEN2_STORE__.state.selectedUnit === 2 && document.querySelector('#ws-insp .toprow'));
   v = await view();
   assert.deepEqual([v.row, v.used], ['Covers|Glass*', 'Glass chosen · standard covers used. Glass boards come in 2W and 4W only · this case is 3W.']);
+  // the card, a row and a note taller now, still ends above the dock, and its last buttons can be reached: the first deploy of
+  // this (run 48217938176) put Open drawer under the dock at this very height, 800 px, where a click on it landed on the dock
+  const fit = await page.evaluate(() => { const i = document.getElementById('ws-insp').getBoundingClientRect(), d = document.getElementById('ws-dock').getBoundingClientRect(); return { gap: Math.round(d.top - i.bottom), h: innerHeight }; });
+  assert.ok(fit.gap >= 8, `the card ends ${fit.gap} px above the dock at ${fit.h} px of height`);
+  await page.locator('#ws-insp button:has-text("Duplicate")').scrollIntoViewIfNeeded();
+  const hit = await page.evaluate(() => { const b = [...document.querySelectorAll('#ws-insp button')].find((x) => /Duplicate/.test(x.textContent)), r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+  assert.ok(hit, 'a press on the card\'s last row lands on its button, not on the dock');
   // the card's fix writes that case's own choice: nothing is drawn differently, and nothing is left to say
   await page.click('#ws-issues .iact button:has-text("Use standard covers on it")');
   await until(() => window.__GEN2_STORE__.state.placed[1].top === 'standard' && document.getElementById('ws-issues').hidden);
