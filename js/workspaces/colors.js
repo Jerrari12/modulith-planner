@@ -120,9 +120,15 @@ const wears = (p, l) => palKey(p.colors) === palKey(l.colors) && overKey(p.over)
    a part (2026-12-07). Rounded down to the hundred, so a new color never makes the line false. */
 const CATALOG_LINE = (() => { const colors = FILAMENT_DB.reduce((a, b) => a + b.colors.length, 0), brands = new Set(FILAMENT_DB.map((b) => b.brand)).size; return `More than ${Math.floor(colors / 100) * 100} colors from ${brands} brands to choose from. Click any part.`; })();
 const CARD = { w: 320, h: 240 }, HERO = { w: 544, h: 408 };   // twice the drawn size, for 2x displays
+/* THE DETAILS' PICTURE AT ITS SHOWN SIZE (Joey, 2026-12-09, on a 4K screen: "this preview image of the preset looks pretty
+   low quality or pixelated"). It was drawn at HERO's 544 x 408 with no anti-aliasing and shown 469 CSS px wide, so a 2x
+   screen stretched it 1.7 times. It is drawn at its shown width times the screen's pixel ratio now (HERO the floor,
+   HERO_MAX_W the ceiling: a 2.7x screen at that width), with 4x MSAA. */
+const HERO_MAX_W = 1280, HERO_SAMPLES = 4;
+const heroSize = (cssW, dpr) => { const w = Math.round(Math.min(HERO_MAX_W, Math.max(HERO.w, (cssW || 0) * (dpr || 1)))); return { w, h: Math.round(w * 3 / 4) }; };
 const cardCache = new Map(); const CARD_CACHE_MAX = 60;
 function lookSig(stage, look) { const fc = stage.filamentsInBuild(look); return JSON.stringify([fc.filaments.map((f) => [f.hex, f.name, f.keys]), fc.unpicked.map((u) => [u.key, u.hex])]); }
-const cardKey = (stage, look, w, h) => JSON.stringify([stage.sceneRev, lookSig(stage, look), stage.quality, stage.stageTheme, w, h]);
+const cardKey = (stage, look, w, h, samples = 0) => JSON.stringify([stage.sceneRev, lookSig(stage, look), stage.quality, stage.stageTheme, w, h, samples]);
 function toCanvas(card) {
   const { width: W, height: H, pixels } = card;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -152,12 +158,12 @@ function cardPump(stage) {
           const hit = cardCache.get(job.key);
           if (hit) { paint(job.canvas, hit); continue; }
           const tk = performance.now();
-          if (job.key !== cardKey(stage, job.look, job.w, job.h)) continue;   // stale: the build changed since it was asked for
+          if (job.key !== cardKey(stage, job.look, job.w, job.h, job.samples)) continue;   // stale: the build changed since it was asked for
           const keyMs = performance.now() - tk;
           let p = inflight.get(job.key);
           if (!p) {
             issued++;
-            p = stage.lookCard(job.look, { width: job.w, height: job.h }).then((card) => { if (!card) return null; const tc = performance.now(); const img = toCanvas(card); remember(job.key, img); if (stats.length < 200) stats.push({ key: +keyMs.toFixed(1), snap: +card.ms.snap.toFixed(1), draw: +card.ms.draw.toFixed(1), read: +card.ms.read.toFixed(1), canvas: +(performance.now() - tc).toFixed(1) }); return img; }).finally(() => inflight.delete(job.key));
+            p = stage.lookCard(job.look, { width: job.w, height: job.h, samples: job.samples }).then((card) => { if (!card) return null; const tc = performance.now(); const img = toCanvas(card); remember(job.key, img); if (stats.length < 200) stats.push({ key: +keyMs.toFixed(1), snap: +card.ms.snap.toFixed(1), draw: +card.ms.draw.toFixed(1), read: +card.ms.read.toFixed(1), canvas: +(performance.now() - tc).toFixed(1) }); return img; }).finally(() => inflight.delete(job.key));
             inflight.set(job.key, p);
           }
           p.then((img) => { if (img && live(job)) paint(job.canvas, img); }).catch(() => {});
@@ -167,11 +173,11 @@ function cardPump(stage) {
   }
   return {
     /* draw `look` (null = the live palette) on `canvas`, from the cache at once or from the renderer in its turn */
-    want(canvas, look, w, h) {
-      const key = cardKey(stage, look, w, h); canvas.dataset.key = key;
+    want(canvas, look, w, h, samples = 0) {
+      const key = cardKey(stage, look, w, h, samples); canvas.dataset.key = key;
       const hit = cardCache.get(key);
       if (hit) { paint(canvas, hit); return; }
-      queue.push({ canvas, look, w, h, key }); pump();
+      queue.push({ canvas, look, w, h, samples, key }); pump();
     },
     get pending() { return queue.length + inflight.size; },
     get state() { return { queue: queue.length, inflight: inflight.size, pumping, cached: cardCache.size }; },
@@ -666,8 +672,7 @@ export function mountColors(stage, ctx) {
     const l = st.detail; const look = asLook(l);
     const fc = stage.filamentsInBuild(look);
     const p = pal(); const on = p.on && wears(p, l);
-    const hero = el('canvas.render', { width: HERO.w, height: HERO.h, 'aria-label': `This build in ${l.name}` });
-    cards.want(hero, look, HERO.w, HERO.h);
+    const hero = el('canvas.render', { width: HERO.w, height: HERO.h, 'aria-label': `This build in ${l.name}` });   // drawn once it is in the page, at its shown size (heroSize)
     const translucent = fc.filaments.filter((f) => TRANSLUCENT.has(f.name)).map((f) => short(f.name));
     gallery.append(...[
       el('div.head', {}, [
@@ -689,6 +694,10 @@ export function mountColors(stage, ctx) {
       el('p.note', { text: 'Looks only: whether a filament suits a part (strength, heat, flex) is a separate question.' }),
       translucent.length ? el('p.note', { text: `${translucent.join(', ')} ${translucent.length === 1 ? 'is' : 'are'} translucent; the card shows ${translucent.length === 1 ? 'it' : 'them'} solid.` }) : null,
     ].filter(Boolean));   // append(null) writes the word "null": every look without a translucent filament showed it under this footer (Joey saw it live, 2026-10-24)
+    // in the page now: its shown width (0 while the panel is hidden, as on a folded phone sheet: HERO then) times the pixel ratio
+    const hs = heroSize(hero.getBoundingClientRect().width, window.devicePixelRatio);
+    hero.width = hs.w; hero.height = hs.h;
+    cards.want(hero, look, hs.w, hs.h, HERO_SAMPLES);
   }
 
   /* ---------------- Surprise me (step 5): three looks under the visitor's constraints ---------------- */

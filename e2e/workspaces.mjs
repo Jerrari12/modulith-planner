@@ -13093,6 +13093,36 @@ test('the room: the HotMakes cookie lies on the desk beside its mug, clear of it
   await b.ctx.close();
 });
 
+/* Joey's 4K screen (2026-12-09): "this preview image of the preset looks pretty low quality or pixelated". A look's details
+   drew their picture at 544 x 408 with no anti-aliasing and showed it about 470 CSS px wide, so a 2x screen stretched it
+   1.7 times. It is drawn at its shown width times the pixel ratio now (544 the floor, 1280 the ceiling), with 4x MSAA. */
+test('Colors: a look\u2019s details draw their picture at its shown size on a 2x screen, with 4x anti-aliasing', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }); contexts.add(context);
+  await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-sheet-nudged', '1'); localStorage.setItem('gen2-showcase-hinted', '1'); } catch {} });
+  const { ctx, page, errors } = await open('colors', { context });
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await settle(page, 800);
+  await page.locator('#ws-colors .browse').click();
+  await page.waitForSelector('#ws-gallery .lcard', { timeout: 30_000 });
+  await page.locator('#ws-gallery .lcard').nth(1).click();
+  await page.waitForSelector('#ws-gallery canvas.render[aria-label].drawn', { timeout: 60_000 });
+  const m = await page.evaluate(() => {
+    const h = document.querySelector('#ws-gallery canvas.render[aria-label]'), r = h.getBoundingClientRect();
+    const d = h.getContext('2d').getImageData(0, 0, h.width, h.height).data; let lit = 0;
+    for (let i = 3; i < d.length; i += 4 * 101) if (d[i] > 0) lit++;
+    return { dpr: devicePixelRatio, cssW: r.width, w: h.width, h: h.height, lit, samples: JSON.parse(h.dataset.key).at(-1) };
+  });
+  const want = Math.round(Math.min(1280, Math.max(544, m.cssW * m.dpr)));
+  assert.equal(m.dpr, 2, 'a 2x screen');
+  assert.ok(m.cssW * 2 > 600, `shown wider than the old 544 px covers at 2x (${m.cssW.toFixed(0)} CSS px)`);
+  // measured as the details open; a scrollbar arriving afterwards may narrow the panel a little (at most 30 px at 2x)
+  assert.ok(Math.abs(m.w - want) <= 30 && m.h === Math.round(m.w * 3 / 4), `drawn at its shown width times 2: ${m.w} x ${m.h} for ${m.cssW.toFixed(1)} CSS px`);
+  assert.equal(m.samples, 4, 'drawn with 4x MSAA');
+  assert.ok(m.lit > 100, `the picture is drawn, not blank (${m.lit} lit samples)`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything
