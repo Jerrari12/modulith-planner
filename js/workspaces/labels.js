@@ -970,14 +970,14 @@ export function mountLabels(stage, ctx) {
       const on = st.print.band !== 'off';
       det.appendChild(el('label.srow', {}, [el('span', { text: 'Part label stripe' }), el('div.track.seg2', { role: 'group', 'aria-label': 'Part label stripe' }, [false, true].map((v) => el('button.seg.sm' + (on === v ? '.on' : ''), { text: v ? 'On' : 'Off', 'aria-pressed': String(on === v), onclick: () => { if (on !== v) setPrint({ band: v ? 'bottom' : 'off' }); renderAll(); } })))]));
       det.appendChild(drawingsRow());
-      det.appendChild(el('p.dim', { text: 'Classic Pro part labels print the words and the part’s drawing, centred.' + (on ? ' The stripe runs along the bottom edge, between the springy slits.' : ' Off: they print in two filaments, the base and the words.') }));
+      det.appendChild(el('p.dim', { text: 'Classic Pro part labels print the words and the part’s drawing, centered.' + (on ? ' The stripe runs along the bottom edge, between the springy slits.' : ' Off: they print in two filaments, the base and the words.') }));
       return det;
     }
     const bandSel = el('select', { 'aria-label': 'Part label stripe' }, [['bottom', 'Bottom edge'], ['end', 'End stripe'], ['wedge', '45° end'], ['off', 'Off · two filaments']].map(([v, t]) => el('option', { value: v, text: t, selected: st.print.band === v ? '' : null })));
     bandSel.addEventListener('change', () => { setPrint({ band: bandSel.value }); renderAll(); });
     det.appendChild(el('label.srow', {}, [el('span', { text: 'Part label stripe' }), bandSel]));
     det.appendChild(drawingsRow());
-    det.appendChild(el('p.dim', { text: (st.print.band === 'off' ? 'Part labels print in two filaments: the base and the words.' : 'The stripe adds the thread-system colour and a material patch: more filaments.') + ' Your default for printing labels, kept in this browser for every build.' }));
+    det.appendChild(el('p.dim', { text: (st.print.band === 'off' ? 'Part labels print in two filaments: the base and the words.' : 'The stripe adds the thread-system color and a material patch: more filaments.') + ' Your default for printing labels, kept in this browser for every build.' }));
     return det;
   }
 
@@ -1112,13 +1112,13 @@ export function mountLabels(stage, ctx) {
     }
     for (const r of rows) if (used.has(r.key)) list.append(...row(r.key, r, r.suggested));
     box.appendChild(list);
-    if (used.size) box.appendChild(el('p.dim', { text: 'Stripes mark hardware: blue for metric, red for inch. Each stripe colour prints from its own filament.' }));
+    if (used.size) box.appendChild(el('p.dim', { text: 'Stripes mark hardware: blue for metric, red for inch. Each stripe color prints from its own filament.' }));
     // the other stripe colours, for labels you may stripe later (and the Colors room's link to any of them)
     const rest = rows.filter((r) => !used.has(r.key));
     if (rest.length) {
       const more = el('details.allstripes', { open: st.allStripes || rest.some((r) => r.key === st.palPick) ? '' : null });
       more.addEventListener('toggle', () => { st.allStripes = more.open; });
-      more.appendChild(el('summary', {}, [used.size ? 'The other stripe colours' : 'Stripe colours', el('span.chips', { 'aria-hidden': 'true' }, rest.map((r) => el('span.sw', { style: `--sw:${r.hex}` })))]));
+      more.appendChild(el('summary', {}, [used.size ? 'The other stripe colors' : 'Stripe colors', el('span.chips', { 'aria-hidden': 'true' }, rest.map((r) => el('span.sw', { style: `--sw:${r.hex}` })))]));
       const l2 = el('div.prows');
       for (const r of rest) l2.append(...row(r.key, r, r.suggested));
       more.appendChild(l2);
@@ -1126,7 +1126,7 @@ export function mountLabels(stage, ctx) {
     }
     const acts = el('div.pacts');
     // back to the suggestions of the build's OWN set: a build born on v2 keeps v2, an older one v1 (never moved to newer ones)
-    if (!samePalette(pal, suggestedPalette(setOf(pal)))) acts.appendChild(el('button.key.sm.suggested', { title: 'The suggested spools for the six stripe colours (the body and the text stay as they are)', onclick: () => paletteCommit(suggestedPalette(setOf(pal)), 'The stripes use the suggested filaments.') }, ['Use the suggested filaments']));
+    if (!samePalette(pal, suggestedPalette(setOf(pal)))) acts.appendChild(el('button.key.sm.suggested', { title: 'The suggested spools for the six stripe colors (the body and the text stay as they are)', onclick: () => paletteCommit(suggestedPalette(setOf(pal)), 'The stripes use the suggested filaments.') }, ['Use the suggested filaments']));
     acts.appendChild(el('button.key.sm.mydefaults', { title: 'Kept in this browser. New builds start with these; a build you already have keeps its own.', onclick: () => {
       const def = { v: 1, spools: Object.fromEntries(rows.map((r) => [r.key, { name: r.name, hex: r.hex, ...(r.custom ? { custom: r.custom } : {}) }])) };
       for (const k of ['body', 'text']) { const o = regionSpool(REGION[k]); if (o) def[k] = o; }
@@ -1257,8 +1257,8 @@ export function mountLabels(stage, ctx) {
       // the part's own band, when it is one of the six meanings, is drawn in this build's spool for it (the label palette)
       const ownSpool = own && spoolFor(S().labelPalette, own.colour), ownDraw = ownSpool ? ownSpool.hex : ownHex;
       editor.appendChild(el('div.frow', {}, [el('span', { text: 'Stripe' }), el('span.dim', { text: on === 'none' ? 'None' : on === 'picker' ? `The part’s own · ${own.label || 'Part Picker'}` : known ? `${known.name} · ${spoolFor(S().labelPalette, known.colour).name}` : 'From the Label Studio' })]));
-      editor.appendChild(el('div.swatches', { role: 'group', 'aria-label': 'Stripe colour' }, [
-        ownHex ? el('button.sw.own' + (on === 'picker' ? '.on' : ''), { title: `The Part Picker’s colours (${own.label || ownHex}${ownSpool ? ' · ' + ownSpool.name : ''})`, 'aria-label': 'Stripe: the part’s own colours', 'aria-pressed': String(on === 'picker'), style: `--sw:${ownDraw}`, onclick: () => stripeCommit(undefined) }) : null,
+      editor.appendChild(el('div.swatches', { role: 'group', 'aria-label': 'Stripe color' }, [
+        ownHex ? el('button.sw.own' + (on === 'picker' ? '.on' : ''), { title: `The Part Picker’s colors (${own.label || ownHex}${ownSpool ? ' · ' + ownSpool.name : ''})`, 'aria-label': 'Stripe: the part’s own colors', 'aria-pressed': String(on === 'picker'), style: `--sw:${ownDraw}`, onclick: () => stripeCommit(undefined) }) : null,
         el('button.sw.none' + (on === 'none' ? '.on' : ''), { title: 'No stripe', 'aria-label': 'No stripe', 'aria-pressed': String(on === 'none'), onclick: () => stripeCommit(ownHex ? null : undefined) }),
         // each meaning swatched in the spool this build prints it in (the label palette); the label still stores the meaning
         ...STRIPE_COLOURS.map((x) => { const sp = spoolFor(S().labelPalette, x.colour); return el('button.sw' + (on === x.colour ? '.on' : ''), { title: `${x.name} · ${sp.name}`, 'aria-label': `Stripe: ${x.name}`, 'aria-pressed': String(on === x.colour), style: `--sw:${sp.hex}`, onclick: () => stripeCommit(stripeFor(x.colour)) }); }),

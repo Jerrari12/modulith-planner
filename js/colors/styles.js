@@ -34,9 +34,9 @@ const hot = (c) => (between(c.h, 15, 72) && c.C >= 50) || (between(c.h, 75, 105)
 export const STYLES = [
   { id: 'warm', name: 'Warm & natural', hint: 'Cream, sand, olive and clay; gentle contrasts.', swatches: ['#f1e7cf', '#708238', '#7a5236'],
     shells: any((c) => neutral(c) && c.L >= 45, warmNeutral), accents: earth, neutrals: any((c) => neutral(c) && c.L >= 28, warmNeutral), hueGap: 0, silkWeight: 0.25 },   // charcoal and up: a black face reads cold here
-  { id: 'calm', name: 'Clean & calm', hint: 'Off-white, soft grey, muted blue; restrained accents.', swatches: ['#eef1f4', '#9a9da3', '#4a6a8a'],
+  { id: 'calm', name: 'Clean & calm', hint: 'Off-white, soft gray, muted blue; restrained accents.', swatches: ['#eef1f4', '#9a9da3', '#4a6a8a'],
     shells: (c) => neutral(c) && c.L >= 40, accents: any(quietBlue, (c) => neutral(c) && c.L >= 40 && c.L < 75), neutrals: neutral, hueGap: 0, silkWeight: 0.25 },
-  { id: 'workshop', name: 'Workshop classic', hint: 'Charcoal, steel grey, deep blue, with a deliberate orange or red accent.', swatches: ['#1c1d20', '#6e7178', '#F56233'],
+  { id: 'workshop', name: 'Workshop classic', hint: 'Charcoal, steel gray, deep blue, with a deliberate orange or red accent.', swatches: ['#1c1d20', '#6e7178', '#F56233'],
     shells: any((c) => neutral(c) && c.L < 55, deepBlue), accents: hot, neutrals: neutral, hueGap: 45, silkWeight: 0.5 },
   { id: 'retro', name: 'Retro pop', hint: 'Cream paired with mustard, teal, rust or dusty pink.', swatches: ['#f1e7cf', '#FDC230', '#159a9c'],
     shells: named('Panchroma Cream', 'Panchroma Beige', 'Printed Solid Natural', 'Panchroma Silk White', 'Panchroma Cold White', 'Polymaker PETG Teal', 'Panchroma Polymaker Teal', 'Panchroma Dark Olive Drab'),

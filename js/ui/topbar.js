@@ -40,7 +40,7 @@ export function topbar(stage, ctx) {
     el('button.chip.chip-btn.mount', { title: 'Change mount or length', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length} mm`, 'aria-haspopup': 'dialog', style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('length') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
       icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: MOUNT_NAME[build?.mount] || 'Tabletop' }), el('span.lenbar', { 'aria-hidden': 'true' }), el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 }),
     ]),
-    el('button.chip.chip-btn.printer', { title: 'Printer · optional; greys out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
+    el('button.chip.chip-btn.printer', { title: 'Printer · optional; grays out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
     themeToggle(),
     el('button.chip.icon-btn.feedback', { title: FEEDBACK, 'aria-label': FEEDBACK, 'aria-haspopup': 'dialog', onclick: (e) => feedback(e.currentTarget) }, [icon('chat-circle-dots')]),
     el('button.chip.chip-btn.share', { onclick: share, title: 'Share' }, [icon('share-network'), el('span', { text: 'Share' })]),
@@ -88,7 +88,7 @@ export function topbar(stage, ctx) {
         el('div.divider'),
         el('button.item', { role: 'menuitem', onclick: () => { set(false); share(); } }, [el('span', { text: 'Share link' }), icon('share-network', { size: 16 })]),
         item('Rename', () => { renaming = true; render(); }),
-        item('Duplicate', async () => { set(false); if (B && !(await B.duplicate())) { set(true); render(); } }, 'A copy of this build, with its colours, as a new Recent build'),
+        item('Duplicate', async () => { set(false); if (B && !(await B.duplicate())) { set(true); render(); } }, 'A copy of this build, with its colors, as a new Recent build'),
         item('Save build file', () => { set(false); B && B.saveFile(); }, 'A .json file of this build; Load build file opens it anywhere'),
         item('Load build file…', () => fileIn.click(), 'A build saved from this planner or the old one, or an official kit file'),
         item('New build', () => { set(false); B && B.newBuild(); }, 'A fresh copy of this kit; this build stays in Recent builds (the setup sheet for mount, length and printer comes later)'),

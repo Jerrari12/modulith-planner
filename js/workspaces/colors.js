@@ -55,7 +55,7 @@ const SCHEMES_KEY = 'gen2-schemes';   // the visitor's own saved looks, in this 
    tools/hint-clips.mjs (Joey 2026-10-23). The control's own title is the touch screen's answer. */
 const HINTS = {
   browse: { title: 'Browse looks', text: 'Every look drawn on this build. Resting on a card shows it on the model; a click opens it, and Apply dresses the build.', video: 'img/hints/colors-browse.mp4' },
-  surprise: { title: 'Surprise me', text: 'Three colour combinations made for this build under your rules: a style, a filament cap, the filaments you own. Try them on the model first.', video: 'img/hints/colors-surprise.mp4' },
+  surprise: { title: 'Surprise me', text: 'Three color combinations made for this build under your rules: a style, a filament cap, the filaments you own. Try them on the model first.', video: 'img/hints/colors-surprise.mp4' },
   simplify: { title: 'Simplify', text: 'The same look in fewer filaments: which regions would share one, shown before anything changes. Apply is one undo step.', video: 'img/hints/colors-simplify.mp4' },
 };
 const TYPE_LABEL = { Case: 'Case', CaseExtender: 'Case extender', SideCover: 'Side cover', Drawer: 'Drawer body', Faceplate: 'Faceplate', Accent: 'Accent', Label: 'Label', Handle: 'Handle', CoverL: 'Cover (lower)', CoverU: 'Cover (upper)', CoverGlass: 'Glass top cover', Insert: 'Drawer insert', FootrailL: 'Foot rail (lower)', FootrailU: 'Foot rail (upper)', Foot: 'Foot', Rail: 'Rail', Bracket: 'Wall bracket', QuickLock: 'QuickLock', CabinetHinge: 'Cabinet hinge', CabinetLatch: 'Door latch', Stopper: 'Stopper', MagnetClip: 'Magnet clip', Magnet: 'Magnet', Screw: 'Screw', ShelfInsert: 'Shelf deck', ShelfLip: 'Shelf lip', BackCover: 'Back cover', HingePin: 'Hinge pin', KCup: 'K-cup', GlassTop: 'Glass cutting board' };
@@ -63,7 +63,7 @@ const TYPE_LABEL = { Case: 'Case', CaseExtender: 'Case extender', SideCover: 'Si
 /* ZONE_LABEL, isPaid and short are exported: the Parts list words a row's zones, filament names and buy links as this tab does */
 // a label stripe's zone names its meaning ('STRIPE@sky-blue': label-look.js stripePieceZone) and reads as "Metric stripe"
 const stripeWord = (z) => { const c = /^STRIPE@/.test(z) ? STRIPE_COLOURS.find((x) => 'STRIPE@' + x.colour === z) : null; return c ? c.name + ' stripe' : null; };
-export const ZONE_LABEL = (z) => /^FACE\/[2-9]$/.test(z) ? `Strip colour ${z.slice(5)}` : z === 'FACE' ? 'Face' : z === 'GRIP' ? 'Grip' : z === 'GRIP ACCENT' ? 'Grip accent' : z === 'TEXT' ? 'Label text' : stripeWord(z) || z.charAt(0) + z.slice(1).toLowerCase();
+export const ZONE_LABEL = (z) => /^FACE\/[2-9]$/.test(z) ? `Strip color ${z.slice(5)}` : z === 'FACE' ? 'Face' : z === 'GRIP' ? 'Grip' : z === 'GRIP ACCENT' ? 'Grip accent' : z === 'TEXT' ? 'Label text' : stripeWord(z) || z.charAt(0) + z.slice(1).toLowerCase();
 const keyLabel = (key) => { const [t, z] = key.split(':'); return (TYPE_LABEL[t] || t) + (z ? ' · ' + ZONE_LABEL(z) : ''); };
 const TYPE_PLURAL = { Case: 'cases', CaseExtender: 'case extenders', SideCover: 'side covers', Drawer: 'drawer bodies', Faceplate: 'faceplates', Accent: 'accents', Label: 'labels', Handle: 'handles', CoverL: 'lower covers', CoverU: 'upper covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'lower foot rails', FootrailU: 'upper foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'wall brackets', QuickLock: 'QuickLocks', CabinetHinge: 'cabinet hinges', CabinetLatch: 'door latches', Stopper: 'stoppers', MagnetClip: 'magnet clips', Magnet: 'magnets', Screw: 'screws', ShelfInsert: 'shelf decks', ShelfLip: 'shelf lips', BackCover: 'back covers', HingePin: 'hinge pins', KCup: 'K-cups', GlassTop: 'glass cutting boards' };
 export const typePlural = (key) => TYPE_PLURAL[key.split(':')[0]] || (key.split(':')[0].toLowerCase() + 's');
@@ -519,11 +519,11 @@ export function mountColors(stage, ctx) {
         const colors = raw.colors || raw;   // this app's file, or the Studio's palette export
         const clean = {};
         for (const [k, v] of Object.entries(colors)) if (v && typeof v === 'object' && /^#[0-9a-f]{6}$/i.test(v.hex || '')) clean[k] = { name: String(v.name || v.hex), hex: v.hex, ...(typeof v.url === 'string' ? { url: v.url } : {}), ...(v.custom ? { custom: v.custom } : {}) };   // no link is no link: until 2026-12-08 a link-less entry was given Polymaker's page; the stage's cleaner checks the rest (setPalette)
-        if (!Object.keys(clean).length) { say('That file holds no colours this app understands.'); return; }
+        if (!Object.keys(clean).length) { say('That file holds no colors this app understands.'); return; }
         lastLook = f.name.replace(/\.json$/i, '');
         commitColors('scheme', () => stage.setPalette({ colors: clean, on: true }));
-        say(`Applied ${n(Object.keys(clean).length, 'colour')} from ${f.name}.`);
-      } catch { say('That file is not a colour scheme.'); }
+        say(`Applied ${n(Object.keys(clean).length, 'color')} from ${f.name}.`);
+      } catch { say('That file is not a color scheme.'); }
     });
     input.click();
   }
@@ -607,7 +607,7 @@ export function mountColors(stage, ctx) {
     return [
       ...fc.filaments.map((f) => el('div.frow.well', {}, [el('span.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }), el('div.col', {}, [el('b', { text: f.name }), el('span.meta', { text: f.keys.map(keyLabel).join(' · ') })]), f.url ? el('a.link', { href: f.url, target: '_blank', rel: isPaid(f.url) ? 'noopener sponsored' : 'noopener', text: 'Buy ↗', onclick: buyFilament(stage, f) }) : null])),
       // printed, but with no filament chosen: a region left on its instruction colour, a label stripe (the label's own colour)
-      ...fc.unpicked.map((u) => el('div.frow.well.bare', {}, [el('span.sw', { style: `background:${u.hex}` }), el('div.col', {}, [el('b', { text: u.stripe ? 'Label stripe' : keyLabel(u.key) }), el('span.meta', { text: u.stripe ? `Printed in the label’s own colour, ${u.hex}` : 'No filament picked yet' })])])),
+      ...fc.unpicked.map((u) => el('div.frow.well.bare', {}, [el('span.sw', { style: `background:${u.hex}` }), el('div.col', {}, [el('b', { text: u.stripe ? 'Label stripe' : keyLabel(u.key) }), el('span.meta', { text: u.stripe ? `Printed in the label’s own color, ${u.hex}` : 'No filament picked yet' })])])),
     ];
   }
   /* the one line under the rows: Amazon's sentence, the Polymaker sentence, both, or nothing (disclosureFor, the wording at the top) */
@@ -646,7 +646,7 @@ export function mountColors(stage, ctx) {
           el('button.cmp' + (held ? '.on' : ''), { title: held ? 'Remove from Compare' : 'Add to Compare', 'aria-label': `${held ? 'Remove' : 'Add'} ${l.name} ${held ? 'from' : 'to'} Compare`, 'aria-pressed': String(held), onclick: () => { if (held) removeFromTray(l.id); else if (!addToTray(l)) return; fillGrid(); syncCmp(); } }, [icon(held ? 'check' : 'plus', { size: 14 })]),
         ]));
       }
-      if (!shown.length) grid.appendChild(el('p.note', { text: tab === 'mine' && !all.some((l) => l.kind !== 'preset') ? 'No looks of your own yet. Pick a few colours, then Save on the Colors panel.' : 'No look matches.' }));
+      if (!shown.length) grid.appendChild(el('p.note', { text: tab === 'mine' && !all.some((l) => l.kind !== 'preset') ? 'No looks of your own yet. Pick a few colors, then Save on the Colors panel.' : 'No look matches.' }));
     };
     const cmpBtn = el('button.key.sm.cmp-open', { title: 'Compare the finalists on the model, one at a time', onclick: openTray });
     const syncCmp = () => { cmpBtn.textContent = trayLooks.length ? `Compare (${trayLooks.length})` : 'Compare'; cmpBtn.disabled = !trayLooks.length; };
@@ -680,12 +680,12 @@ export function mountColors(stage, ctx) {
       el('div.dacts', {}, [
         el('button.key.sm.strong.apply', { text: on ? 'Applied' : 'Apply this look', disabled: on, title: 'Dress the whole build in this look · one undo step', onclick: () => { st.detail = null; st.gallery = false; applyLook(l); renderAll(); if (phone) { phone.collapse(gallery); phone.open(panel); } } }),   // the phone comes back to the Colors sheet (Terra 01a14f96)
         el('button.key.sm.cmpadd' + (inTray(l) ? '.on' : ''), { title: inTray(l) ? 'In Compare already' : 'Keep this look as a finalist to flip against the others', disabled: inTray(l), onclick: () => { if (addToTray(l)) renderGallery(); } }, [icon(inTray(l) ? 'check' : 'plus', { size: 14 }), inTray(l) ? 'In Compare' : 'Add to Compare']),
-        l.del ? el('button.key.sm.del', { text: 'Delete', title: 'Forget this saved look (the colours on the model stay)', onclick: () => { l.del(); removeFromTray(l.id); st.detail = null; stage.endPreview?.(); say(`Deleted “${l.name}”.`); renderAll(); } }) : null,
+        l.del ? el('button.key.sm.del', { text: 'Delete', title: 'Forget this saved look (the colors on the model stay)', onclick: () => { l.del(); removeFromTray(l.id); st.detail = null; stage.endPreview?.(); say(`Deleted “${l.name}”.`); renderAll(); } }) : null,
       ]),
       el('h3.h2', { text: 'Shop this look' }),
       el('div.frows', {}, filamentRows(fc)),
       disclosure(fc),
-      el('p.note', { text: 'Colours on screen are approximate, and the look card is drawn without shadows; the Day Grid plate shows them truest.' }),
+      el('p.note', { text: 'Colors on screen are approximate, and the look card is drawn without shadows; the Day Grid plate shows them truest.' }),
       el('p.note', { text: 'Looks only: whether a filament suits a part (strength, heat, flex) is a separate question.' }),
       translucent.length ? el('p.note', { text: `${translucent.join(', ')} ${translucent.length === 1 ? 'is' : 'are'} translucent; the card shows ${translucent.length === 1 ? 'it' : 'them'} solid.` }) : null,
     ].filter(Boolean));   // append(null) writes the word "null": every look without a translucent filament showed it under this footer (Joey saw it live, 2026-10-24)
@@ -741,11 +741,11 @@ export function mountColors(stage, ctx) {
     const p = pal(); const list = owned();
     const have = new Set(stage.keysInBuild().filter((k) => !k.locked).map((k) => k.key));
     sur.append(
-      el('div.head', {}, [el('h2', { text: 'Find your next look' }), el('span.sub', { text: 'Three colour combinations, made for your build.' }), el('button.x', { title: 'Close', 'aria-label': 'Close Find your next look', onclick: closeSurprise }, [icon('x', { size: 16 })])]),
+      el('div.head', {}, [el('h2', { text: 'Find your next look' }), el('span.sub', { text: 'Three color combinations, made for your build.' }), el('button.x', { title: 'Close', 'aria-label': 'Close Find your next look', onclick: closeSurprise }, [icon('x', { size: 16 })])]),
       // the styles as tiles (Astra: "a small palette tile with three swatches, so users can understand the choice without reading")
       el('div.srow.stylerow', {}, [el('span.lbl', { text: 'Style' }), el('div.styles', { role: 'radiogroup', 'aria-label': 'Style' }, STYLES.map((s) => el('button.stile' + (sp.style === s.id ? '.on' : ''), { role: 'radio', 'aria-checked': String(sp.style === s.id), title: s.hint, onclick: () => { if (sp.style !== s.id) { sp.style = s.id; reroll(); } } }, [el('span.sw3', {}, s.swatches.map((h) => el('i', { style: `background:${h}` }))), el('span.sname', { text: s.name })])))]),
       // the cap is the visitor's: the planner cannot know a printer's colour count (the plan)
-      el('div.srow', {}, [el('span.lbl', { text: 'Use up to' }), el('div.track.seg3.cap', { role: 'group', 'aria-label': 'Filaments at most' }, CAPS.map((c) => el('button.seg.sm' + (sp.cap === c ? '.on' : ''), { text: `${c} filaments`, title: `At most ${c} filaments, printed · you know your printer's colours`, 'aria-pressed': String(sp.cap === c), onclick: () => { if (sp.cap !== c) { sp.cap = c; reroll(); } } })))]),
+      el('div.srow', {}, [el('span.lbl', { text: 'Use up to' }), el('div.track.seg3.cap', { role: 'group', 'aria-label': 'Filaments at most' }, CAPS.map((c) => el('button.seg.sm' + (sp.cap === c ? '.on' : ''), { text: `${c} filaments`, title: `At most ${c} filaments, printed · you know your printer's colors`, 'aria-pressed': String(sp.cap === c), onclick: () => { if (sp.cap !== c) { sp.cap = c; reroll(); } } })))]),
       el('div.srow.ownedrow', {}, [
         el('label.chk', { title: list.length < 2 ? 'Tick two or more filaments you own first' : 'Only the filaments on your list' }, [
           el('input.ownedonly', { type: 'checkbox', checked: sp.ownedOnly && list.length >= 2 ? true : null, disabled: list.length < 2, onchange: (e) => { sp.ownedOnly = e.target.checked; reroll(); } }),
@@ -757,7 +757,7 @@ export function mountColors(stage, ctx) {
       // one count (D2), is every spool this build prints in, so it can read one above the cap (Joey, 2026-10-21)
       ...(have.has('Foot') ? [el('p.note.feetcap', { text: 'The feet print in TPU95 Black in every look, on top of the cap and the filaments you own.' })] : []),
       // locks: the regions that drive a look and that this build has, each holding the filament it wears now
-      el('div.locks', {}, [el('span.lbl', { text: 'Keep these colours', title: 'Hold a region at the filament it wears now; every look keeps it' }), el('div.chips', {}, LOCKS.filter(([key]) => have.has(key)).map(([key, role, label]) => {
+      el('div.locks', {}, [el('span.lbl', { text: 'Keep these colors', title: 'Hold a region at the filament it wears now; every look keeps it' }), el('div.chips', {}, LOCKS.filter(([key]) => have.has(key)).map(([key, role, label]) => {
         const held = sp.locks[role]; const cur = worn(key) || (key.includes(':') ? worn(key.split(':')[0]) : null); const f = held || cur;
         return el('button.lchip' + (held ? '.on' : ''), { disabled: !held && !cur, 'aria-pressed': String(!!held), title: held ? `${label} stays ${short(held.name)} · click to free it` : cur ? `Keep the ${label.toLowerCase()} ${short(cur.name)} in every look` : `Pick a filament for the ${label.toLowerCase()} first`, onclick: () => { if (held) delete sp.locks[role]; else sp.locks[role] = { name: cur.name, hex: cur.hex, url: cur.url }; reroll(); } }, [icon('lock-simple', { size: 12 }), f ? el('i', { style: `background:${f.hex}` }) : null, label]);
       }))]),
@@ -782,10 +782,10 @@ export function mountColors(stage, ctx) {
         ]),
       ]));
     });
-    const fix = ' Free a colour, allow more filaments or add to the filaments you own.';
+    const fix = ' Free a color, allow more filaments or add to the filaments you own.';
     if (sp.cands.length) sur.appendChild(cands);
     if (sp.short) sur.appendChild(el('p.note.short', { text: (sp.cands.length ? `Only ${n(sp.cands.length, 'look fits', 'looks fit')} these settings.` : 'No look fits these settings.') + fix }));
-    sur.appendChild(el('div.sacts', {}, [el('button.key.sm.strong.again', { title: 'Three more looks in this style', onclick: () => reroll() }, [icon('arrow-clockwise', { size: 14 }), 'Show three more']), el('span.note', { text: 'Hover or tap a look to see it on the model; the view stays put. Looks follow the planner’s colour rules; whether a filament suits a part is a separate question.' })]));
+    sur.appendChild(el('div.sacts', {}, [el('button.key.sm.strong.again', { title: 'Three more looks in this style', onclick: () => reroll() }, [icon('arrow-clockwise', { size: 14 }), 'Show three more']), el('span.note', { text: 'Hover or tap a look to see it on the model; the view stays put. Looks follow the planner’s color rules; whether a filament suits a part is a separate question.' })]));
   }
   /* the owned list: every catalog colour by brand, ticked or not; kept in this browser (js/state/owned.js) */
   function renderOwned() {
@@ -844,10 +844,10 @@ export function mountColors(stage, ctx) {
     const targets = []; for (let t = now - 1; t >= 2; t--) targets.push(t);
     simp.append(
       el('div.ihead', {}, [el('b', { text: 'Simplify' }), el('span.sub', { text: `${n(now, 'filament')} now` }), el('button.x', { 'aria-label': 'Close Simplify', title: 'Close', onclick: closeSimplify }, [icon('x', { size: 16 })])]),
-      targets.length ? el('div.srow', {}, [el('span.lbl', { text: 'Down to' }), el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map((t) => el('button.seg.sm' + (st.simpTarget === t ? '.on' : ''), { text: n(t, 'filament'), 'aria-pressed': String(st.simpTarget === t), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); } } })))]) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a colour that reads against its background, so two is the floor.' }),
+      targets.length ? el('div.srow', {}, [el('span.lbl', { text: 'Down to' }), el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map((t) => el('button.seg.sm' + (st.simpTarget === t ? '.on' : ''), { text: n(t, 'filament'), 'aria-pressed': String(st.simpTarget === t), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); } } })))]) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a color that reads against its background, so two is the floor.' }),
       rows.size ? el('div.changes', { role: 'list' }, [...rows.values()].map((c) => el('div.chg', { role: 'listitem' }, [el('span.sw' + finishClass(c.from.name), { style: swatchStyle(c.from.name, c.from.hex) }), el('span.arrow', { text: '→' }), el('span.sw' + finishClass(c.to.name), { style: swatchStyle(c.to.name, c.to.hex) }), el('span.what', {}, [el('b', { text: regionWords(c.keys) + (c.own ? (c.keys.length ? ' and ' : '') + n(c.own, 'own pick') : '') }), `: ${shortName(c.from.name)} → ${shortName(c.to.name)}`])]))) : null,
       // what fewer filaments reduces, exactly: spools to own and load, not necessarily colour changes in a print (Astra, 2026-10-19)
-      el('p.note.outcome', { text: r.short ? `${r.reason} This look stops at ${n(r.count, 'filament')}.` : r.changes.length ? `${n(after, 'filament')} after this, as the model shows it now. Nothing else changes. Fewer filaments means fewer spools to own and load; colour changes within one print depend on which parts print together.` : 'Nothing to change.' }),
+      el('p.note.outcome', { text: r.short ? `${r.reason} This look stops at ${n(r.count, 'filament')}.` : r.changes.length ? `${n(after, 'filament')} after this, as the model shows it now. Nothing else changes. Fewer filaments means fewer spools to own and load; color changes within one print depend on which parts print together.` : 'Nothing to change.' }),
       el('div.tacts', {}, [
         el('button.key.sm.strong.apply', { text: r.changes.length ? `Apply · ${n(after, 'filament')}` : 'Apply', disabled: !r.changes.length, title: 'Make these changes · one undo step', onclick: () => { const q = proposal(); if (!q.changes.length) return; const was = lookName(pal()).replace(/ · edited$/, ''); if (!/^(Custom look|Instruction colors)$/.test(was)) lastLook = was; st.simp = false; st.simpTarget = null; commitColors('scheme', () => stage.setPalette({ colors: q.colors, over: q.over, on: true })); say(`Simplified to ${n(stage.filamentsInBuild().count, 'filament')}.`); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } } }),   // the panel then reads "<the look> · edited" (decision D4)
         el('button.key.sm.cancel', { text: 'Cancel', title: 'Keep the look as it is', onclick: closeSimplify }),
@@ -882,20 +882,20 @@ export function mountColors(stage, ctx) {
     card.append(
       el('div.chead', {}, [
         el('span.sw' + finishClass(ownPick ? (ownPick.name || ownPick.label) : w && w.name), { style: swatchStyle(ownPick ? (ownPick.name || ownPick.label) : w && w.name, ownPick ? ownPick.hex : stage.activeHex(primary)) }),
-        el('div.col', {}, [el('b', { text: info.label }), el('span.meta', { text: `${info.qty} of this size · ${n(total, TYPE_PLURAL[info.type] ? TYPE_PLURAL[info.type].replace(/s$/, '') : info.type.toLowerCase(), TYPE_PLURAL[info.type] || info.type.toLowerCase() + 's')} in the build${unitIdx ? ` · unit ${unitIdx}` : ''} · ${info.locked ? 'bought, not printed' : ownPick ? `${ownPick.name} (this ${unitWord()}’s own)` : w ? w.name : 'instruction colour'}` })]),
+        el('div.col', {}, [el('b', { text: info.label }), el('span.meta', { text: `${info.qty} of this size · ${n(total, TYPE_PLURAL[info.type] ? TYPE_PLURAL[info.type].replace(/s$/, '') : info.type.toLowerCase(), TYPE_PLURAL[info.type] || info.type.toLowerCase() + 's')} in the build${unitIdx ? ` · unit ${unitIdx}` : ''} · ${info.locked ? 'bought, not printed' : ownPick ? `${ownPick.name} (this ${unitWord()}’s own)` : w ? w.name : 'instruction color'}` })]),
         el('button.x', { title: 'Deselect', 'aria-label': 'Deselect', onclick: () => stage.setSelected(null) }, [icon('x', { size: 16 })]),
       ]),
     );
     if (!info.locked) {
       const chips = el('div.chips');
-      const chip = (label, key) => { const ov = info.owner != null ? stage.overrideFor(info.owner, key) : null; chips.appendChild(el('button.zchip' + (st.key === key ? '.on' : '') + (ov ? '.own' : ''), { title: ov ? `${label} · this ${unitWord()}’s own colour (${ov.name})` : `Pick a filament for the ${label.toLowerCase()}`, onclick: () => openPicker(key) }, [el('i', { style: `background:${ov ? ov.hex : stage.activeHex(key)}` }), label, ov ? el('span.tag', { text: 'OWN' }) : null])); };
+      const chip = (label, key) => { const ov = info.owner != null ? stage.overrideFor(info.owner, key) : null; chips.appendChild(el('button.zchip' + (st.key === key ? '.on' : '') + (ov ? '.own' : ''), { title: ov ? `${label} · this ${unitWord()}’s own color (${ov.name})` : `Pick a filament for the ${label.toLowerCase()}`, onclick: () => openPicker(key) }, [el('i', { style: `background:${ov ? ov.hex : stage.activeHex(key)}` }), label, ov ? el('span.tag', { text: 'OWN' }) : null])); };
       /* a Chevron part's two regions are its backer and its strips (2026-11-23): Backer picks the body's filament as Body does,
          Strips opens the Strip colours panel (one colour, two-tone or a mix) */
       if (stage.isStripPart?.(sel.id)) {
         chip('Backer', info.type);
         const S = stage.stripInfo(sel.id), hexes = S.slots.map((f) => f.hex);
         const fill = hexes.length > 1 ? `linear-gradient(90deg, ${hexes.map((h, i) => `${h} ${Math.round(i / hexes.length * 100)}% ${Math.round((i + 1) / hexes.length * 100)}%`).join(', ')})` : hexes[0];
-        chips.appendChild(el('button.zchip.strips' + (st.strips ? '.on' : ''), { title: 'Strip colours: one colour, two-tone or a mix of up to 9', onclick: openStrips }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
+        chips.appendChild(el('button.zchip.strips' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: openStrips }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
         for (const z of info.zones) if (z !== 'FACE') chip(ZONE_LABEL(z), `${info.type}:${z}`);
       } else {
         chip('Body', info.type);
@@ -935,7 +935,7 @@ export function mountColors(stage, ctx) {
          thing, watched or not, and Parts is the tab. With no room to show (?done=off) the dock keeps its button */
       ...(ROOM_FLAG ? [el('div.showcase-at', {}, [
         ...(st.scHint ? [el('button.showcase-hint', { onclick: () => goShowcase() }, ['See it in the room', icon('play', { fill: true, size: 12 })])] : []),
-        el('button.cta.showcase', { title: 'Watch your build in its colours, in the room, the way the final scene shows it · Esc comes back here', onclick: () => goShowcase() }, [icon('play', { fill: true, size: 18 }), 'Showcase']),
+        el('button.cta.showcase', { title: 'Watch your build in its colors, in the room, the way the final scene shows it · Esc comes back here', onclick: () => goShowcase() }, [icon('play', { fill: true, size: 18 }), 'Showcase']),
       ])] : [el('button.cta', { onclick: () => ctx.switchTo('parts') }, ['Get parts list', icon('arrow-right', { size: 20 })])]),
     );
   }
@@ -992,7 +992,7 @@ export function mountColors(stage, ctx) {
     { el: panel, title: 'Colors', open: !back || back.sheetUp },
     // the handle stands in for the picker's own title row on a phone (app.css hides that row), so it says what the row
     // said - the unit's number, the spool's filament - and carries the close
-    { el: picker, title: () => st.strips ? 'Strip colours' : st.key ? `${regionOf(st.key)} · ${st.scope === 'unit' ? `this ${unitWord()}${unitNo()}` : typePlural(st.key)}` : st.swap ? `Spool · ${swapName(st.swap)}` : 'Filament', badge: offerBadge, close: () => closePicker() },
+    { el: picker, title: () => st.strips ? 'Strip colors' : st.key ? `${regionOf(st.key)} · ${st.scope === 'unit' ? `this ${unitWord()}${unitNo()}` : typePlural(st.key)}` : st.swap ? `Spool · ${swapName(st.swap)}` : 'Filament', badge: offerBadge, close: () => closePicker() },
     { el: gallery, title: () => st.detail ? st.detail.name : 'Looks' },
     { el: tray, title: () => `Compare · ${trayLooks.length} of ${TRAY_MAX}` },
     { el: sur, title: () => st.owning ? 'Filaments I own' : 'Find your next look' },

@@ -320,7 +320,7 @@ export function roomAnchor(mount, box, frame = {}, anchors = {}, desk = {}) {
 export const WALL_PAINTS = [
   { id: 'white', name: 'White', hex: null },   // the bake's own paint
   { id: 'warm', name: 'Warm white', hex: '#ece6da' },
-  { id: 'grey', name: 'Light grey', hex: '#c9cbc9' },
+  { id: 'grey', name: 'Light gray', hex: '#c9cbc9' },
   { id: 'greige', name: 'Greige', hex: '#b8afa2' },
   { id: 'sage', name: 'Sage', hex: '#9aab94' },
   { id: 'blue', name: 'Dusty blue', hex: '#8fa3b6' },
@@ -332,7 +332,7 @@ export const DESK_FINISHES = [
   { id: 'oak', name: 'Oak', kind: 'bake' },   // the bake's own veneer
   { id: 'walnut', name: 'Walnut', kind: 'tint', hex: '#6b4a35' },
   { id: 'white', name: 'White', kind: 'plain', hex: '#f0efea' },
-  { id: 'grey', name: 'Grey', kind: 'plain', hex: '#b5b7b6' },
+  { id: 'grey', name: 'Gray', kind: 'plain', hex: '#b5b7b6' },
   { id: 'black', name: 'Black', kind: 'plain', hex: '#2a2b2d' },
 ];
 const HEX = /^#[0-9a-f]{6}$/i;

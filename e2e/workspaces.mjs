@@ -1870,14 +1870,14 @@ test('Labels: a part label\'s stripe - its own colours, None or one of the six -
   await page.waitForSelector('#ws-labeledit .swatches', { timeout: 15_000 });
   const row = () => page.evaluate(() => [...document.querySelectorAll('#ws-labeledit .swatches button')].map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-pressed') === 'true' ? ' *' : '')));
   const label = () => page.evaluate(() => { const l = window.__GEN2_STORE__.state.labelList.labels.find((x) => x.id === 'e2epartstripe03'); return 'colours' in l ? l.colours : 'absent'; });
-  assert.deepEqual(await row(), ['Stripe: the part’s own colours *', 'No stripe', 'Stripe: Metric', 'Stripe: SAE / inch', 'Stripe: Yellow', 'Stripe: White', 'Stripe: Green', 'Stripe: Purple'], 'the part\'s own first, pressed');
+  assert.deepEqual(await row(), ['Stripe: the part’s own colors *', 'No stripe', 'Stripe: Metric', 'Stripe: SAE / inch', 'Stripe: Yellow', 'Stripe: White', 'Stripe: Green', 'Stripe: Purple'], 'the part\'s own first, pressed');
   await page.locator('#ws-labeledit button[aria-label="No stripe"]').click();
   await page.waitForFunction(() => window.__GEN2_STORE__.state.labelList.labels.find((x) => x.id === 'e2epartstripe03').colours === null, null, { timeout: 15_000 })
     .catch(async () => assert.fail(`None did not store colours: null (${JSON.stringify(await label())})`));
   await page.locator('#ws-labeledit button[aria-label="Stripe: Green"]').click();
   await page.waitForFunction(() => window.__GEN2_STORE__.state.labelList.labels.find((x) => x.id === 'e2epartstripe03').colours?.band?.hex === '#009E73', null, { timeout: 15_000 })
     .catch(async () => assert.fail(`Green did not land (${JSON.stringify(await label())})`));
-  await page.locator('#ws-labeledit button[aria-label="Stripe: the part’s own colours"]').click();
+  await page.locator('#ws-labeledit button[aria-label="Stripe: the part’s own colors"]').click();
   await page.waitForFunction(() => !('colours' in window.__GEN2_STORE__.state.labelList.labels.find((x) => x.id === 'e2epartstripe03')), null, { timeout: 15_000 })
     .catch(async () => assert.fail(`the part's own did not clear colours (${JSON.stringify(await label())})`));
   assert.ok((await row())[0].endsWith('*'), 'the part\'s own reads pressed again');
@@ -8152,7 +8152,7 @@ test('Colors: the Dock and a preset\'s Shop list count what this build prints - 
   assert.ok(paid.length && paid.every((b) => b.startsWith('Buy ↗|noopener sponsored|')), `plain Buy labels, rel=sponsored: ${detail.buys.join(', ')}`);
   assert.equal(detail.disc, POLYMAKER_LINE, 'the Shop list\'s one line is the Polymaker sentence');
   assert.equal(detail.notes.length, 2, `two notes under the rows: ${detail.notes.join(' | ')}`);
-  assert.match(detail.notes[0], /^Colours on screen are approximate, and the look card is drawn without shadows; the Day Grid plate shows them truest\.$/);
+  assert.match(detail.notes[0], /^Colors on screen are approximate, and the look card is drawn without shadows; the Day Grid plate shows them truest\.$/);
   assert.match(detail.notes[1], /^Looks only: whether a filament suits a part \(strength, heat, flex\) is a separate question\.$/);
   assert.deepEqual(await nullText(page, '#ws-gallery'), [], 'nothing reads "null" under the details');
   // with no label-text pick, the label text row reads as its own colour, not "follows Body"
@@ -10714,7 +10714,7 @@ test('Colors: Chevron strip colours - the Coffee palette mixes every Chevron fac
   assert.equal(await mixedFaces(), 2);
   assert.equal(await dock(), d0 + 4, 'the Dock counts the four rPLA spools, each once');
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .sslot')].map((b) => [...b.querySelectorAll('.fnum')].map((x) => x.textContent).join(' '))), ['F2', 'F3', 'F4', 'F5', 'F1 = backer', 'F1']);
-  assert.match(await text(page, '#ws-picker .takes'), /5 strip colours with this backer: 5 filaments at once/);
+  assert.match(await text(page, '#ws-picker .takes'), /5 strip colors with this backer: 5 filaments at once/);
   // the ladder: One colour sets 2..5 aside, Two-tone brings the backer back, Strip mix brings 2..5 back
   await page.locator('#ws-picker .sstep[data-v="one"]').click();
   await page.waitForFunction(() => window.__GEN2_VIEWER__.stripInfo().k === 1);
@@ -11250,7 +11250,7 @@ test('a greyed size says why when tapped on a phone, and the line under the size
   const said = await page.locator('#ws-toast').textContent();
   assert.ok(said.includes(why.replace(/\.$/, '')), `the toast says the tile's own reason (${said})`);
   assert.equal(await page.locator('#ws-lib .armed').count(), 0, 'a greyed size does not start placing');
-  assert.match(await page.locator('#ws-lib p.hint').textContent(), /Tap a greyed size to see why/, 'the line under the sizes, in touch words');
+  assert.match(await page.locator('#ws-lib p.hint').textContent(), /Tap a grayed size to see why/, 'the line under the sizes, in touch words');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -12462,7 +12462,7 @@ test('Parts: clearing strip colour 1 of a Chevron mix moves the next strip colou
   const mix = await read();
   assert.deepEqual(mix.keys, ['Faceplate:FACE=Test Blue', 'Faceplate:FACE/2=Test Orange']);
   assert.ok(mix.faces.length === 2 && mix.faces.every((f) => f.mix), 'both Chevron faces wear the mix');
-  assert.ok(mix.rows.every((t) => t === 'Print in Test Black · face Test Blue · strip colour 2 Test Orange'), `the rows name all three: ${mix.rows.join(' | ')}`);
+  assert.ok(mix.rows.every((t) => t === 'Print in Test Black · face Test Blue · strip color 2 Test Orange'), `the rows name all three: ${mix.rows.join(' | ')}`);
   // strip colour 1 cleared: orange is the face, whole, and blue is gone from the rows, the spools and the count
   await set(() => { window.__GEN2_VIEWER__.setColor('Faceplate:FACE', null); window.__GEN2_STORE__.commit(() => {}, 'color'); });
   const one = await read();

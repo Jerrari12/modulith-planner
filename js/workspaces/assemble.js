@@ -106,8 +106,8 @@ export function mountAssemble(stage, ctx) {
   const bars = el('div', { id: 'cinema-bars', 'aria-hidden': 'true' });   // the black bars, in the workspace's own layer so the strip paints over them
   /* the room's wall and desk colours (Joey 2026-10-25): the scene's own control (done.js roomColoursPanel) in a panel over
      the strip, opened by its button once the room is on; Esc closes it before it leaves the scene */
-  const pop = el('div.glass', { id: 'ws-scene-colours', role: 'dialog', 'aria-label': 'Wall and desk colours', hidden: true });
-  const colBtn = el('button.key', { text: 'Wall & desk', title: 'The room\'s wall and desk colours', 'aria-expanded': 'false', disabled: true, onclick: () => toggleColours() });
+  const pop = el('div.glass', { id: 'ws-scene-colours', role: 'dialog', 'aria-label': 'Wall and desk colors', hidden: true });
+  const colBtn = el('button.key', { text: 'Wall & desk', title: 'The room\'s wall and desk colors', 'aria-expanded': 'false', disabled: true, onclick: () => toggleColours() });
   function toggleColours(open) {
     const want = open != null ? !!open : pop.hidden;
     if (want && !(room && room.handle && room.handle.roomColoursPanel)) return;

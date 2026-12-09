@@ -580,7 +580,7 @@ export function mountParts(stage, ctx) {
     if (plain) {
       if (!regions) { const c = el('span.chip', { title: 'Part color in Assemble' }); c.style.background = id; return c; }
       const sw = swatchesOf(regions).slice(0, 4);
-      const c = el('span.chip.fil' + (sw.length > 1 ? '.multi' : ''), { title: `Prints in ${printText(regions)} · the ring is its colour in Assemble` });
+      const c = el('span.chip.fil' + (sw.length > 1 ? '.multi' : ''), { title: `Prints in ${printText(regions)} · the ring is its color in Assemble` });
       c.style.setProperty('--id', id);
       if (sw.length > 1) for (const h of sw) c.appendChild(el('i', { style: `background:${h}` })); else c.style.background = sw[0] || hex(regions[0].key, id);
       return c;
@@ -638,7 +638,7 @@ export function mountParts(stage, ctx) {
       use.lines.some((l) => l.small) ? 'A small amount is an accent or a label, weighed with its part.' : null,
       use.optionalGrams >= 1 ? `Optional parts add about ${gramsText(use.optionalGrams)}.` : null,
       use.unpriced ? `${use.unpriced} part${use.unpriced === 1 ? ' has' : 's have'} no estimate yet.` : null,
-      pal ? null : 'Pick colours to split this by filament: each one is a spool of its own.',
+      pal ? null : 'Pick colors to split this by filament: each one is a spool of its own.',
     ];
     return [
       el('h3.fhead', {}, ['Filament', el('span.mono', { text: `${gramsText(use.grams)} · ${spoolsText(use)}` })]),

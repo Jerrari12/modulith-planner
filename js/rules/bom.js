@@ -403,7 +403,7 @@ export function computeBom(build, GEN2) {
       const screwMm = DH.screwLength[build.doorStyle];
       if (doorKnobs) items.push(Object.assign({
         name: P.knob(knobLabel), qty: doorKnobs,
-        note: "1H doors take a knob on one centre hole · a handle there would reach into the units above and below.",
+        note: "1H doors take a knob on one center hole · a handle there would reach into the units above and below.",
         unreleased: GEN2.unreleased.includes("knob"),
       }, fillReasons("cabinet")));
       if (doorHandles) items.push(Object.assign({

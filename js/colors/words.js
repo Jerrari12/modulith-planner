@@ -21,7 +21,7 @@ const between = (h, a, b) => (a <= b ? h >= a && h < b : h >= a || h < b);
 export function colourWord(hex, name = '') {
   if (name && OVERRIDES[name]) return OVERRIDES[name];
   const [L, C, h] = lch(hex);
-  if (C < 10) return L < 28 ? 'black' : L < 40 ? 'charcoal' : L < 72 ? 'grey' : L < 88 ? 'silver' : 'white';
+  if (C < 10) return L < 28 ? 'black' : L < 40 ? 'charcoal' : L < 72 ? 'gray' : L < 88 ? 'silver' : 'white';
   const warm = between(h, 40, 125);
   if (C < 25) {   // muted
     if (L >= 85) return warm ? 'cream' : between(h, 320, 40) ? 'blush' : 'ivory';

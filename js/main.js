@@ -6640,7 +6640,7 @@ function renderOptions() {
     const note = document.createElement('div');
     note.className = 'opt-note';
     note.textContent = seeIntoSimplified
-      ? 'Simplified translucency for performance. The filament\'s colour and printed texture are unchanged.'
+      ? 'Simplified translucency for performance. The filament\'s color and printed texture are unchanged.'
       : 'Full translucency: this build renders what is behind the part.';
     box.appendChild(note);
     const flip = document.createElement('button');
@@ -7508,7 +7508,7 @@ function renderZoneChips(inst) {
   const inherits = [...zones].filter(z => !(useCustom && customColors[zoneKey(type, z)]) && !manifest.colors[zoneKey(type, z)]);
   const bodyName = wornName(type);
   chip('Body', type, [
-    bodyName ? `Body - ${bodyName}` : 'Body - instruction colour',
+    bodyName ? `Body - ${bodyName}` : 'Body - instruction color',
     inherits.length
       ? `also repaints the zones you haven’t picked yet (${inherits.map(z => z.toLowerCase()).join(', ')})`
       : 'click to change',
@@ -7518,9 +7518,9 @@ function renderZoneChips(inst) {
     const label = z.charAt(0) + z.slice(1).toLowerCase();
     const own = wornName(key);
     const tip = own ? `${label} - ${own} · click to change`
-      : manifest.colors[key] ? `${label} - this kit’s colour · click to pick a filament`
+      : manifest.colors[key] ? `${label} - this kit’s color · click to pick a filament`
       : bodyName ? `${label} - follows Body (${bodyName}) · click to change`
-      : `${label} - instruction colour · click to pick a filament`;
+      : `${label} - instruction color · click to pick a filament`;
     chip(label, key, tip);
   }
 }
@@ -8315,7 +8315,7 @@ const TPU_LABELS = new Set(FILAMENT_DB.filter((b) => /TPU/.test(b.line)).flatMap
    line and name carry (FILAMENT_PROPS). A name the catalogue lacks is read by its own words, with no brand */
 const MATERIAL_WORDS = ['PLA', 'PETG', 'TPU'];
 const wordsOf = (s) => String(s || '').toUpperCase().split(/[\s/]+/);
-const FILAMENT_PROPS = [[/silk/i, 'SILK'], [/matte/i, 'MATTE'], [/translucent|transparent|\bclear\b/i, 'TRANSLUCENT'], [/carbon|\bCF\b/i, 'CARBON FIBRE'], [/\bHT\b|high[- ]?temp/i, 'HIGH TEMP'], [/high[- ]?speed|\bHS\b|\bHF\b/i, 'HIGH SPEED'], [/glow/i, 'GLOW'], [/marble/i, 'MARBLE'], [/wood/i, 'WOOD'], [/sparkle|glitter|galaxy/i, 'SPARKLE'], [/dual|tri[- ]?colou?r|rainbow/i, 'MULTICOLOUR'], [/TPU\s*(\d{2})A?\b/i, (m) => `${m[1]}A`]];   // "TPU95" and "TPU 95A" alike (Sol 01a1839e)
+const FILAMENT_PROPS = [[/silk/i, 'SILK'], [/matte/i, 'MATTE'], [/translucent|transparent|\bclear\b/i, 'TRANSLUCENT'], [/carbon|\bCF\b/i, 'CARBON FIBER'], [/\bHT\b|high[- ]?temp/i, 'HIGH TEMP'], [/high[- ]?speed|\bHS\b|\bHF\b/i, 'HIGH SPEED'], [/glow/i, 'GLOW'], [/marble/i, 'MARBLE'], [/wood/i, 'WOOD'], [/sparkle|glitter|galaxy/i, 'SPARKLE'], [/dual|tri[- ]?colou?r|rainbow/i, 'MULTICOLOR'], [/TPU\s*(\d{2})A?\b/i, (m) => `${m[1]}A`]];   // "TPU95" and "TPU 95A" alike (Sol 01a1839e)
 const propsOf = (text) => FILAMENT_PROPS.map(([re, say]) => { const m = String(text || '').match(re); return m ? (typeof say === 'function' ? say(m) : say) : null; }).filter(Boolean);
 // a line's own name, the ™ and the material words off ("Panchroma™ Silk PLA" -> "Panchroma"; "PETG" -> ""); the tag prints
 // "BRAND · LINE" (Astra 2026-10-28: "for two black PLAs, the product line becomes more important")
@@ -8486,8 +8486,9 @@ const PRESETS = [
     Stopper: _db('Panchroma Polymaker Teal'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
-  // Grey & sunlight yellow: a grey shell with a bright yellow face
-  { name: 'Grey & sunlight yellow', swatches: ['#9A9DA3', '#F8E35A', '#2B2B2E'], colors: {
+  // Gray & sunlight yellow: a gray shell with a bright yellow face. Renamed from "Grey" for US spelling (Joey, 2026-12-09);
+  // `event` keeps its analytics name, so its GoatCounter count stays one row (applyPreset)
+  { name: 'Gray & sunlight yellow', event: 'grey-sunlight-yellow', swatches: ['#9A9DA3', '#F8E35A', '#2B2B2E'], colors: {
     Case: _db('Panchroma Grey'), Drawer: _db('Panchroma Grey'),
     CoverL: _db('Panchroma Grey'), CoverU: _db('Panchroma Grey'),
     Bracket: _db('Panchroma Grey'), FootrailL: _db('Panchroma Grey'),
@@ -8857,7 +8858,7 @@ $('color-toggle').onclick = () => { useCustom = !useCustom; track('colors:' + (u
 // hand-built palette survives in userPalette and comes back via its chip.
 function applyPreset(p, opts = {}) {
   // `quiet`: the planner's boot dresses the model in the first preset; that is not a visitor's pick (2026-10-16)
-  if (!opts.quiet) track('preset:' + slug(p.name)); // preset names are OURS — a fixed, tiny vocabulary
+  if (!opts.quiet) track('preset:' + (p.event || slug(p.name))); // preset names are OURS — a fixed, tiny vocabulary; `event` keeps a renamed preset's count in one row
   previewLook = null;   // a real choice ends any look being shown (previewLook)
   customColors = {};
   for (const [type, f] of Object.entries(p.colors)) customColors[type] = { ...f };

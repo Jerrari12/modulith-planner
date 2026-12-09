@@ -314,7 +314,7 @@ const FILAMENT_DB = [
   // Amazon listing → isPaidLink marks it automatically like every amzn link.
   { brand: 'ERYONE', line: 'Burnt Titanium PLA', url: 'https://amzn.to/4fTKtO9', colors: [
     { name: 'Burnt Titanium', label: 'ERYONE Burnt Titanium', hex: '#31517e', url: 'https://amzn.to/4fTKtO9', pick: true,
-      pickNote: ' · Joey’s colour-shift blue for Accent panels' },
+      pickNote: ' · Joey’s color-shift blue for Accent panels' },
   ] },
   // Polar Filament PLA (Troy, Michigan - Joey's local filament maker; Joey asked 2026-10-26). Every colour Polar SELLS as a
   // 1 kg 1.75 mm PLA spool that has a colour code, linked to its own product page; 44 colours, joined by Polar's SKU

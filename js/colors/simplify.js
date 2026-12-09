@@ -107,7 +107,7 @@ export function simplify({ colors = {}, over = {}, keys = [], target = 2 } = {})
       }
       if (step) break;
     }
-    if (!step) { reason = fils.length === 2 ? 'Two filaments must stay: the deck or the label text needs a colour that reads against its background.' : 'No filament of this look can be merged into another without breaking a colour rule.'; break; }
+    if (!step) { reason = fils.length === 2 ? 'Two filaments must stay: the deck or the label text needs a color that reads against its background.' : 'No filament of this look can be merged into another without breaking a color rule.'; break; }
     cur = step.next; curOver = step.nextOver;
     changes.push({ from: { name: step.from.name, hex: step.from.hex }, to: { name: step.to.name, hex: step.to.hex, url: step.to.url }, keys: step.from.keys.slice() });
   }

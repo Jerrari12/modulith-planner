@@ -1868,7 +1868,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     const p = roomPresets();
     const root = document.createElement('div');
     root.className = 'roomc';
-    root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Room colours');
+    root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Room colors');
     const rows = {};
     const own = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
     const sync = () => {
@@ -1881,7 +1881,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
           lab.classList.toggle('on', own(colours[key]));
           const shown = own(colours[key]) ? roomFloor(colours[key]) : null;
           if (shown) lab.style.setProperty('--c', shown);
-          lab.title = shown && shown !== colours[key].toLowerCase() ? `Your own colour, lifted to ${shown}: no room paint is darker than matte black` : 'Your own colour';
+          lab.title = shown && shown !== colours[key].toLowerCase() ? `Your own color, lifted to ${shown}: no room paint is darker than matte black` : 'Your own color';
         }
       }
     };
@@ -1892,7 +1892,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
       cap.textContent = label;
       const sw = document.createElement('div');
       sw.className = 'sw';
-      sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', label + ' colour');
+      sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', label + ' color');
       for (const s of list) {
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.id = s.id; b.title = s.name;
@@ -1903,9 +1903,9 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
       }
       if (key === 'wall' || p.ownDesk) {
         const lab = document.createElement('label');
-        lab.className = 'own'; lab.title = 'Your own colour';
+        lab.className = 'own'; lab.title = 'Your own color';
         const inp = document.createElement('input');
-        inp.type = 'color'; inp.setAttribute('aria-label', 'Your own ' + label.toLowerCase() + ' colour');
+        inp.type = 'color'; inp.setAttribute('aria-label', 'Your own ' + label.toLowerCase() + ' color');
         inp.value = own(colours[key]) ? colours[key] : (key === 'wall' ? '#8e9aa6' : '#a8a29a');
         let raf = 0;
         inp.addEventListener('input', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { setRoomColours({ [key]: inp.value }); sync(); }); });
