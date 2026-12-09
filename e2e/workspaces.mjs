@@ -12626,6 +12626,34 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
   await off.ctx.close();
 });
 
+/* Joey's screenshot (2026-12-09): a look's details showed "In Compare" squeezed into an orange 26 px box in the head's
+   corner. The details' button shared the grid cards' `.cmp` class, whose rule makes a 26 px corner button. It is a full
+   key in the row under the card now, before and after it is pressed. */
+test('Colors: a look\u2019s details keep Add to Compare and In Compare a full button in the row under the card, never the corner box', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await settle(page, 800);
+  await page.locator('#ws-colors .browse').click();
+  await page.waitForSelector('#ws-gallery .lcard', { timeout: 30_000 });
+  await page.locator('#ws-gallery .lcard').nth(1).click();
+  await page.waitForSelector('#ws-gallery .dacts .cmpadd', { timeout: 15_000 });
+  const measure = () => page.evaluate(() => {
+    const b = document.querySelector('#ws-gallery .dacts .cmpadd'), cs = getComputedStyle(b), r = b.getBoundingClientRect();
+    const head = document.querySelector('#ws-gallery .head').getBoundingClientRect(), row = document.querySelector('#ws-gallery .dacts').getBoundingClientRect();
+    return { text: b.textContent.trim(), pos: cs.position, w: r.width, h: r.height, fits: b.scrollWidth <= b.clientWidth + 1, inRow: r.top >= row.top - 1 && r.bottom <= row.bottom + 1, belowHead: r.top >= head.bottom, inCorner: document.querySelectorAll('#ws-gallery .head .cmpadd, #ws-gallery .head .cmp').length };
+  });
+  for (const [when, want] of [['before', 'Add to Compare'], ['after', 'In Compare']]) {
+    if (when === 'after') { await page.locator('#ws-gallery .dacts .cmpadd').click(); await settle(page, 300); }
+    const m = await measure();
+    assert.equal(m.text, want, `${when}: the label`);
+    assert.notEqual(m.pos, 'absolute', `${when}: in the row, not lifted into a corner`);
+    assert.ok(m.h >= 34 && m.w > 100 && m.fits, `${when}: a full key, its words not clipped (${m.w.toFixed(0)} x ${m.h.toFixed(0)}, fits ${m.fits})`);
+    assert.ok(m.inRow && m.belowHead && m.inCorner === 0, `${when}: under the card, not in the head (${JSON.stringify(m)})`);
+  }
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

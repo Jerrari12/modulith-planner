@@ -1018,7 +1018,10 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-gallery .cmp { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid var(--key-border); background: var(--glass-bg); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 #ws-gallery .cmp.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
 #ws-gallery .head .cmp-open { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; }
-#ws-gallery .dacts .key.cmp { gap: 5px; }
+/* the details' "Add to Compare" is a full-size key: it was `.cmp` too, and took the grid cards' 26 px corner button's
+   size and place, squeezed into the head's corner (Joey's screenshot, 2026-12-09) */
+#ws-gallery .dacts .key.cmpadd { gap: 5px; white-space: nowrap; }
+#ws-gallery .dacts .key.cmpadd.on { color: var(--ink-2); }
 
 /* ---- Surprise me (the Colors plan's step 5, 2026-10-18): the gallery's spot; the settings, the locks, three candidates
    in a row (the tray's cards), the owned-filaments editor in its place ---- */
