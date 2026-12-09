@@ -211,3 +211,11 @@ test('the hinges and latches are rows of their own that follow the QuickLocks un
   assert.equal(paletteParentOf('constructor'), null, 'a name on Object.prototype follows nothing');
   assert.deepEqual(Object.keys(PALETTE_PARENT).sort(), ['CabinetHinge', 'CabinetLatch', 'CoverGlass', 'Insert']);   // + the glass top's frame and the drawer insert (2026-11-25)
 });
+
+test('a record with no door style at all is the Essential door, with no line about it; a style that is not drawn still says so', () => {
+  const none = generateManifest(build({ doorStyle: undefined, placed: [cab()] }));
+  assert.ok(none.manifest.instances.some((i) => /^Door_Essential_/.test(i.node)), 'the Essential door is drawn');
+  assert.deepEqual(none.warnings.filter((w) => /doors aren't modeled/.test(w)), [], 'and nothing reads "undefined doors"');
+  const soon = generateManifest(build({ doorStyle: 'edgelabel', placed: [cab()] }));
+  assert.ok(soon.warnings.some((w) => /^edgelabel doors aren't modeled yet/.test(w)), 'the control: a named style that has no model keeps its line');
+});

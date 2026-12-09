@@ -12783,6 +12783,40 @@ test('the phone: the setup sheet ends on the screen at 360 x 675 and 780 x 260 -
   }
 });
 
+test('the phone: the build menu and every tab\'s main button stay on the screen - 360 x 675, 320 x 568 and 780 x 260', async () => {
+  /* the phone sweep (2026-12-09): the build menu hung from the name's button, 119 px in, and ran 19 px past a 360 px screen;
+     on its side its seven rows squeezed to 17 px; Labels' "Pick a label style" ran 20 px past its dock at 360, and at 320
+     every tab's main button did */
+  const rec = { mount: 'tabletop', length: 240, faceStyle: 'chevron', gridW: 4, gridH: 4, nextId: 3, buildId: 'e2ephonemenu1', placed: [
+    { id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0, label: 'Coffee' }, { id: 2, x: 2, y: 6, w: 2, hh: 2, fill: 'cabinet', shelves: 0 }] };
+  const dock = (page) => page.evaluate(() => { const d = document.getElementById('ws-dock'), c = d.querySelector('.cta'), s = d.querySelector('.status'), R = (n) => n.getBoundingClientRect();
+    return { seen: d.checkVisibility({ checkVisibilityCSS: true }), dock: [Math.round(R(d).left), Math.round(R(d).right)], cta: [Math.round(R(c).left), Math.round(R(c).right)], status: [Math.round(R(s).left), Math.round(R(s).right)],
+      whole: c.scrollWidth <= c.clientWidth + 1, vw: innerWidth, words: c.textContent.trim() }; });
+  for (const [ws, w, h] of [['build', 360, 675], ['build', 320, 568], ['build', 780, 260], ['labels', 360, 675], ['colors', 320, 568], ['parts', 320, 568]]) {
+    const { ctx, page, errors } = await open(ws, { phone: true, viewport: { width: w, height: h }, query: hashOfRec(rec) });
+    await page.waitForSelector('#ws-dock .cta', { timeout: 60_000 });
+    const d = await dock(page), where = `${ws} at ${w} x ${h}: ${JSON.stringify(d)}`;
+    assert.ok(d.seen, 'the dock is showing · ' + where);
+    assert.ok(d.cta[1] <= d.dock[1] && d.cta[1] <= d.vw && d.cta[0] >= d.status[1] && d.whole, 'the main button sits whole inside its dock, clear of the status · ' + where);
+    if (ws === 'build') {
+      await page.locator('#ws-switch > .chip-btn').tap();
+      await page.waitForSelector('#ws-switch .menu:not([hidden]) .item', { timeout: 30_000 });
+      const m = await page.evaluate(() => { const menu = document.querySelector('#ws-switch .menu:not([hidden])'), r = menu.getBoundingClientRect(), rows = [...menu.querySelectorAll(':scope > .item')];
+        const fits = menu.scrollHeight <= menu.clientHeight + 1; menu.scrollTop = menu.scrollHeight;
+        const last = rows[rows.length - 1], b = last.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], vw: innerWidth, vh: innerHeight, rows: rows.map((n) => Math.round(n.getBoundingClientRect().height)),
+          right: Math.max(...rows.map((n) => Math.round(n.getBoundingClientRect().right))), fits, last: last.textContent.trim(), reach: b.bottom <= innerHeight + 0.5 && (hit === last || last.contains(hit)) }; });
+      const at = `${w} x ${h}: ${JSON.stringify(m)}`;
+      assert.ok(m.box[0] >= 0 && m.box[2] <= m.vw && m.box[3] <= m.vh && m.right <= m.vw, 'the menu and every row of it are on the screen · ' + at);
+      assert.ok(m.rows.length >= 7 && m.rows.every((x) => x >= 40), 'every row keeps its 40 px · ' + at);
+      assert.ok(m.reach, 'its last row can be reached and takes its own tap · ' + at);
+      if (h === 675) assert.ok(m.fits && /Feedback/.test(m.last), 'upright on a 675 px screen the whole menu shows without a scroll, Feedback & support included · ' + at);
+    }
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

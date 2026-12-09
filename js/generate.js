@@ -1920,7 +1920,8 @@ export function generateManifest(build, opts = {}) {
       const s = hand === 'right' ? -1 : 1;                        // +1: the hinge on the left (-X) wall
       const hw = u.w * PITCH_X / 2, front = depth / 2, h = u.hh / 2;
       const ds = CABINET.styles[build.doorStyle] || CABINET.styles.essential;
-      if (!CABINET.styles[build.doorStyle]) warnings.push(`${build.doorStyle} doors aren't modeled yet · showing the Essential door.`);
+      // (a record with no door style at all, an old link's, IS the Essential door: no "undefined doors" line for it)
+      if (build.doorStyle && !CABINET.styles[build.doorStyle]) warnings.push(`${build.doorStyle} doors aren't modeled yet · showing the Essential door.`);
       const wallX = (o) => s * (o.wall === 'hinge' ? -hw + o.x : hw + o.x);
       const at = (o, ring) => [cx + wallX(o), bottom + o.y + ring * PITCH_HALF_Y * 2, front + o.z];
       const rings3 = h >= 2 ? [0, rings - 1] : [0];

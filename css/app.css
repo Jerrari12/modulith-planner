@@ -128,6 +128,8 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-switch .notice p { margin: 0; }
 #ws-switch .notice .row { display: flex; flex-wrap: wrap; gap: 4px; }
 #ws-switch .menu[hidden] { display: none; }
+/* a short screen scrolls the menu; its rows keep their height (a phone on its side: seven 40 px rows squeezed to 17) */
+#ws-switch .menu > * { flex: none; }
 #ws-switch .item { height: 40px; padding: 0 10px; border-radius: 9px; border: none; background: transparent; text-align: left; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #ws-switch .item.current { background: var(--seg-on); box-shadow: var(--seg-on-shadow); font-weight: 600; }
 #ws-switch .item[disabled] { opacity: .5; cursor: not-allowed; }
@@ -1382,7 +1384,10 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-top #ws-switch > .chip-btn { width: 100%; padding: 0 10px; gap: 6px; }
   #ws-top #ws-switch > .chip-btn > :first-child { display: none; }
   #ws-top #ws-switch > .chip-btn > span { flex: 1; max-width: none; text-align: left; }
-  #ws-switch .menu { width: min(260px, calc(100vw - 20px)); }
+  /* the menu hangs from the BAR here, not from the name's button: that button starts 119 px in on a 360 px phone, so a
+     260 px menu under it ran 19 px past the screen's right edge and cut every row short (the phone sweep, 2026-12-09) */
+  #ws-top #ws-switch { position: static; }
+  #ws-switch .menu { left: 0; width: min(300px, calc(100vw - 20px)); max-height: calc(100vh - 72px); max-height: calc(100dvh - 72px); }   /* to the screen's floor: at 70vh its last row, Feedback & support, was a scroll away at 360 x 675 */
   #ws-top .chip-btn.mount { padding: 0 10px; flex: none; }
   #ws-top .chip-btn.mount .lbl, #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount > svg:last-child { display: none; }
   #ws-theme button.on { display: none; }
@@ -1405,7 +1410,10 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-dock .group:nth-of-type(2), #ws-dock:has(.pbar) .group, #ws-dock:has(.status.stack) .group, #ws-dock:has(.group.sections) .group:not(.sections) { display: none; }
   #ws-dock .big { font-size: 16px; }
   #ws-dock .unit-lbl { font-size: 11px; }
-  #ws-dock .status { height: 36px; padding: 0 10px; font-size: 12px; flex: none; }
+  /* the status may shorten, never the main button (the phone sweep, 2026-12-09: on Labels "1 label · 1 on drawers" and the
+     units count pushed "Pick a label style" 20 px past the dock at 360 px; at 320 every tab's button ran past it) */
+  #ws-dock .status { height: 36px; padding: 0 10px; font-size: 12px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  html[data-ws="labels"] #ws-dock .group { display: none; }   /* the labels count is this tab's number */
   #ws-dock .status.stack .stacks i:nth-child(n+5) { display: none; }
   #ws-dock .cta { height: 40px; padding: 0 12px; font-size: 13px; gap: 6px; flex: none; }
   /* over the Colors sheet's handle here: a label, so a tap meant for the handle does not start the Showcase; and held to the button's right, off the screen's edge */
@@ -1691,6 +1699,12 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
   #ws-setup .steps .seg { flex-direction: row; align-items: baseline; gap: 6px; padding: 6px 10px; }   /* a tab on one line: "Length 185 mm" */
   #ws-setup .cards.lengths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #ws-setup .cards.mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* the narrowest phones (320 px: an iPhone SE of 2016, a zoomed display): the dock keeps its status and its main button, no
+   count and no swatches, and Parts' Export menu stays inside the sheet (the phone sweep, 2026-12-09) */
+@media (max-width: 349px) {
+  #ws-dock .group, #ws-dock .status.stack .stacks { display: none; }
+  #ws-parts .pmenu { max-width: calc(100% - 36px); }
 }
 
 /* THE STALE-TAB NOTICE (Joey, 2026-10-22: a tab whose build another tab saved since stops saving and offers Reload). One

@@ -7835,3 +7835,18 @@ Joey, of the mismatch the Parts stress test found (strip colour 1 cleared, strip
 - **Where:** the three places a palette is written: `setColor`, `setStrips`, and `cleanPalette` (a saved palette, a link, a look, an undo entry).
 - **Given up, on purpose:** a face with strip colour 1 left empty and a later strip colour picked. The strip editor could not make it; "Reset to instruction colour" on the face and outside data could.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b0b-d795-75d2-80a9-c75c301d2035`, route routine: 2 findings. "MAX_STRIPS is not declared" is wrong (it is the module's constant; the excerpt left it out); the removed state is the decision above.
+## 2026-12-09 · The phone sweep: the build menu and every tab's main button stay on the screen
+
+Joey, after the setup sheet: "can we go through all of the app menus and look for similar issues, can we also simulate on other common phone resolutions?"
+
+- **The sweep.** Every tab at eleven phone sizes (320 x 568 up to 430 x 932, plus 780 x 260 and 844 x 390 on its side); every control that opens something tapped, one level in, and one of each kind of button inside; every control in what opened checked for reach, its own tap, and its edges. About 900 views.
+- **Found and fixed:**
+  - **The build menu** hung from the name's button, which starts 119 px in on a phone, and ran 19 px past a 360 px screen (375 too): every row cut short. It hangs from the bar now, 300 px wide from the left.
+  - **Its rows squeezed** instead of the menu scrolling: 27 px at 360 x 675, 17 px with the phone on its side. Rows keep 40 px; the menu reaches the screen's floor, so at 360 x 675 it shows whole, and shorter screens scroll it.
+  - **Labels' main button** ran 20 px past its dock at 360 px ("1 label · 1 on drawers" plus the units count). The units count is left out on Labels; on every tab the status may shorten, never the button.
+  - **At 320 px** every tab's main button ran past the dock, and Parts' Export menu 3 px past the sheet. Under 350 px the dock keeps the status and the button only.
+  - **"undefined doors aren't modeled yet"** in Assemble's overview, for a record with a cabinet and no door style (a hand-written or old link). No style is the Essential door; an unknown named style still gets its line.
+- **Checked and fine:** the setup sheet (fixed the same day), every Colors sheet (picker, looks, Surprise me, Use fewer), Add units, Build style and More options, the unit card, Labels, the Parts list and its Export menu, Assemble's steps and player, Feedback & support.
+- **Saved for a design look, not changed:** small tap targets (the "?" buttons at 18 px, Parts' color chips at 20, several text links at 14 to 17) and a list of duplicated, crowded and unclear controls from the same sweep's inventory.
+- **Checked by** the e2e case of the same date (360 x 675, 320 x 568, 780 x 260); it fails with the CSS reverted. A unit test holds the door line.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b37-8ab4-7093-b8ca-5b8a5aaeeda4`, route routine: no findings.
