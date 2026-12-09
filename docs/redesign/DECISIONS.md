@@ -7647,3 +7647,14 @@ Asked whether a spool chip should become the Color filter (it spotlit, which loo
 - **The filter follows the swap.** The picture is filtered to the spool being changed; after a pick it is filtered to the new filament, so it does not fall back to the whole build (`parts.js` `followSwap`).
 - **Removed, on purpose:** the spool spotlight (dimming the rest in place), on a desktop and on a phone, and the pinned details popover (its figures are in the card; hover still shows them).
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25833-6307-7601-ae0e-e70b5f525068`, route routine: 3 returned, 1 confirmed and fixed ("Show every color" cleared only that spool's pick). Discarded: the card need not repeat "N of M parts" (the row's caption says it); the third confirmed only the intended removals.
+
+## 2026-12-09 · The 3D flow's view moves freely, a part's card opens beside the part, a spool opens its filament list
+
+Joey, using the live flow: the part's card "showing in the top left", dragging that "drags diagonally which feels unnatural" and "feels really restrictive", a scroll bar on zooming in that "feels unnecessary", and "we should be able to select a spool and maybe have the filament color appear to be able to swap the entire spool color there".
+
+- **Dragging:** a plan that fit on screen was pinned to the middle of its own axis, so a drag could only slide across it, a diagonal on this leaning view. Now the view goes anywhere, with one limit: the middle of the clear area stays over the plan (a tenth past its edges), so the plan cannot be dragged out of sight.
+- **Scroll bar:** only for a plan too big to read whole. Zooming in on a plan that fits no longer brings it up.
+- **A part's card** opens beside the part (right of it, else left), not docked in the corner.
+- **A spool, selected,** turns its Color filter on and opens the picker on that spool at once, with no card in between. A second click on the spool removes the filter and closes the picker. The card with "Show every color" stays for a spool the tab cannot recolor (a material's own line).
+- **Also fixed the same day:** the Glass Top Cover drew as a plain block (its manifest entry names no render); it is found by its node's name (`parts.js` `flowNodeName`, 3badf42).
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25863-849a-7a63-97d7-e3fc33ba4f2f`, route routine: 1 returned, 0 confirmed (the card not opening for a recolorable spool, which is the change asked for).

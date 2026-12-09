@@ -188,8 +188,9 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
-  /* spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card (the Parts tab's Change color) */
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, isPhone = () => false, filter = null, rightLimit = () => null }) {
+  /* spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
+     spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
   /* rightLimit(): the x where something of the tab's own begins on the right (its color picker, open), or null: the clear
      area ends 12 px before it */
   /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear(), clearColors() }, kept by the Parts tab,
@@ -273,9 +274,15 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     if (tile) { cardTile = tile; tile.classList.add('sel'); }
     const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight, c = clear();
     // beside its tile in the flat view; in the 3D flow, docked in the clear area's top-left corner, so it never covers the part it names
+    /* beside what was clicked: left of its tile in the flat view; in the 3D flow to the right of the part (or of its tag),
+       else to its left, kept inside the clear area. Until 2026-12-08 the 3D card was docked in the clear area's top-left
+       corner so that it could never cover its part, and read as a pop-up from somewhere else (Joey: "when i select a part
+       to change a color i get the pop-up showing in the top left") */
     const in3d = !tile && mode === 'flow3d';
-    const left = in3d ? c.left + 12 : Math.max(c.left + 8, tr.left - pr.left - cw - 10);
-    const top = in3d ? c.top + 12 : Math.min(Math.max(c.top + 8, tr.top - pr.top - 6), c.bottom - ch - 8);
+    const clampX = (x) => Math.max(c.left + 8, Math.min(x, c.right - cw - 8));
+    const beside = tr.right - pr.left + 14 + cw <= c.right - 8 ? tr.right - pr.left + 14 : tr.left - pr.left - cw - 14;
+    const left = in3d ? clampX(beside) : Math.max(c.left + 8, tr.left - pr.left - cw - 10);
+    const top = in3d ? Math.min(Math.max(c.top + 8, tr.top - pr.top - 8), c.bottom - ch - 8) : Math.min(Math.max(c.top + 8, tr.top - pr.top - 6), c.bottom - ch - 8);
     Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
   }
   /* A SPOOL, SELECTED (Joey, 2026-12-08: "make the spool chip the color filter", and "if you select the spool can we get an
@@ -287,7 +294,11 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     if (!filter) return;
     const on = !filter.get().colors.has(id);
     filter.toggle('colors', id);   // redraws (and closes any card)
-    if (on) openSpoolCard(id);
+    const fl = figures().whole.filaments.find((x) => x.id === id);
+    /* selected, the spool's filament list opens at once where the tab has one for it (Joey, 2026-12-08: "select a spool and
+       maybe have the filament color appear to be able to swap the entire spool color there"); the card is for a spool the
+       tab cannot recolor (a material's own line). Unselected, the tab puts its list away */
+    if (on) { if (!(fl && spoolPicked(fl, true))) openSpoolCard(id); } else if (fl) spoolPicked(fl, false);
   }
   function openSpoolCard(id) {
     const { whole, flow } = figures(), fl = whole.filaments.find((x) => x.id === id);

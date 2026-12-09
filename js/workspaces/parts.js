@@ -907,6 +907,12 @@ export function mountParts(stage, ctx) {
     onLocate: locateRow,
     // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)
     spoolActions: (fl) => (canSwap(fl) ? [{ text: 'Change color', title: 'Change this filament everywhere it is used', run: () => changeSpool(fl) }] : []),
+    // a spool selected in the picture: its filament list opens on the right at once; unselected, that list closes
+    spoolPicked: (fl, on) => {
+      if (on) { if (!canSwap(fl)) return false; changeSpool(fl); return pickerOpen(); }
+      if (pickerOpen() && pst.swap && pst.swap.names.includes(fl.id)) picker.closePicker();
+      return true;
+    },
     filter: filterApi,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
     cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Pick the filament this part prints in', run: () => changeColor(t) }] : []; },

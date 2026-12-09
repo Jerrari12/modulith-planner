@@ -362,14 +362,21 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const m = Math.min(V / 4, (len - V) / 2);   // the margin past each end, shrinking to nothing as the plan comes to fit
     return { lo: a.s0 + V / 2 - m, hi: a.s1 - V / 2 + m, V };
   }
+  /* THE VIEW GOES ANYWHERE OVER THE PLAN (Joey, 2026-12-08: the dragging "drags diagonally which feels unnatural" and
+     "feels really restrictive on where i can drag the view"). Until then a plan that fit along its run was pinned to the
+     middle of its axis, so a drag could only slide ACROSS it - a diagonal on this leaning view - and a long plan could only
+     run along it. Now the one rule is that the point at the clear area's centre stays over the plan (its box as the camera
+     sees it, a tenth more each way), so some of the plan is always in view; inside that a drag moves the view as the hand does */
   function clampView() {
-    const a = view.span; if (!a) return;
-    const r = scrollRange(), { s, t } = targetST();
-    setST(r ? Math.min(r.hi, Math.max(r.lo, s)) : (a.s0 + a.s1) / 2, Math.min(a.t1, Math.max(a.t0, t)));
+    if (!view.span) return;
+    const e = extentOf(view.box), q = plane(view.target), mx = (e.x1 - e.x0) * 0.1, my = (e.y1 - e.y0) * 0.1;
+    setPlaneTarget(Math.min(e.x1 + mx, Math.max(e.x0 - mx, q.x)), Math.min(e.y1 + my, Math.max(e.y0 - my, q.y)));
   }
   /* the scroll bar: shown while the plan is longer than the view */
   function updateTrack() {
-    const r = scrollRange(); if (!r) { track.hidden = true; return; }
+    /* only for a plan too big to read whole (it opened on its start and runs on past the pane). Zooming in on a plan that
+       fits made a bar appear too (Joey: it "feels unnecessary"): a drag moves that view */
+    const r = view.capped ? scrollRange() : null; if (!r) { track.hidden = true; return; }
     track.hidden = false;
     const H = track.clientHeight || host.clientHeight, th = Math.max(24, (r.V / (r.V + r.hi - r.lo)) * H);
     const pos = Math.min(1, Math.max(0, (targetST().s - r.lo) / (r.hi - r.lo)));
@@ -758,8 +765,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   overlay.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('.pf3-pill.qty');
     if (!el || !onPick) return;
-    const r = el.getBoundingClientRect();
-    onPick(Number(el.dataset.part), { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, displayInfo(parts.find((q) => q.part === Number(el.dataset.part))));
+    // the card goes beside the PART, as for a click on the part itself (beside its tag it covered the part)
+    const pp = parts.find((q) => q.part === Number(el.dataset.part)), cr = canvas.getBoundingClientRect(), tb = el.getBoundingClientRect();
+    const b = pp ? screenBox(pp.box) : null;
+    const r = b ? { left: cr.left + b.x, top: cr.top + b.y, right: Math.max(cr.left + b.x + b.w, tb.right), bottom: cr.top + b.y + b.h } : { left: tb.left, top: tb.top, right: tb.right, bottom: tb.bottom };
+    onPick(Number(el.dataset.part), r, displayInfo(pp));
   });
 
   return {
