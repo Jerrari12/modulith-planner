@@ -23,7 +23,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { plainHash } from '../build-link.js';   // the mugs seed on the build's plain link, packed or not (2026-11-30)
 import { loadSpool, makeSpool, disposeSpool, makeTag, makeSticker, STICKER, disposeMark, tagInfo, MATERIAL_COLOURS } from './spool.js';
-import { clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, mugPlanFor, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
+import { clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, mugPlanFor, cookieSpot, cookieSeen, COOKIE, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
 
 const ROOM_GLB = 'scenes/home-office/room.glb';
 const ROOM_JSON = 'scenes/home-office/room.json';
@@ -1085,6 +1085,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     if (parts.wall) parts.wall.visible = shadow;
     if (parts.sprite) parts.sprite.visible = !shadow && mount === 'tabletop';   // the disc under a build that stands on the desk
     for (const d of (parts.spools && parts.spools.discs) || []) d.visible = !shadow;   // and under each spool
+    if (parts.mugs && parts.mugs.cookie) parts.mugs.cookie.disc.visible = !shadow;   // and under the HotMakes cookie (Terra 01a258a8)
   }
   /* THE VISITOR'S ROOM COLOURS (done-fit.js wallFactor, wallWeight, bounceK, deskLook; Joey 2026-10-25): every material
      from its baked base (userData doneBase / doneMap, unlit). The walls take the new paint over the baked one; the desk
@@ -1687,7 +1688,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
       /* mugPlanFor: the plan by the link's seed, and by a second seed of the same link the rare HotMakes mug (about one build
          in twenty). With ?debug, ?mugs=hotmakes stands one, to look at it: one mug alone, since a pair of two would keep
          both its mugs and leave none to take (Terra 01a25898). */
-      : mugPlanFor(plainHash(location.hash) || q.get('build') || 'room', { count: m0 === 'hotmakes' ? 1 : m0 != null && /^\d+$/.test(m0) ? +m0 : null, extra: unlockedSayings(bf), force: m0 === 'hotmakes' ? 'hotmakes' : null });
+      : mugPlanFor(plainHash(location.hash) || q.get('build') || 'room', { count: /^hotmakes(-cookie)?$/.test(m0 || '') ? 1 : m0 != null && /^\d+$/.test(m0) ? +m0 : null, extra: unlockedSayings(bf), force: /^hotmakes(-cookie)?$/.test(m0 || '') ? m0 : null });   // ?mugs=hotmakes-cookie: with its cookie
     const made = { mats: [], meshes: [], masks: [], texs: [], plan, placed: [], facts: bf };
     parts.mugs = made;
     subj.mugs = [];
@@ -1720,7 +1721,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     const desk = group.getObjectByName('desk_top');
     if (buildBox && !buildBox.isEmpty()) {
       obstacles.push({ min: { x: buildBox.min.x - 28, z: buildBox.min.z - 28 }, max: { x: buildBox.max.x + 28, z: buildBox.max.z + 28 } });
-      if (desk) obstacles.push({ min: { x: buildBox.min.x - 60, z: buildBox.min.z }, max: { x: buildBox.max.x + 60, z: at(desk).max.z + 100 } });
+      if (desk) obstacles.push({ view: true, min: { x: buildBox.min.x - 60, z: buildBox.min.z }, max: { x: buildBox.max.x + 60, z: at(desk).max.z + 100 } });   // `view`: kept clear for the shots, not a thing on the desk
     }
     const home = at(mug).getCenter(new THREE.Vector3());
     /* the shadow mask's reach about the mug (world mm: it falls well to the mug's sunward side), so a mug and its mask never
@@ -1791,6 +1792,50 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     // the mugs' shot's subjects: each mug, body and handle (the shot takes one each time it comes round)
     group.updateWorldMatrix(true, true);
     subj.mugs = made.placed.map((m) => { const box = new THREE.Box3(); for (const o of m.meshes) box.union(at(o)); const f = mugFace(m.turnDeg); return { box: plain(box), face: f ? f.side : null, faceAz: f ? f.az : null }; });
+    /* THE COOKIE beside a HotMakes mug (done-fit.js THE COOKIE; the plan's `cookie`, one HotMakes mug in four): a chocolate
+       sandwich cookie lying flat on the desk on a ring about that mug, where the desk is free (cookieSpot: clear of the
+       props, the build, the spools and every mug with its handle; and, where a spot allows it, in sight beside the mug
+       from the room's first camera and clear of the mugs' baked shadows, which a cookie lying in one would not take). Two dark wafers and the cream between them, lit by the stage
+       as the spools are, with the spools' contact disc on a tier that draws no shadow map. A plain cookie: rings and
+       ticks pressed in its face, no name. A click on it opens nothing (no raycast). Removed with the mugs. */
+    const hot = made.placed.findIndex((x) => x.look === 'hotmakes');
+    if (plan.cookie && deskBox && hot >= 0) {
+      const flat = (b) => ({ min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } });
+      const solid = [...obstacles.filter((b) => !b.view), ...subj.mugs.map((m) => flat(m.box))];
+      const shade = reach ? made.placed.map((m) => ({ min: { x: m.at.x + reach.x0, z: m.at.z + reach.z0 }, max: { x: m.at.x + reach.x1, z: m.at.z + reach.z1 } })) : [];
+      // in order of preference: seen beside the mug from the room's first camera and out of the baked shadows; seen; out of the shadows; anywhere free
+      const mugAt = made.placed[hot].at, allow = (q) => cookieSeen(heroCam, mugAt, q);
+      const spot = cookieSpot(mugAt, plan.cookie.azDeg, [...solid, ...shade], deskBox, { allow }) || cookieSpot(mugAt, plan.cookie.azDeg, solid, deskBox, { allow })
+        || cookieSpot(mugAt, plan.cookie.azDeg, [...solid, ...shade], deskBox) || cookieSpot(mugAt, plan.cookie.azDeg, solid, deskBox);
+      if (spot) {
+        const C = COOKIE, root = new THREE.Group();
+        root.name = 'done-cookie'; root.position.set(spot.x, deskY, spot.z); root.rotation.y = (plan.cookie.turnDeg * Math.PI) / 180;
+        // the wafer's face: rings, a ring of ticks, a ring of dots and a four-petal mark, pressed in (darker) with a lighter lip
+        const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+        const g = cv.getContext('2d'), mid = 128, TAU = 2 * Math.PI;
+        g.fillStyle = '#2b1c15'; g.fillRect(0, 0, 256, 256);
+        const stroke = (w, col, draw) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); draw(); g.stroke(); };
+        for (const [rr, w] of [[116, 5], [98, 3], [46, 3]]) { stroke(w, '#170e0a', () => g.arc(mid, mid, rr, 0, TAU)); stroke(1.2, '#3d2a20', () => g.arc(mid, mid, rr - w / 2 - 1.2, 0, TAU)); }
+        for (let t = 0; t < 36; t++) { const a = (t / 36) * TAU; stroke(4, '#170e0a', () => { g.moveTo(mid + Math.cos(a) * 102, mid + Math.sin(a) * 102); g.lineTo(mid + Math.cos(a) * 113, mid + Math.sin(a) * 113); }); }
+        for (let t = 0; t < 12; t++) { const a = (t / 12) * TAU; stroke(3, '#170e0a', () => g.arc(mid + Math.cos(a) * 72, mid + Math.sin(a) * 72, 11, 0, TAU)); }
+        for (let t = 0; t < 4; t++) { const a = (t / 4) * TAU + Math.PI / 4; stroke(3, '#170e0a', () => g.ellipse(mid + Math.cos(a) * 20, mid + Math.sin(a) * 20, 16, 8, a, 0, TAU)); }
+        const face = new THREE.CanvasTexture(cv); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
+        const dark = new THREE.MeshStandardMaterial({ color: 0x2b1c15, roughness: 0.94, metalness: 0 });
+        const top = new THREE.MeshStandardMaterial({ map: face, roughness: 0.94, metalness: 0 });
+        const cream = new THREE.MeshStandardMaterial({ color: 0xf1e8d6, roughness: 0.82, metalness: 0 });
+        const wafer = new THREE.CylinderGeometry(C.radius, C.radius, C.wafer, 56), fill = new THREE.CylinderGeometry(C.radius - C.creamInset, C.radius - C.creamInset, C.cream, 48);
+        const lower = new THREE.Mesh(wafer, [dark, top, top]), middle = new THREE.Mesh(fill, cream), upper = new THREE.Mesh(wafer, [dark, top, top]);
+        lower.position.y = C.wafer / 2; middle.position.y = C.wafer + C.cream / 2; upper.position.y = C.wafer + C.cream + C.wafer / 2;
+        upper.rotation.y = 0.6;   // the two faces are never lined up
+        for (const o of [lower, middle, upper]) { o.castShadow = true; o.receiveShadow = true; o.raycast = () => {}; o.userData.doneRoom = true; root.add(o); }
+        scene.add(root);
+        const disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), discMaterial(parts.tex || (parts.tex = contactTexture())));
+        disc.scale.set(78, 1, 78); disc.position.set(spot.x, deskY + 0.6, spot.z); disc.renderOrder = 1; disc.raycast = () => {}; disc.userData.doneRoom = true;
+        disc.visible = !(stage.QUALITY[stage.quality] || {}).shadow;
+        scene.add(disc);
+        made.cookie = { root, disc, at: spot, mug: mugAt, seen: allow(spot), dispose: () => { root.removeFromParent(); disc.removeFromParent(); wafer.dispose(); fill.dispose(); disc.geometry.dispose(); face.dispose(); for (const mt of [dark, top, cream, disc.material]) mt.dispose(); } };
+      }
+    }
     parts.mats.push(...made.mats);   // the environment's next capture reaches their sheen too (captureEnv)
   }
   /* the handle's: paint the room, capture it again, remember the choice in this browser, draw it (Very High's mean
@@ -2201,7 +2246,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
       get spools() { const p = parts.spools; return p ? { cleared: p.cleared || [], plan: p.plan, placed: (p.placed || []).map((x) => ({ kind: x.kind, colours: x.colours, at: x.at, box: x.box })), colours: p.groups.flatMap((r) => r.children.map((s) => s.userData.spool && s.userData.spool.color)), discs: p.discs.map((d) => d.visible), marksDrawn: parts.marksDrawn || 0 } : null; },
       refreshSpools, selectSpool,
       get spoolGlow() { return parts.spools ? parts.spools.groups.flatMap(spoolsOf).map((s) => [lower(s.userData.spool.color), s.userData.glow || 0]) : []; },
-      get mugs() { const p = parts.mugs; return p ? { framed: subj.mug ? (subj.mug.group ? subj.mug.group.map((g) => subj.mugs.indexOf(g)) : [subj.mugs.indexOf(subj.mug)]) : null, plan: p.plan, facts: p.facts, count: p.placed.length, placed: p.placed.map((m) => ({ look: m.look, at: m.at, turnDeg: m.turnDeg, coffee: m.coffee, pos: m.meshes[0].getWorldPosition(new THREE.Vector3()).toArray(), visible: m.meshes[0].visible })), logos: p.texs.map((t) => !!t.userData.logo), sayings: p.texs.map((t) => !!t.userData.saying), more: p.meshes.length, masks: p.masks.length, subject: subj.mug ? subj.mugs.indexOf(subj.mug) : null } : null; },
+      get mugs() { const p = parts.mugs; return p ? { framed: subj.mug ? (subj.mug.group ? subj.mug.group.map((g) => subj.mugs.indexOf(g)) : [subj.mugs.indexOf(subj.mug)]) : null, plan: p.plan, facts: p.facts, count: p.placed.length, placed: p.placed.map((m) => ({ look: m.look, at: m.at, turnDeg: m.turnDeg, coffee: m.coffee, pos: m.meshes[0].getWorldPosition(new THREE.Vector3()).toArray(), visible: m.meshes[0].visible })), cookie: p.cookie ? { at: p.cookie.at, mug: p.cookie.mug, seen: p.cookie.seen, disc: p.cookie.disc.visible, pos: p.cookie.root.getWorldPosition(new THREE.Vector3()).toArray(), visible: p.cookie.root.visible, inScene: !!p.cookie.root.parent, parts: p.cookie.root.children.length } : null, logos: p.texs.map((t) => !!t.userData.logo), sayings: p.texs.map((t) => !!t.userData.saying), more: p.meshes.length, masks: p.masks.length, subject: subj.mug ? subj.mugs.indexOf(subj.mug) : null } : null; },
       get subjects() { return { labels: subj.labels.map((l) => l.id), label: subj.label ? subj.label.id : null, row: subj.row }; },
       get focus() { return { state: focus.anim ? focus.anim.playState : null, filter: getComputedStyle(renderer.domElement).filter }; },
       setRoomColours,
@@ -2281,7 +2326,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     if (parts.steam) { for (const o of [parts.steam.mesh, parts.steam.mist]) { o.geometry.dispose(); o.material.dispose(); } parts.steam = null; }   // the meshes leave with the room
     if (parts.pane) { const m = parts.pane; m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); parts.pane = null; }
     if (parts.spools) { clearSpoolMarks(); for (const r of parts.spools.groups) { r.traverse((o) => { if (o.userData.spool) disposeSpool(o); }); r.removeFromParent(); } for (const d of parts.spools.discs) { d.removeFromParent(); d.geometry.dispose(); d.material.dispose(); } parts.spools = null; }   // the spools' geometry is shared and stays
-    if (parts.mugs) { for (const o of [...parts.mugs.meshes, ...parts.mugs.masks]) o.removeFromParent(); for (const t of parts.mugs.texs) t.dispose(); parts.mugs = null; }   // the second mug and its shadow out (their geometry is the cached load's; their materials go with parts.mats)
+    if (parts.mugs) { for (const o of [...parts.mugs.meshes, ...parts.mugs.masks]) o.removeFromParent(); for (const t of parts.mugs.texs) t.dispose(); if (parts.mugs.cookie) parts.mugs.cookie.dispose(); parts.mugs = null; }   // the second mug and its shadow out (their geometry is the cached load's; their materials go with parts.mats)
     subj.mugs = null;
     removeEventListener('resize', refit);
     document.removeEventListener('visibilitychange', onVisibility);

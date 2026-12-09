@@ -972,23 +972,38 @@ export const MUGS = {
   ] },
   paper: { voice: 'modulith', body: null, ink: '#2c2d31', accent: '#ff6a1a', logo: { src: 'img/modulith-square.svg', aspect: 908.3 / 715.5, hMm: 54 } },
   /* THE RARE ONE (Joey, 2026-12-08: "can we add a rare coffee cup that is Hotmakes branded, maybe some random but themed
-     hotmakes saying on the back, and always #hotmakes"): the HotMakes mug, its glaze the logo's own blue (#0094D9), the logo
-     in its white, red and yellow on the front (img/hotmakes-logo.svg: Joey's file, without its blue square), a saying on
-     the back in white with the punchline in the flame's yellow, and `tag` under every one of them. It is not in
-     MUG_LOOKS: no build draws it by the ordinary pick. mugPlan's `rare` source gives it to one mug of about one build in
-     HOTMAKES_SHARE^-1 that has a mug to give (below). The sayings are the planner's own, drawn from the name and the
-     flame: heat, making, and a mug of coffee. */
+     hotmakes saying on the back, and always #hotmakes"; "the saying would be related to something hotmakes"). HotMakes is
+     the bi-weekly live show about the maker community that Joey co-hosts. The mug: its glaze the logo's own blue
+     (#0094D9), the logo in its white, red and yellow on the front (img/hotmakes-logo.svg: Joey's file, without its blue
+     square), a saying on the back in white with the punchline in the flame's yellow, and `tag` under every one of them.
+     It is not in MUG_LOOKS: no build draws it by the ordinary pick; mugPlan's `rare` source gives it to one mug of about
+     one build in twenty that has a mug to give (HOTMAKES_SHARE).
+     THE SAYINGS ARE THE SHOW'S OWN WORDS, from two sources read 2026-12-08:
+     - the episodes (YouTube's captions of eight of them, kept on node0 in ~/hotmakes-diar/caps): the sign-off every
+       episode ends on, "Thanks for tuning in to HotMakes. Discover the surprisingly crisp dunk of an Oreo in ice cold
+       water. But how does it attach?" (the last line Joey's own question about a napkin holder, a running joke since:
+       "it attaches using witchcraft"), and the demerits ("two demerits", "yay for demerits": a points system one host
+       made up and alone controls);
+     - hotmakes.com as captured 2026-08-12 (the HotMakes site project's hotmakes-site-reference.md): its tagline ("the
+       best of the maker community, and the worst in witty banter"), "across the room (sorry Tim)", "audience members,
+       friends, and raccoons post their favorite makes", "three friends who absolutely should not be trusted with power
+       tools", "it's occasionally educational", "the glorious chaos of the maker world", the producer's card ("pushing
+       buttons is his specialty") and "The Oreos, water, and frozen chicken are in Craft Services." */
   hotmakes: { voice: 'hotmakes', body: '#0094d9', ink: '#ffffff', accent: '#f8ef1a', tag: '#hotmakes', logo: { src: 'img/hotmakes-logo.svg', aspect: 928 / 582, hMm: 46 }, sayings: [
-    { lines: ['HOT COFFEE.', 'HOT END.', 'HOT MAKES.'], type: 'wide', accent: [2] },
-    { lines: ['FRESH OFF', 'THE BUILD PLATE.'], accent: [1] },
-    { lines: ['FIRST LAYER.', 'FIRST SIP.'], type: 'wide', accent: [1] },
-    { lines: ['STILL WARM', 'FROM THE', 'PRINTER.'], accent: [2], scale: [1, 1, 1.3] },
-    { lines: ['TOO HOT', 'TO HANDLE?', 'USE THE HANDLE.'], accent: [2] },
-    { lines: ['NOZZLE 215', 'BED 60', 'COFFEE 90'], type: 'mono', accent: [2] },
-    { lines: ['MAKE IT HOT.', 'MAKE IT TWICE.'], type: 'wide', accent: [1] },
-    { lines: ['HOT TAKE:', 'PRINT', 'ANOTHER ONE.'], accent: [1, 2] },
-    { lines: ['THIS MUG', 'IS NOT A', 'TEST PRINT.'], accent: [2] },
-    { lines: ['MAKERS', 'GONNA MAKE.'], type: 'wide', accent: [1] },
+    { lines: ['BUT HOW DOES', 'IT ATTACH?'], type: 'wide', accent: [1] },
+    { lines: ['IT ATTACHES USING', 'WITCHCRAFT.'], accent: [1] },
+    { lines: ['SURPRISINGLY', 'CRISP.'], type: 'wide', accent: [1] },
+    { lines: ['DUNK IT IN', 'ICE COLD WATER.'], accent: [1] },
+    { lines: ['OREOS. WATER.', 'FROZEN CHICKEN.'], accent: [1] },
+    { lines: ['TWO', 'DEMERITS.'], type: 'wide', accent: [1] },
+    { lines: ['YAY FOR', 'DEMERITS.'], type: 'wide', accent: [1] },
+    { lines: ['THE BEST MAKES.', 'THE WORST', 'WITTY BANTER.'], accent: [1, 2] },
+    { lines: ['SORRY,', 'TIM.'], type: 'wide', accent: [1] },
+    { lines: ['SHOULD NOT', 'BE TRUSTED WITH', 'POWER TOOLS.'], accent: [2] },
+    { lines: ['OCCASIONALLY', 'EDUCATIONAL.'], type: 'wide', accent: [0] },
+    { lines: ['GLORIOUS', 'CHAOS.'], type: 'wide', accent: [1] },
+    { lines: ['SUBMITTED BY', 'A RACCOON.'], accent: [1] },
+    { lines: ['PUSHING BUTTONS', 'IS MY SPECIALTY.'], type: 'mono', accent: [0] },
   ] },
 };
 export const MUG_LOOKS = ['jerrari', 'modulith', 'paper'];
@@ -996,6 +1011,36 @@ export const MUG_LOOKS = ['jerrari', 'modulith', 'paper'];
 export const HOTMAKES_SHARE = 0.05;
 /* a HotMakes saying as a mug carries it: the look's tag always under it, in small type */
 export const hotmakesBack = (saying) => ({ ...saying, small: MUGS.hotmakes.tag, tag: true });
+/* THE COOKIE (Joey, 2026-12-08: "if there is a Hotmakes mug there has to be a 1 in 4 chance an oreo looking cookie is
+ * positioned around or near it"; the show signs off on an Oreo dunked in ice cold water). With a HotMakes mug, one build
+ * in four lays a chocolate sandwich cookie on the desk beside it: the plan's `cookie` is { azDeg, turnDeg } (the direction
+ * from the mug it is tried in first, and its own turn), drawn from the same `rare` source AFTER the mug's draws (so no
+ * build's mug changed when the cookie came), else null. A plain sandwich cookie: no maker's name or pattern is on it. */
+export const HOTMAKES_COOKIE_SHARE = 0.25;
+export const COOKIE = Object.freeze({ radius: 22, wafer: 3.2, cream: 3.2, creamInset: 1.5, ring: 100 });   // mm: a 44 mm cookie, 9.6 mm thick; `ring`: how far from its mug's axis it lies
+/* Where the cookie lies: on a ring about its mug's axis (`mug`: { x, z }), in the first of sixteen directions (from
+ * `azDeg`, by sixteenths of a turn) whose spot is on the `desk` (`edge` clear of its sides), clear of every box in
+ * `obstacles` by `gap` (flat boxes { min: { x, z }, max: { x, z } }: the props, the build, the spools, each mug with its
+ * handle), and that `allow(p)` takes (the room's: not hidden behind its mug). The ring first at its own distance, then
+ * nearer (tucked against the mug: the room's mug stands 70 mm from the desk's front edge, between the calipers and the
+ * keyboard, measured 2026-12-08, and the full ring finds only the spot behind it), then further. Null where nothing is
+ * free, and then there is no cookie. */
+export const COOKIE_RINGS = Object.freeze([1, 0.84, 1.2]);
+export function cookieSpot(mug, azDeg, obstacles, desk, { ring = COOKIE.ring, radius = COOKIE.radius, gap = 6, edge = 12, allow = null } = {}) {
+  for (const k of COOKIE_RINGS) for (let i = 0; i < 16; i++) {
+    const a = ((azDeg + i * 22.5) * Math.PI) / 180, p = { x: mug.x + Math.sin(a) * ring * k, z: mug.z + Math.cos(a) * ring * k };
+    if (p.x - radius < desk.min.x + edge || p.x + radius > desk.max.x - edge || p.z - radius < desk.min.z + edge || p.z + radius > desk.max.z - edge) continue;
+    if (allow && !allow(p)) continue;
+    if (obstacles.every((b) => Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.z - p.z, 0, p.z - b.max.z)) > radius + gap)) return p;
+  }
+  return null;
+}
+/* Whether a cookie at `p` shows beside its `mug` from a camera at `cam` (all { x, z }): false where it lies behind the
+ * mug, within about 70 degrees of straight behind it, where the mug or its handle would cover it. */
+export function cookieSeen(cam, mug, p) {
+  const vx = mug.x - cam.x, vz = mug.z - cam.z, wx = p.x - mug.x, wz = p.z - mug.z;
+  return (vx * wx + vz * wz) / ((Math.hypot(vx, vz) || 1) * (Math.hypot(wx, wz) || 1)) < 0.35;
+}
 /* MILESTONE SAYINGS (Astra 2026-10-26: "Milestones unlock sayings into the eligible pool; they don't force the same joke
  * every time. Use actual drawer count for {N}, overall dimensions for tall or wide builds, and occupied grid units for
  * build size"): each joins its voice's pool when the build meets it (`facts`: buildFacts). `{N}` is the drawer count. */
@@ -1048,7 +1093,8 @@ export const NOTEBOOK_OFF_SHARE = 0.35;
  * the builds with a mug outside a pair have that mug - one, chosen by the same source - stand as the HotMakes mug, with
  * one of its sayings. A second source and not the first, so the mugs every build already showed (how many, where, which
  * look, which saying, the notebook) are exactly what they were; only that one mug's look and saying change, on those
- * builds. `force: 'hotmakes'` (the debug ?mugs=hotmakes) stands one whatever the odds. */
+ * builds. `force: 'hotmakes'` (the debug ?mugs=hotmakes) stands one whatever the odds, 'hotmakes-cookie' one
+ * with its cookie. The plan's `cookie` (THE COOKIE, above) is null on every build without that mug. */
 export function mugPlan(rng, { count = null, extra = null, rare = null, force = null } = {}) {
   const pick = (list) => list[Math.floor(rng() * list.length) % list.length];
   const pool = (look) => sayingsOf(look).concat((extra && extra[MUGS[look].voice]) || []);   // a look's voice, its milestones with it
@@ -1065,16 +1111,21 @@ export function mugPlan(rng, { count = null, extra = null, rare = null, force = 
     for (let t = 0; t < 4 && mugs.some((m) => m.back === back || (m.back.milestone && m.back.milestone === back.milestone)); t++) back = pick(pool(look));
     mugs.push({ look, back, turnDeg: Math.round(rng() * 360), spot: rng() });
   }
-  if (rare || force === 'hotmakes') {
+  let cookie = null;
+  const forced = force === 'hotmakes' || force === 'hotmakes-cookie';
+  if (rare || forced) {
     const src = rare || rng;
     const free = mugs.map((_, i) => i).filter((i) => !(pair && i < 2));   // a pair is a line and its answer: neither is taken
-    const hit = force === 'hotmakes' || src() < HOTMAKES_SHARE;
+    const hit = forced || src() < HOTMAKES_SHARE;
     if (hit && free.length) {
       const i = free[Math.floor(src() * free.length) % free.length], says = MUGS.hotmakes.sayings;
       mugs[i] = { ...mugs[i], look: 'hotmakes', back: hotmakesBack(says[Math.floor(src() * says.length) % says.length]) };
+      // THE COOKIE beside it, one time in four (drawn last; the debug ?mugs=hotmakes-cookie: always)
+      const c = src(), azDeg = Math.round(src() * 360), turnDeg = Math.round(src() * 360);
+      if (force === 'hotmakes-cookie' || c < HOTMAKES_COOKIE_SHARE) cookie = { azDeg, turnDeg };
     }
   }
-  return { count: n, notebookOff, mugs };
+  return { count: n, notebookOff, mugs, cookie };
 }
 /* A build's mugs from its link's text: the plan by the link's seed, the rare mug by a second seed of the same link. The
  * scene and anything checking the scene call this, so the two cannot disagree about which source decides what. */
