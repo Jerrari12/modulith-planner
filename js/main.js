@@ -13,7 +13,7 @@ import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedS
 import { resolveEntry } from './entry.js';
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
-import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
+import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
 import { FILAMENT_DB } from './filament-db.js';
 import { partMaterialSpec } from './part-material.js';
 import { customOf, carryCustom, entryOf, finishOf, finishKey, flakeTint, materialOf } from './colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
@@ -10871,6 +10871,7 @@ function setColorStoreKey(key) { if (!key || key === COLOR_STORE_KEY) return; CO
 function setColor(key, f) {   // one region, build-wide: a filament { name, hex, url }, or null for the instruction colour; units' own picks stay
   previewLook = null;
   if (f) customColors[key] = entryOf(f); else delete customColors[key];
+  compactStrips(customColors);   // a cleared strip colour: the later ones move up (chevron-mix.js)
   if (key === 'Foot') tpuFeet(customColors);   // a reset, or a pick that is not TPU, is TPU black
   useCustom = Object.keys(customColors).length > 0 || Object.keys(overrides).length > 0;
   snapshotUserPalette(); saveColors(); applyPalette();
@@ -10899,6 +10900,7 @@ function setStrips({ slots, backer } = {}) {
     for (let i = 1; i <= MAX_STRIPS; i++) delete customColors[slotKey(i)];
     if (slots[0] && slots[0].hex) customColors[STRIP_KEY] = fil(slots[0]);
     for (let i = 1; i < Math.min(slots.length, MAX_STRIPS); i++) { if (!slots[i] || !slots[i].hex) break; customColors[slotKey(i + 1)] = fil(slots[i]); }
+    compactStrips(customColors);   // no strip colour 1 and a later one: the later ones are the strips
   }
   if (backer !== undefined) { if (backer && backer.hex) customColors[BACKER_KEY] = fil(backer); else delete customColors[BACKER_KEY]; }
   useCustom = Object.keys(customColors).length > 0 || Object.keys(overrides).length > 0;
@@ -12005,7 +12007,7 @@ function cleanPalette(o) {
     if (typeof v.url === 'string' && /^https?:\/\//.test(v.url)) e.url = v.url;
     out[k] = carryCustom(e, v);   // a filament of the visitor's own keeps its block, and then no link (colors/custom-filament.js)
   }
-  return out;
+  return compactStrips(out);   // a link, a look or a saved palette with a gap in its strip colours is closed up (chevron-mix.js)
 }
 // a per-unit layer from outside data (a scheme, an undo entry, a look being shown): unitId -> a palette, each checked
 function cleanOverrides(o) {

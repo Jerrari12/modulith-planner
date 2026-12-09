@@ -7825,3 +7825,13 @@ Joey, on his S23, the day after the chip began opening on Length: "I'm trying to
 - **Compact for an existing build, on a phone only:** the sentence under the title, each card's description, the mount cards' blurbs and the any-printer sentence are left out. Names, sizes, badges and every warning stay. A new build keeps the descriptions: a newcomer choosing a length needs "power tools, spray cans" more than the space.
 - **Checked:** all three pages, both sizes, an existing build and a new one, in the e2e case of the same date; it fails with the CSS reverted. It also makes the change he was making: 240, Apply changes.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25afe-8e0f-7211-b538-9a4e120fbf89`, route routine: no findings.
+
+## 2026-12-09 · The Chevron strip colours have no gap: clearing strip colour 1 moves the next one up
+
+Joey, of the mismatch the Parts stress test found (strip colour 1 cleared, strip colour 2 still picked): "if orange is the only remaining face color in that scenario, wouldn't we just make the whole face orange?"
+
+- **Before:** the stage drew the empty strip 1 in the identification color, while the filament count and the Parts rows said the face followed the backer's filament. A color on screen that no list named.
+- **Now:** a palette that holds a later strip colour and not an earlier one is closed up: the picked strip colours, in order, renumbered from 1 (`chevron-mix.js` `compactStrips`). So clearing strip colour 1 makes strip colour 2 the face; one colour left is the whole face; none left and the face follows the backer, as a plain face does.
+- **Where:** the three places a palette is written: `setColor`, `setStrips`, and `cleanPalette` (a saved palette, a link, a look, an undo entry).
+- **Given up, on purpose:** a face with strip colour 1 left empty and a later strip colour picked. The strip editor could not make it; "Reset to instruction colour" on the face and outside data could.
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b0b-d795-75d2-80a9-c75c301d2035`, route routine: 2 findings. "MAX_STRIPS is not declared" is wrong (it is the module's constant; the excerpt left it out); the removed state is the decision above.

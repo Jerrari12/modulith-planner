@@ -12302,6 +12302,50 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
   await ctx.close();
 });
 
+/* THE STRIP COLOURS HAVE NO GAP (Joey, 2026-12-09: "if orange is the only remaining face color in that scenario, wouldn't
+   we just make the whole face orange?"). Before, a face whose strip colour 1 was cleared while strip colour 2 stayed was
+   drawn with strip 1 in the identification colour, while the Parts rows and the filament count said the face followed
+   the backer's filament: a colour on screen that no list named. Now the later strip colours move up (chevron-mix.js
+   compactStrips), so one colour left is the whole face, on the stage and in every list. */
+test('Parts: clearing strip colour 1 of a Chevron mix moves the next strip colour up - one left is the whole face, on the stage and in the rows', async () => {
+  const rec = { mount: 'tabletop', length: 185, faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
+    gridW: 4, gridH: 4, nextId: 3, buildId: 'e2estripgap1',
+    placed: [{ id: 1, x: 0, y: 4, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 4, w: 1, hh: 4, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('parts', { query: hashOfRec(rec) });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  const read = () => page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, c = v.palette().colors;
+    const faces = [...v.instances.values()].filter((i) => /^(Door|Faceplate)_Chevron/.test(i.cfg.node)).map((i) => { let m = null; i.group.traverse((o) => { if (o.isMesh && o.userData.zone === 'FACE') m = o.material; }); return { mix: !!(m && m.userData.stripMix), hex: m ? '#' + m.color.getHexString() : null }; });
+    return { keys: Object.keys(c).filter((k) => /^Faceplate:FACE/.test(k)).sort().map((k) => `${k}=${c[k].name}`),
+      rows: [...document.querySelectorAll('#ws-parts .prow')].filter((r) => /Door -|Faceplate/.test(r.querySelector('.name').textContent)).map((r) => (r.querySelector('.printin') || {}).textContent),
+      spools: [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].map((x) => x.textContent), faces,
+      fil: v.filamentsInBuild().filaments.filter((f) => /^Test /.test(f.name)).map((f) => f.name).sort() };
+  });
+  const set = (fn) => page.evaluate(fn).then(() => settle(page, 1200));
+  // a black backer with a blue and orange face: three filaments, the faces a mix
+  await set(() => { const v = window.__GEN2_VIEWER__; v.setUseCustom(true); v.setColor('Faceplate', { name: 'Test Black', hex: '#1b1b1f' }); v.setColor('Faceplate:FACE', { name: 'Test Blue', hex: '#1e88e5' }); v.setColor('Faceplate:FACE/2', { name: 'Test Orange', hex: '#f4811e' }); window.__GEN2_STORE__.commit(() => {}, 'color'); });
+  const mix = await read();
+  assert.deepEqual(mix.keys, ['Faceplate:FACE=Test Blue', 'Faceplate:FACE/2=Test Orange']);
+  assert.ok(mix.faces.length === 2 && mix.faces.every((f) => f.mix), 'both Chevron faces wear the mix');
+  assert.ok(mix.rows.every((t) => t === 'Print in Test Black · face Test Blue · strip colour 2 Test Orange'), `the rows name all three: ${mix.rows.join(' | ')}`);
+  // strip colour 1 cleared: orange is the face, whole, and blue is gone from the rows, the spools and the count
+  await set(() => { window.__GEN2_VIEWER__.setColor('Faceplate:FACE', null); window.__GEN2_STORE__.commit(() => {}, 'color'); });
+  const one = await read();
+  assert.deepEqual(one.keys, ['Faceplate:FACE=Test Orange'], 'strip colour 2 moved up; no strip colour 2 is left');
+  assert.ok(one.faces.every((f) => !f.mix && f.hex === '#f4811e'), `the faces are orange, whole: ${JSON.stringify(one.faces)}`);
+  assert.ok(one.rows.every((t) => t === 'Print in Test Black · face Test Orange'), `the rows say so: ${one.rows.join(' | ')}`);
+  assert.deepEqual(one.fil, ['Test Black', 'Test Orange'], 'the build prints in two of the three');
+  assert.ok(!one.spools.some((t) => /Test Blue/.test(t)), `no blue spool in the flow: ${one.spools.join(', ')}`);
+  // the last strip colour cleared: the face follows the backer, as a plain face does
+  await set(() => { window.__GEN2_VIEWER__.setColor('Faceplate:FACE', null); window.__GEN2_STORE__.commit(() => {}, 'color'); });
+  const none = await read();
+  assert.deepEqual(none.keys, []);
+  assert.ok(none.rows.every((t) => t === 'Print in Test Black'), `the face follows the backer: ${none.rows.join(' | ')}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 /* A CABINET DOOR IS A FACEPLATE TO THE PALETTE, AND A ROW IS ITS OWN PARTS (Joey, 2026-12-09: a Chevron door stood under
    the flow's "Not picked" spool, "should be the same as the faceplates"; then "What if you make just one cabinet door a
    different color?"). The door's row reads the faceplate's filaments; with the cabinet in a color of its own, the door row

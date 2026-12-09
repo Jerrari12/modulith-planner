@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from '../vendor/three/addons/libs/meshopt_decoder.module.js';
 import {
-  FACEPLATE_STRIPS, faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, fNumbers, filamentsAtOnce,
+  FACEPLATE_STRIPS, faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, fNumbers, filamentsAtOnce,
   stripStep, slotKey, slotOfKey, isSlotKey, MIX_BANDS, MAX_STRIPS, STRIP_KEY,
 } from '../js/chevron-mix.js';
 
@@ -174,4 +174,26 @@ test('every popular combo keeps its Coolors source: one strip per source colour,
     p.strips.forEach((l, i) => assert.ok(dE(src[i], by.get(l).hex) < 12, `${p.name}: ${l} is ${dE(src[i], by.get(l).hex).toFixed(1)} from ${src[i]}`));
     assert.equal(p.backer, undefined, `${p.name}: the build keeps its own backer`);
   }
+});
+
+// THE STRIP COLOURS HAVE NO GAP (Joey, 2026-12-09: "if orange is the only remaining face color ... wouldn't we just make the
+// whole face orange?"): a cleared strip colour is closed up, the picked ones keeping their order.
+test('the strip colours are closed up: clearing strip colour 1 makes strip colour 2 the face', () => {
+  const blue = { name: 'Blue', hex: '#0000ff' }, orange = { name: 'Orange', hex: '#ff8800' }, green = { name: 'Green', hex: '#00aa00' }, black = { name: 'Black', hex: '#111111' };
+  // strip 1 cleared, one colour left: it is the face, and no strip colour 2 is left
+  assert.deepEqual(compactStrips({ Faceplate: black, 'Faceplate:FACE/2': orange }), { Faceplate: black, 'Faceplate:FACE': orange });
+  // strip 1 cleared, two left: they are strips 1 and 2
+  assert.deepEqual(compactStrips({ 'Faceplate:FACE/2': orange, 'Faceplate:FACE/3': green }), { 'Faceplate:FACE': orange, 'Faceplate:FACE/2': green });
+  // a gap in the middle
+  assert.deepEqual(compactStrips({ 'Faceplate:FACE': blue, 'Faceplate:FACE/3': green }), { 'Faceplate:FACE': blue, 'Faceplate:FACE/2': green });
+  assert.deepEqual(stripSlots(compactStrips({ 'Faceplate:FACE/2': orange, 'Faceplate:FACE/3': green })), [orange, green]);
+  // nothing to close: the same object, untouched; the other keys are never moved
+  const whole = { Case: black, 'Faceplate:FACE': blue, 'Faceplate:FACE/2': orange };
+  assert.equal(compactStrips(whole), whole);
+  assert.deepEqual(whole, { Case: black, 'Faceplate:FACE': blue, 'Faceplate:FACE/2': orange });
+  assert.deepEqual(compactStrips({ Case: black }), { Case: black });
+  assert.deepEqual(compactStrips({}), {});
+  assert.equal(compactStrips(null), null);
+  // an entry with no hex is no pick
+  assert.deepEqual(compactStrips({ 'Faceplate:FACE': { name: '' }, 'Faceplate:FACE/2': orange }), { 'Faceplate:FACE': orange });
 });

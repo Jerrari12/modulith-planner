@@ -154,6 +154,24 @@ export function stripSlots(colors) {
   return out;
 }
 
+/* THE STRIP COLOURS HAVE NO GAP (Joey, 2026-12-09, of a face whose strip colour 1 was cleared while strip colour 2 stayed:
+   "if orange is the only remaining face color ... wouldn't we just make the whole face orange?"). A palette that holds a
+   later strip colour and not an earlier one is closed up: the strip colours that are picked, in their order, renumbered
+   from 1. So clearing strip colour 1 makes strip colour 2 the face, and one colour left is the whole face.
+   Before, the stage drew the empty strip 1 in the identification colour while the filament count and the Parts rows said
+   the face followed the backer's filament: a colour on screen that no list named (the Parts stress test, 2026-12-09).
+   Changes `colors` in place and returns it; a palette with no gap is left as it is. */
+export function compactStrips(colors) {
+  if (!colors || typeof colors !== 'object') return colors;
+  const picked = [];
+  let gap = false, last = 0;
+  for (let i = 1; i <= MAX_STRIPS; i++) { const f = colors[slotKey(i)]; if (f && f.hex) { if (i !== picked.length + 1) gap = true; picked.push(f); last = i; } }
+  if (!gap) return colors;
+  for (let i = 1; i <= last; i++) delete colors[slotKey(i)];
+  picked.forEach((f, i) => { colors[slotKey(i + 1)] = f; });
+  return colors;
+}
+
 /* k and the palette the stage draws: the distinct strip filaments in slot order (slot 1 resolved to `slot1` when unpicked),
    their hexes, and each slot's palette index. A duplicate slot counts once, so the roll never puts one filament on two
    neighbouring strips. */
