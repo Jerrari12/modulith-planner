@@ -3932,9 +3932,15 @@ const plateSupported = () => !!build && PLATE_FAMILIES.has(currentFaceplateStyle
 const plateActive = () => plateSupported() && plateProfileFor('Faceplate').holo > 0;
 // which key carries the CONTACT face: Chevron's raised strips are its FACE zone
 // (the recessed backer never touched the plate — its grooves stay dark, as on
-// the real print); Essential is a single-zone plate, so its base key is the face.
-const plateContactKey = key =>
-  currentFaceplateStyle()?.key === 'chevron' ? key === 'Faceplate:FACE' : key === 'Faceplate';
+// the real print). Essential was a single-zone plate until 2026-12-08, its base key the face; its models now carry
+// the released 3MFs' two volumes (a 0.8 mm FACE on the bed side, split_face_layer.py), so the face that touched the
+// plate is its FACE zone. Its base key stays a contact key too: the body's walls and back keep the material they
+// always had, a one-zone copy of the model still in a browser's cache keeps its finish, and the contact mask is on
+// the normal, so the body (no face of it looks at the plate) shows none of the plate either way.
+const plateContactKey = key => {
+  const family = currentFaceplateStyle()?.key;
+  return family === 'chevron' ? key === 'Faceplate:FACE' : key === 'Faceplate' || (family === 'essential' && key === 'Faceplate:FACE');
+};
 let holoTex = null;
 function holoTexture() {
   if (!holoTex) {
