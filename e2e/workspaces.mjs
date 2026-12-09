@@ -12302,6 +12302,44 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
   await ctx.close();
 });
 
+/* A PART IN HAND FADES BACK TO ITS SPOOL (Joey, 2026-12-09, of ticked parts: "it only disables part of the line back to the
+   spool, with this harsh break"). With Track my build on, a trunk whose group has some parts in hand is drawn as lanes: the
+   parts in hand fade from spool to model in one piece and the rest stay lit; a trunk whose parts are all in hand fades whole. */
+test('Parts: the 3D flow fades a part in hand along its share of the trunk back to the spool, not from the fork', async () => {
+  const rec = { mount: 'tabletop', length: 240, faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
+    gridW: 6, gridH: 4, nextId: 4, buildId: 'e2eflowlanes1',
+    placed: [{ id: 1, x: 1, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 3, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x: 1, y: 4, w: 4, hh: 2, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('parts', { query: hashOfRec(rec) });
+  const drawn = () => page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 }).catch(() => assert.fail('the 3D flow drew no parts'));
+  await drawn();
+  const trunks = () => page.evaluate(() => window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.band && o.userData.band.kind === 'trunk' && !o.userData.band.floored)
+    .map((o) => ({ group: o.userData.band.group, lane: o.userData.laneDone == null ? null : o.userData.laneDone, opacity: o.material ? +o.material.opacity.toFixed(2) : null })));
+  // tracking off: every trunk one piece, lit
+  assert.ok((await trunks()).every((t) => t.lane === null && t.opacity === 1), 'no lanes while nothing is tracked');
+  // the drawers in hand: their group's trunk splits into a faded lane and a lit one
+  const set = (pattern) => page.evaluate((src) => { const re = new RegExp(src); const id = window.__GEN2_STORE__.state.buildId, rows = {};
+    for (const r of document.querySelectorAll('#ws-parts .prow')) if (re.test(r.dataset.key)) rows[r.dataset.key] = { had: 99, made: 0 };
+    localStorage.setItem('gen2-parts-progress:' + id, JSON.stringify({ tracking: true, rows })); return Object.keys(rows).length; }, pattern);
+  assert.ok(await set('Decor Drawer') >= 1, 'the drawer rows are there to tick');
+  await page.reload({ waitUntil: 'load' });
+  await drawn();
+  await settle(page, 600);
+  const some = await trunks();
+  const lanes = some.filter((t) => t.lane !== null);
+  assert.ok(lanes.some((t) => t.lane === true && t.opacity < 0.5), `a faded lane for the parts in hand: ${JSON.stringify(some)}`);
+  assert.ok(lanes.some((t) => t.lane === false && t.opacity === 1), `a lit lane for the rest of the group: ${JSON.stringify(some)}`);
+  assert.equal(new Set(lanes.map((t) => t.group)).size, 1, 'the lanes are one group\'s trunk');
+  // every printed part in hand: no lanes, and every trunk fades whole
+  await set('.');
+  await page.reload({ waitUntil: 'load' });
+  await drawn();
+  await settle(page, 600);
+  const all = await trunks();
+  assert.ok(all.length && all.every((t) => t.lane === null && t.opacity < 0.5), `every trunk faded whole: ${JSON.stringify(all)}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 /* A MULTI-COLOR PART'S CHANGE COLOR REACHES EVERY COLOR (Joey, 2026-12-09: "if i select a multi color print and i select
    change color i think i can only change the body color from the color menu rather than specify one of it's many colors?").
    The Parts tab has no region list, so the picker offers the part type's regions as tabs under its title: a Chevron

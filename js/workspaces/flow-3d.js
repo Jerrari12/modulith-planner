@@ -63,6 +63,15 @@ function stripeTexture(hexes) {
   return t;
 }
 /* a ribbon (floor mm, x and z) as a mesh */
+/* one lane of a ribbon (flow-layout.js ribbon: one edge out, the other back): the strip between fractions f0 and f1 of its width.
+   `spill` (a trunk's lanes): the branches leave the node `spill` wider than the trunk ends (light parts are drawn at the
+   minimum width), so each lane eases out over the ribbon's length to meet its own branch exactly at the node (Terra 01a25b59) */
+function lanePts(pts, f0, f1, spill = 0) {
+  const n = pts.length / 2, top = pts.slice(0, n), bot = pts.slice(n).reverse();
+  const ease = (i) => { const t = n > 1 ? i / (n - 1) : 1; return t * t * (3 - 2 * t); };
+  const at = (f) => top.map((p, i) => [p[0] + (bot[i][0] - p[0]) * f, p[1] + (bot[i][1] - p[1]) * f + spill * (f - 0.5) * ease(i)]);
+  return at(f0).concat(at(f1).reverse());
+}
 function floorMesh(pts, material, lift) {
   const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], p[1]))), 1);
   geo.rotateX(Math.PI / 2);
@@ -144,6 +153,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     return { W, H, w, h, x: insets.left, y: insets.top, cx: insets.left + w / 2, cy: insets.top + h / 2 };
   };
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
+  const partDone = (pi) => !!(input && input.done && input.flow.parts[pi] && input.done[pi] >= input.flow.parts[pi].qty);   // every piece of a part in hand (Track my build)
   let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
   if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
 
@@ -242,6 +252,21 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const g = flow.groups[b.group];
       const bandMat = b.hex ? material(D(b.hex)) : g.multi && !b.floored ? material('#ffffff', { map: stripeTexture(g.ids.map((id) => D(filament.get(id).hex))) }) : material(mine.dark ? '#a1a1aa' : '#66676d');
       // a floored bus tail is a run of short dashes along the bus (flow-layout.js), merged into one mesh
+      /* TICKED PARTS ALONG THE TRUNK (Joey, 2026-12-09: "it only disables part of the line back to the spool, with this harsh
+         break"): with Track my build on, a trunk whose group has parts in hand is drawn as runs of lanes (flow-layout.js
+         `lanes`), the parts in hand and the rest, each its own mesh and material, so a part in hand fades from its spool to its
+         model in one piece. A trunk whose parts are all in hand fades whole (applyFocus `allDone`) */
+      if (b.kind === 'trunk') b.allDone = false;
+      if (b.kind === 'trunk' && b.lanes && b.pts && !b.floored && input.done) {
+        const runs = [];
+        for (const l of b.lanes) { const d = partDone(l.part); const last = runs[runs.length - 1]; if (last && last.done === d) last.f1 = l.f1; else runs.push({ done: d, f0: l.f0, f1: l.f1 }); }
+        if (runs.length > 1) {
+          for (const run of runs) { const lm = floorMesh(lanePts(b.pts, run.f0, run.f1, b.spill || 0), bandMat.clone(), lift); owned.push(lm.material, lm.geometry); lm.userData.band = b; lm.userData.laneDone = run.done; world.add(lm); }
+          lift += 0.06;
+          continue;
+        }
+        if (runs.length === 1 && runs[0].done) b.allDone = true;
+      }
       const m = b.dashes ? floorMesh(b.dashes[0], bandMat, lift) : b.floored ? dashedMesh(b.ab[0], b.ab[1], b.w, bandMat, lift) : floorMesh(b.pts, bandMat, lift);
       if (b.dashes) for (const d of b.dashes.slice(1)) { const dm = floorMesh(d, bandMat, 0); dm.userData.band = b; owned.push(dm.geometry); m.add(dm); }
       m.userData.band = b;
@@ -774,7 +799,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         else if (o.userData.spoolOf != null) lit = r.spools.has(o.userData.spoolOf);
         else { let pi = null; o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); if (pi != null) lit = r.parts.has(pi); }
       }
-      if (!r) { let pi = o.userData.band ? (o.userData.band.kind === 'branch' ? o.userData.band.part : null) : null; if (pi == null && !o.userData.band && !o.userData.hair && o.userData.spoolOf == null) o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); setDim(o, pi != null && doneAll(pi), 0.33); continue; }
+      if (!r) {
+        // a trunk's lane of parts in hand, or a trunk whose parts are all in hand, fades with them (build: TICKED PARTS)
+        if (o.userData.band && o.userData.band.kind === 'trunk') { setDim(o, !!(o.userData.laneDone || (o.userData.band.allDone && input && input.done)), 0.33); continue; }
+        let pi = o.userData.band ? (o.userData.band.kind === 'branch' ? o.userData.band.part : null) : null; if (pi == null && !o.userData.band && !o.userData.hair && o.userData.spoolOf == null) o.traverse((c) => { if (pi == null && c.userData.partOf != null) pi = c.userData.partOf; }); setDim(o, pi != null && doneAll(pi), 0.33); continue;
+      }
       setDim(o, !lit);
     }
     leaders.style.opacity = r ? '0.25' : '';

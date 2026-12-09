@@ -545,10 +545,16 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
       nodes.push({ x: x0, z: zT + W / 2, tw: W, bus: true });
       return;
     }
-    if (trunkFloored) bands.push({ ab: [from, [nodeX, zc]], w: F.MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
-    else bands.push({ pts: ribbon(from, [nodeX, zc], g.multi ? F.STRAND * 2 : F.STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false });
     const ps = g.parts.map((pi) => flow.parts[pi]);
     const widths = ps.map((p) => Math.max(F.MIN_W, gw(p.grams)));
+    /* THE TRUNK'S LANES (Joey, 2026-12-09, of parts ticked off: "it only disables part of the line back to the spool, with this
+       harsh break"): each part's share of the trunk, as fractions of its width in the order its branches leave the node, so
+       flow-3d.js can fade a part that is in hand all the way back to its spool */
+    let acc = 0;
+    const total = sum(widths) || 1;
+    const lanes = g.parts.map((pi, k) => { const f0 = acc / total; acc += widths[k]; return { part: pi, f0, f1: acc / total }; });
+    if (trunkFloored) bands.push({ ab: [from, [nodeX, zc]], w: F.MIN_W, hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: true });
+    else bands.push({ pts: ribbon(from, [nodeX, zc], g.multi ? F.STRAND * 2 : F.STRAND, tw), hex: color, ids: g.ids, group: gi, kind: 'trunk', floored: false, lanes, spill: Math.max(0, total - tw) });   // spill: how much wider the branches leave the node than the trunk ends (light parts drawn at MIN_W)
     const starts = spread(zc, widths);
     ps.forEach((p, k) => {
       const slot = placed.get(g.parts[k]);
