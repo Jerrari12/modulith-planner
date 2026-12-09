@@ -1067,7 +1067,10 @@ test('the HotMakes mug: its look is the colors of the logo, every saying fits a 
   const h = MUGS.hotmakes;
   assert.deepEqual([h.body, h.ink, h.accent, h.tag], ['#0094d9', '#ffffff', '#f8ef1a', '#hotmakes']);
   assert.equal(h.logo.src, 'img/hotmakes-mug-logo.svg');
-  assert.ok(h.sayings.length >= 8);
+  // Joey's six (2026-12-08), pinned so a lost or changed one is caught (Luna 01a25905)
+  assert.deepEqual(h.sayings.map((sy) => sy.lines.join(' / ')), ['BUT HOW DOES / IT ATTACH?', 'OCCASIONALLY / EDUCATIONAL.', 'NO BANANA / FOR SCALE.', 'GLORIOUS / CHAOS.', 'PRINTED HOT. / SHIPPED FROZEN.', 'WE NEED A FROZEN / CHICKEN FOR SCALE.']);
+  // Joey's rule (2026-12-08): no brands or products in a saying
+  for (const sy of h.sayings) assert.ok(!/OREO|BENCHY|BILLY BASS/.test(sy.lines.join(' ')), `a brand on the mug: ${sy.lines.join(' / ')}`);
   for (const sy of h.sayings) {
     assert.ok(sy.lines.every((l) => l.length <= 20 && l === l.toUpperCase()), `a line over 20 characters or not in capitals: ${sy.lines.join(' / ')}`);
     assert.ok((sy.accent || []).every((i) => i < sy.lines.length));
