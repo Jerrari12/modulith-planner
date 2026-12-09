@@ -573,7 +573,7 @@ export function createPicker(env) {
      list, the compare tray, Simplify), the dock, or the panels on the left: a card in its way lifts it clear above, the notch going
      when the Buy is no longer beside it, and where nothing clears (or it would rise past the picker's top) it waits hidden, still
      live, until there is room. Run at renderAll's end and whenever one of those changes size, appears or goes */
-  const FLOAT_CLEAR = '#ws-colors, #ws-gallery, #ws-surprise, #ws-partcard, #ws-shop, #ws-tray, #ws-simplify, #ws-dock';
+  const FLOAT_CLEAR = '#ws-colors, #ws-gallery, #ws-surprise, #ws-partcard, #ws-shop, #ws-tray, #ws-simplify, #ws-dock, #ws-parts, #ws-flow .pf-note, #ws-flow .pf-pop';   // the last three are the Parts tab's (its list, the flow's notes and cards)
   /* hidden with the keyboard on its ×, the focus goes to the foot's Buy, not to the page (Sol 01a1ad36: a part card or a window that
      leaves it no room hides it under the keyboard); a closed picker takes its own focus with it, as for any of its controls */
   function hideFloat() {

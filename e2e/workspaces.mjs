@@ -12137,6 +12137,14 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   assert.ok(got.rows > 0 && got.rows <= want && got.rows < all && new RegExp(`^Showing ${want} of `).test(got.bar), 'the Flow list shows what the sheet said: ' + JSON.stringify(got));
   await ph.page.locator('#ws-parts .pfl-bar .key').click();
   await ph.page.waitForFunction((n) => document.querySelectorAll('#ws-parts .pfl-row').length === n, all, { timeout: 15_000 }).catch(() => assert.fail('Clear did not bring the rows back'));
+  // a spool chip over the list is the Color filter too (it used to spotlight): a tap narrows the list, a second tap brings it back
+  const chip = ph.page.locator('#ws-parts .pfl-spools .pfl-chip').last();
+  await chip.click();
+  await ph.page.waitForFunction((n) => { const k = document.querySelectorAll('#ws-parts .pfl-row').length; return k > 0 && k < n; }, all, { timeout: 15_000 }).catch(() => assert.fail('a spool chip did not filter the Flow list'));
+  const tapped = await ph.page.evaluate(() => ({ pressed: document.querySelector('#ws-parts .pfl-spools .pfl-chip:last-child').getAttribute('aria-pressed'), bar: document.querySelector('#ws-parts .pfl-bar .mono')?.textContent || '', dim: document.querySelectorAll('#ws-parts .pfl-group.dim').length }));
+  assert.ok(tapped.pressed === 'true' && /^Showing \d+ of /.test(tapped.bar) && tapped.dim === 0, 'the chip is pressed, the bar says what shows, nothing is merely dimmed: ' + JSON.stringify(tapped));
+  await ph.page.locator('#ws-parts .pfl-spools .pfl-chip').last().click();
+  await ph.page.waitForFunction((n) => document.querySelectorAll('#ws-parts .pfl-row').length === n, all, { timeout: 15_000 }).catch(() => assert.fail('a second tap did not bring the rows back'));
   assert.deepEqual(clean(ph.errors), []);
   await ph.ctx.close();
 });
@@ -12183,6 +12191,70 @@ test('Parts: a part\'s Change color opens the Colors picker on the right of the 
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the picker'));
   assert.equal(await page.evaluate(() => document.documentElement.dataset.ws), 'parts');
+
+  /* A SPOOL, SELECTED (Joey, 2026-12-08: "make the spool chip the color filter ... if you select the spool can we get an
+     option to change the color there as well?"). A spool's chip turns its Color filter on and opens the spool's card; the
+     card's Change color is the picker's spool swap (that filament everywhere), and the filter follows to the new filament */
+  await page.waitForFunction((n) => window.__GEN2_FLOW3D__.parts.length >= n, 10, { timeout: 30_000 });
+  await settle(page, 600);
+  const all = await page.evaluate(() => window.__GEN2_FLOW3D__.parts.length);
+  // a filament the visitor picked, that not every part wears: its chip narrows the picture
+  const spool = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, names = new Set(Object.values(v.palette().colors).map((c) => c.name));
+    const chips = [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].filter((c) => names.has(c.dataset.spool));
+    const c = chips[chips.length - 1]; c.click(); return c.dataset.spool; });
+  await page.waitForSelector('#ws-flow .pf-spoolcard', { timeout: 15_000 }).catch(() => assert.fail('a spool chip did not open the spool\'s card'));
+  await page.waitForFunction((n) => window.__GEN2_FLOW3D__.parts.length < n, all, { timeout: 30_000 }).catch(() => assert.fail('the spool chip did not filter the picture'));
+  await settle(page, 500);
+  const sel = await page.evaluate((id) => ({ figs: document.querySelector('#ws-flow .pf-figs').textContent, on: [...document.querySelectorAll('#ws-flow .pf3-pill.chip.on')].map((c) => c.dataset.spool),
+    acts: [...document.querySelectorAll('#ws-flow .pf-spoolcard button')].map((b) => b.textContent), line: document.querySelector('#ws-parts .pfilt')?.textContent || '',
+    covers: (() => { const k = document.querySelector('#ws-flow .pf-spoolcard').getBoundingClientRect(), ch = [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].find((c) => c.dataset.spool === id).getBoundingClientRect(); return !(ch.right < k.left || ch.left > k.right || ch.bottom < k.top || ch.top > k.bottom); })() }), spool);
+  assert.match(sel.figs, /^Showing \d+ of \d+ parts/, 'the spool\'s chip is the Color filter: ' + sel.figs);
+  assert.deepEqual(sel.on, [spool], 'its chip is marked on');
+  assert.deepEqual(sel.acts, ['Change color', 'Show every color'], 'the spool\'s card offers Change color and the way back');
+  assert.equal(sel.covers, false, 'the card does not cover the chip it names');
+  assert.ok(/^Showing \d+ of \d+/.test(sel.line), 'the list is filtered with it: ' + sel.line);
+  /* "Show every color" means every one (Terra 01a25833). Two spools picked: one whose parts print in a second filament too
+     (a faceplate's face and body), then that second spool, whose chip is still in the filtered picture; its card's button
+     must leave no Color pick */
+  const clickChip = (id) => page.evaluate((i) => [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].find((c) => c.dataset.spool === i).click(), id);
+  const chipsNow = () => page.evaluate(() => [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].map((c) => c.dataset.spool));
+  const noColor = () => page.waitForFunction((n) => window.__GEN2_FLOW3D__.parts.length === n && !document.querySelector('#ws-flow .pf3-pill.chip.on') && !document.querySelector('#ws-parts .pfilt'), all, { timeout: 30_000 });
+  await page.locator('#ws-flow .pf-spoolcard button', { hasText: 'Show every color' }).click({ timeout: 15_000 });
+  await noColor().catch(() => assert.fail('"Show every color" did not clear the one color picked'));
+  await settle(page, 500);
+  let pair = null;
+  for (const id of await chipsNow()) {
+    await clickChip(id);
+    await page.waitForFunction((i) => [...document.querySelectorAll('#ws-flow .pf3-pill.chip.on')].some((c) => c.dataset.spool === i), id, { timeout: 30_000 });
+    await settle(page, 500);
+    const shown = await chipsNow(), parts = await page.evaluate(() => window.__GEN2_FLOW3D__.parts.length);
+    if (shown.length >= 2 && parts < all) { pair = [id, shown.find((x) => x !== id)]; break; }
+    await clickChip(id); await noColor(); await settle(page, 300);
+  }
+  assert.ok(pair, 'the control: the kit has a filament whose parts print in a second one too');
+  await clickChip(pair[1]);
+  await page.waitForFunction((ids) => { const on = [...document.querySelectorAll('#ws-flow .pf3-pill.chip.on')].map((c) => c.dataset.spool); return ids.every((i) => on.includes(i)) && !!document.querySelector('#ws-flow .pf-spoolcard'); }, pair, { timeout: 30_000 }).catch(() => assert.fail('a second spool chip did not add to the Color filter'));
+  await page.locator('#ws-flow .pf-spoolcard button', { hasText: 'Show every color' }).click({ timeout: 15_000 });
+  await noColor().catch(() => assert.fail('"Show every color" left a color picked'));
+  await settle(page, 500);
+  await clickChip(spool);
+  await page.waitForSelector('#ws-flow .pf-spoolcard', { timeout: 15_000 });
+  await page.waitForFunction((n) => window.__GEN2_FLOW3D__.parts.length < n, all, { timeout: 30_000 });
+  await settle(page, 500);
+  await page.locator('#ws-flow .pf-spoolcard button', { hasText: 'Change color' }).click();
+  await page.waitForFunction(() => /^Spool · /.test(document.querySelector('#ws-picker:not([hidden]) .head')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('the spool\'s Change color did not open the spool swap'));
+  const to = await page.evaluate(() => { const worn = new Set(Object.values(window.__GEN2_VIEWER__.palette().colors).map((c) => c.name));
+    const sw = [...document.querySelectorAll('#ws-picker .brands .sw:not(.addown):not(.active)')].find((x) => x.getAttribute('aria-label') && !worn.has(x.getAttribute('aria-label')));
+    sw.click(); return sw.getAttribute('aria-label'); });
+  await page.waitForFunction(([was, now]) => { const names = Object.values(window.__GEN2_VIEWER__.palette().colors).map((c) => c.name); return !names.includes(was) && names.includes(now); }, [spool, to], { timeout: 15_000 })
+    .catch(() => assert.fail(`the swap of ${spool} to ${to} did not reach every region`));
+  // the filter follows to the new filament: still a filtered picture, on the new spool
+  await page.waitForFunction((now) => [...document.querySelectorAll('#ws-flow .pf3-pill.chip.on')].some((c) => c.dataset.spool === now), to, { timeout: 30_000 }).catch(() => assert.fail('the Color filter did not follow the swap to the new filament'));
+  const swapped = await page.evaluate(() => ({ ws: document.documentElement.dataset.ws, figs: document.querySelector('#ws-flow .pf-figs').textContent, head: document.querySelector('#ws-picker .head').textContent }));
+  assert.ok(swapped.ws === 'parts' && /^Showing \d+ of \d+ parts/.test(swapped.figs) && /^Spool · /.test(swapped.head), 'still on Parts, still filtered, the picker still on the spool: ' + JSON.stringify(swapped));
+  // one undo step takes the whole swap back
+  await page.evaluate(() => window.__GEN2_STORE__.undo());
+  await page.waitForFunction((was) => Object.values(window.__GEN2_VIEWER__.palette().colors).some((c) => c.name === was), spool, { timeout: 15_000 }).catch(() => assert.fail('one Undo did not bring the spool\'s filament back'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

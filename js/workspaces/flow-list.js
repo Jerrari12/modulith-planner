@@ -23,9 +23,13 @@ const SHOW = 6;                  // rows a group shows before "N more"
    indexes, so a changed build cannot open another part's details; a spool no longer in the build clears itself) */
 /* `match` (the filter, js/workspaces/parts.js): a Set of part indexes, or null. A list shows what matches and leaves out the
    rest (the 3D flow fades it instead, to keep its picture still); a group's band then carries only its matching rows */
-export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, done = null, match = null }, state, redraw) {
+/* `colorsOn` + `onColor(id)` (2026-12-08, Joey: "make the spool chip the color filter"): the tab's Color filter. With them a
+   spool chip is pressed while its filament is picked and a tap toggles it; without them (the tests' older rule) a chip
+   spotlights the groups it prints, kept in state.spool */
+export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
   const chips = chipNames(flow.filaments);
   const fl = new Map(flow.filaments.map((x, i) => [x.id, { ...x, chip: chips[i] }]));
+  if (onColor) state.spool = null;   // the filter does the chip's work
   if (state.spool && !flow.filaments.some((x) => x.id === state.spool)) state.spool = null;
   if (state.row != null && !flow.parts.some((p) => p.key === state.row)) state.row = null;
   const maxG = Math.max(1e-9, ...flow.groups.map((g) => g.grams)), maxP = Math.max(1e-9, ...flow.parts.map((p) => p.grams));
@@ -38,9 +42,9 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
   const wrap = el('div.pfl');
   // the spools across the top: a chip each, its spool count; a tap spotlights what it prints
   wrap.appendChild(el('div.pfl-spools', { role: 'group', 'aria-label': 'Filaments' }, flow.filaments.map((x) => {
-    const f = fl.get(x.id), on = state.spool === x.id;
+    const f = fl.get(x.id), on = onColor ? !!colorsOn && colorsOn.has(x.id) : state.spool === x.id;
     const b = el('button.pfl-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), title: `${labelOf(x)}: ${x.small ? 'small amount' : gramsText(x.grams)} · ${x.spools} spool${x.spools === 1 ? '' : 's'}${x.recommended > x.spools ? ` (recommend ${x.recommended})` : ''}`,
-      onclick: () => { state.spool = on ? null : x.id; redraw(); } }, [el('i', { style: `background:${D(x.hex)}` }), f.chip, el('span.n', { text: `×${x.spools}` })]);
+      onclick: () => { if (onColor) { onColor(x.id); return; } state.spool = on ? null : x.id; redraw(); } }, [el('i', { style: `background:${D(x.hex)}` }), f.chip, el('span.n', { text: `×${x.spools}` })]);
     return b;
   })));
   const lit = (g) => !state.spool || g.ids.includes(state.spool);

@@ -2209,6 +2209,12 @@ html.ws-flow-top #ws-tools > :not(.flowmode) { display: none; }
 #ws-flow .pf-pop button { align-self: flex-start; margin-top: 2px; }
 #ws-parts .prow.pf-flash { box-shadow: 0 0 0 2px var(--orange); transition: box-shadow var(--d-hover); }
 .pf-hit { fill: transparent; }
+/* a spool is the Color filter's button (parts-flow.js A SPOOL, SELECTED): its chip in 3D, its pill in Top-down */
+.pf-spoolpill { cursor: pointer; outline: none; }
+.pf-spoolpill:hover rect, .pf-spoolpill:focus-visible rect, .pf-spoolpill.on rect { stroke: var(--orange); stroke-width: 1.4; }
+#ws-flow .pf3-pill.chip.on { border-color: var(--orange); box-shadow: 0 0 0 2px rgba(255,106,26,.18); }
+#ws-flow .pf-spoolcard h3 { display: flex; align-items: center; gap: 6px; }
+#ws-flow .pf-spoolcard h3 .sw { margin: 0; }
 /* the 3D flow (js/workspaces/flow-3d.js): the canvas fills the pane's drawing area; pills over it in the dimension labels' style */
 #ws-flow .pf3 { position: absolute; inset: 0; overflow: hidden; }
 #ws-flow .pf3[hidden], #ws-flow .pf-scroll[hidden] { display: none; }

@@ -93,6 +93,8 @@ const OTHER_LINE = 'I earn a small commission, at no extra cost to you.';   // a
 export const disclosureFor = (urls) => { const amazon = urls.some(isAmazon), poly = urls.some(isPolymaker); return amazon && poly ? BOTH_LINE : poly ? POLYMAKER_LINE : amazon ? AMAZON_SENTENCE : urls.some(isPaid) ? OTHER_LINE : ''; };
 export const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 export const short = (name) => String(name).replace('Panchroma ', '');
+/* a spool's regions in words ("Shells, faces"): the summary groups first, then any region outside them by its own name */
+export const regionWords = (keys) => { const words = []; for (const [word, ks] of SUMMARY) if (ks.some((k) => keys.includes(k)) && !words.includes(word)) words.push(word); const extra = keys.filter((k) => !SUMMARY.some(([, ks]) => ks.includes(k))).map(keyLabel); return [...words, ...extra].map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(', '); };
 /* a filament buy link's click handler: the stage's own `buy:filament:<brand-line>` (main.js buyFilamentEvent), so the
    planner's affiliate clicks and the viewer's land on one dashboard row. `pick` is { name } with the catalog's full label;
    none means the generic "Shop filament", which opens FILAMENT_DB[0] and is named for it */
@@ -791,7 +793,7 @@ export function mountColors(stage, ctx) {
   function closeSimplify() { st.simp = false; st.simpTarget = null; stage.endPreview?.(); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } }   // the phone comes back to the Colors sheet
   const proposal = () => { const p = pal(); return simplify({ colors: p.colors, over: p.over || {}, keys: stage.keysInBuild(), target: st.simpTarget }); };
   /* the regions a change touches, in the summary's words ("Handles, small parts") */
-  const regionWords = (keys) => { const words = []; for (const [word, ks] of SUMMARY) if (ks.some((k) => keys.includes(k)) && !words.includes(word)) words.push(word); const extra = keys.filter((k) => !SUMMARY.some(([, ks]) => ks.includes(k))).map(keyLabel); return [...words, ...extra].map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(', '); };
+  // regionWords: module level since 2026-12-08 (the Parts tab's spool swap words a spool's regions the same way)
   function renderSimplify() {
     if (!st.simp) { simp.hidden = true; return; }
     simp.hidden = false; simp.replaceChildren();

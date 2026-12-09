@@ -7636,3 +7636,14 @@ Joey, of the titled glass bar under the view switch: it "seems to eat up a lot o
 - **Filtered,** the caption says "Showing N of M parts · g · widths scaled to this view", so that caveat stays on screen with the notes put away.
 - **Supersedes** the bar described in the entries above (the Filter button and Clear filters now sit on this row).
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25826-a0a1-7960-b126-6f0790206d18`, route routine: no findings. Checked by the e2e case instead: the row's place, the labels under it, the notes' × and "?".
+
+## 2026-12-08 · A spool is the Color filter's button, and its card changes that filament everywhere
+
+Asked whether a spool chip should become the Color filter (it spotlit, which looked like the filter and did less), Joey: "yes make the spool chip the color filter", and "if you select the spool can we get an option to change the color there as well?".
+
+- **A spool's chip is the Color filter.** In the 3D flow, on Top-down's spool pills, and on the spool chips over the phone's Flow list, a click turns that filament's Color filter on or off, as its chip in the filter's panel does. A picked spool's chip is marked.
+- **The spool's card.** On a desktop, turning it on opens a card in the clear area's top-right corner (the spools stand at the left): the filament, its grams and spools, "Change color" and "Show every color" (which clears every Color pick). It closes with any redraw, as a part's card does.
+- **Change color on a spool** is the picker's spool swap, the Colors tab's "Change everywhere": every region that prints in that filament takes the pick, in one undo step. It is offered for a filament the visitor picked, not for a material's own line or an unpicked region.
+- **The filter follows the swap.** The picture is filtered to the spool being changed; after a pick it is filtered to the new filament, so it does not fall back to the whole build (`parts.js` `followSwap`).
+- **Removed, on purpose:** the spool spotlight (dimming the rest in place), on a desktop and on a phone, and the pinned details popover (its figures are in the card; hover still shows them).
+- **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25833-6307-7601-ae0e-e70b5f525068`, route routine: 3 returned, 1 confirmed and fixed ("Show every color" cleared only that spool's pick). Discarded: the card need not repeat "N of M parts" (the row's caption says it); the third confirmed only the intended removals.

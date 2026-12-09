@@ -22,7 +22,7 @@ import { isPhone, phoneChrome } from '../ui/phone.js';
 import { partName, noteText } from '../ui/names.js';   // shown names: "Case 185 · 2W-1H", the rows keep their GEN2 keys
 import { assetUrl } from '../config.js';
 import { createPicker } from './color-picker.js';   // the Colors tab's filament picker, opened here by a part's Change color (stamped in pages.yml)
-import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
+import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament, regionWords } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
 /* the filament flow (Joey, 2026-12-07; on for everyone 2026-12-08): its modules (parts-flow.js, flow-list.js,
@@ -395,12 +395,35 @@ export function mountParts(stage, ctx) {
     const first = picker.picker.querySelector('input.search, button');
     if (first) first.focus({ preventScroll: true });
   }
+  /* A SPOOL'S CHANGE COLOR (Joey, 2026-12-08: "if you select the spool can we get an option to change the color there as
+     well?"): the picker's spool swap, the Colors tab's "Change everywhere" - every region that prints in that filament takes
+     the pick, in one undo step. A spool selected in the picture is the Color filter on that filament, so the filter FOLLOWS
+     the swap to the new filament (followColor), or the picture would fall back to the whole build after the first pick. */
+  let followColor = null;
+  const canSwap = (fl) => !!picker && !fl.noPick && fl.id !== fl.material && /^#[0-9a-fA-F]{6}$/.test(String(fl.hex));
+  function changeSpool(fl) {
+    if (!canSwap(fl)) return;
+    if (flowView) flowView.closeFilter();
+    followColor = st.filter.colors.has(fl.id) ? fl.id : null;
+    picker.openSwap(fl.hex, fl.id);   // by its name: that filament alone, not another of the same color
+    const first = picker.picker.querySelector('input.search, button');
+    if (first && pickerOpen()) first.focus({ preventScroll: true });
+  }
+  function followSwap() {
+    if (!followColor) return;
+    if (!pickerOpen() || !pst.swap) { followColor = null; return; }
+    const now = pst.swap.names[0];
+    if (!now || now === followColor || st.filter.colors.has(now)) return;
+    st.filter.colors.delete(followColor); st.filter.colors.add(now); followColor = now;
+    filterChanged();
+  }
   let quiet = false;   // a filter change redraws this list and fades the flow in place (refilter), not rebuilds it
   function filterChanged() { quiet = true; try { renderPanel(); } finally { quiet = false; } if (flowView) flowView.refilter(); }
   const filterApi = {
     get: () => st.filter, facets,
     toggle: (kind, id) => { const s = st.filter[kind]; if (s.has(id)) s.delete(id); else s.add(id); filterChanged(); },
     clear: () => { st.filter.colors.clear(); st.filter.types.clear(); filterChanged(); },
+    clearColors: () => { if (!st.filter.colors.size) return; st.filter.colors.clear(); filterChanged(); },   // a spool card's "Show every color"
   };
   /* THE PHONE'S FILTER SHEET: the same two chip rows over a scrim, and a button that says how many parts it leaves */
   /* It is a modal: focus moves into it, Tab stays in it, and closing returns focus to the Filter chip (Sol 01a257d4) */
@@ -454,6 +477,7 @@ export function mountParts(stage, ctx) {
       match ? el('button.key.sm', { text: 'Clear', onclick: filterApi.clear }) : null,
     ].filter(Boolean));
     const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,
+      colorsOn: st.filter.colors, onColor: (id) => filterApi.toggle('colors', id),   // a spool chip is the Color filter
       onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); } }, flState, () => renderPanel());
     list.prepend(bar);
     return list;
@@ -884,6 +908,8 @@ export function mountParts(stage, ctx) {
       return node && list.some((x) => x.node === node) ? node : null;
     },
     onLocate: locateRow,
+    // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)
+    spoolActions: (fl) => (canSwap(fl) ? [{ text: 'Change color', title: 'Change this filament everywhere it is used', run: () => changeSpool(fl) }] : []),
     filter: filterApi,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
     cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Pick the filament this part prints in', run: () => changeColor(t) }] : []; },
@@ -898,9 +924,9 @@ export function mountParts(stage, ctx) {
       commitColors,
       pick: (key, f) => commitColors('color', () => stage.setColor(key, f ? { name: f.label || f.name, hex: f.hex, url: f.url, custom: f.custom } : null)),
       unitOfSel: () => null, unitWord: () => 'unit', unitNo: () => '',   // no part is picked on a model here: a pick is the build's
-      plateRow: () => null, showcaseHint: () => {}, regionWords: () => '',
+      plateRow: () => null, showcaseHint: () => {}, regionWords,
       // the picker opened, closed or changed what it shows: itself, its offer card, and the picture's room beside it
-      renderAll: () => { picker.renderPicker(); picker.placeFloat(); if (flowView) flowView.layout(); },
+      renderAll: () => { picker.renderPicker(); picker.placeFloat(); followSwap(); if (flowView) flowView.layout(); },
       phone: null,
     });
     addEventListener('resize', () => picker.placeFloat(), { signal });

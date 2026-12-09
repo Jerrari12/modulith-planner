@@ -108,7 +108,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 }
 
 /* the drawing, as one SVG string. opts: { flow, geom, labelOf, nameOf, thumbOf, uid } */
-export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light' }) {
+export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode = 'light', colorsOn = null }) {   // colorsOn: the filaments the filter has picked
   const out = [];
   const D = (hex) => displayHex(hex, mode);
   const defs = [];
@@ -148,7 +148,7 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
         + `<line class="pf-wind" x1="${f1(it.x + 3)}" y1="${f1(it.y + it.h / 2)}" x2="${f1(it.x + it.w - 3)}" y2="${f1(it.y + it.h / 2)}"/></g>`);
     }
     const p = s.pill;
-    out.push(`<g class="pf-pill"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/><circle cx="${f1(p.x + 10)}" cy="${f1(p.y + 10)}" r="4" fill="${D(s.hex)}" class="pf-dot"/>`
+    out.push(`<g class="pf-pill pf-spoolpill${colorsOn && colorsOn.has(s.id) ? ' on' : ''}" data-spool="${esc(s.id)}" tabindex="0" role="button" aria-pressed="${colorsOn && colorsOn.has(s.id) ? 'true' : 'false'}" aria-label="${esc(`${labelOf(fl)}: show only what it prints`)}"><rect x="${f1(p.x)}" y="${f1(p.y)}" width="${f1(p.w)}" height="${p.h}" rx="7"/><circle cx="${f1(p.x + 10)}" cy="${f1(p.y + 10)}" r="4" fill="${D(s.hex)}" class="pf-dot"/>`
       + `<text class="pf-t1" x="${f1(p.x + 18)}" y="${f1(p.y + 14)}">${esc(fit(p.lines[0], p.w - 24, 'name'))}</text>`
       + p.lines.slice(1).map((t, i) => `<text class="pf-t2" x="${f1(p.x + 8)}" y="${f1(p.y + 26 + i * 12)}">${esc(fit(t, p.w - 14, 'sub'))}</text>`).join('')
       + `<title>${esc(`${labelOf(fl)}: ${p.lines.slice(1).join(', ')}`)}</title></g>`);
@@ -188,10 +188,11 @@ export function flowSvg({ flow, geom, labelOf, nameOf, thumbOf, uid = 'pf', mode
 
 /* the pane and the switch. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    thumbOf, isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, thumbOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
+  /* spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card (the Parts tab's Change color) */
   /* rightLimit(): the x where something of the tab's own begins on the right (its color picker, open), or null: the clear
      area ends 12 px before it */
-  /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear() }, kept by the Parts tab,
+  /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear(), clearColors() }, kept by the Parts tab,
      which filters its own list by it and calls refilter() here when it changes */
   /* the views: 3D flow first (Joey 2026-12-07: "this view is more effective") and Top-down */
   let mode = 'flow3d';
@@ -222,7 +223,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, null, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
   /* THE FILTER'S PANEL (Joey, 2026-12-08, of the chip rows in the bar: "the filter menu eats up so much of our vertical
      realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen,
      otherwise it shrinks down the size and detail of the diagram"). The bar keeps one line and a small Filter button; the
@@ -277,10 +278,46 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const top = in3d ? c.top + 12 : Math.min(Math.max(c.top + 8, tr.top - pr.top - 6), c.bottom - ch - 8);
     Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
   }
-  scroll.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard(); });
+  /* A SPOOL, SELECTED (Joey, 2026-12-08: "make the spool chip the color filter", and "if you select the spool can we get an
+     option to change the color there as well?"). A click on a spool's chip (3D) or pill (Top-down) turns that filament's
+     Color filter on or off, as its chip in the filter's panel does. Turned on, the spool's card opens where a part's does:
+     the filament, its grams and spools, the tab's actions for it (Change color: that filament everywhere it is used) and
+     the way back to every color. The card closes with any redraw, as a part's does */
+  function pickSpool(id) {
+    if (!filter) return;
+    const on = !filter.get().colors.has(id);
+    filter.toggle('colors', id);   // redraws (and closes any card)
+    if (on) openSpoolCard(id);
+  }
+  function openSpoolCard(id) {
+    const { whole, flow } = figures(), fl = whole.filaments.find((x) => x.id === id);
+    if (!fl) return;
+    closeCard();
+    const n = flow.parts.filter((p) => p.ids.includes(id)).length;
+    card = el('div.pf-pop.pf-spoolcard', { role: 'dialog', 'aria-label': labelOf(fl) }, [
+      el('h3', {}, [el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)]),
+      el('div.mono', { text: `${fl.small ? 'small amount' : gramsText(fl.grams)} · ${fl.spools} spool${fl.spools === 1 ? '' : 's'}${fl.recommended > fl.spools ? ` (recommend ${fl.recommended})` : ''}` }),
+      el('div.dim', { text: `Showing the ${n} part${n === 1 ? '' : 's'} it prints.` }),
+      el('div.acts', {}, [
+        ...spoolActions(fl).map((a) => el('button.key.sm', { text: a.text, title: a.title || null, onclick: () => { closeCard(); a.run(); } })),
+        // every Color pick goes, not this spool's alone: with two colors picked the words would not be true (Terra 01a25833)
+        el('button.key.sm', { text: 'Show every color', onclick: () => { closeCard(); filter.clearColors(); } }),
+      ]),
+    ]);
+    pane.appendChild(card);
+    // in the clear area's top-RIGHT corner: the spools stand at the left, and the card must not cover the one it names
+    const c = clear();
+    Object.assign(card.style, { left: `${Math.max(c.left + 12, c.right - card.offsetWidth - 12)}px`, top: `${c.top + 12}px` });
+    const b = card.querySelector('button'); if (b) b.focus({ preventScroll: true });
+  }
+  scroll.addEventListener('click', (e) => {
+    const sp = e.target.closest && e.target.closest('[data-spool]');
+    if (sp) { pickSpool(sp.getAttribute('data-spool')); return; }
+    const t = e.target.closest && e.target.closest('[data-part]'); if (t) openCard(t); else closeCard();
+  });
   scroll.addEventListener('keydown', (e) => {
-    const t = e.target.closest && e.target.closest('[data-part]');
-    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(t); }
+    const t = e.target.closest && e.target.closest('[data-part], [data-spool]');
+    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (t.hasAttribute('data-spool')) pickSpool(t.getAttribute('data-spool')); else openCard(t); }
   });
   // Escape closes the card wherever focus is (a click on a 3D part or its pill leaves focus outside the pane)
   const onKey = (e) => { if (e.key === 'Escape' && card) { const t = cardTile; closeCard(); if (t) t.focus(); } };
@@ -412,10 +449,10 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     if (empty) { last = ''; layout(); return; }
     if (mode === 'flow3d') {
       layout();   // the bar and the note have their text now: the clear area between them is final before the first frame
-      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit }); });
+      ensure3d().then((v) => { if (!v || current !== flow || mode !== 'flow3d' || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null }); });
       return;
     }
-    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme });
+    const svg = flowSvg({ flow, geom, labelOf, nameOf, thumbOf, mode: theme, colorsOn: fig.f ? fig.f.colors : null });
     if (svg !== last) { scroll.innerHTML = svg; last = svg; }
     if (refit) { scroll.scrollTop = 0; scroll.scrollLeft = 0; }
     layout();   // the bar and the note have their text now

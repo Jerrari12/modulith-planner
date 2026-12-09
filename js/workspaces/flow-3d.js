@@ -97,7 +97,7 @@ function studio(renderer) {
 
 /* the 3D view in `host`. opts: { stage, spoolUrl, onPick(partIndex, rect), onEmpty() }. draw(input): { flow, nodeOf(part),
    labelOf(fl), D(hex), dark, gramsText } */
-export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null } = {}) {
+export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null, onSpool = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -430,6 +430,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const dot = document.createElement('i'); dot.style.background = input.D(fl.hex); el.prepend(dot);
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${labelOf(fl)}: ${sub}`);
       el.dataset.spool = t.id; el._details = { name: labelOf(fl), sub, hex: input.D(fl.hex) };
+      // a filament the filter has picked is marked, as its chip in the filter's panel is
+      if (input.colorsOn && input.colorsOn.has(t.id)) { el.classList.add('on'); el.setAttribute('aria-pressed', 'true'); } else el.setAttribute('aria-pressed', 'false');
       // above the tower at the back (a big group's block, flow-layout.js towerGrid, has towers in front of it); else the last
       const st = t.head != null ? t.stacks.reduce((m, x) => (x.z < m.z || (x.z === m.z && x.x > m.x) ? x : m)) : t.stacks[t.stacks.length - 1];
       const top = toScreen(new THREE.Vector3(st.x, STACK * st.n + 10, st.z));
@@ -544,13 +546,18 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   overlay.addEventListener('focusout', () => hidePop());
   overlay.addEventListener('keydown', (e) => {
     const c = e.target.closest && e.target.closest('.pf3-pill.chip');
-    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; focusOn(null); } else { showPop(c, true); focusOn({ spool: c.dataset.spool }); } }
+    /* A SPOOL CHIP IS THE COLOR FILTER (Joey, 2026-12-08: "yes make the spool chip the color filter"). Until then a click
+       pinned its details and spotlit what the filament prints, which looked like the filter's Color chip and did less. The
+       click is the tab's now (onSpool: parts-flow.js toggles the filter and opens the spool's card); hover and focus still
+       show its details here */
+    if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popEl.hidden = true; if (onSpool) onSpool(c.dataset.spool); }
     if (e.key === 'Escape') { pinned = null; popEl.hidden = true; focusOn(null); }
   });
   overlay.addEventListener('click', (e) => {
     const c = e.target.closest && e.target.closest('.pf3-pill.chip');
     if (!c) return;
-    if (pinned === c.dataset.spool) { pinned = null; popEl.hidden = true; focusOn(null); } else { showPop(c, true); focusOn({ spool: c.dataset.spool }); }
+    popEl.hidden = true;
+    if (onSpool) onSpool(c.dataset.spool);
   });
   /* after a redraw (a pan or zoom moves the chips), a pinned popover follows its chip */
   function refreshPop() {
