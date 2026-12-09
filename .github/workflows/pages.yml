@@ -63,23 +63,23 @@ jobs:
   runner:
     runs-on: ubuntu-24.04
     outputs:
-      on: ${{ steps.pick.outputs.on }}
+      labels: ${{ steps.pick.outputs.labels }}   # not `on`: YAML 1.1 reads a bare `on` as true (PyYAML did)
     steps:
       - id: pick
         env:
           TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           ELIGIBLE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Jerrari12/modulith-planner' }}
         run: |
-          on='"ubuntu-24.04"'
+          labels='"ubuntu-24.04"'
           if [ "$ELIGIBLE" = true ] && [ -n "$TOKEN" ]; then
             n=$(curl -fsS -m 20 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
                   "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" \
                 | jq '[.runners[] | select(.status == "online" and any(.labels[]; .name == "node0"))] | length') || n=0
-            if [ "${n:-0}" -gt 0 ]; then on='["self-hosted","node0"]'; fi
-            echo "::notice title=runner::$n node0 runner(s) online"
+            if [ "${n:-0}" -gt 0 ]; then labels='["self-hosted","node0"]'; fi
+            echo "::notice title=runner::${n:-0} node0 runner(s) online"
           fi
-          echo "on=$on" >> "$GITHUB_OUTPUT"
-          echo "::notice title=runner::the test jobs run on $on"
+          echo "labels=$labels" >> "$GITHUB_OUTPUT"
+          echo "::notice title=runner::the test jobs run on $labels"
 
   unit:
     needs: runner
@@ -90,7 +90,7 @@ jobs:
     # issue 14748), and on the 26.04 image this job's browser e2e step runs about twice as slow (33-35 min against 18 on
     # 24.04, the same Chrome for Testing 153 build) and dies on its waits: runs 39429860751 and 39433302069 were 26.04 and
     # failed, 39332085367 and 39335008933 were 24.04 and passed, the code the same. Revisit when the e2e bounds are retuned.
-    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on
@@ -437,7 +437,7 @@ jobs:
     concurrency:
       group: browser-${{ github.ref }}
       cancel-in-progress: ${{ github.run_attempt == '1' }}
-    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on
@@ -529,7 +529,7 @@ jobs:
     concurrency:
       group: e2e-${{ github.ref }}-${{ matrix.shard }}
       cancel-in-progress: ${{ github.run_attempt == '1' }}
-    runs-on: ${{ fromJSON(needs.runner.outputs.on) }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels) }}
     steps:
       - uses: actions/checkout@v4
       # The part pools. parts/ and img/parts/ moved to Jerrari12/gen2-parts on

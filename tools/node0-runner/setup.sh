@@ -112,12 +112,15 @@ for i in $(seq 1 "$RUNNERS"); do systemctl restart "$(cat /home/$U/runner-$i/.se
 unset TOKEN
 
 echo "== check: Chrome inside the runners' sandbox draws WebGL on the NVIDIA GPU"
+# --no-sandbox as Playwright launches it: under NoNewPrivileges Chrome's setuid sandbox cannot start, and without the flag
+# Chrome exits (node0, 2026-12-09, "The SUID sandbox helper binary was found, but is not configured correctly"). The match
+# skips the page's own script text, which also holds "RENDERER=".
 R=$(systemd-run --quiet --wait --pipe --uid="$U" --setenv=HOME="/home/$U" -p DevicePolicy=closed \
   -p DeviceAllow="/dev/nvidiactl rw" -p DeviceAllow="/dev/nvidia0 rw" -p DeviceAllow="/dev/nvidia-uvm rw" \
   -p DeviceAllow="/dev/nvidia-uvm-tools rw" -p DeviceAllow="/dev/nvidia-modeset rw" -p NoNewPrivileges=yes \
-  google-chrome --headless=new --no-first-run --enable-unsafe-swiftshader --use-angle=vulkan --dump-dom \
+  google-chrome --headless=new --no-sandbox --no-first-run --enable-unsafe-swiftshader --use-angle=vulkan --dump-dom \
   'data:text/html,<script>const g=document.createElement("canvas").getContext("webgl2"),d=g&&g.getExtension("WEBGL_debug_renderer_info");document.write("RENDERER="+(g?g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER):"none"))</script>' \
-  2>/dev/null | grep -o 'RENDERER=[^<]*' || true)
+  2>/dev/null | grep -o 'RENDERER=[^"<][^<]*' || true)
 echo "${R:-RENDERER check printed nothing}"
 case "$R" in *NVIDIA*) echo "GPU OK";; *) echo "!! NOT ON THE GPU: the suites would draw on SwiftShader here and the room cases would skip. Tell Claude what this printed.";; esac
 systemctl --no-pager --lines=0 status 'actions.runner.*' | grep -E '●|Active:'
