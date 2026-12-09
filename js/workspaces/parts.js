@@ -411,13 +411,28 @@ export function mountParts(stage, ctx) {
   }
   let picker = null;   // made after the phone's chrome, on a desktop with a store (below)
   const pickerOpen = () => !!picker && !picker.picker.hidden;
-  function changeColor(key) {
+  /* the regions ONE ROW's parts wear, for the picker's tabs (color-picker.js regionTabs): every palette key the stage records on
+     the row's node (main.js filamentsInBuild `nodes`, with the colours on or off), and whether the node is a Chevron strip
+     part. A row with no model on the stage gives null: the picker then offers its type's regions */
+  function regionScopeOf(r) {
+    const node = r && flowNode(r);
+    if (!node) return null;
+    let fc; try { fc = stage.filamentsInBuild(); } catch { return null; }
+    const keys = new Set();
+    for (const f of fc.filaments) for (const [key, by] of Object.entries(f.nodes || {})) if (by && by[node]) keys.add(key);
+    for (const u of fc.unpicked) if (!u.stripe && u.nodes && u.nodes[node]) keys.add(u.key);
+    if (!keys.size) return null;
+    let strips = false;
+    try { for (const [id, inst] of stage.instances) if (inst.cfg.node === node) { strips = !!stage.isStripPart(id); break; } } catch { strips = false; }
+    return { keys: [...keys], strips };
+  }
+  function changeColor(key, scope = null) {
     const ok = picker && stage.keysInBuild().some((k) => k.key === key && !k.locked);
     if (!ok) { if (ctx.memo && ctx.switchTo) { ctx.memo.colorsOpenKey = key; ctx.switchTo('colors'); } return; }
     // the visitor's colours come on, as opening the Colors tab does: a pick must show
     if (!cpal().on && Object.keys(cpal().colors).length) commitColors('colors-on', () => stage.setUseCustom(true));
     if (flowView) flowView.closeFilter();   // one panel on the right at a time
-    picker.openPicker(key);
+    picker.openPicker(key, scope);
     const first = picker.picker.querySelector('input.search, button');
     if (first) first.focus({ preventScroll: true });
   }
@@ -574,7 +589,7 @@ export function mountParts(stage, ctx) {
     const sw = regions ? swatchesOf(regions).slice(0, 4) : [];
     const says = regions ? `Prints in ${printText(regions)}` : 'No filament picked yet';
     const c = el((can ? 'button' : 'span') + '.chip.sq' + (regions ? '' : '.none') + (sw.length > 1 ? '.multi' : ''), can
-      ? { type: 'button', title: `${says} · change color`, 'aria-label': `${rowName(r)}: ${says}. Change color`, onclick: (e) => { e.stopPropagation(); changeColor(t); } }
+      ? { type: 'button', title: `${says} · change color`, 'aria-label': `${rowName(r)}: ${says}. Change color`, onclick: (e) => { e.stopPropagation(); changeColor(t, regionScopeOf(r)); } }
       : { title: says });
     if (sw.length > 1) for (const h of sw) c.appendChild(el('i', { style: `background:${h}` }));
     else if (regions) c.style.background = sw[0] || hex(regions[0].key, id);
@@ -1001,7 +1016,7 @@ export function mountParts(stage, ctx) {
     },
     filter: filterApi,
     // a part's card: Change colour opens Colors on that part type's picker (colors.js reads ctx.memo.colorsOpenKey)
-    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Pick the filament this part prints in', run: () => changeColor(t) }] : []; },
+    cardActions: (p) => { const t = typeOf(p.name); return t && ctx.memo && ctx.switchTo ? [{ text: 'Change color', title: 'Pick the filament this part prints in', run: () => changeColor(t, regionScopeOf(rows().find((x) => rowKey(x) === p.key) || null)) }] : []; },
     // the picker, while it is open, takes the right side: the picture is framed beside it
     rightLimit: () => (pickerOpen() ? picker.picker.getBoundingClientRect().left : null),
     isPhone,
@@ -1014,6 +1029,7 @@ export function mountParts(stage, ctx) {
       pick: (key, f) => commitColors('color', () => stage.setColor(key, f ? { name: f.label || f.name, hex: f.hex, url: f.url, custom: f.custom } : null)),
       unitOfSel: () => null, unitWord: () => 'unit', unitNo: () => '',   // no part is picked on a model here: a pick is the build's
       plateRow: () => null, showcaseHint: () => {}, regionWords,
+      regionTabs: true,   // no region list on this tab: the picker offers the part type's regions itself (color-picker.js regionTabs)
       // the picker opened, closed or changed what it shows: itself, its offer card, and the picture's room beside it
       renderAll: () => { picker.renderPicker(); picker.placeFloat(); followSwap(); if (flowView) flowView.layout(); },
       phone: null,

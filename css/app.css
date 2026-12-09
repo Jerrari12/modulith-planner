@@ -1089,6 +1089,15 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 
 /* ---- Colors, the per-unit layer ---- */
 #ws-picker .head .region { font-size: 13px; color: var(--orange); }
+/* the part type's regions on the Parts tab (color-picker.js regionTabs): one tab each, the swatch it prints in before its name */
+#ws-picker .rtabs { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+#ws-picker .rtabs .seg { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 6px; }
+#ws-picker .rtabs .seg > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ws-picker .rtabs .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .35); }
+#ws-picker .rtabs .sws { display: inline-flex; flex: none; }
+#ws-picker .rtabs .sws .sw { width: 6px; border-radius: 0; }
+#ws-picker .rtabs .sws .sw:first-child { border-radius: 4px 0 0 4px; } #ws-picker .rtabs .sws .sw:last-child { border-radius: 0 4px 4px 0; }
+#ws-picker .rtabs .seg:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 #ws-picker .resets { display: flex; gap: 6px; }
 /* a part's own build plate finish (2026-10-26): the picker's "Printed on" row, above the foot, and the left panel's list of
    the parts that have one. 8 px between the row's pieces, the planner's spacing (memory: spacing-between-controls) */

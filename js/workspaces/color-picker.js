@@ -164,7 +164,7 @@ export function createPicker(env) {
     };
     if (!picker.classList.contains('open')) { env.phone.open(picker); requestAnimationFrame(() => requestAnimationFrame(go)); } else go();
   } }), 'offer:polymaker:shown');
-  function openPicker(key) { st.pickToken = (st.pickToken || 0) + 1; st.strips = false; st.key = key; st.swap = null; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker); }   // the search and the material chip start afresh per region
+  function openPicker(key, scope = null) { st.regionScope = scope || null; st.pickToken = (st.pickToken || 0) + 1; st.strips = false; st.key = key; st.swap = null; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker); }   // the search and the material chip start afresh per region
   function closePicker() { if (st.form) { cancelAnimationFrame(st.form.raf); st.form = null; stage.endPreview?.(); } st.key = null; st.swap = null; st.strips = false; renderAll(); if (env.phone) env.phone.collapse(picker); if (st.scHintDue) { st.scHintDue = false; showcaseHint(); } }
   /* THE SPOOL'S FILAMENT, EVERYWHERE (Joey 2026-10-26: "what if i could select a spool and change it's color, and doing so
      would replace everything in the build that used that same color, kind of a handy feature"). A spool in the room is a
@@ -218,6 +218,35 @@ export function createPicker(env) {
      list on a desktop, the strip panel's body; the sheet itself on a phone, emptied and refilled), so it came back at the top.
      The scroll is carried across a re-render; only opening the picker afresh (another region, spool or the strip panel, each
      through openPicker / openSwap / openStrips) starts it at the top, as before. */
+  /* THE PART'S REGIONS, WHERE NO LIST NAMES THEM (Joey, 2026-12-09, of a Chevron faceplate's Change color on the Parts tab:
+     "if i select a multi color print and i select change color i think i can only change the body color from the color menu
+     rather than specify one of it's many colors?"). The Colors tab lists every region on its left; the Parts tab opens the
+     picker on a part type's body and has no such list, so there (env.regionTabs) the picker offers the type's regions as
+     tabs under its title: one per region of that type in this build, as Colors names them (Body, Face, Grip ...), and the
+     Chevron strip colours as one more, the way Colors' list has its strips row under the Face. Strip colours 2..n are not
+     tabs of their own: the Strips tab is where they are chosen. A type with one region shows no tabs.
+     THE PART'S OWN REGIONS (the audit after, 2026-12-09): `openPicker(key, scope)` may name the regions one part wears
+     (`scope.keys`) and whether it is a Chevron strip part (`scope.strips`); then the tabs are those alone, so an EdgeLabel
+     faceplate shows Body / Grip, not the Face and Strips a Chevron door of the same type brings to the build. A pick on a
+     tab still colours that region on every part of the type, as the title says. */
+  function regionTabs(type, active) {
+    if (!env.regionTabs || !type) return null;
+    let keys = [];
+    try { keys = stage.keysInBuild().filter((k) => k.type === type && !k.locked && !k.slot && !/^STRIPE@/.test(k.zone || '')); } catch { keys = []; }
+    let SI = null;
+    if (type === 'Faceplate' && stage.stripInfo) { try { SI = stage.stripInfo(); } catch { SI = null; } }
+    let strips = !!(SI && SI.parts);
+    const sc = st.regionScope;
+    if (sc && Array.isArray(sc.keys)) { keys = keys.filter((k) => sc.keys.includes(k.key)); strips = strips && !!sc.strips; }
+    if (keys.length + (strips ? 1 : 0) < 2) return null;
+    const p = pal();
+    const swOf = (key) => { const f = (p.on && p.colors[key]) || null; return el('i.sw' + finishClass(f && f.name), { style: swatchStyle(f && f.name, stage.activeHex ? stage.activeHex(key) : null), 'aria-hidden': 'true' }); };
+    const go = (open) => { open(); const b = picker.querySelector('.rtabs button.on'); if (b) b.focus({ preventScroll: true }); };
+    const tab = (label, sw, on, title, open) => el('button.seg.sm' + (on ? '.on' : ''), { type: 'button', title, 'aria-pressed': String(on), onclick: () => { if (!on) go(open); } }, [sw, el('span', { text: label })]);
+    const tabs = keys.map((k) => tab(regionOf(k.key), swOf(k.key), active === k.key, `Pick the filament for the ${regionOf(k.key).toLowerCase()} of every ${typePlural(k.key).replace(/s$/, '')}`, () => openPicker(k.key, st.regionScope)));
+    if (strips) tabs.push(tab('Strips', el('span.sws', { 'aria-hidden': 'true' }, SI.slots.slice(0, 3).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))), active === 'strips', 'Strip colours: one colour, two-tone or a mix of up to 9', openStrips));
+    return el('div.track.rtabs', { role: 'group', 'aria-label': 'Part of it to color' }, tabs);
+  }
   function renderPicker() {
     // the same opening as the last render drew (no openPicker / openSwap / openStrips since): its scroll carries over
     const same = st.pickToken === st.pickDrawn;
@@ -271,6 +300,7 @@ export function createPicker(env) {
     syncMats();
     picker.append(...[
       el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: regionOf(key) }), ` · ${scopeText}`]), el('button.x', { title: 'Close', 'aria-label': 'Close the picker', onclick: closePicker }, [icon('x', { size: 16 })])]),
+      regionTabs(key.split(':')[0], key),
       el('div.track.seg2', { role: 'group', 'aria-label': 'Apply to' }, [
         el('button.seg' + (st.scope === 'all' ? '.on' : ''), { text: `All ${typePlural(key)} · ${count}`, onclick: () => { st.scope = 'all'; renderAll(); } }),
         el('button.seg' + (st.scope === 'unit' ? '.on' : ''), { text: uid != null ? `This ${unitWord()} only` : 'This unit only', disabled: uid == null, title: uid == null ? 'Click a part of a unit on the model first' : `Only unit ${unitNo().replace(/[() ]|unit /g, '')} keeps this pick; the other ${typePlural(key)} follow the build colour`, onclick: () => { st.scope = 'unit'; renderAll(); } }),
@@ -752,6 +782,7 @@ export function createPicker(env) {
     const body = el('div.sbody');
     picker.append(
       el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Strip colours' }), ` · ${n(S.parts, 'Chevron part')}`]), el('button.x', { title: 'Close', 'aria-label': 'Close strip colours', onclick: closePicker }, [icon('x', { size: 16 })])]),
+      ...[regionTabs('Faceplate', 'strips')].filter(Boolean),
       body,
     );
     // the ladder: three steps, each saying what printing it takes

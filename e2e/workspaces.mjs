@@ -12302,6 +12302,76 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
   await ctx.close();
 });
 
+/* A MULTI-COLOR PART'S CHANGE COLOR REACHES EVERY COLOR (Joey, 2026-12-09: "if i select a multi color print and i select
+   change color i think i can only change the body color from the color menu rather than specify one of it's many colors?").
+   The Parts tab has no region list, so the picker offers the part type's regions as tabs under its title: a Chevron
+   faceplate has Body, Face and Strips; a pick on the Face tab sets the face; a one-region part has no tabs; the Colors
+   tab, whose list names every region, has none either. */
+test('Parts: Change color on a multi-color part offers its regions as tabs - Body, Face and the Chevron strips; a one-region part has none', async () => {
+  const rec = { mount: 'tabletop', length: 185, faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
+    gridW: 4, gridH: 4, nextId: 3, buildId: 'e2eregiontabs1',
+    placed: [{ id: 1, x: 0, y: 4, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 4, w: 1, hh: 4, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('parts', { query: hashOfRec(rec) });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.setUseCustom(true); v.setColor('Faceplate', { name: 'Test Black', hex: '#1b1b1f' }); v.setColor('Faceplate:FACE', { name: 'Test Teal', hex: '#12a8a0' }); v.setColor('Faceplate:FACE/2', { name: 'Test Orange', hex: '#f4811e' }); window.__GEN2_STORE__.commit(() => {}, 'color'); });
+  await settle(page, 800);
+  const tabs = () => page.evaluate(() => [...document.querySelectorAll('#ws-picker .rtabs button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
+  const head = () => page.evaluate(() => document.querySelector('#ws-picker:not([hidden]) .head .region')?.textContent || null);
+  // the faceplate row's color square: the picker on the body, with the type's regions as tabs
+  await page.locator('#ws-parts .prow', { hasText: 'Chevron Decor Faceplate' }).first().locator('.chip.sq').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .rtabs', { timeout: 15_000 });
+  assert.deepEqual(await tabs(), ['Body*', 'Face', 'Strips'], 'Body, Face and the Chevron strips; Body pressed');
+  assert.equal(await head(), 'Body');
+  // the Face tab: the picker on the face, the focus on the tab, and a pick sets the face for every faceplate
+  await page.locator('#ws-picker .rtabs button', { hasText: 'Face' }).click();
+  assert.equal(await head(), 'Face');
+  assert.deepEqual(await tabs(), ['Body', 'Face*', 'Strips']);
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Face', 'the focus stays on the pressed tab');
+  await page.locator('#ws-picker .brands button.sw').filter({ hasNot: page.locator('.on') }).nth(3).click();
+  await settle(page, 600);
+  const face = await page.evaluate(() => { const c = window.__GEN2_VIEWER__.palette().colors; return { face: c['Faceplate:FACE'] && c['Faceplate:FACE'].name, body: c.Faceplate && c.Faceplate.name }; });
+  assert.notEqual(face.face, 'Test Teal', 'the pick changed the face');
+  assert.equal(face.body, 'Test Black', '...and left the body as it was');
+  // the Strips tab: the strip colours panel, its tabs kept
+  await page.locator('#ws-picker .rtabs button', { hasText: 'Strips' }).click();
+  assert.equal(await head(), 'Strip colours');
+  assert.deepEqual(await tabs(), ['Body', 'Face', 'Strips*']);
+  // a one-region part (a case) opens with no tabs
+  await page.keyboard.press('Escape');
+  await page.locator('#ws-parts .prow', { hasText: /^Case\b|Case 185/ }).first().locator('.chip.sq').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .head', { timeout: 15_000 });
+  assert.equal(await head(), 'Body');
+  assert.equal(await page.locator('#ws-picker .rtabs').count(), 0, 'a case has one region: no tabs');
+  // the Colors tab lists every region itself: its picker has no tabs
+  await page.evaluate(() => window.__GEN2_CTX__().switchTo('colors'));
+  await page.waitForSelector('#ws-colors .crow.key', { timeout: 30_000 });
+  await page.locator('#ws-colors .crow.key', { hasText: 'Face' }).first().click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .head', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-picker .rtabs').count(), 0, 'no tabs on the Colors tab');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // THE PART'S OWN REGIONS: an EdgeLabel faceplate beside a Chevron door (one type, Faceplate) shows its own Body / Grip, and
+  // the door its Body / Face / Strips - not every region the type has in the build
+  const mixed = { mount: 'tabletop', length: 185, faceStyle: 'edgelabel', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
+    gridW: 4, gridH: 4, nextId: 3, buildId: 'e2eregiontabs2',
+    placed: [{ id: 1, x: 0, y: 4, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0, label: 'Bits' }] };
+  const two = await open('parts', { query: hashOfRec(mixed) });
+  await two.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  const tabsOf = async (rowText) => {
+    await two.page.locator('#ws-parts .prow', { hasText: rowText }).first().locator('.chip.sq').click();
+    await two.page.waitForSelector('#ws-picker:not([hidden]) .head', { timeout: 15_000 });
+    const t = await two.page.evaluate(() => [...document.querySelectorAll('#ws-picker .rtabs button')].map((b) => b.textContent));
+    await two.page.keyboard.press('Escape');
+    return t;
+  };
+  assert.deepEqual(await tabsOf('EdgeLabel Decor Faceplate'), ['Body', 'Grip'], 'the EdgeLabel faceplate: its own regions');
+  assert.deepEqual(await tabsOf('Chevron Door'), ['Body', 'Face', 'Strips'], 'the Chevron door: its own regions');
+  assert.deepEqual(two.errors, []);
+  await two.ctx.close();
+});
+
 /* THE STRIP COLOURS HAVE NO GAP (Joey, 2026-12-09: "if orange is the only remaining face color in that scenario, wouldn't
    we just make the whole face orange?"). Before, a face whose strip colour 1 was cleared while strip colour 2 stayed was
    drawn with strip 1 in the identification colour, while the Parts rows and the filament count said the face followed
