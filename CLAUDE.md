@@ -27,14 +27,18 @@ request, Joey merges.
 6. **Test it.** The GitHub workflow runs on pushes to `main` only, not on branches or pull requests, so nothing checks your
    work on GitHub before it merges. Run `npm test`, and `npm run e2e:changed` (or the e2e suite) when you touched anything a
    browser test covers.
-7. **Show Joey before you push.** Once the fix works and the tests pass, run the planner locally from your checkout
-   (`python -m http.server 8743`, as in README.md) and give Joey the address that opens the fixed part, such as
-   `http://127.0.0.1:8743/?ws=labels`, with what to click to see the change. Then stop and wait for his okay. Don't push or
-   open a pull request until he says it looks right; if he asks for changes, make them and show him again. Preview locally
-   only: no Vercel or other hosted previews. If Joey can't open your local address because the session runs in the cloud,
-   push your branch (never `main`) and give him the commands to try it on his computer
-   (`git fetch origin <branch>`, `git switch <branch>`, then serve it as above), and still wait for his okay before the
-   pull request.
+7. **Show Joey before you push.** Once the fix works and the tests pass, start the planner on Joey's computer from your own
+   checkout and give him the link to click, with what to click to see the change. Then stop and wait for his okay. Don't
+   push or open a pull request until he says it looks right; if he asks for changes, make them and show him again. Preview
+   locally only: no Vercel or other hosted previews.
+   - **Your own port.** Other sessions may be previewing at the same time, so never use a port another preview might hold.
+     Leave 8743 (README.md's, Joey's own) and 8000 (used in tests) alone. Pick a port between 8750 and 8799, start
+     `python -m http.server <port>` in the background from your checkout's root, and if it fails because the port is in
+     use, try the next one. Give Joey the address on the port that actually started, such as
+     `http://127.0.0.1:8752/?ws=labels`, and say which branch it is serving. Stop the server once Joey has answered.
+   - **Cloud sessions.** Most sessions run on Joey's laptop. If yours runs in the cloud, he can't open your local address:
+     push your branch (never `main`) and give him the commands to try it on his computer (`git fetch origin <branch>`,
+     `git switch <branch>`, then serve it on a free port as above), and still wait for his okay before the pull request.
 8. **Rebase onto `main` before you push.** After Joey's okay, run `git fetch origin main` and `git rebase origin/main`,
    resolve any conflicts, and re-run the tests that cover what you changed. Don't merge `main` into your branch. If the
    rebase changed how your fix behaves, show Joey again.
