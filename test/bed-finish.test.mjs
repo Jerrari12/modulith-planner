@@ -825,3 +825,23 @@ test('main.js gives the door its own material at every place a part takes one, a
   assert.match(main, /const t = typeByNode\[node\], mt = materialTypeOf\(t, node\)/);
   assert.match(main, /lookItems\.push\(\{ mesh: o, type: t, mt,/);
 });
+
+test('the holographic pattern at one physical size (the ?holotile trial): the same millimetres on a long part and a small one, and unchanged without it', () => {
+  const plate = (w, h) => [Float32Array.from([0, 0, 0, w, 0, 0, w, h, 0, 0, h, 0])];   // a rectangle in the bed plane, the build axis z
+  const axis = [0, 0, 1];
+  // as it was: each part's longer side is one pattern, so 10 mm is a different share of the pattern on each part
+  const long = BF.bedFaceAttributes(plate(175, 55), axis).uv[0], small = BF.bedFaceAttributes(plate(87, 27), axis).uv[0];
+  assert.ok(Math.abs(long[2] - 1) < 1e-6 && Math.abs(small[2] - 1) < 1e-6, 'without a tile each part spans the whole pattern');
+  assert.ok(Math.abs(long[5] - 55 / 175) < 1e-6, 'one scale on both axes');
+  // with a tile: u and v are millimetres over the tile on every part, whatever its size or shape
+  for (const [w, h] of [[175, 55], [87, 27], [351, 167]]) {
+    const uv = BF.bedFaceAttributes(plate(w, h), axis, 180).uv[0];
+    assert.ok(Math.abs(uv[2] - w / 180) < 1e-6 && Math.abs(uv[5] - h / 180) < 1e-6, `${w} x ${h}: ${[uv[2], uv[5]]}`);
+  }
+  // and main.js passes its switch to both callers and to the face-down plates' own UVs
+  const main = readFileSync(join(root, 'js', 'main.js'), 'utf8');
+  assert.equal((main.match(/bedFaceAttributes\([^;]*, HOLO_TILE_MM\)/g) || []).length, 2);
+  assert.match(main, /const HOLO_TILE_MM = \(\(\) => \{ const v = \+new URLSearchParams\(location\.search\)\.get\('holotile'\); return v >= 20 && v <= 1000 \? v : 0; \}\)\(\);/);
+  assert.match(main, /sx = HOLO_TILE_MM \? HOLO_TILE_MM \/ \(ws\.x \|\| 1\) : bb\.max\.x - bb\.min\.x \|\| 1/);
+  assert.match(main, /const ox = HOLO_TILE_MM \? 0 : bb\.min\.x, oy = HOLO_TILE_MM \? 0 : bb\.min\.y;/, 'the trial measures from the model\u2019s origin, the same for a plate\u2019s body and face');
+});

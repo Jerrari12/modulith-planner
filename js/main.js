@@ -3958,17 +3958,31 @@ let bedHoloTexU = null;
 const bedHoloTexture = () => bedHoloTexU || (bedHoloTexU = { value: holoTexture() });
 // planar UVs from each geometry's own bbox — the plate GLBs ship position+normal
 // only, and the transfer has to stay pinned to the plate as the drawer slides
+/* THE PATTERN'S SIZE, A TRIAL (Joey, 2026-12-08: the holographic plate "feels like they are scaling huge"; "does the size
+   and shape of our models stretch and distort the holographic build plate pattern?"). It does: the face-down plates
+   below stretch one pattern over each plate's own width and height (a 175 x 55 mm plate draws it three times wider than
+   tall), and every other part (bed-finish.js bedFaceAttributes) scales it to its longer side. A real plate's pattern is
+   one size, and a part takes the patch it lay on. ?holotile=<mm> (20..1000) draws the pattern's tile that many mm on
+   every part instead, for a look at it; without it nothing changes. Not a setting: it becomes a constant once a size is
+   picked. */
+const HOLO_TILE_MM = (() => { const v = +new URLSearchParams(location.search).get('holotile'); return v >= 20 && v <= 1000 ? v : 0; })();
 function ensurePlateUVs() {
+  const ws = new THREE.Vector3();
   for (const t of Object.values(templates)) {
+    t.updateWorldMatrix(true, true);
     t.traverse(o => {
       if (!o.isMesh || o.geometry.attributes.uv) return;
       const g = o.geometry;
       g.computeBoundingBox();
-      const bb = g.boundingBox, sx = bb.max.x - bb.min.x || 1, sy = bb.max.y - bb.min.y || 1;
+      o.getWorldScale(ws);   // the GLBs are quantised: a geometry's own units times the node's scale are mm
+      const bb = g.boundingBox, sx = HOLO_TILE_MM ? HOLO_TILE_MM / (ws.x || 1) : bb.max.x - bb.min.x || 1, sy = HOLO_TILE_MM ? HOLO_TILE_MM / (ws.y || 1) : bb.max.y - bb.min.y || 1;
+      // the trial measures from the MODEL's own origin, not each geometry's corner: a plate's body and face are two
+      // geometries with one origin, and their pattern must not break where they meet (Terra 01a258cf)
+      const ox = HOLO_TILE_MM ? 0 : bb.min.x, oy = HOLO_TILE_MM ? 0 : bb.min.y;
       const pos = g.attributes.position, uv = new Float32Array(pos.count * 2);
       for (let i = 0; i < pos.count; i++) {
-        uv[i * 2] = (pos.getX(i) - bb.min.x) / sx;
-        uv[i * 2 + 1] = (pos.getY(i) - bb.min.y) / sy;
+        uv[i * 2] = (pos.getX(i) - ox) / sx;
+        uv[i * 2 + 1] = (pos.getY(i) - oy) / sy;
       }
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     });
@@ -4861,7 +4875,7 @@ function stampBedFaces(root, type, node) {
     }
     return out;
   });
-  const { mm, uv } = bedFaceAttributes(positions, axis);
+  const { mm, uv } = bedFaceAttributes(positions, axis, HOLO_TILE_MM);
   meshes.forEach((o, i) => {
     o.geometry.setAttribute('aBfMm', new THREE.BufferAttribute(mm[i], 3));
     o.geometry.setAttribute('aBfUv', new THREE.BufferAttribute(uv[i], 2));
@@ -5210,7 +5224,7 @@ function stampPieceBedFaces(inst, geos) {
   const axis = type ? buildAxisForType(type, faceFamilyOfNode(node) || faceStyleNow(), handlePoseKey(node) || handlePoseNow()) : null;
   if (!axis || geos.every((g) => g.userData.bedAxis && g.userData.bedAxis.every((v, i) => v === axis[i]))) return;
   try {
-    const { mm, uv } = bedFaceAttributes(geos.map((g) => g.attributes.position.array), axis);
+    const { mm, uv } = bedFaceAttributes(geos.map((g) => g.attributes.position.array), axis, HOLO_TILE_MM);
     geos.forEach((g, i) => {
       g.setAttribute('aBfMm', new THREE.BufferAttribute(mm[i], 3));
       g.setAttribute('aBfUv', new THREE.BufferAttribute(uv[i], 2));
