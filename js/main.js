@@ -11010,9 +11010,13 @@ function filamentsInBuild(look = null) {
   const over = (look ? look.over : overrides) || {};
   const idHex = identificationHex;
   const fil = new Map(), loose = new Map();
+  /* WHICH PARTS WEAR IT (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"): each filament
+     and each unpicked region also says which nodes wear it under which key (`nodes`), so the Parts tab can give a row the
+     filaments of ITS parts. Without it a unit's own pick showed on every row of the type ("Red / Blue" on the door and on
+     the other unit's faceplate alike), the grams split between them (parts.js regionsForNode) */
   // a filament of the visitor's own is its name AND its color and block: two that share a name are two rows, never one wrong one
-  const wear = (f, key) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); };
-  const bare = (key, hex, stripe = false) => { const id = stripe ? 'stripe:' + hex : key; if (!loose.has(id)) loose.set(id, { key, hex, stripe }); };
+  const wear = (f, key, node) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], nodes: {}, ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); if (node) { const by = r.nodes[key] || (r.nodes[key] = {}); by[node] = (by[node] || 0) + 1; } };
+  const bare = (key, hex, stripe = false, node = null) => { const id = stripe ? 'stripe:' + hex : key; if (!loose.has(id)) loose.set(id, { key, hex, stripe, nodes: {} }); if (node) loose.get(id).nodes[node] = true; };
   for (const inst of instances.values()) {
     const t = typeByNode[inst.cfg.node]; if (!t || !inst.group || colorLocked(t)) continue;
     const zones = new Set(); inst.group.traverse(o => { if (o.isMesh) zones.add(o.userData.zone || ''); });
@@ -11020,17 +11024,17 @@ function filamentsInBuild(look = null) {
     for (const z of zones) {
       const key = zoneKey(t, z);
       const meaning = stripeMeaningOfKey(key);
-      if (meaning) { const sp = spoolFor(labelPalette, meaning); wear({ name: sp.name, hex: sp.hex, url: urlFor(sp.name), custom: sp.custom }, key); continue; }
+      if (meaning) { const sp = spoolFor(labelPalette, meaning); wear({ name: sp.name, hex: sp.hex, url: urlFor(sp.name), custom: sp.custom }, key, inst.cfg.node); continue; }
       const stripe = stripeHexOfKey(key);
-      if (stripe) { bare(key, stripe, true); continue; }
+      if (stripe) { bare(key, stripe, true, inst.cfg.node); continue; }
       const o = on && uid != null ? over[uid] : null;
       const up = paletteParentOf(key);   // a zone its body, a cabinet hinge or latch the QuickLocks (activeHex)
       const own = o ? (o[key] || (up && !colors[key] && o[up]) || null) : null;
       const pick = own || (on ? (colors[key] || (up && !manifest.colors[key] ? colors[up] : null)) : null);
-      if (pick && pick.hex) wear(pick, key);
-      else bare(key, idHex(key));
+      if (pick && pick.hex) wear(pick, key, inst.cfg.node);
+      else bare(key, idHex(key), false, inst.cfg.node);
       // a Chevron face in a strip mix prints in every strip colour, each counted once by its filament (stripsFor)
-      if (key === STRIP_KEY) { const s = stripsFor(inst, colors, over, on); if (s) s.slots.forEach((f, i) => { if (i && f) wear(f, slotKey(i + 1)); }); }
+      if (key === STRIP_KEY) { const s = stripsFor(inst, colors, over, on); if (s) s.slots.forEach((f, i) => { if (i && f) wear(f, slotKey(i + 1), inst.cfg.node); }); }
     }
   }
   const unpicked = [...loose.values()];

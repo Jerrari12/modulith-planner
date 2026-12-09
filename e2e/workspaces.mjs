@@ -12302,6 +12302,46 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
   await ctx.close();
 });
 
+/* A CABINET DOOR IS A FACEPLATE TO THE PALETTE, AND A ROW IS ITS OWN PARTS (Joey, 2026-12-09: a Chevron door stood under
+   the flow's "Not picked" spool, "should be the same as the faceplates"; then "What if you make just one cabinet door a
+   different color?"). The door's row reads the faceplate's filaments; with the cabinet in a color of its own, the door row
+   reads that color alone and the other unit's faceplate keeps the build's, each spool carrying its own row's grams. */
+test('Parts: a cabinet door prints in the faceplate\'s filaments, and a unit in its own color shows on its own rows only', async () => {
+  const rec = { mount: 'tabletop', length: 185, faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
+    gridW: 4, gridH: 4, nextId: 3, buildId: 'e2edoorcolor1',
+    placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 0, w: 1, hh: 4, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('parts', { query: hashOfRec(rec) });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  const read = () => page.evaluate(() => {
+    const line = (re) => { const r = [...document.querySelectorAll('#ws-parts .prow')].find((x) => re.test(x.querySelector('.name').textContent)); return r ? (r.querySelector('.printin') || {}).textContent || '' : null; };
+    const grams = (name) => { const r = [...document.querySelectorAll('#ws-parts .frow')].find((x) => x.textContent.includes(name)); const m = r && /(\d[\d,]*) g/.exec(r.textContent); return m ? Number(m[1].replace(/,/g, '')) : null; };
+    return { door: line(/Door - 2W-2H/), face: line(/Decor Faceplate - 1W-2H/), red: grams('Test Red'), blue: grams('Test Blue'),
+      chips: [...document.querySelectorAll('#ws-flow .pf3-pill.chip')].map((c) => c.textContent) };
+  });
+  // one Faceplate color for the build: the door and the faceplate read the same line, and nothing stands under "Not picked"
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.setUseCustom(true); v.setColor('Faceplate', { name: 'Test Blue', hex: '#2244cc' }); window.__GEN2_STORE__.commit(() => {}, 'color'); });
+  await page.waitForFunction(() => [...document.querySelectorAll('#ws-parts .prow .printin')].some((x) => /Test Blue/.test(x.textContent)), null, { timeout: 30_000 });
+  await settle(page, 600);
+  const one = await read();
+  assert.match(one.door, /^Print in Test Blue\b/, `the door row prints in the faceplate's filament: ${one.door}`);
+  assert.equal(one.door, one.face, 'the door row and the faceplate row read the same line');
+  assert.ok(!one.chips.some((c) => /Not picked/.test(c)), `no "Not picked" spool in the flow: ${one.chips.join(', ')}`);
+  // the cabinet in its own color: its door alone is red, the drawer's faceplate stays blue, and each spool has grams
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.setOverride(1, 'Faceplate', { name: 'Test Red', hex: '#cc2222' }); window.__GEN2_STORE__.commit(() => {}, 'color-unit'); });
+  await page.waitForFunction(() => [...document.querySelectorAll('#ws-parts .prow .printin')].some((x) => /Test Red/.test(x.textContent)), null, { timeout: 30_000 });
+  await settle(page, 600);
+  const two = await read();
+  assert.match(two.door, /^Print in Test Red\b/, `the door row prints in its unit's color: ${two.door}`);
+  assert.ok(!/Test Blue/.test(two.door), `...and not in the build's: ${two.door}`);
+  assert.match(two.face, /^Print in Test Blue\b/, `the other unit's faceplate keeps the build's color: ${two.face}`);
+  assert.ok(!/Test Red/.test(two.face), `...and not the cabinet's: ${two.face}`);
+  assert.ok(two.red > 0 && two.blue > 0 && two.red !== two.blue, `each spool carries its own row's grams, not half of both: red ${two.red} g, blue ${two.blue} g`);
+  assert.ok(two.chips.some((c) => /Test Red/.test(c)) && two.chips.some((c) => /Test Blue/.test(c)), `both spools stand in the flow: ${two.chips.join(', ')}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 /* CHANGE COLOR STAYS ON THE PARTS TAB (Joey, 2026-12-08: the Colors picker on the right side of the Parts tab; he chose
    moving the real picker into a module both tabs share, js/workspaces/color-picker.js). A part's card in the flow opens it
    on that part type; the tab does not change; the picture is framed beside it; a pick recolors the build in one undo step,

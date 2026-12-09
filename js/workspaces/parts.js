@@ -139,6 +139,26 @@ export function typeOf(name) {
    colour where none is picked. Returns Map type -> [{ key, zone, ownColor, filaments: [{ name, hex, url }], bare: hex | null }],
    or null while the colours are off, when the chip stays the identification colour. `ownColor` marks a zone with a colour
    of its own (the label text), which does not follow its body unpicked (keysInBuild). */
+/* A ROW'S OWN FILAMENTS (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"). A type's regions
+   name every filament any part of the type wears, so a unit's own pick showed on every row of the type: a red door beside
+   a blue faceplate read "Red / Blue" on both rows, and their grams were split between the two spools. The stage says which
+   nodes wear each filament under each key (main.js filamentsInBuild `nodes`); this keeps, for the row's node, the
+   filaments and the unpicked mark its own parts wear, and drops a region none of them has. A row whose node the stage
+   does not name anywhere (no node, an older stage, a name that does not match) keeps the type's regions as they were.
+   Two units of the SAME row in two colors still share the row: it names both, the grams split evenly. */
+export function regionsForNode(regions, node) {
+  if (!regions || !node) return regions;
+  let known = false;
+  const out = [];
+  for (const g of regions) {
+    const filaments = g.filaments.filter((f) => { const by = f.nodes && f.nodes[g.key]; if (!by) return true; if (by[node]) known = true; return !!by[node]; });
+    const mine = !!(g.bare && g.bareNodes && g.bareNodes[node]);
+    if (mine) known = true;
+    const bare = g.bare && (!g.bareNodes || mine) ? g.bare : null;
+    if (filaments.length || bare) out.push(filaments.length === g.filaments.length && bare === g.bare ? g : { ...g, filaments, bare });
+  }
+  return known && out.length ? out : regions;
+}
 export function paletteSnapshot(stage) {
   let on = false; try { on = !!stage.palette?.().on; } catch { on = false; }
   if (!on) return null;
@@ -149,7 +169,7 @@ export function paletteSnapshot(stage) {
     const filaments = fc.filaments.filter((f) => f.keys.includes(k.key));
     const bare = fc.unpicked.find((u) => u.key === k.key && !u.stripe);
     if (!byType.has(k.type)) byType.set(k.type, []);
-    byType.get(k.type).push({ key: k.key, zone: k.zone, ownColor: !!k.ownColor, follows: k.follows || null, filaments, bare: bare ? bare.hex : null });
+    byType.get(k.type).push({ key: k.key, zone: k.zone, ownColor: !!k.ownColor, follows: k.follows || null, filaments, bare: bare ? bare.hex : null, bareNodes: bare ? bare.nodes || null : null });
   }
   /* a label stripe in one of the six meanings prints in its spool (the label palette, 2026-10-28): a region of its own on the
      Label row, named by the spool's identity (filamentsInBuild), never by a hex. keysInBuild leaves stripes out (they are no
@@ -530,7 +550,7 @@ export function mountParts(stage, ctx) {
   addEventListener('beforeprint', () => { const h = panel.querySelector('.printhead'); if (h) h.textContent = printHead(); }, { signal });
   /* the palette, read once per render (paletteSnapshot); null with the visitor's colours off */
   let pal = null;
-  const printLook = (r) => { if (!pal || r.hardware) return null; const t = typeOf(r.name); const regions = t && pal.get(t); return regions && regions.length ? regions : null; };
+  const printLook = (r) => { if (!pal || r.hardware) return null; const t = typeOf(r.name); const regions = t && pal.get(t); return regions && regions.length ? regionsForNode(regions, flowNode(r)) : null; };
   /* the row's chip: the filament(s) it prints in with the identification colour as a ring (colours on), else the
      identification colour alone, as the Assemble instructions paint it; bought hardware keeps its dashed outline */
   /* A ROW'S COLOR SQUARE IS A BUTTON (Joey, 2026-12-09: "I'm not sure what these outline colors on the parts mean around their

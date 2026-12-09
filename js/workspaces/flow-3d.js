@@ -145,7 +145,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   };
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
   let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
-  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; } };   // ?debug=1, as the stage's hook
+  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
 
   function clear() {
     for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); o.dispose(); } }

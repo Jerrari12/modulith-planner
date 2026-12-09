@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { flowNodeName, typeOf } from '../js/workspaces/parts.js';
+import { flowNodeName, typeOf, regionsForNode } from '../js/workspaces/parts.js';
 
 const gen = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'js', 'generate.js'), 'utf8');
 
@@ -30,4 +30,33 @@ test('a cabinet door row is a Faceplate to the palette; its hinge and latch keep
   assert.equal(typeOf('GEN2 Door Latch (1H) - Left-Hinged Door'), 'CabinetLatch');
   assert.equal(typeOf('GEN2 Cabinet Hinge (1H) - Right-Hinged Door'), 'CabinetHinge');
   assert.ok(gen.includes('export function paletteKeyOf'), 'generate.js still maps the material of a door to the key of the faceplate');
+});
+
+// ONE UNIT IN ITS OWN COLOR (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"): a row keeps the
+// filaments its own node wears. The stage's filament records say which nodes wear them under which key.
+test('a row keeps the filaments its own parts wear: a red door beside a blue faceplate are two rows in two colors', () => {
+  const red = { name: 'Red', hex: '#c00', nodes: { Faceplate: { Door_A: 1 } } };
+  const blue = { name: 'Blue', hex: '#00c', nodes: { Faceplate: { Face_B: 2 } } };
+  const orange = { name: 'Orange', hex: '#f80', nodes: { 'Faceplate:FACE': { Door_A: 1, Face_B: 2 } } };
+  const regions = [
+    { key: 'Faceplate', zone: '', filaments: [red, blue], bare: null, bareNodes: null },
+    { key: 'Faceplate:FACE', zone: 'FACE', filaments: [orange], bare: null, bareNodes: null },
+  ];
+  const names = (rs) => rs.map((g) => g.filaments.map((f) => f.name).join('+') + (g.bare ? '+bare' : ''));
+  assert.deepEqual(names(regionsForNode(regions, 'Door_A')), ['Red', 'Orange']);
+  assert.deepEqual(names(regionsForNode(regions, 'Face_B')), ['Blue', 'Orange']);
+  assert.equal(regionsForNode(regions, 'Face_B')[1], regions[1], 'an untouched region is the same object');
+  // a node the stage names nowhere, or no node at all, keeps the type's regions
+  assert.equal(regionsForNode(regions, 'Elsewhere'), regions);
+  assert.equal(regionsForNode(regions, null), regions);
+  // an unpicked region belongs to the nodes that wear it; a region none of the row's parts has is dropped
+  const mixed = [
+    { key: 'Faceplate', zone: '', filaments: [red], bare: '#888', bareNodes: { Face_B: true } },
+    { key: 'Faceplate:FACE', zone: 'FACE', filaments: [{ name: 'Orange', hex: '#f80', nodes: { 'Faceplate:FACE': { Door_A: 1 } } }], bare: null, bareNodes: null },
+  ];
+  assert.deepEqual(names(regionsForNode(mixed, 'Door_A')), ['Red', 'Orange']);
+  assert.deepEqual(names(regionsForNode(mixed, 'Face_B')), ['+bare']);
+  // records without `nodes` (an older stage) are left alone
+  const old = [{ key: 'Faceplate', zone: '', filaments: [{ name: 'Red' }, { name: 'Blue' }], bare: null }];
+  assert.equal(regionsForNode(old, 'Door_A'), old);
 });

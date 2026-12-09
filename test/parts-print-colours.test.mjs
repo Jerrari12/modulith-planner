@@ -89,7 +89,7 @@ test('the palette snapshot: null with the colours off; per type, its regions wit
   assert.deepEqual([...pal.keys()], ['Case', 'Faceplate', 'QuickLock'], 'the screws are bought');
   assert.deepEqual(pal.get('Case').map((g) => [g.key, g.filaments.map((f) => f.name), g.bare]), [['Case', ['Panchroma Black'], null]]);
   assert.deepEqual(pal.get('Faceplate').map((g) => [g.key, g.zone, g.filaments.map((f) => f.name)]), [['Faceplate', '', ['Panchroma Black', 'Teal']], ['Faceplate:FACE', 'FACE', ['Mystery Orange', 'Teal']]]);
-  assert.deepEqual(pal.get('QuickLock'), [{ key: 'QuickLock', zone: '', ownColor: false, follows: null, filaments: [], bare: '#b9bcc2' }], 'a region with no pick keeps its identification colour');
+  assert.deepEqual(pal.get('QuickLock'), [{ key: 'QuickLock', zone: '', ownColor: false, follows: null, filaments: [], bare: '#b9bcc2', bareNodes: null }], 'a region with no pick keeps its identification colour (bareNodes: the nodes it is on, null from a stage that does not say)');
   // a stage without the palette API (the static viewer) reads as colours off
   assert.equal(paletteSnapshot({}), null);
   assert.equal(paletteSnapshot({ palette: () => ({ on: true }), keysInBuild: () => { throw new Error('no scene'); } }), null);
