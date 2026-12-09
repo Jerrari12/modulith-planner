@@ -417,6 +417,14 @@ export function mountParts(stage, ctx) {
     st.filter.colors.delete(followColor); st.filter.colors.add(now); followColor = now;
     filterChanged();
   }
+  /* THE EXPORT MENU (the list head's row 1): open, its items are a row of the head; an item, a click elsewhere or Escape closes it */
+  function setExport(on, focus = false) {
+    st.exportOpen = !!on; renderPanel();
+    if (focus) { const b = panel.querySelector(st.exportOpen ? '.pmenu button' : '.pexport'); if (b) b.focus({ preventScroll: true }); }
+  }
+  const exportItem = (act, text, says, fn, title = null) => el('button.pitem', { type: 'button', role: 'menuitem', 'data-act': act, title, onclick: () => { setExport(false); fn(); } }, [el('b', { text }), el('small', { text: says })]);
+  document.addEventListener('click', (e) => { if (st.exportOpen && !(e.target.closest && e.target.closest('.pmenu, .pexport'))) setExport(false); }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.exportOpen) { e.stopPropagation(); setExport(false, true); } }, { signal });
   let quiet = false;   // a filter change redraws this list and fades the flow in place (refilter), not rebuilds it
   function filterChanged() { quiet = true; try { renderPanel(); } finally { quiet = false; } if (flowView) flowView.refilter(); }
   const filterApi = {
@@ -519,14 +527,31 @@ export function mountParts(stage, ctx) {
   const printLook = (r) => { if (!pal || r.hardware) return null; const t = typeOf(r.name); const regions = t && pal.get(t); return regions && regions.length ? regions : null; };
   /* the row's chip: the filament(s) it prints in with the identification colour as a ring (colours on), else the
      identification colour alone, as the Assemble instructions paint it; bought hardware keeps its dashed outline */
-  function chipEl(r, regions) {
-    if (r.hardware) return el('span.chip.buy', { title: 'Bought, not printed' });
-    const id = chipFor(r.name);
-    if (!regions) { const c = el('span.chip', { title: 'Part color in Assemble' }); c.style.background = id; return c; }
-    const sw = swatchesOf(regions).slice(0, 4);
-    const c = el('span.chip.fil' + (sw.length > 1 ? '.multi' : ''), { title: `Prints in ${printText(regions)} · the ring is its colour in Assemble` });
-    c.style.setProperty('--id', id);
-    if (sw.length > 1) for (const h of sw) c.appendChild(el('i', { style: `background:${h}` })); else c.style.background = sw[0] || hex(regions[0].key, id);
+  /* A ROW'S COLOR SQUARE IS A BUTTON (Joey, 2026-12-09: "I'm not sure what these outline colors on the parts mean around their
+     colored square? Selecting those squares make me feel like i should be able to select a color or something"). It is what it
+     looks like now: the filament the part prints in, and a click opens Change color for that part type (the picker on this
+     tab, or Colors where the tab has none). The ring - the part's identification colour in Assemble - is gone from the list,
+     and with it the legend that explained it. Bought hardware wears a cart, not an empty dashed square.
+     `plain` is the unit inspector's row (This unit · parts): the older mark, ring and all, and not a button */
+  function chipEl(r, regions, plain = false) {
+    if (r.hardware) return plain ? el('span.chip.buy', { title: 'Bought, not printed' }) : el('span.chip.buy.cart', { title: 'Bought, not printed' }, [icon('shopping-cart-simple', { size: 15 })]);
+    const id = chipFor(r.name), t = typeOf(r.name);
+    if (plain) {
+      if (!regions) { const c = el('span.chip', { title: 'Part color in Assemble' }); c.style.background = id; return c; }
+      const sw = swatchesOf(regions).slice(0, 4);
+      const c = el('span.chip.fil' + (sw.length > 1 ? '.multi' : ''), { title: `Prints in ${printText(regions)} · the ring is its colour in Assemble` });
+      c.style.setProperty('--id', id);
+      if (sw.length > 1) for (const h of sw) c.appendChild(el('i', { style: `background:${h}` })); else c.style.background = sw[0] || hex(regions[0].key, id);
+      return c;
+    }
+    const can = !!t && !!ctx.memo && !!ctx.switchTo;
+    const sw = regions ? swatchesOf(regions).slice(0, 4) : [];
+    const says = regions ? `Prints in ${printText(regions)}` : 'No filament picked yet';
+    const c = el((can ? 'button' : 'span') + '.chip.sq' + (regions ? '' : '.none') + (sw.length > 1 ? '.multi' : ''), can
+      ? { type: 'button', title: `${says} · change color`, 'aria-label': `${rowName(r)}: ${says}. Change color`, onclick: (e) => { e.stopPropagation(); changeColor(t); } }
+      : { title: says });
+    if (sw.length > 1) for (const h of sw) c.appendChild(el('i', { style: `background:${h}` }));
+    else if (regions) c.style.background = sw[0] || hex(regions[0].key, id);
     return c;
   }
   /* "Print in Black · face Mystery Orange" under the name, every filament name the buy link the Colors tab uses for it */
@@ -586,32 +611,54 @@ export function mountParts(stage, ctx) {
     hideHint();   // a control under a bubble is about to be rebuilt; a removed button never fires mouseleave
     panel.replaceChildren();
     const head = el('div.head');
-    head.append(
+    head.append(...[
       el('p.printhead', { text: printHead() }),   // on paper only (css/app.css @media print): which build, and when
+      /* THE HEAD IS TWO ROWS (Joey, 2026-12-09: the top "feels like a cluster of buttons, some not very related ... a
+         selection for printables, thangs, and cults, with no title or reason what that selection does, a green check ...
+         and an explanation of chip + and dashed + buy ... then a cluster of other options"; the design critique agreed).
+         Row 1: the title, the counts, one Export menu (it was four buttons and a fifth that said it was not ready) and the
+         expand. Row 2: where the rows' download links go, SAID ("Download from"), and Track my build as a switch.
+         A warning shows only when a part is missing: the green "all available" line said nothing was wrong, for ever. The
+         legend is gone with what it explained (the chips: chipEl) */
       el('div.row1', {}, [el('h2', { text: 'Parts list' }), el('span.mono', { text: `${printCount} to print · ${files} files` }),
+        el('button.key.pexport' + (st.exportOpen ? '.on' : ''), { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(!!st.exportOpen), title: 'Copy, download or print this list',
+          onclick: (e) => { e.stopPropagation(); setExport(!st.exportOpen, true); } }, ['Export', icon('caret-down', { size: 14 })]),
         el('button.expand', { title: st.wide ? 'Narrow the list' : 'Expand the list · readable columns for tracking', 'aria-pressed': String(st.wide), onclick: () => { st.wide = !st.wide; panel.classList.toggle('wide', st.wide); document.documentElement.classList.toggle('ws-parts-wide', st.wide); renderPanel(); safe(); } }, [icon(st.wide ? 'arrows-in-simple' : 'arrows-out-simple', { size: 18 })])]),
-      el('div.row2', {}, [
-        missing ? el('span.warn', { text: `⚠ ${missing} required part${missing === 1 ? '' : 's'} not released yet` })
-          : el('span.ok', { text: optMissing ? `✓ All required parts are available · ${optMissing} optional in development` : '✓ All required parts are available.' }),
-        el('span.dim', { text: pal ? 'Chip = the filament it prints in · ring = its colour in Assemble · dashed = buy' : 'Chips = part colors in Assemble · dashed = buy' }),
-      ]),
-      el('div.row3', {}, [
-        el('div.track.sites', { role: 'group', 'aria-label': 'Download site' }, STORES.map(([id, name]) =>
-          el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} renderPanel(); } }))),
-        attachHint(el('button.key' + (st.tracking ? '.on' : ''), { 'aria-pressed': String(st.tracking), text: st.tracking ? '☑ Tracking' : '☐ Track my build', title: 'Adds Had and Printed counters to every row and a progress bar to the dock: what you already had, and what you have printed or bought toward this build', onclick: () => { st.tracking = !st.tracking; saveProgress(); renderPanel(); renderDock(); } }), TRACK_HINT, panel),
-      ]),
-      el('div.row4', {}, [
-        el('button.key', { text: 'Copy as text', onclick: copyText }),
-        el('button.key', { text: 'Download CSV', onclick: downloadCsv }),
-        el('button.key', { text: 'Print', onclick: () => window.print() }),
-        el('button.key', { text: 'Save build image', onclick: () => say('Saving a build image is not ready yet.') }),
+      /* the menu drops OVER the list (css .pmenu) and each item says what it gives in a visitor's words (Joey, 2026-12-09, of
+         a row of bare buttons: "what is copy as text to a new user"): what you get first, how it is used under it */
+      st.exportOpen ? el('div.row4.pmenu', { role: 'menu', 'aria-label': 'Export' }, [
+        exportItem('copy', 'Copy the list', 'Plain text, to paste into a note or a message', copyText),
+        exportItem('csv', 'Download a spreadsheet', 'A CSV file that opens in Excel or Google Sheets', downloadCsv),
+        // "Print" alone read as 3D printing on this tab (Joey, 2026-12-09: "maybe it should be print checklist?")
+        // the expanded tracking table prints as itself (its Needed / Already have / Printed columns), so it is not promised boxes (Terra 01a25873)
+        st.wide && st.tracking ? exportItem('print', 'Print this table', 'On paper: every part with what you need, have and still have to print', () => window.print())
+          : exportItem('print', 'Print a checklist', 'On paper: every part with its picture and a box to tick for each piece', () => window.print()),
         // the label print file lives on the Labels workspace's Label plate (labels.js setView('plate')): this opens it there,
-        // or Labels itself while the build has none. It was a "comes with the Labels workspace (phase 5)" stub after Labels
-        // had shipped (the UX plugins trial, 2026-11-17)
-        el('button.key', { text: 'Download labels', title: labelCount() ? 'Opens the Label plate in Labels: this build’s labels laid out, with the print file to download' : 'No labels yet · opens Labels, where you make them',
-          onclick: () => { if (ctx.memo) ctx.memo.labelsView = 'plate'; ctx.switchTo('labels'); } }),
+        // or Labels itself while the build has none (the UX plugins trial, 2026-11-17)
+        exportItem('labels', 'Download labels', labelCount() ? 'The print file for this build’s drawer labels, in Labels' : 'This build has no labels yet: make them in Labels',
+          () => { if (ctx.memo) ctx.memo.labelsView = 'plate'; ctx.switchTo('labels'); }, labelCount() ? 'Opens the Label plate in Labels: this build’s labels laid out, with the print file to download' : 'No labels yet · opens Labels, where you make them'),
+      ]) : null,
+      missing || optMissing ? el('div.row2', {}, [
+        missing ? el('span.warn', { text: `⚠ ${missing} required part${missing === 1 ? '' : 's'} not released yet` })
+          : el('span.dim', { text: `${optMissing} optional part${optMissing === 1 ? ' is' : 's are'} still in development.` }),
+      ]) : null,
+      /* THE TWO SETTINGS OF THE LIST, EACH SAID: its name, the control, and a line on what it does (Joey: "what does the
+         toggle for the websites do?"). The site is where every row's download link goes; tracking adds the counters */
+      el('div.row3', {}, [
+        el('span.lbl', { id: 'ws-parts-sites', text: 'Print files from' }),
+        el('div.set', {}, [
+          el('div.track.sites', { role: 'group', 'aria-labelledby': 'ws-parts-sites' }, STORES.map(([id, name]) =>
+            el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} renderPanel(); } }))),
+          el('span.say', { text: `Each part’s link opens its page on ${(STORES.find(([id]) => id === st.site) || STORES[0])[1]}.` }),
+        ]),
+        el('span.lbl', { text: 'Progress' }),
+        el('div.set', {}, [
+          attachHint(el('button.key.pswitch' + (st.tracking ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(st.tracking), title: 'Adds Had and Printed counters to every row and a progress bar to the dock: what you already had, and what you have printed or bought toward this build',
+            onclick: () => { st.tracking = !st.tracking; saveProgress(); renderPanel(); renderDock(); } }, [el('i.knob', { 'aria-hidden': 'true' }), 'Track my build']), TRACK_HINT, panel),
+          el('span.say', { text: st.tracking ? 'Counters on every row: what you had, what you printed.' : 'Tick parts off as you print them.' }),
+        ]),
       ]),
-    );
+    ].filter(Boolean));
     // the phone's List | Flow switch (the Flow list is the filament flow on a phone)
     // right under the title, so the Flow list starts on the sheet's first screen; in Flow the list's own controls (store, tracking,
     // exports) step aside (the UX review: on a phone ten controls came before the first row)
@@ -620,7 +667,7 @@ export function mountParts(stage, ctx) {
         el('button.seg' + ((st.view || 'list') === id ? '.on' : ''), { text: name, 'aria-pressed': String((st.view || 'list') === id), onclick: () => { st.view = id; renderPanel(); } })))]);
       const r1 = head.querySelector('.row1');
       if (r1) r1.after(sw); else head.prepend(sw);
-      if (st.view === 'flow') head.querySelectorAll('.row2, .row3, .row4').forEach((n) => n.remove());
+      if (st.view === 'flow') head.querySelectorAll('.row2, .row3, .row4, .pexport').forEach((n) => n.remove());
     }
     panel.appendChild(head);
     if (FLOW_ON && phone && st.view === 'flow') { const fb = el('div.body.flowbody'); fb.appendChild(flowListEl()); panel.appendChild(fb); return; }
@@ -670,6 +717,10 @@ export function mountParts(stage, ctx) {
     const row = el('div.prow.well' + (st.tracking && left === 0 ? '.done' : '') + (badges.length > 1 ? '.badges2' : ''), { 'data-key': rowKey(r) });   // the filament flow's Show in list finds it
     const regions = printLook(r);
     row.append(chipEl(r, regions), thumbEl(r), el('span.qty.mono', { text: `×${r.qty}` }));
+    /* ON PAPER the list is a checklist (css @media print; Joey, 2026-12-09: "maybe make this more of a checklist? should it
+       include part images? why are there links to printables on it but it's a printed paper?"): a box to tick for each piece
+       of the row (up to 12, then one box and the count), the part's picture, and no store links. Not shown on screen */
+    row.appendChild(el('span.ticks', { 'aria-hidden': 'true' }, r.qty <= 12 ? Array.from({ length: r.qty }, () => el('i')) : [el('i'), el('small', { text: `of ${r.qty}` })]));
     const mid = el('div.mid', {}, [el('div.name', { text: rowName(r) })]);
     if (regions) mid.appendChild(printLine(regions));
     if (r.note) mid.appendChild(el('div.note', { text: noteText(r.note) }));
@@ -844,7 +895,7 @@ export function mountParts(stage, ctx) {
         const regions = unitRegions(stage, pal, unit.id, typeOf(name));
         const mid = el('div.mid', {}, [el('div.name', { text: name })]);
         if (regions) mid.appendChild(printLine(regions));
-        return el('div.uprow.well', {}, [chipEl({ name, hardware: false }, regions), mid, el('span.mono', { text: `×${qty}` })]);
+        return el('div.uprow.well', {}, [chipEl({ name, hardware: false }, regions, true), mid, el('span.mono', { text: `×${qty}` })]);
       })),
     );
   }

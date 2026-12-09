@@ -2735,7 +2735,7 @@ test('Parts: Print puts the whole list on paper, alone and black on white, on a 
     const head = panel.querySelector('.printhead');
     return {
       stage: shown('canvas'), top: shown('#ws-top'), dock: shown('#ws-dock'), tools: shown('#ws-tools'),
-      buttons: shown('#ws-parts .row3 .key') || shown('#ws-parts .row4 .key'), counters: shown('#ws-parts .counter button'), handle: shown('#ws-parts .sheet-handle'),
+      buttons: shown('#ws-parts .row3 .key') || shown('#ws-parts .row4 .key') || shown('#ws-parts .pexport'), counters: shown('#ws-parts .counter button'), handle: shown('#ws-parts .sheet-handle'),
       head: head && shown('#ws-parts .printhead') ? head.textContent : null,
       position: pcs.position, clipped: panel.scrollHeight > panel.clientHeight + 1,
       rows: rows.length, rowsShown: rows.filter((r) => r.getBoundingClientRect().height > 0).length,
@@ -2786,7 +2786,7 @@ test('Parts: Print puts the whole list on paper, alone and black on white, on a 
    every row has a frame beside its chip, 8 px or more from it; a row with a render shows it loaded from the parts host, and
    the only rows without one are the bought parts nobody has photographed (parts.js partThumb). The phone sheet takes the
    frame without running wider than itself, at Joey's S23 sizes, and paper leaves the renders off */
-test('Parts: a part render beside every row\'s chip, loaded; the phone sheet holds it; paper leaves it off', async () => {
+test('Parts: a part render beside every row\'s chip, loaded; the phone sheet holds it; paper is a checklist with it small', async () => {
   const NO_RENDER = /socket head screw|hex nut|Adhesive rubber feet/;
   const look = async (page, paper = false) => {
     if (!paper) for (const img of await page.locator('#ws-parts .thumb img').all()) await img.scrollIntoViewIfNeeded();   // the renders load lazily
@@ -2813,7 +2813,17 @@ test('Parts: a part render beside every row\'s chip, loaded; the phone sheet hol
   await page.waitForSelector('#ws-parts .prow', { timeout: 30_000 });
   check(await look(page), 36, 'desktop');
   await page.emulateMedia({ media: 'print' });
-  assert.equal((await look(page, true)).shown, 0, 'no renders on paper');
+  /* ON PAPER the list is a checklist (Joey, 2026-12-09: "maybe make this more of a checklist? should it include part images?
+     why are there links to printables on it but it's a printed paper?"): its title says so, every row has a box to tick for
+     each piece, the render is there but small, and no store link is printed. (The renders were off paper from 2026-10-27.) */
+  const paper = await page.evaluate(() => { const vis = (n) => !!n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 0;
+    const rows = [...document.querySelectorAll('#ws-parts .prow')].map((r) => ({ qty: +r.querySelector('.qty').textContent.replace('×', ''), boxes: [...r.querySelectorAll('.ticks i')].filter(vis).length,
+      thumb: (() => { const t = r.querySelector('.thumb'); return t && vis(t) ? Math.round(t.getBoundingClientRect().width) : 0; })(), link: [...r.querySelectorAll('.link')].some(vis) }));
+    return { title: getComputedStyle(document.querySelector('#ws-parts .row1 h2'), '::after').content, rows, controls: [...document.querySelectorAll('#ws-parts .pexport, #ws-parts .row3, #ws-parts .pmenu')].some(vis) }; });
+  assert.equal(paper.title, '"Parts checklist"', 'the paper is titled a checklist');
+  assert.deepEqual(paper.rows.filter((r) => r.boxes !== Math.min(r.qty, 12) && !(r.qty > 12 && r.boxes === 1)).map((r) => [r.qty, r.boxes]), [], 'a box to tick for each piece of every row');
+  assert.ok(paper.rows.some((r) => r.thumb > 0) && paper.rows.every((r) => r.thumb <= 36), 'the renders are on paper, small: ' + JSON.stringify([...new Set(paper.rows.map((r) => r.thumb))]));
+  assert.ok(paper.rows.every((r) => !r.link) && !paper.controls, 'no store link and no control is printed');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
   for (const viewport of [{ width: 360, height: 675 }, { width: 780, height: 260 }]) {   // Joey's S23, portrait and landscape
@@ -8887,33 +8897,35 @@ test('Parts: with chosen colours on, a row shows and names the filament it print
     const row = [...document.querySelectorAll('#ws-parts .prow')].find((x) => /^Case\b/.test(x.querySelector('.name').textContent));
     const chip = row.querySelector('.chip');
     return { on: pal.on, caseName: pal.colors.Case ? pal.colors.Case.name : null, caseRgb: pal.colors.Case ? rgb(pal.colors.Case.hex) : null, idRgb: rgb('#E9E9EC'),
-      chipRgb: getComputedStyle(chip).backgroundColor, ring: getComputedStyle(chip).outlineStyle, swatches: chip.querySelectorAll('i').length,
-      line: (row.querySelector('.printin') || {}).textContent || '', link: (row.querySelector('.printin a') || {}).href || '', caption: document.querySelector('#ws-parts .row2 .dim').textContent,
+      chipRgb: getComputedStyle(chip).backgroundColor, ring: getComputedStyle(chip).outlineStyle, swatches: chip.querySelectorAll('i').length, button: chip.tagName === 'BUTTON', title: chip.title, none: chip.classList.contains('none'),
+      line: (row.querySelector('.printin') || {}).textContent || '', link: (row.querySelector('.printin a') || {}).href || '', caption: (document.querySelector('#ws-parts .row2') || {}).textContent || '', legend: /Chip = |Chips = /.test(document.querySelector('#ws-parts .head').textContent),
       buyChips: [...document.querySelectorAll('#ws-parts .chip.buy')].filter((c) => c.classList.contains('fil')).length };
   });
   const on = await read();
   assert.ok(on.on && on.caseName, 'the control: the preset is on and picks the case');
   assert.equal(on.chipRgb, on.caseRgb, `the case row's chip is the case filament (${on.caseName}), not the identification colour`);
-  assert.equal(on.ring, 'solid', 'the identification colour stays as a ring');
+  // the square is the filament and the button that changes it; the identification ring and its legend are gone (Joey, 2026-12-09)
+  assert.deepEqual([on.button, on.ring, on.legend], [true, 'none', false], 'the chip is a button with no ring, and the head carries no legend');
+  assert.match(on.title, /· change color$/, 'the chip says what a click does: ' + on.title);
+  assert.equal(on.caption, '', 'no status line while every part is available');
   const shortName = on.caseName.replace('Panchroma ', '');   // the brand prefix is stripped, as the Colors tab strips it
   assert.ok(on.line.startsWith(`Print in ${shortName}`), `the row names the filament: "${on.line}" (expected "Print in ${shortName}…")`);
   assert.ok(/^https?:/.test(on.link), 'the name is the buy link the Colors tab uses');
-  assert.match(on.caption, /Chip = the filament it prints in · ring = its colour in Assemble/, 'the caption says what the chip is');
-  assert.equal(on.buyChips, 0, 'bought hardware keeps its dashed chip');
+  assert.equal(on.buyChips, 0, 'bought hardware is never a filament chip');
   // the CSV names it too
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), btn(page, 'Download CSV', '#ws-parts').click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), (async () => { await page.locator('#ws-parts .pexport').click(); await page.locator('#ws-parts .pmenu [data-act="csv"]').click(); })()]);
   const csv = await readFile(await dl.path(), 'utf8');
   const caseLine = csv.split(/\r?\n/).find((l) => /"Case 185/.test(l));
   assert.ok(/"Section","Qty","Part","Print in"/.test(csv), 'the CSV has a Print in column');
   assert.ok(caseLine && caseLine.includes(`"${on.caseName.replace('Panchroma ', '')}`), `the case line carries the filament: ${caseLine}`);
-  // colours off: the identification colour, as today
+  // colours off: no filament to show, so an empty square that still opens the picker
   await page.evaluate(() => { window.__GEN2_VIEWER__.setUseCustom(false); window.__GEN2_STORE__.commit(() => {}, 'color'); });
   await settle(page, 400);
   const off = await read();
   assert.equal(off.on, false, 'the control: the colours are off');
-  assert.equal(off.chipRgb, off.idRgb, 'the chip is the identification colour again');
+  assert.deepEqual([off.none, off.button], [true, true], 'the chip is an empty square, still a button');
+  assert.match(off.title, /^No filament picked yet/, 'and says so: ' + off.title);
   assert.equal(off.line, '', 'no Print in line');
-  assert.match(off.caption, /^Chips = part colors in Assemble/, 'the caption is the old one');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -11234,8 +11246,10 @@ test('the phone on its side at 640 and 780 px: the dock’s main button fits ins
 test('Parts’ Download labels opens Labels, the Label plate once the build has labels; the setup sheet names the build without GEN2', async () => {
   const { ctx, page, errors } = await open('parts');
   await ctx.route('https://labels.modulith.systems/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Label Studio stub</title>' }));
-  const download = () => page.locator('#ws-parts button:text-is("Download labels")');
-  await download().waitFor({ timeout: 30_000 });
+  // Download labels is an item of the list's Export menu (2026-12-09)
+  const download = () => page.locator('#ws-parts .pmenu [data-act="labels"]');
+  const openExport = async () => { await page.locator('#ws-parts .pexport').click({ timeout: 30_000 }); await download().waitFor({ timeout: 15_000 }); };
+  await openExport();
   assert.match(await download().getAttribute('title'), /No labels yet/, 'no labels: the button says where it goes');
   await download().click();
   await page.waitForFunction(() => document.documentElement.dataset.ws === 'labels' && document.querySelector('#ws-labels .head'), null, { timeout: 30_000 });
@@ -11244,7 +11258,8 @@ test('Parts’ Download labels opens Labels, the Label plate once the build has 
   assert.doesNotMatch(await page.evaluate(() => document.querySelector('#ws-toast')?.textContent || ''), /phase 5/, 'no stub toast');
   await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.labelList = { format: 'modulith-labels', version: 1, labels: [{ text: 'Screws M3', id: 'e2edllab1' }] }; }, 'edit'));
   await page.locator('#ws-tabs .tab').filter({ hasText: 'Parts' }).click();
-  await page.waitForFunction(() => document.documentElement.dataset.ws === 'parts' && document.querySelector('#ws-parts .row4'), null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'parts' && document.querySelector('#ws-parts .row3'), null, { timeout: 30_000 });
+  await openExport();
   assert.match(await download().getAttribute('title'), /Label plate/, 'with labels: the button names the Label plate');
   await download().click();
   await page.waitForFunction(() => document.documentElement.dataset.ws === 'labels' && document.getElementById('ws').classList.contains('view-plate'), null, { timeout: 30_000 });
