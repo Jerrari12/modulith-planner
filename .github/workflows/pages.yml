@@ -325,6 +325,7 @@ jobs:
           sed -i "s|'../label-look.js'|'../label-look.js?v=$V'|" js/workspaces/colors.js
           # the chips in a chip drawer (2026-11-09): a main.js import; it imports nothing
           sed -i "s|'./chip-fill.js'|'./chip-fill.js?v=$V'|" js/main.js
+          sed -i "s|'./kcup-lid.js'|'./kcup-lid.js?v=$V'|" js/main.js
           # the Chevron strip colours (2026-11-23): main.js and the Colors workspace import it; it imports nothing. Colors also
           # reads colour.js for the look-alike check
           sed -i "s|'./chevron-mix.js'|'./chevron-mix.js?v=$V'|" js/main.js

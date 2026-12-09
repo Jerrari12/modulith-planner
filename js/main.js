@@ -9,6 +9,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
   shelfLipModes, SHELF_LIP_LABEL, buildAxisForType, handlePoseKey, doorPoseKey, materialTypeOf, paletteKeyOf, paletteParentOf,
   gridfinitySizeOk, CHIPS } from './generate.js';
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
+import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry } from './entry.js';
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
@@ -5026,6 +5027,71 @@ function buildFilaments() {
 }
 /* the feet are TPU whatever the palette says (tpuFeet), so a bare foot colour is TPU too; anything else unnamed is PLA */
 function chipMaterialOf(e) { return e.material || (e.keys.some((k) => k.split(':')[0] === 'Foot') ? 'TPU' : null); }
+/* ---- the K-cups' foil lids (2026-12-08; js/kcup-lid.js has Joey's words and the drawings) --------------------------------
+   A disc on the rim of every cup an insert shows, wearing a blend's lid; one cup in a build wears the GEN2 one. The cups
+   are props (never billed, never picked), and so are their lids: children of the cup's own group, so every pull and glide
+   of the drawer carries them. Like a chip, a lid pins its material, because the stage's per-part painting walks every
+   mesh of an instance and would paint it the cup's colour; so a lid does not fade with its cup in a guide step, it is
+   there when the cup is. One texture and one material per design, made once and kept across mounts. The ?part= previews
+   show none. ?lids=off: the plain cups, for comparison. A build's rare lid follows its id (kcup-lid.js rareFor);
+   ?lidseed=<words> stands in for the id, to see a rare one or to hold a test still. */
+const CUP_LIDS_OFF = new URLSearchParams(location.search).get('lids') === 'off';
+const CUP_LID_SEED = new URLSearchParams(location.search).get('lidseed');
+const CUP_RIM = { y: 44.0, r: 24.9 };   // the cup's rim in its own frame (derive_glass_top.py kcup(): a 51 mm rim, 44 mm tall)
+let cupLidKit = null, cupLidTok = 0;   // { geo, mat(design) }, a promise once asked for
+function cupLidAssets() {
+  if (cupLidKit) return cupLidKit;
+  const logo = async ([key, url]) => {
+    // the file's text with a size written in (kcup-lid.js sizedSvg), as a data: address: an SVG with only a viewBox is not
+    // drawn onto a canvas by every browser
+    try {
+      const text = sizedSvg(await (await fetch(assetUrl(url))).text());
+      const im = new Image(); im.decoding = 'async';
+      await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text); });
+      return [key, im];
+    } catch { return [key, null]; }   // a lid without its logo keeps its words
+  };
+  // (a browser with no Font Loading API draws in whatever the page has by then: a throw here would not be a promise's to catch, Terra 01a25885)
+  const fonts = document.fonts && document.fonts.load ? Promise.all(LID_FONTS.map((f) => document.fonts.load(f).catch(() => null))) : Promise.resolve([]);
+  return (cupLidKit = Promise.all([Promise.all(Object.entries(LID_LOGOS).map(logo)), fonts]).then(([pairs]) => {
+    const logos = Object.fromEntries(pairs), mats = new Map();
+    const geo = new THREE.CircleGeometry(CUP_RIM.r, 64); geo.rotateX(-Math.PI / 2);
+    const mat = (design) => {
+      if (mats.has(design.id)) return mats.get(design.id);
+      const cv = document.createElement('canvas'); cv.width = cv.height = LID_SIZE;
+      drawLid(cv.getContext('2d'), design, logos);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      /* LAMINATED FOIL (Joey: "can the k-cups have a gloss sheen like a laminated foil?"): a clear coat over the printed
+         foil, so the room and the lights show in it as a glossy film while the print under it keeps its own softer shine.
+         Little enough metal to keep its colour on Fast, which has no environment to reflect. */
+      const m = new THREE.MeshPhysicalMaterial({ map: t, metalness: 0.3, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+      m.userData.cupLid = design.id;
+      mats.set(design.id, m); return m;
+    };
+    return { geo, mat };
+  }).catch((e) => { cupLidKit = null; throw e; }));
+}
+function attachCupLids() {
+  const tok = ++cupLidTok;
+  if (IS_PART || CUP_LIDS_OFF) return;
+  const cups = [...instances.values()].filter((i) => i.cfg.type === 'KCup');   // in the order the generator shows them
+  if (!cups.length) return;
+  cupLidAssets().then(({ geo, mat }) => {
+    if (tok !== cupLidTok) return;   // a later mount took over
+    const seed = CUP_LID_SEED != null ? CUP_LID_SEED : (build && build.buildId) || null;
+    cups.forEach((inst, k) => {
+      if (inst.group.children.some((o) => o.userData.cupLid)) return;
+      const design = lidDesignAt(k, seed);
+      const lid = new THREE.Mesh(geo, mat(design));
+      lid.position.y = CUP_RIM.y + 0.08; lid.rotation.y = THREE.MathUtils.degToRad(lidTurnAt(k));
+      lid.userData.cupLid = design.id; lid.receiveShadow = true;
+      lid.raycast = () => {};   // an illustration: never what a click or a hover lands on
+      pinChipMaterial(lid);
+      inst.group.add(lid);
+    });
+    ao.rev++; markShadowDirty(); invalidateFrame();
+  }).catch((e) => console.warn(`[cup lids] ${(e && e.message) || e} - the cups stay plain`));
+}
 function clearChipFill(inst) {
   const body = inst.group.children[0];
   if (!body) return;
@@ -12198,6 +12264,7 @@ async function mountManifest(m) {
   buildInstances();
   attachLabelTexts();
   attachChipFills();
+  attachCupLids();
   buildGhosts();
   setIncomplete(!!m.incomplete);
   computeBounds();

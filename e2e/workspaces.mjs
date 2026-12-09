@@ -12528,6 +12528,53 @@ test('the glass top: a switch for the whole top and one for each top case, glass
   await other.ctx.close();
 });
 
+/* THE K-CUPS WEAR FOIL LIDS (Joey 2026-12-08: "can we do something fun with the k-cups, like Jerrari Medium Roast, or like
+   Modulith Mocha with logos as foil cover tops", and "is there anything we can do with a gen2 logo as a fun throwback
+   easteregg?"). js/kcup-lid.js draws them; the stage lays one on every cup an insert shows, the 7th wearing GEN2's. */
+test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, each lid its cup\'s own and still itself after a repaint', async () => {
+  const rec = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
+  const lids = (page) => page.evaluate(() => [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup').map((i) => {
+    const l = i.group.children.find((o) => o.userData.cupLid); if (!l) return null;
+    l.updateWorldMatrix(true, false); const cup = i.group.children[0]; let top = -Infinity;
+    cup.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
+    const im = l.material.map && l.material.map.image, px = im ? im.getContext('2d').getImageData(256, 256, 1, 1).data : null;
+    return { id: l.userData.cupLid, mat: l.material.userData.cupLid, size: im ? im.width : 0, y: +(l.position.y - top).toFixed(2), turn: Math.round(l.rotation.y * 180 / Math.PI), drawn: !!px && px[3] === 255 };
+  }));
+  // ?lidseed stands in for the build's id, which is minted fresh on every load: "e2e" is a build with no rare lid
+  const { ctx, page, errors } = await open('build', { query: '&lidseed=e2e' + hashOfRec(rec) });
+  await page.waitForFunction(() => { const c = [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.some((o) => o.userData.cupLid)); }, null, { timeout: 120_000 });
+  let v = await lids(page);
+  assert.deepEqual(v.map((l) => l.id), ['jerrari', 'mocha', 'hotmakes', 'latte', 'dark', 'jerrari', 'gen2', 'mocha', 'hotmakes'], 'the blends in turn, and the throwback on the 7th cup');
+  assert.ok(v.every((l) => l.mat === l.id && l.size === 512 && l.drawn), 'each wears its own drawing: ' + JSON.stringify(v[0]));
+  assert.ok(v.every((l) => l.y > 0 && l.y < 0.5), 'on the rim, a hair above it: ' + v.map((l) => l.y));
+  assert.equal(new Set(v.map((l) => l.turn)).size, 9, 'no two cups sit at the same turn');
+  // a colour pick repaints every mesh of every instance (main.js refreshMaterials): a lid keeps its own material through it,
+  // where an unpinned mesh would be painted its cup's colour
+  await page.evaluate(() => window.__GEN2_VIEWER__.setColor('Drawer', { name: 'Polar Seafoam', hex: '#00A37A' }));
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.selectedUnit === 1, null, { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_VIEWER__.setSelected(null));
+  assert.deepEqual((await lids(page)).map((l) => l.mat), v.map((l) => l.id), 'still the lids after a repaint and a selection');
+  // an edit rebuilds every instance: the new cups get their lids again, once each
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed[0].closure = 'magnet'; }));
+  await page.waitForFunction(() => { const V = window.__GEN2_VIEWER__; if (V.regenBusy || !V.instances.has('dm0')) return false; const c = [...V.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.filter((o) => o.userData.cupLid).length === 1); }, null, { timeout: 120_000 });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // a build whose number falls in a rare lid's share wears it on the 3rd cup ("demo35" is such a build: test/kcup-lid.test.mjs finds it the same way)
+  const rare = await open('build', { query: '&lidseed=demo35' + hashOfRec(rec) });
+  await rare.page.waitForFunction(() => { const c = [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.some((o) => o.userData.cupLid)); }, null, { timeout: 120_000 });
+  assert.deepEqual((await lids(rare.page)).map((l) => l.id).slice(0, 4), ['jerrari', 'mocha', 'founder', 'latte']);
+  assert.deepEqual(clean(rare.errors), []);
+  await rare.ctx.close();
+  // ?lids=off: the plain cups
+  const off = await open('build', { query: '&lids=off' + hashOfRec(rec) });
+  await off.page.waitForFunction(() => [...window.__GEN2_VIEWER__.instances.values()].filter((i) => i.cfg.type === 'KCup').length === 9, null, { timeout: 120_000 });
+  await off.page.waitForTimeout(1500);
+  assert.ok((await lids(off.page)).every((l) => l === null), 'no lids when switched off');
+  assert.deepEqual(clean(off.errors), []);
+  await off.ctx.close();
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything
