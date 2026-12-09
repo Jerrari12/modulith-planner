@@ -9,7 +9,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
   shelfLipModes, SHELF_LIP_LABEL, buildAxisForType, handlePoseKey, doorPoseKey, materialTypeOf, paletteKeyOf, paletteParentOf,
   gridfinitySizeOk, CHIPS } from './generate.js';
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
-import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
+import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry } from './entry.js';
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
@@ -677,6 +677,13 @@ var qualityReady = false;   // hoisted (see applyStageTheme) — true once a tie
    showcase laptop). A visitor with no explicit pick starts here; the silent auto-downgrade still steps a device that cannot hold
    it down to High (QUALITY_ORDER), and an explicit pick is still honoured and locks that out. */
 let quality = 'veryhigh';
+/* SLIGHTLY METALLIC (Joey: "are you able to make the labels slightly metallic maybe?"). Metal shows as the room in the
+   foil, so it needs a room: on a tier with an environment the lids are 0.6 metal, and on Fast, which has none and would
+   only darken them, 0.3. Set when a lid's material is made and again whenever the tier changes (applyQuality).
+   Declared here, beside the tier itself: applyQuality runs at boot, before the lids' own section further down is reached. */
+const CUP_LID_METAL = { env: 0.6, none: 0.3 };
+const cupLidMats = new Map();   // design id -> material
+function tuneCupLids() { const m = QUALITY[quality] && QUALITY[quality].env ? CUP_LID_METAL.env : CUP_LID_METAL.none; for (const mat of cupLidMats.values()) mat.metalness = m; }
 let qualityLocked = false;   // an explicit user pick stops the auto-downgrade fighting them
 // ⚠ An EXPLICIT pick persists; an AUTO-downgrade does not outlive the tab.
 // It shipped persisting both, which meant one bad three-second window — a
@@ -805,6 +812,7 @@ function applyQuality(name) {
 
   // The outro owns scene.environment while it runs — don't stomp the party room. A held scene's environment stays too.
   if (!cinema.on) scene.environment = sceneEnv();
+  tuneCupLids();   // the K-cups' foil is as metallic as the tier has a room to show in it
 
   qualityReady = true;
   /* ⚠ AFTER the tier is assigned and BEFORE the frame that follows it. syncRelief reads `quality`,
@@ -5054,8 +5062,12 @@ function cupLidAssets() {
   // (a browser with no Font Loading API draws in whatever the page has by then: a throw here would not be a promise's to catch, Terra 01a25885)
   const fonts = document.fonts && document.fonts.load ? Promise.all(LID_FONTS.map((f) => document.fonts.load(f).catch(() => null))) : Promise.resolve([]);
   return (cupLidKit = Promise.all([Promise.all(Object.entries(LID_LOGOS).map(logo)), fonts]).then(([pairs]) => {
-    const logos = Object.fromEntries(pairs), mats = new Map();
+    const logos = Object.fromEntries(pairs), mats = cupLidMats;
     const geo = new THREE.CircleGeometry(CUP_RIM.r, 64); geo.rotateX(-Math.PI / 2);
+    // the foil's wrinkles (kcup-lid.js lidWrinkles): one normal map for every lid, under the print and under the gloss
+    const WR = 512, wcv = document.createElement('canvas'); wcv.width = wcv.height = WR;
+    wcv.getContext('2d').putImageData(new ImageData(lidNormals(lidWrinkles(WR), WR), WR, WR), 0, 0);
+    const wrinkles = new THREE.CanvasTexture(wcv); wrinkles.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const mat = (design) => {
       if (mats.has(design.id)) return mats.get(design.id);
       const cv = document.createElement('canvas'); cv.width = cv.height = LID_SIZE;
@@ -5064,9 +5076,10 @@ function cupLidAssets() {
       /* LAMINATED FOIL (Joey: "can the k-cups have a gloss sheen like a laminated foil?"): a clear coat over the printed
          foil, so the room and the lights show in it as a glossy film while the print under it keeps its own softer shine.
          Little enough metal to keep its colour on Fast, which has no environment to reflect. */
-      const m = new THREE.MeshPhysicalMaterial({ map: t, metalness: 0.3, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+      const m = new THREE.MeshPhysicalMaterial({ map: t, metalness: CUP_LID_METAL.none, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.08,
+        normalMap: wrinkles, normalScale: new THREE.Vector2(0.6, 0.6), clearcoatNormalMap: wrinkles, clearcoatNormalScale: new THREE.Vector2(0.35, 0.35) });
       m.userData.cupLid = design.id;
-      mats.set(design.id, m); return m;
+      mats.set(design.id, m); tuneCupLids(); return m;
     };
     return { geo, mat };
   }).catch((e) => { cupLidKit = null; throw e; }));

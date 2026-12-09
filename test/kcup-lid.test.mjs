@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LID_SIZE, LID_LOGOS, LID_FONTS, LID_DESIGNS, LID_THROWBACK, LID_RARE, THROWBACK_AT, RARE_AT, lidDesignAt, lidTurnAt, lidRoll, rareFor, drawLid, sizedSvg } from '../js/kcup-lid.js';
+import { LID_SIZE, LID_LOGOS, LID_FONTS, LID_DESIGNS, LID_THROWBACK, LID_RARE, THROWBACK_AT, RARE_AT, lidDesignAt, lidTurnAt, lidRoll, rareFor, drawLid, sizedSvg, lidWrinkles, lidNormals } from '../js/kcup-lid.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 /* a 2D context that takes any call and keeps what was asked of it */
@@ -95,6 +95,24 @@ test('a rare lid is a build\'s own: the same id always gives the same lid, about
   assert.match(LID_RARE.find((d) => d.id === 'founder').bottom[0], /2019/, 'the About page\'s own year: "I started the first version in 2019"');
 });
 
+test('the foil: a bare silver band round the print, and soft wrinkles that are the same on every machine', () => {
+  // the band: the whole disc is filled silver first, then the print's colour inside it, 30 px short of the edge (Joey's photo of a real cup)
+  const c = recorder(); drawLid(c, LID_DESIGNS[1], logos);
+  const fills = c.calls.filter((x) => x[0] === 'set fillStyle').map((x) => x[1]);
+  assert.deepEqual(fills.slice(0, 2), ['#d4d7dc', LID_DESIGNS[1].foil], 'silver, then the blend\'s colour');
+  const arcs = c.calls.filter((x) => x[0] === 'arc').map((x) => x[3]);
+  assert.deepEqual(arcs.slice(0, 2), [LID_SIZE / 2, LID_SIZE / 2 - 30], 'the print stops 30 px inside the rim');
+  // the wrinkles: seeded, bounded, flat outside the lid, and gentle enough to leave the logo readable
+  const N = 128, h = lidWrinkles(N), again = lidWrinkles(N), other = lidWrinkles(N, 99);
+  assert.deepEqual(Array.from(h.slice(0, 4000)), Array.from(again.slice(0, 4000)), 'the same seed draws the same foil');
+  assert.ok(Array.from(h).some((v, i) => v !== other[i]), 'another seed draws another');
+  assert.equal(h[0], 0, 'nothing outside the lid\'s circle'); assert.ok(Math.max(...h) < 1 && Math.min(...h) > -1, 'heights stay within a unit');
+  const n = lidNormals(h, N); assert.equal(n.length, N * N * 4);
+  assert.deepEqual(Array.from(n.slice(0, 4)), [128, 128, 255, 255], 'flat where there is no lid');
+  let steep = 0, lit = 0; for (let i = 0; i < n.length; i += 4) { if (n[i + 2] < 200) steep++; if (n[i] !== 128 || n[i + 1] !== 128) lit++; }
+  assert.ok(lit > N * N * 0.5, 'most of the lid is not flat'); assert.ok(steep < N * N * 0.03, `and almost none of it is steep (${steep} texels)`);
+});
+
 test('an SVG with only a viewBox gets a width and a height, so every browser draws it onto a canvas', () => {
   for (const [key, url] of Object.entries(LID_LOGOS)) {
     const src = readFileSync(join(root, url), 'utf8'), out = sizedSvg(src), tag = /<svg\b[^>]*>/i.exec(out)[0];
@@ -112,5 +130,8 @@ test('the stage wires it: main.js imports the module, pins each lid\'s material,
   assert.match(main, /from '\.\/kcup-lid\.js'/);
   assert.match(main, /attachChipFills\(\);\s*attachCupLids\(\);/, 'lids go on at every mount, after the instances exist');
   assert.match(main, /pinChipMaterial\(lid\)/, 'or the stage\'s per-part painting would paint the lid the cup\'s colour');
+  // the metal setting is declared beside the quality tier, which is read at boot, and applied whenever the tier changes
+  assert.ok(main.indexOf('const cupLidMats') > 0 && main.indexOf('const cupLidMats') < main.indexOf('function applyQuality('), 'declared before applyQuality can run');
+  assert.match(main, /scene\.environment = sceneEnv\(\);\s*tuneCupLids\(\);/);
   assert.match(yml, /'\.\/kcup-lid\.js\?v=\$V'/, 'a new import edge needs its stamping line, else the deploy stops at the module-graph guard');
 });

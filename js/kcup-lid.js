@@ -122,11 +122,15 @@ function arcText(c, R, words, r, f, fill, bottom) {
   });
   c.restore();
 }
-/* brushed foil: a sheen round the tint, fine streaks from the centre, and the crimped ring where a lid is sealed to its cup */
+/* brushed foil: the print in the blend's colour, inside a bare silver band where a lid is sealed to its cup (the photo of a
+   real cup Joey sent, 2026-12-08: the print stops short of the rim, and the rim is plain crimped foil); a sheen round
+   both, fine streaks from the centre, and the crimps */
+const RIM = 30, RIM_FOIL = '#d4d7dc';
 function foil(c, S, tint) {
   const R = S / 2;
   c.save(); c.beginPath(); c.arc(R, R, R, 0, Math.PI * 2); c.clip();
-  c.fillStyle = tint; c.fillRect(0, 0, S, S);
+  c.fillStyle = RIM_FOIL; c.fillRect(0, 0, S, S);
+  c.fillStyle = tint; c.beginPath(); c.arc(R, R, R - RIM, 0, Math.PI * 2); c.fill();
   if (typeof c.createConicGradient === 'function') {   // (Safari before 16.1 has none: the lid keeps its flat tint and its ring)
     const g = c.createConicGradient(0.6, R, R);
     ['rgba(255,255,255,.55)', 'rgba(0,0,0,.18)', 'rgba(255,255,255,.4)', 'rgba(0,0,0,.22)', 'rgba(255,255,255,.5)', 'rgba(0,0,0,.15)', 'rgba(255,255,255,.55)'].forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col));
@@ -134,11 +138,49 @@ function foil(c, S, tint) {
   }
   c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = 1;
   for (let i = 0; i < 360; i += 1.5) { const a = i * Math.PI / 180; c.beginPath(); c.moveTo(R + 40 * Math.cos(a), R + 40 * Math.sin(a)); c.lineTo(R + R * Math.cos(a), R + R * Math.sin(a)); c.stroke(); }
-  c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 26; c.beginPath(); c.arc(R, R, R - 15, 0, Math.PI * 2); c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 2;
-  for (let i = 0; i < 360; i += 4) { const a = i * Math.PI / 180; c.beginPath(); c.moveTo(R + (R - 27) * Math.cos(a), R + (R - 27) * Math.sin(a)); c.lineTo(R + (R - 3) * Math.cos(a), R + (R - 3) * Math.sin(a)); c.stroke(); }
-  c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - 31, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 2;   // the crimps: a dark and a light tick by turns round the bare band
+  for (let i = 0; i < 360; i += 3) { const a = i * Math.PI / 180; c.strokeStyle = (i / 3) % 2 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.4)'; c.beginPath(); c.moveTo(R + (R - RIM + 3) * Math.cos(a), R + (R - RIM + 3) * Math.sin(a)); c.lineTo(R + (R - 2) * Math.cos(a), R + (R - 2) * Math.sin(a)); c.stroke(); }
+  c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - RIM, 0, Math.PI * 2); c.stroke();   // where the print ends
+  c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 3; c.beginPath(); c.arc(R, R, R - 1.5, 0, Math.PI * 2); c.stroke();    // the lid's cut edge
   c.restore();
+}
+
+/* THE WRINKLES (Joey, with a photo of a real cup: "and a wrinkled, kind of like a foil textured top?"). A foil lid is never
+   flat: it carries a few soft creases from being pressed on, a slight crumple all over, and tight pleats round the rim
+   where it is sealed. lidWrinkles is that surface as heights; lidNormals turns it into the normal map the stage lays under
+   the lid's gloss. Seeded and pure, so every machine draws the same lid and node can test it. One map serves every lid:
+   each cup is turned in its hole (lidTurnAt), so no two show the same creases the same way round. */
+const rng = (seed) => { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
+/** heights, size x size, row by row from the top (a Float32Array): about -1 to 1, zero outside the lid */
+export function lidWrinkles(size = 256, seed = 7) {
+  const rand = rng(seed), h = new Float32Array(size * size);
+  // short creases: a ridge or a valley along part of a line
+  // (few, soft and shallow: the first cut had sixteen sharp ones and read as crumpled cellophane over the logos)
+  const creases = Array.from({ length: 7 }, () => { const a = rand() * Math.PI; return { nx: Math.cos(a), ny: Math.sin(a), o: (rand() - 0.5) * 1.5, w: 0.035 + rand() * 0.05, amp: (rand() < 0.5 ? -1 : 1) * (0.1 + rand() * 0.14), c: (rand() - 0.5) * 1.2, len: 0.2 + rand() * 0.35 }; });
+  // the crumple: smooth noise on a coarse lattice, two sizes
+  const lat = (n) => { const g = Float32Array.from({ length: (n + 1) * (n + 1) }, () => rand() * 2 - 1); return (u, v) => { const x = (u * 0.5 + 0.5) * n, y = (v * 0.5 + 0.5) * n, x0 = Math.min(n - 1, Math.max(0, Math.floor(x))), y0 = Math.min(n - 1, Math.max(0, Math.floor(y))), fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), at = (i, j) => g[j * (n + 1) + i]; return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy; }; };
+  const big = lat(5), small = lat(13), phase = rand() * Math.PI * 2;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const u = (i + 0.5) / size * 2 - 1, v = (j + 0.5) / size * 2 - 1, r = Math.hypot(u, v);
+    if (r > 1) continue;
+    let z = 0.16 * big(u, v) + 0.05 * small(u, v);
+    for (const k of creases) { const d = u * k.nx + v * k.ny - k.o, t = -u * k.ny + v * k.nx - k.c; z += k.amp * Math.exp(-(d * d) / (k.w * k.w)) * Math.exp(-(t * t) / (k.len * k.len)); }
+    // the creases and the crumple die away into the sealed band, where the pleats take over
+    const seal = Math.min(1, Math.max(0, (r - 0.8) / 0.1)), flat = seal * seal * (3 - 2 * seal);
+    z = z * (1 - 0.8 * flat) + 0.16 * flat * Math.sin(Math.atan2(v, u) * 60 + phase);
+    h[j * size + i] = z;
+  }
+  return h;
+}
+/** a tangent-space normal map from heights: RGBA bytes, size x size. `strength` is how steep the wrinkles read. */
+export function lidNormals(h, size, strength = 1.0) {
+  const out = new Uint8ClampedArray(size * size * 4), at = (i, j) => h[Math.min(size - 1, Math.max(0, j)) * size + Math.min(size - 1, Math.max(0, i))];
+  const k = strength * size / 64;   // a slope of one height unit across 1/64 of the lid tips the surface 45 degrees at strength 1
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const dx = (at(i + 1, j) - at(i - 1, j)) * 0.5 * k, dy = (at(i, j + 1) - at(i, j - 1)) * 0.5 * k, inv = 1 / Math.hypot(dx, dy, 1), p = (j * size + i) * 4;
+    out[p] = Math.round((-dx * inv * 0.5 + 0.5) * 255); out[p + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255); out[p + 2] = Math.round((inv * 0.5 + 0.5) * 255); out[p + 3] = 255;
+  }
+  return out;
 }
 
 /** Draw one lid into a 2D context `size` px square. `logos` maps a LID_LOGOS key to a loaded image (anything

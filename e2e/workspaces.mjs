@@ -12538,7 +12538,8 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
     l.updateWorldMatrix(true, false); const cup = i.group.children[0]; let top = -Infinity;
     cup.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
     const im = l.material.map && l.material.map.image, px = im ? im.getContext('2d').getImageData(256, 256, 1, 1).data : null;
-    return { id: l.userData.cupLid, mat: l.material.userData.cupLid, size: im ? im.width : 0, y: +(l.position.y - top).toFixed(2), turn: Math.round(l.rotation.y * 180 / Math.PI), drawn: !!px && px[3] === 255 };
+    return { id: l.userData.cupLid, mat: l.material.userData.cupLid, size: im ? im.width : 0, y: +(l.position.y - top).toFixed(2), turn: Math.round(l.rotation.y * 180 / Math.PI), drawn: !!px && px[3] === 255,
+      foil: [l.material.metalness, l.material.clearcoat, !!l.material.normalMap, l.material.clearcoatNormalMap === l.material.normalMap] };
   }));
   // ?lidseed stands in for the build's id, which is minted fresh on every load: "e2e" is a build with no rare lid
   const { ctx, page, errors } = await open('build', { query: '&lidseed=e2e' + hashOfRec(rec) });
@@ -12547,6 +12548,11 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
   assert.deepEqual(v.map((l) => l.id), ['jerrari', 'mocha', 'hotmakes', 'latte', 'dark', 'jerrari', 'gen2', 'mocha', 'hotmakes'], 'the blends in turn, and the throwback on the 7th cup');
   assert.ok(v.every((l) => l.mat === l.id && l.size === 512 && l.drawn), 'each wears its own drawing: ' + JSON.stringify(v[0]));
   assert.ok(v.every((l) => l.y > 0 && l.y < 0.5), 'on the rim, a hair above it: ' + v.map((l) => l.y));
+  // laminated, wrinkled foil; as metallic as the tier can show (this suite runs on Fast, which has no room to reflect: 0.3)
+  assert.ok(v.every((l) => JSON.stringify(l.foil) === '[0.3,1,true,true]'), 'a clear coat over wrinkled foil: ' + JSON.stringify(v[0].foil));
+  await page.evaluate(() => window.__GEN2_VIEWER__.setQuality('high'));
+  assert.ok((await lids(page)).every((l) => l.foil[0] === 0.6), 'and more metal once the tier has an environment');
+  await page.evaluate(() => window.__GEN2_VIEWER__.setQuality('fast'));
   assert.equal(new Set(v.map((l) => l.turn)).size, 9, 'no two cups sit at the same turn');
   // a colour pick repaints every mesh of every instance (main.js refreshMaterials): a lid keeps its own material through it,
   // where an unpinned mesh would be painted its cup's colour
