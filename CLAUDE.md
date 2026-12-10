@@ -57,6 +57,8 @@ push to `main`.
 9. **Push to `main` yourself.** With the rebase clean and the tests passing, push with `git push origin HEAD:main` (never
    `--force`). If the push is refused because `main` moved, fetch, rebase and test again before you retry. Then tell Joey
    it is pushed, with the commit, what changed, and what you ran and what passed. No pull request is needed.
-10. **Don't wait on another session's checks.** The full checks take about 30 minutes on GitHub. Don't hold your rebase or
-    your push until another session's run finishes: rebase onto whatever `main` is now and carry on. If `main` moves again
-    before you push, rebase and test again.
+10. **Don't wait on another session's checks.** Since 2026-12-09 the tests run on node0's GPU
+    (`tools/node0-runner/README.md`): the first run there went live 6.5 minutes after it started. A run that starts while
+    node0 is offline uses GitHub's machines instead and takes about 30 minutes. Don't hold your rebase or your push until
+    another session's run finishes: rebase onto whatever `main` is now and carry on. If `main` moves again before you push,
+    rebase and test again.

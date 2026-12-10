@@ -7895,3 +7895,68 @@ Seen while showing Joey how a multicolor part's colors are changed from its row 
 - **Cause:** `renderPanel()` rebuilds the list on every change (a pick, a tick in Track my build, a store link) and never put the scroll back.
 - **Now:** the list's scroll is carried over the rebuild, from the list to the list only; the phone's Flow list is another body, and a switch between them still starts at the top.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25b82-918a-7860-90d2-d63cda978434`, route routine: 1 finding, confirmed and fixed (the phone's Flow list scroll carried into the List).
+
+## 2026-12-09 · The tests run on node0's GPU, GitHub as the fallback
+
+- **Asked:** Joey, 2026-12-09: node0 as a self-hosted runner for the deploy's tests, GitHub's machines kept as the backup,
+  only for pushes to main of this repo (never a fork's pull request), the deploy as it was; time it against GitHub.
+- **The baseline.** GitHub's eight green runs before this (48211402091 to 48347089375): push to live 25.1-36.2 min, median
+  30.4; the tests 183-249 runner-minutes on 12 shards.
+- **node0 on SwiftShader is slower, not faster.** Six jobs at once (i7-11850H, 16 threads; load 65-81), stopped at 36 min
+  with 79 of 218 cases done, 42-48 % of the weighted suite: about 80 min for a full run, estimated from that one partial run.
+  A likely reason, not measured apart: twelve 4-vCPU runners have about three times its threads. A CPU runner was dropped.
+- **On the RTX A5000 it is about 4 min.** Launched as the suites launch it, Chrome on node0 reported a SwiftShader renderer;
+  with `--use-angle=vulkan`, the A5000. `E2E_GPU=vulkan` in node0's runner environment adds that flag to the four browser
+  suites (test/lib/gpu-args.mjs: e2e, smoke, profile-lands, relief-tier). Run straight on node0, six at once: 238-250 s
+  across nine full runs, every one 212 pass / 6 skip (the Label Studio cases, skipped on GitHub too) / 0 fail, coverage
+  218/218 (and no retries in the last five, the ones checked for them).
+- **Two traps, both met on node0.** (1) Chrome's headless-GPU guide
+  (chromium.googlesource.com/chromium/src.git/+/main/docs/gpu/using-gpu-hardware-in-headless-chrome.md) lists
+  `--enable-features=Vulkan` with `--use-angle=vulkan`. With it, Chrome logged "Failed to initialize vulkan surface"
+  (skia_output_device_vulkan.cc) and the page's WebGL context was lost 34 ms after it was created; the old viewer threw
+  (partView, below) and, with that fixed, its canvas still read black after Chrome restored the context; a redraw on restore
+  (invalidateFrame + drawNextFrame) did not help and was taken out; not traced further. With `--use-angle=vulkan` alone: the
+  same NVIDIA renderer and no loss. (2) Ollama keeps gpt-oss resident (13,930 MiB of the A5000's 16,384 MiB); with it loaded,
+  Chrome's GPU processes carried `--gpu-recent-crash-count=1` and the shards stalled, where seven runs with it unloaded first
+  did not. node0's job-started hook unloads Ollama's models before every job, checks they are gone, and warns if not; Ollama
+  loads a model again on its next request (seen here each time gpt-oss was asked for after an unload).
+- **What failed only on node0's GPU; each traced** (main 4da1bd6). The smoke test, with the extra flag above, hit a real bug:
+  the old viewer's `webglcontextlost` listener read `partView`, declared 12,000 lines further down the async `createStage`,
+  so a loss between the listener's registration and that line threw "Cannot access 'partView' before initialization"
+  (measured 3/3: loss at 361 ms, declaration at 372). Declared above the listener now. And four cases that assumed a slow
+  machine, each failing 3/3 on the GPU and passing on SwiftShader: the toolbar-row case measured Parts before the filament
+  flow mounted (Parts now waits for `html.ws-flow-top` and expects an empty row, which that class sets); the Type-row case's
+  two edits came inside the store's 350 ms coalescing and became one Undo step (now a 500 ms pause between them); the two
+  first-draw cache cases expected programs still compiling at the first frame, and node0's GPU left none (no `left` mark):
+  with nothing left they now run only the checks that hold without a wait, and Math.min of no waits (Infinity) is gone.
+- **How a run picks** (main 7a823a8, f475e94). A `runner` job on GitHub asks the repo's runner list with
+  `RUNNER_STATUS_TOKEN` (fine-grained, this repo only, Administration: read-only, Metadata: read-only as GitHub requires)
+  whether a runner labelled `node0` is online, for a push to main of this repo only; unit, browser and the e2e shards follow
+  its `labels` output. No token, an API error, a timeout, a bad reply or node0 offline: GitHub (12/12 fake replies under
+  `bash -e` and `-eo pipefail`). The choice is made once, at the start of the run. build, e2e-coverage and deploy stay on
+  GitHub, so the site artifact is never built on node0. The output is `labels`, not `on`: PyYAML (YAML 1.1) read a bare
+  `on` as true.
+- **node0's side** (tools/node0-runner/setup.sh, run by Joey with sudo): Google Chrome stable from Google's apt repo and
+  Playwright's fonts (node0 had DejaVu only; a layout case failed on it), six runners as user `ghrunner` with no
+  supplementary groups (not sudo, not docker), a job-started hook owned by root that fails every job but
+  `pages.yml@refs/heads/main` on a push to this repo (tested: a fork PR job, a branch dispatch, another repo and a missing
+  context all exit 1), systemd with `DevicePolicy=closed` plus the five `/dev/nvidia*` nodes, NoNewPrivileges,
+  ProtectSystem=full, no access to /home/jerrari, nice 5. Its check, run as ghrunner under the same device rules, printed
+  "GPU OK". `tools/ci-named.sh` logs to `$RUNNER_TEMP`, so runners sharing node0 do not share `/tmp/e2e.log`.
+- **LIVE** at f475e94: run 48447442170's re-run put all 14 test jobs on node0-1..6 (the picker: "6 node0 runner(s)
+  online"), the test jobs in 5.5 min, live 6.5 min after the run started (a re-run; a push adds its queue time), stamp
+  `f475e94b` on planner.modulith.systems. Its first attempt went to GitHub because the secret had not been saved yet: the
+  picker printed no "runners online" line, which is what a missing token looks like.
+- **Different from before, on purpose:** the 20 `ROOM_SOFT_SKIP` room cases run on node0 and now gate the deploy; a run
+  that falls back to GitHub still skips them.
+- **Open:** if node0 goes offline after the picker chose it, the jobs wait for a node0 runner (GitHub documents up to 24 h)
+  instead of moving to GitHub; a request to Ollama during a run takes the GPU memory back and can stall that run; the store
+  merging two discrete edits within 350 ms into one Undo step is unchanged (flushing history before a discrete command was
+  raised with Joey, not decided); "Require approval for all external contributors" left off (Joey, 2026-12-09). Kill switch:
+  delete the secret.
+- **Reviews:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus) `01a25c90-ac72-72a3-8327-a96356eb6f4a` (the first draft: 3 found, 3
+  confirmed), 🔵 TERRA (gpt-5.6-terra, medium effort) (plus) `01a25cb3-9c2b-7653-abd9-0246e751f072` (the five fixes: 1
+  confirmed), 🟣 SOL `01a25cd3-8b5c-7f12-a1b9-97d99547806f` (the runner: 2 confirmed), 🔵 TERRA
+  `01a25d28-2dd7-76a1-a691-b703276c4c0f` (the output rename and setup's check: no findings), 🟣 SOL
+  `01a25da3-9809-75d3-bbc8-3879bdbb8130` (this entry: 14 confirmed and reworded, 9 discarded as facts in the record that
+  the payload left out).
