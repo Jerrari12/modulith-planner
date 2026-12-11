@@ -15,6 +15,10 @@ import { buildName } from './names.js';
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;   // the planner's catalog: a classic-script LEXICAL global, not a globalThis property
 const MOUNT_NOTE = { 'under-table': 'Needs wood screws', tabletop: 'No tools', wall: 'Needs wood screws · anchors on drywall' };
 const MOUNT_ICON = { 'under-table': 'desk', tabletop: 'table', wall: 'wall' };
+/* each mount's card wears a photo of the real thing (Joey 2026-12-11: "add background images to each mount method here, we
+   could use the 3 mounting methods from my last video"): stills from the Tabletop Kit assembly video, sent by the video
+   session, 720 x 480 WebP in img/mount (img/parts is the parts repo's, not this one's) */
+const MOUNT_IMG = { 'under-table': 'img/mount/mount-under-table.webp', tabletop: 'img/mount/mount-tabletop.webp', wall: 'img/mount/mount-wall.webp' };
 const LENGTH_NAME = (l) => (l.tagline || '').split(' · ')[0] || '';
 const LENGTH_INSIDE = (l) => ((l.tagline || '').match(/(\d+)mm inside/) || [])[1] || null;
 const LENGTH_USE = (l) => (l.tagline || '').split(' · ').slice(2).join(' · ');
@@ -166,7 +170,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('b', { text: `${fresh ? `${i + 1} · ` : ''}${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })]))));
     const body = el('div.body');
     if (cur === 'mount') {
-      body.appendChild(el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' }, (G?.mounts || []).map((m) => el('button.card' + (draft.mount === m.id ? '.on' : ''), { 'aria-pressed': String(draft.mount === m.id), onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)
+      body.appendChild(el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' }, (G?.mounts || []).map((m) => el('button.card' + (draft.mount === m.id ? '.on' : '') + (MOUNT_IMG[m.id] ? '.photo' : ''), { 'aria-pressed': String(draft.mount === m.id), style: MOUNT_IMG[m.id] ? `--mimg: url("${new URL(MOUNT_IMG[m.id], location.href).href}")` : null, onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)
         el('span.ico', {}, [icon(MOUNT_ICON[m.id] || 'table', { size: 28 })]), el('b', { text: m.label }), el('span.blurb', { text: (m.blurb || '').split('. ')[0].replace(/\.$/, '') }), el('span.note', { text: MOUNT_NOTE[m.id] || '' }),
       ]))));
       const m = mountDef(draft.mount);

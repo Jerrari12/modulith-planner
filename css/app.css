@@ -1418,6 +1418,16 @@ html[data-ws="labels"] #ws-tools { left: 364px; right: 344px; }
 #ws-setup .card.on { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange-edge); }
 #ws-setup .card.dis { opacity: .5; cursor: not-allowed; }
 #ws-setup .card .ico { color: var(--ink-2); margin-bottom: 2px; }
+/* a mount card with its photo (2026-12-11): the photo fills the card, darkened toward the bottom where the words sit, so they
+   read in white in either theme; hover lifts the shade a little, the chosen card keeps its orange ring */
+#ws-setup .cards.mounts .card.photo { position: relative; min-height: 150px; justify-content: flex-end; border-color: rgba(255, 255, 255, .14); color: #fff;
+  background: linear-gradient(180deg, rgba(8, 9, 12, .10) 0%, rgba(8, 9, 12, .45) 38%, rgba(8, 9, 12, .86) 78%, rgba(8, 9, 12, .92) 100%), var(--mimg) center / cover no-repeat, #15161a; }
+#ws-setup .cards.mounts .card.photo:hover { background: linear-gradient(180deg, rgba(8, 9, 12, 0) 0%, rgba(8, 9, 12, .32) 38%, rgba(8, 9, 12, .80) 78%, rgba(8, 9, 12, .90) 100%), var(--mimg) center / cover no-repeat, #15161a; }
+#ws-setup .cards.mounts .card.photo.on { border-color: var(--orange); }   /* the chosen card's border stays orange (Terra 01a26627) */
+#ws-setup .cards.mounts .card.photo .ico { position: absolute; top: 10px; left: 12px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+#ws-setup .cards.mounts .card.photo b { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+#ws-setup .cards.mounts .card.photo .blurb { color: rgba(255, 255, 255, .86); }
+#ws-setup .cards.mounts .card.photo .note { color: rgba(255, 255, 255, .66); }
 #ws-setup .card b { font-size: 14px; }
 #ws-setup .card .blurb, #ws-setup .card .use { font-size: 11px; color: var(--ink-2); line-height: 1.35; }
 #ws-setup .card .note { font-size: 11px; font-weight: 600; color: var(--ink-3); }
@@ -1447,6 +1457,9 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
 @media (max-width: 1023px) {
   #ws-setup .cards.mounts { grid-template-columns: 1fr; }
   #ws-setup .cards.mounts .card { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+  /* with its photo the words stay one under another, at the card's bottom, and the card is shorter (the sheet scrolls less) */
+  #ws-setup .cards.mounts .card.photo { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; min-height: 112px; }
+  #ws-setup .cards.mounts .card.photo .ico { display: none; }   /* a short card: the photo says which mount it is, the icon sat on the title */
   #ws-setup .cards.lengths { grid-template-columns: 1fr 1fr; }
 }
 
