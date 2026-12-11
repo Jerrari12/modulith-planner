@@ -389,19 +389,24 @@ scene.add(grid);
    flat navy-grey on Night Grid, tuned to sit just above the room (STAGE_THEMES), and shadows are off for wall builds in both
    themes (shadowsWanted: "the studio's wall and slab backdrops catch none"), so only ambient occlusion said it hung on a
    wall - "even on very high there's no shadow cast below it". He asked for a slight texture and for the light to act "like a
-   ceiling light and somewhere in front of the wall". With the flag: the key light sits at WALL_LIGHT from the build's
+   ceiling light and somewhere in front of the wall". With the flag: the key light sits at MOUNT_LIGHT from the build's
    centre (above, in front, a little right; it was a fixed point level with a hanging build, which would cast sideways),
    the parts cast and the wall catches (Balanced and up), and the wall wears a faint coat of paint. ?wl=x,y,z (mm from the
    build's centre) tries another light. */
 const WALL_LIT = (() => { try { return new URLSearchParams(location.search).get('wall') === 'lit'; } catch { return false; } })();
 /* the wall's colour on the dark stages, a TUNING KNOB of the prototype (?wc=RRGGBB; Joey on the first look: the Night Grid
    wall "feels kind of like lavender purple"). The room behind the wall follows it, a third as bright */
-const WALL_TINT = (() => { if (!WALL_LIT) return null; try { const v = new URLSearchParams(location.search).get('wc'); return v && /^[0-9a-f]{6}$/i.test(v) ? new THREE.Color('#' + v) : null; } catch { return null; } })();
-const wallTint = (theme) => (WALL_TINT && theme !== 'light' ? { wall: WALL_TINT, bg: WALL_TINT.clone().multiplyScalar(0.32) } : null);
-const WALL_LIGHT = (() => {
-  try { const v = (new URLSearchParams(location.search).get('wl') || '').split(',').map(Number); if (v.length === 3 && v.every(Number.isFinite)) return new THREE.Vector3(v[0], v[1], v[2]); } catch { /* the default */ }
-  return new THREE.Vector3(200, 650, 900);
-})();
+// Joey's pick from the candidates, 2026-12-10: "light charcoal for sure" (#55565C); the wall and the under-table slab both
+const WALL_TINT = (() => { if (!WALL_LIT) return null; try { const v = new URLSearchParams(location.search).get('wc'); if (v && /^[0-9a-f]{6}$/i.test(v)) return new THREE.Color('#' + v); } catch { /* the default */ } return new THREE.Color('#55565c'); })();
+// the room a third as bright, in the colour as SEEN (sRGB): scaled in linear light it came out #303034, lighter than the slab
+const wallTint = (theme) => (WALL_TINT && theme !== 'light' ? { wall: WALL_TINT, bg: WALL_TINT.clone().convertLinearToSRGB().multiplyScalar(0.32).convertSRGBToLinear() } : null);
+/* the key light, from the build's centre: on a wall above and in front, a ceiling light in the room; UNDER A TABLE in front and
+   BELOW, the room's light under the desk, so the build's shadow climbs onto the slab's underside behind it (a light above the
+   desk would cast down into nothing). Under the table it is steep (2026-12-11): at (200, -350, 900) it skimmed the slab at
+   about 20 degrees and the underside read as one dull tone; at (250, -700, 600) it reads as a lit surface. ?wl=x,y,z (mm)
+   tries another for either */
+const LIGHT_PARAM = (() => { try { const v = (new URLSearchParams(location.search).get('wl') || '').split(',').map(Number); if (v.length === 3 && v.every(Number.isFinite)) return new THREE.Vector3(v[0], v[1], v[2]); } catch { /* none */ } return null; })();
+const MOUNT_LIGHT = { wall: new THREE.Vector3(200, 650, 900), 'under-table': new THREE.Vector3(250, -700, 600) };
 /* the paint (Joey on the first try, 2026-12-10: "looks better but oddly spotty"): the first picture put a 20 mm mottle at up to
    8 % over a per-texel speckle, and on a wall seen from a metre and a half that reads as blotches. Now: a broad unevenness
    (cells of about 300 mm, at most 2.5 %), the way a rolled wall is never quite even, and the paint's own fine grain only in the
@@ -421,7 +426,8 @@ const wallPaint = (() => {
   const map = new THREE.CanvasTexture(colour); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
   const bump = new THREE.CanvasTexture(grain); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.colorSpace = THREE.NoColorSpace; bump.anisotropy = 4;
   wall.material.map = map; wall.material.bumpMap = bump; wall.material.bumpScale = 0.15; wall.material.needsUpdate = true;
-  return { map, bump, tile: 1200, grainTile: 150 };   // the broad picture covers 1.2 m of wall, the grain's 150 mm
+  const smap = map.clone(), sbump = bump.clone(); smap.needsUpdate = sbump.needsUpdate = true;   // the under-table slab's, put on it where the slab is made (fitSurface sizes them)
+  return { map, bump, smap, sbump, tile: 1200, grainTile: 150 };   // the broad picture covers 1.2 m of wall, the grain's 150 mm
 })();
 
 // mounting-surface slab for under-table builds: the horizontal twin of the wall
@@ -434,6 +440,35 @@ const surface = new THREE.Mesh(
 );
 surface.visible = false;
 scene.add(surface);
+/* the lit slab's finish (?wall=lit): the paint and a satin sheen. Joey, 2026-12-11: "the bottom of the case has that textured
+   sheen feel but the table underside looks completely dull or flat" - at roughness 0.9 with the wall's faint grain it took the
+   key light as one flat tone. A satin finish (0.6) and a stronger grain give it a soft highlight that moves with the view, as a
+   printed case bottom has. ?sr= and ?sb= try another roughness and grain */
+if (wallPaint) {
+  const q = new URLSearchParams(location.search), num = (k, d) => { const v = parseFloat(q.get(k)); return Number.isFinite(v) && v >= 0 ? v : d; };
+  surface.material.map = wallPaint.smap; surface.material.bumpMap = wallPaint.sbump;
+  surface.material.roughness = num('sr', 0.6); surface.material.bumpScale = num('sb', 0.4); surface.material.needsUpdate = true;
+}
+/* THE GHOST TABLE (Joey, 2026-12-11: "maybe when we are above, having a ghost of the table would be nice"; with the lit wall,
+   ?wall=lit). The slab hides when the camera rises above its underside, so the rails and case tops can be seen; with the flag
+   it stays, as a faint see-through slab with its outline, so the desk is still there from above. Not pickable (picking tests
+   the units, the "+" markers and the ghosts only), and it writes no depth, so the build behind it draws whole */
+const slabSolid = surface.material;
+const slabGhost = new THREE.MeshBasicMaterial({ color: 0xa6a7ae, transparent: true, opacity: 0.1, depthWrite: false });
+const slabEdges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc4c5cc, transparent: true, opacity: 0.5, depthWrite: false }));
+slabEdges.visible = false; surface.add(slabEdges);
+let slabGhosted = false;
+function ghostSlab(on) {
+  if (on === slabGhosted) return;
+  slabGhosted = on; surface.material = on ? slabGhost : slabSolid; slabEdges.visible = on;
+  surface.userData.ghost = on;   // out of the AO and reflection passes, whose override material would draw it opaque (Terra 01a263a3)
+  tintGhost();
+}
+// on Day Grid an ink ghost, on the dark stages a pale one; again on every theme flip (applyStageTheme)
+function tintGhost() {
+  const light = stageTheme === 'light';
+  slabGhost.color.set(light ? 0x1d1e20 : 0xa6a7ae); slabGhost.opacity = light ? 0.07 : 0.1; slabEdges.material.color.set(light ? 0x1d1e20 : 0xc4c5cc); slabEdges.material.opacity = light ? 0.35 : 0.5;
+}
 
 /* IN-PROGRESS TABLETOP PREVIEW (2026-08-23). While a tabletop run is still
    being built up, the generator ships the layout with `manifest.incomplete`
@@ -596,11 +631,13 @@ function applyStageTheme(name) {
   // part-preview: the iframe is TRANSPARENT — the embedding page's panel is the
   // background. Applied here (not at module eval): `party` clones the boot
   // Color at init, and this runs first inside mountManifest, safely after that.
+  const utish = typeof manifest !== 'undefined' && manifest && manifest.mount === 'under-table', tint = wallTint(stageTheme);
   if (IS_PART) scene.background = null;
-  else if (!sceneHold.on) scene.background.set(wallish ? (wallTint(stageTheme)?.bg || t.bgWall) : t.bg);   // a held scene (the Done room) owns the background
+  else if (!sceneHold.on) scene.background.set(wallish ? (tint?.bg || t.bgWall) : utish && tint ? tint.bg : t.bg);   // a held scene (the Done room) owns the background
   table.material.color.set(t.table);
   wall.material.color.set(wallTint(stageTheme)?.wall || t.wall);
-  surface.material.color.set(t.surface);
+  slabSolid.color.set(utish && tint ? tint.wall : t.surface);   // the solid slab's, whichever material is on (the ghost from above has its own)
+  if (slabGhosted) tintGhost();
   if (t.grid === null) { grid.material.vertexColors = true; grid.material.color.set(0xffffff); }
   else { grid.material.vertexColors = false; grid.material.color.set(t.grid); }
   grid.material.needsUpdate = true;
@@ -895,18 +932,18 @@ function shadowsWanted() {
   // part-preview floats the part on a transparent stage — no floor, no catcher
   // a held scene (the Done room) is lit by its own sun, whatever the stage theme, and catches a hanging build's shadow
   // on its own wall and desk (2026-10-25); the studio's wall and slab backdrops catch none
-  // THE LIT WALL (?wall=lit, above): a wall build casts onto its wall in both themes
-  const wallLit = WALL_LIT && isWallBuild && !sceneHold.on;
-  return QUALITY[quality].shadow && (stageTheme === 'light' || sceneHold.on || wallLit) && !cinema.on && (sceneHold.on || wallLit || (!isWallBuild && !isUnderTableBuild)) && !IS_PART;
+  // THE LIT WALL (?wall=lit, above): a wall build casts onto its wall, an under-table build onto its slab, in both themes
+  const mountLit = WALL_LIT && (isWallBuild || isUnderTableBuild) && !sceneHold.on;
+  return QUALITY[quality].shadow && (stageTheme === 'light' || sceneHold.on || mountLit) && !cinema.on && (sceneHold.on || mountLit || (!isWallBuild && !isUnderTableBuild)) && !IS_PART;
 }
-/* the lit wall's key light: at WALL_LIGHT from the build's centre, re-homed for Very High's light samples (setSunHome), on
-   every tier, so Fast lights the parts from the same side as the tiers that draw the shadow */
+/* the lit mount's key light: at MOUNT_LIGHT (or ?wl=) from the build's centre, re-homed for Very High's light samples
+   (setSunHome), on every tier, so Fast lights the parts from the same side as the tiers that draw the shadow */
 function aimWallLight() {
-  let c;
+  let c, off;
   // before the build exists (a call while the module is still evaluating, when isWallBuild and assembledBox are not declared
   // yet and even typeof throws): nothing to aim at
-  try { if (!isWallBuild || sceneHold.on || cinema.on || assembledBox.isEmpty()) return; c = assembledBox.getCenter(new THREE.Vector3()); } catch { return; }
-  const at = c.clone().add(WALL_LIGHT);
+  try { if (!(isWallBuild || isUnderTableBuild) || sceneHold.on || cinema.on || assembledBox.isEmpty()) return; c = assembledBox.getCenter(new THREE.Vector3()); off = LIGHT_PARAM || MOUNT_LIGHT[isWallBuild ? 'wall' : 'under-table']; } catch { return; }
+  const at = c.clone().add(off);
   if (at.distanceToSquared(sun.position) < 1e-6 && c.distanceToSquared(sun.target.position) < 1e-6) return;   // where it is: Very High's samples go on (Terra 01a26357)
   sun.position.copy(at); sun.target.position.copy(c);
   if (!sun.target.parent) scene.add(sun.target);
@@ -924,6 +961,7 @@ function applyShadowQuality() {
   for (const inst of instances.values()) setPartShadows(inst.group, on);
   table.receiveShadow = on;
   wall.receiveShadow = on && WALL_LIT && isWallBuild;
+  surface.receiveShadow = on && WALL_LIT && isUnderTableBuild;   // the slab catches, never casts (castShadow stays off: it would shade the build)
   if (on) fitShadowCamera();
   // shadowMap.enabled is in the program cache key and three does NOT auto-detect
   // the flip — every material must recompile or nothing changes on screen.
@@ -984,6 +1022,12 @@ function fitShadowCamera() {
     const toLight = sun.position.clone().sub(c).normalize(), depth = assembledBox.max.z - assembledBox.min.z, zW = assembledBox.min.z - 2;
     const run = toLight.z > 0.05 ? depth / toLight.z : depth * 4, drop = run * Math.max(0, toLight.y), side = run * Math.abs(toLight.x);
     extra.push(new THREE.Box3(new THREE.Vector3(assembledBox.min.x - side - 40, assembledBox.min.y - drop - 40, zW - 1), new THREE.Vector3(assembledBox.max.x + side + 40, assembledBox.max.y + 40, zW + 1)));
+  } else if (WALL_LIT && isUnderTableBuild && !sceneHold.on) {
+    // the lit slab: lit from in front and below, the build's shadow climbs onto the desk's underside BEHIND it, as far back as
+    // the light carries its bottom edge up to the slab (the slab's underside is the build's top, fitSurface)
+    const toLight = sun.position.clone().sub(c).normalize(), height = assembledBox.max.y - assembledBox.min.y, yS = assembledBox.max.y;
+    const run = toLight.y < -0.05 ? height / -toLight.y : height * 4, back = run * Math.abs(toLight.z), side = run * Math.abs(toLight.x);
+    extra.push(new THREE.Box3(new THREE.Vector3(assembledBox.min.x - side - 40, yS - 1, assembledBox.min.z - back - 40), new THREE.Vector3(assembledBox.max.x + side + 40, yS + 1, assembledBox.max.z + 40)));
   }
   if (extra.length) {   // casters beyond the build (THE SHADOW BEYOND THE BUILD, below), and the lit wall's patch
     const f = shadowFit([assembledBox, ...extra], sun.position, c, QUALITY[quality].accum ? ACC_SUN_HALF_DEG : 0);
@@ -5430,8 +5474,23 @@ function fitSurface() {
   mountGeom.underY = surfaceUnderY; mountGeom.frontZ = front;
   const depth = (front - box.min.z) + margin;              // margin on the back only
   surface.geometry.dispose();
-  surface.geometry = new THREE.BoxGeometry(size.x + margin * 2, 25, depth);
+  surface.geometry = WALL_LIT ? bevelSlab(size.x + margin * 2, 25, depth, 0.5) : new THREE.BoxGeometry(size.x + margin * 2, 25, depth);
   surface.position.set(ctr.x, surfaceUnderY + 12.5, front - depth / 2);
+  // the lit slab's paint: the bevelled slab's UVs are millimetres (ExtrudeGeometry's), so one tile is 1 / tile of a unit
+  if (wallPaint) { wallPaint.smap.repeat.set(1 / wallPaint.tile, 1 / wallPaint.tile); wallPaint.sbump.repeat.set(1 / wallPaint.grainTile, 1 / wallPaint.grainTile); }
+  if (WALL_LIT) { slabEdges.geometry.dispose(); slabEdges.geometry = new THREE.EdgesGeometry(surface.geometry, 25); }   // the ghost table's outline
+}
+/* THE SLAB'S EDGES CATCH THE LIGHT (Joey, 2026-12-11: "very slightly bevel the top and bottom edge of the table so that it can
+   grab light differently"; 0.5 mm, his size; with the lit wall, ?wall=lit): the footprint extruded through its thickness with a `b` mm chamfer on
+   the top and bottom edges all round, laid flat and centred like the box it replaces. The footprint is unchanged, so the
+   front edge stays flush with the rail fronts */
+function bevelSlab(w, t, d, b) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 + b, -d / 2 + b); shape.lineTo(w / 2 - b, -d / 2 + b); shape.lineTo(w / 2 - b, d / 2 - b); shape.lineTo(-w / 2 + b, d / 2 - b); shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: t - 2 * b, steps: 1, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
+  g.rotateX(-Math.PI / 2);                  // the extrusion (z, from -b to t - b) stands up as y
+  g.translate(0, -(t / 2 - b), 0);         // centred on its thickness, as a BoxGeometry is (ExtrudeGeometry's own normals: flat per face)
+  return g;
 }
 
 // build bounding sphere, for aspect-aware "fit to view" camera framing (so
@@ -13076,7 +13135,12 @@ function renderLoop(now) {
   if (isWallBuild && !cinema.on) wall.visible = !sceneHold.on && camera.position.z > wall.position.z;
   // same rule for the under-table surface: hide it when the camera rises above
   // its underside, so the rails/screw layout can be inspected from the top.
-  if (isUnderTableBuild && !cinema.on) surface.visible = !sceneHold.on && camera.position.y < surfaceUnderY;
+  if (isUnderTableBuild && cinema.on) ghostSlab(false);
+  else if (isUnderTableBuild) {
+    const above = camera.position.y >= surfaceUnderY;
+    if (WALL_LIT) { surface.visible = !sceneHold.on; ghostSlab(above); }   // THE GHOST TABLE: the slab stays from above, see-through
+    else surface.visible = !sceneHold.on && !above;
+  }
   updateViewInset();
   updatePointerLine();
   updateMeasure();

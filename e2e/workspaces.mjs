@@ -13255,6 +13255,40 @@ test('Build: an empty wall build greys its 0.5H sizes with the reason, and a tal
   await ctx.close();
 });
 
+/* THE LIT MOUNT PROTOTYPE (?wall=lit, Joey 2026-12-10/11): a wall build casts onto its wall and an under-table build onto its
+   slab, and from above the slab is a ghost table. It boots on both mounts without an error (a slab the paint reached before it
+   was declared stopped the page once), the surface catches the shadow whenever the tier draws one, and the ghost follows the
+   camera over the slab's underside and back. */
+test('the lit mount prototype (?wall=lit): wall and under-table builds boot cleanly, the wall or slab catches the shadow, and the slab is a ghost from above', async () => {
+  for (const mount of ['wall', 'under-table']) {
+    const rec = { mount, length: 240, gridW: 2, gridH: 2, nextId: 3, buildId: 'e2elit' + mount.slice(0, 4), placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+    const { ctx, page, errors } = await open('build', { query: '&wall=lit' + hashOfRec(rec) });
+    await page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.wall && window.__GEN2_STORE__ && window.__GEN2_VIEWER__.manifest, null, { timeout: 60_000 });
+    await settle(page, 1500);
+    const st = await page.evaluate((mount) => { const v = window.__GEN2_VIEWER__, on = v.renderer.shadowMap.enabled;
+      return { on, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow, wallShown: v.wall.visible, slabShown: v.surface.visible, mount }; }, mount);
+    if (mount === 'wall') assert.ok(st.wallShown && st.wallCatches === st.on && !st.slabCatches, 'the wall catches whenever the tier draws a shadow · ' + JSON.stringify(st));
+    else {
+      assert.ok(st.slabShown && st.slabCatches === st.on && !st.wallCatches, 'the slab catches whenever the tier draws a shadow · ' + JSON.stringify(st));
+      const ghost = (up) => page.evaluate((up) => { const v = window.__GEN2_VIEWER__, c = v.buildCenter.clone(); v.controls.target.copy(c); v.camera.position.set(c.x + 260, c.y + (up ? 480 : -320), c.z + 620); v.controls.update(); }, up);
+      await ghost(true);
+      await page.waitForFunction(() => { const s = window.__GEN2_VIEWER__.surface; return s.visible && s.material.transparent === true; }, null, { timeout: 10_000 }).catch(() => assert.fail('from above the slab did not stay as a ghost'));
+      // a theme flip while the ghost shows colours the solid slab and the ghost each their own (Terra 01a263a3)
+      const was = await page.evaluate(() => document.documentElement.dataset.mode);
+      await page.click('#ws-theme');
+      await page.waitForFunction((m) => document.documentElement.dataset.mode !== m, was, { timeout: 15_000 });
+      const ghostHex = await page.evaluate(() => window.__GEN2_VIEWER__.surface.material.color.getHexString());
+      await ghost(false);
+      await page.waitForFunction(() => { const s = window.__GEN2_VIEWER__.surface; return s.visible && s.material.transparent !== true; }, null, { timeout: 10_000 }).catch(() => assert.fail('back below, the slab did not turn solid again'));
+      const solidHex = await page.evaluate(() => window.__GEN2_VIEWER__.surface.material.color.getHexString());
+      const day = was !== 'light';
+      assert.deepEqual([ghostHex, solidHex], day ? ['1d1e20', 'd9cfc0'] : ['a6a7ae', '55565c'], `after the flip to ${day ? 'Day' : 'Night'} Grid: the ghost's colour, then the solid slab's own`);
+    }
+    assert.deepEqual(clean(errors), [], mount);
+    await ctx.close();
+  }
+});
+
 /* THE UNIT CARD (the layout handoff's item 2, Joey 2026-12-10). At 1280 x 655 the card got 446 px and Move, Duplicate and
    Remove sat below its fold. Now they are a footer pinned to the card's bottom; the Name row is "Add a name" under the title
    (a named unit's title opens the field); Width and Height sit side by side; the header is one line. */
