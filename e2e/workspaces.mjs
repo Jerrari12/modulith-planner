@@ -2942,6 +2942,48 @@ test('Assemble with ?fold=1: a row of cases is one step, Next and Back move a ca
   await ctx.close();
 });
 
+/* CHECK-OFFS (stage 3 of the Assemble redesign, 2026-12-11, behind ?checks=1): "Done, next" checks a step or beat off and
+   moves on, saved on the device per build (localStorage gen2-assemble-progress:<buildId>); a reload lands on the first
+   unchecked beat; the same build reopened with a case changed shows one banner and that step marked "check again" in the
+   list, until "Still fine". */
+test('Assemble with ?checks=1: Done, next saves the check-off, a reload resumes there, and an edit flags the built step until Still fine', async () => {
+  const recOf = (fill5) => ({ mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2echecks1',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: k === 4 ? fill5 : 'decor', shelves: 0 })) });
+  const b64 = (r) => Buffer.from(JSON.stringify(r), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&checks=1#build=${b64(recOf('decor'))}` });
+  const steps = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.map((s) => s.title));
+  const caseOne = steps.findIndex((t) => /^Case 1 /.test(t));   // the bottom-left case, unit 5
+  assert.ok(caseOne > 1, `a first-case step (${steps.join(' | ')})`);
+  // from step 1 through the first case: each "Done, next" checks the step off, the list marks it
+  await page.locator('#ws-steps button.step', { hasText: steps[1] }).click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === 2, null, { timeout: 30_000 });
+  for (let i = 1; i <= caseOne; i++) {
+    assert.match(await text(page, '#ws-player .next'), /^Done, next/, `step ${i} offers Done, next`);
+    await btn(page, 'Done, next', '#ws-player').click();
+    await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, i + 2, { timeout: 30_000 });
+  }
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gen2-assemble-progress:e2echecks1') || 'null'));
+  assert.ok(saved && saved.v === 1 && saved.done.length > 0, 'saved on the device');
+  assert.equal(await page.locator('#ws-steps button.step.done').count(), caseOne, 'each checked step is marked in the list');
+  // a reload lands on the first unchecked beat: the step after the first case
+  await page.reload({ waitUntil: 'load' }); await waitBoot(page);
+  await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, caseOne + 2, { timeout: 30_000 }).catch(async () => assert.fail(`resumed on page ${await page.evaluate(() => window.__GEN2_VIEWER__.cur)}, not ${caseOne + 2}`));
+  // the same build with the first case turned into a shelf: its step comes back "check again", with one banner
+  await page.goto(`${base}/index.html?ws=assemble&debug=1&done=off&brands=open&more=open&checks=1&edited=1#build=${b64(recOf('shelf'))}`, { waitUntil: 'load' }); await waitBoot(page);
+  await page.waitForFunction(() => /Your build changed/.test(document.querySelector('#ws-player .banner')?.textContent || ''), null, { timeout: 30_000 })
+    .catch(async () => assert.fail(`no banner: ${await page.evaluate(() => document.querySelector('#ws-player')?.textContent)}`));
+  const flaggedRows = await page.locator('#ws-steps button.step.flagged').allTextContents();
+  assert.ok(flaggedRows.some((t) => /Case 1 /.test(t)), `the changed case's step is flagged: ${flaggedRows}`);
+  await page.locator('#ws-steps button.step.flagged', { hasText: 'Case 1 ' }).click();
+  await btn(page, 'Still fine', '#ws-player').click();
+  await page.waitForFunction(() => !document.querySelector('#ws-steps button.step.flagged'), null, { timeout: 15_000 }).catch(async () =>
+    assert.fail(`still flagged: ${await page.locator('#ws-steps button.step.flagged').allTextContents()}`));
+  assert.equal(await page.locator('#ws-player .banner').count(), 0, 'the banner goes with the last mark');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

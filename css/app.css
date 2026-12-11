@@ -423,8 +423,19 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 /* a folded step's beat line (?fold=1): "Case 2 of 4 · 1W-1H", with "Mark all done" at its end */
 #ws-player .beat { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 #ws-player .beat .count { font-family: var(--font-mono); font-weight: 700; color: var(--orange); }
-#ws-player .beat .markall { margin-left: auto; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#ws-player .beat .markall { margin-left: auto; flex: none; white-space: nowrap; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 #ws-player .beat .markall:hover { background: var(--track); }
+/* check-offs (?checks=1): the beat's state, the step list's marks, and the banner when an edit touched built steps */
+#ws-player .check { display: inline-flex; align-items: baseline; gap: 8px; flex: 1; }
+#ws-player .check.done { color: var(--ok-fg); }
+#ws-player .check.flagged { color: var(--orange); font-weight: 600; }
+#ws-player .check .markall { margin-left: auto; }
+#ws-player .banner { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--track); font-size: 13px; }
+#ws-player .banner span { flex: 1; }
+#ws-player .banner .markall { flex: none; white-space: nowrap; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#ws-steps .step.done .mark { background: var(--ok-bg); color: var(--ok-fg); }
+#ws-steps .step.flagged .mark { background: none; box-shadow: inset 0 0 0 2px var(--orange); color: var(--orange); font-weight: 800; }
+#ws-steps .step.partial .mark { box-shadow: inset 0 0 0 2px var(--ink-3); }
 /* the player's keys never wrap ("Next drawer →" on a long build broke "← Back" and "Slow-mo" onto two lines): the pips give
    way instead - each shrinks from 7 px to 3 px (the current one from 18 to 8) before any is clipped, so only a build of
    about 30 pages or more loses pips at the sides (Sol 01a266f8; the pips are marks, not links) */

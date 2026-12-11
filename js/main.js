@@ -78,7 +78,9 @@ const IS_EMBED = ENTRY.isEmbed;
 /* FOLDED STEPS (stage 2 of the Assemble redesign, 2026-12-11; behind ?fold=1 until Joey's go): a row of cases is one step
    with a beat per case, the drawers and faceplates one step per size with a beat each (rules/assembly-plan.js foldSteps).
    Next plays the next beat, Back steps back a beat, markAllDone() finishes the step. */
-const FOLD = new URLSearchParams(location.search).get('fold') === '1';
+const CHECKS = new URLSearchParams(location.search).get('checks') === '1';   // stage 3: check-offs, saved on the device (implies FOLD)
+const FOLD = CHECKS || new URLSearchParams(location.search).get('fold') === '1';
+let assembly = null;   // { plan } of the mounted build when FOLD (rules/assembly-plan.js): the progress rules' input
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -7196,7 +7198,7 @@ function flashBtn(id, msg) {
 $('bom-copy').onclick = copyBom;
 $('bom-csv').onclick = downloadCsv;
 
-function goTo(i, { animate = true } = {}) {
+function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: play that beat of a folded step (Assemble's "next up")
   setSelected(null); // a highlighted part may hide or move between steps
   setPaused(false);  // paging is an implicit resume — a frozen new step reads as broken
   setMeasure(false); // parts move between steps — a measurement would go stale
@@ -7294,7 +7296,7 @@ function goTo(i, { animate = true } = {}) {
   $('btn-prev').disabled = false;
   $('btn-next').disabled = cur === PAGES.length - 1;
   $('btn-pause').disabled = false;
-  beat = beatsOf(stepIdx) ? (animate ? 0 : beatsOf(stepIdx).length - 1) : 0;
+  beat = beatsOf(stepIdx) ? (atBeat != null ? Math.max(0, Math.min(beatsOf(stepIdx).length - 1, atBeat)) : animate ? 0 : beatsOf(stepIdx).length - 1) : 0;
   if (animate) playStep(stepIdx);
   else {
     animToken++;
@@ -12576,8 +12578,9 @@ async function onPlannerMessage(d) {
 // lights, table/wall/surface and the tween/camera state are page-lifetime and
 // live outside this.
 async function mountManifest(m) {
+  assembly = null;
   if (FOLD && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
-    try { m = { ...m, steps: foldSteps(m, assemblyPlan(m, build)) }; } catch (e) { console.warn('fold skipped', e); }
+    try { const plan = assemblyPlan(m, build); m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   manifest = m;
   beat = 0;
@@ -13548,6 +13551,8 @@ for (const m of ['toDataURL', 'toBlob']) {
     beatInfo: () => { const bs = beatsOf(cur - 1); return bs ? { k: beat, n: bs.length, label: bs[beat].label, note: bs[beat].note, unit: manifest.steps[cur - 1].fold?.unit || null } : null; },
     markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; applyState(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
     get folded() { return FOLD; },
+    // stage 3 (?checks=1): the mounted build's assembly plan, for the workspace's saved check-offs; null without the flag
+    get assembly() { return CHECKS ? assembly : null; },
     skipToEnd() { goTo(PAGES.length - 2, { animate: false }); },
     // the filament palette: the presets, the active colour of a part key, and the saved-palette switch
     applyPreset, PRESETS, activeHex, applyPalette,

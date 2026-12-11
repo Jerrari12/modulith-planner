@@ -241,3 +241,34 @@ test('folding loses nothing: every part the steps brought in is still brought in
     assert.equal(f.filter((s) => s.checklist).length, 1, 'the overview stays one page');
   }
 });
+
+/* ---------- stage 3: check-offs on the shown steps ---------- */
+test('check-offs on folded steps: next up moves beat by beat, a row reads partly done, an edit flags it, "still fine" clears it', () => {
+  const rec = nine(), m = generateManifest(rec).manifest, plan = P.assemblyPlan(m, rec), steps = P.foldSteps(m, plan);
+  assert.ok(steps.every((s) => s.checklist || s.beats || Array.isArray(s.checks)), 'every step knows what it checks off');
+  let r = P.emptyProgress(), states = P.beatStates(plan, r);
+  const first = P.nextUp(steps, states);
+  assert.deepEqual(first, { step: 1, beat: null }, 'next up starts at step 1 (after the overview)');
+  // check off everything before the first row, then the row's first case
+  const row = steps.findIndex((s) => s.fold && s.fold.kind === 'row');
+  for (let i = 1; i < row; i++) r = P.checkOff(plan, r, steps[i].checks, 1);
+  r = P.checkOff(plan, r, steps[row].beats[0].checks, 2);
+  states = P.beatStates(plan, r);
+  assert.deepEqual(P.nextUp(steps, states), { step: row, beat: 1 }, 'next up is the row\'s second case');
+  assert.equal(P.checkState(states, steps[row].checks), 'partial');
+  assert.equal(P.checkState(states, steps[row].beats[0].checks), 'done');
+  // taking it back
+  assert.equal(P.checkState(P.beatStates(plan, P.takeBack(plan, r, steps[row].beats[0].checks)), steps[row].beats[0].checks), 'open');
+  // the whole build checked, then the bottom-left case becomes a shelf: its steps come back flagged until "still fine"
+  for (const s of steps) r = P.checkOff(plan, r, s.checks, 3);
+  assert.equal(P.nextUp(steps, P.beatStates(plan, r)), null, 'nothing left');
+  const rec2 = nine(); rec2.placed[4] = { ...rec2.placed[4], fill: 'shelf' };
+  const m2 = generateManifest(rec2).manifest, plan2 = P.assemblyPlan(m2, rec2), steps2 = P.foldSteps(m2, plan2);
+  const res = P.reconcile(plan2, JSON.parse(JSON.stringify(r)));
+  const flagged = steps2.filter((s) => P.checkState(res.beats, s.checks) === 'flagged');
+  assert.ok(flagged.length >= 1, 'an edited unit flags its steps');
+  let r2 = res.record;
+  for (const s of flagged) r2 = P.stillFine(plan2, r2, s.checks);
+  const after = P.beatStates(plan2, r2);
+  assert.ok(steps2.every((s) => P.checkState(after, s.checks) !== 'flagged'), '"still fine" clears every mark');
+});

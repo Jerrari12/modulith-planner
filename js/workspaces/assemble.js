@@ -14,6 +14,7 @@ import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
 import { attachHint } from '../ui/hint.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
+import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
    `?done=room` the end of the instructions puts the finished build on a desk in a lit room. ON FOR EVERYONE since Joey's
@@ -78,6 +79,34 @@ export function mountAssemble(stage, ctx) {
       unmount() { ac.abort(); stage.setSafeArea(null); root.remove(); },
     };
   }
+
+  /* CHECK-OFFS (stage 3 of the Assemble redesign, 2026-12-11; behind ?checks=1). "Done, next" checks the beat off and moves
+     on in one tap, saved on this device per build before any animation plays (localStorage, rules/assembly-plan.js's
+     record); coming back to Assemble compares the saved marks with the build as it is now, so an edit flags the built
+     steps it touched ("check again", never unchecked silently), cleared by "Still fine" or by doing the step again; a
+     first arrival lands on the first unchecked beat. */
+  const asm = stage.assembly;
+  const buildId = stage.build && stage.build.buildId;
+  let prog = null;   // { record, states, removed, flaggedSeen }
+  const saveProg = () => { try { localStorage.setItem(progressKey(buildId), JSON.stringify(prog.record)); } catch { /* private mode: progress lives for the visit */ } };
+  if (asm && buildId) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(progressKey(buildId)) || 'null'); } catch { saved = null; }
+    const res = reconcile(asm.plan, saved);
+    prog = { record: res.record, states: res.beats, removed: res.removed, dismissed: false };
+    if (saved) saveProg();   // the comparison's result is the new last-seen build (flags kept until cleared)
+  }
+  const checksHere = () => {
+    if (!prog) return null;
+    const cur = stage.cur, step = cur >= pageOf.first && cur <= pageOf.finished ? steps[cur - 1] : null;
+    if (!step || step.checklist) return null;
+    const bi = stage.beatInfo ? stage.beatInfo() : null;
+    const checks = bi && step.beats ? step.beats[bi.k].checks : step.checks;
+    return checks && checks.length ? checks : null;
+  };
+  const stateOf = (checks) => (prog ? checkState(prog.states, checks) : 'none');
+  const changeProg = (fn) => { prog.record = fn(prog.record); prog.states = beatStates(asm.plan, prog.record); saveProg(); };
+  const flaggedSteps = () => (prog ? steps.map((s, i) => (stateOf(s.checks) === 'flagged' ? i : -1)).filter((i) => i >= 0) : []);
 
   /* Part colors by default here, and only here: remember the visitor's own palette switch and put it back on leave */
   const hadOwnColors = !!stage.useCustom;
@@ -212,7 +241,10 @@ export function mountAssemble(stage, ctx) {
   root.appendChild(list);
   const rows = () => {
     const out = [{ page: pageOf.overview, mark: 'i', name: 'Overview', title: 'All the parts, exploded' }];
-    for (let i = 1; i < steps.length; i++) out.push({ page: i + 1, mark: String(i), name: steps[i].title, title: steps[i].note || '' });
+    for (let i = 1; i < steps.length; i++) {
+      const st = stateOf(steps[i].checks);   // with check-offs on: done shows a check, a step to check again a "!"
+      out.push({ page: i + 1, mark: st === 'done' ? '\u2713' : st === 'flagged' ? '!' : String(i), name: steps[i].title, title: steps[i].note || '', st });
+    }
     out.push({ page: 'done', mark: '■', name: 'Done', title: 'End of instructions' });
     return out;
   };
@@ -233,7 +265,8 @@ export function mountAssemble(stage, ctx) {
     for (const r of rows()) {
       const isCur = r.page === 'done' ? done : (!done && cur === r.page);
       const past = r.page !== 'done' && (done || cur > r.page);
-      list.appendChild(el('button.step' + (isCur ? '.cur' : past ? '.past' : ''), { 'aria-current': isCur ? 'step' : null, title: r.title, onclick: () => (r.page === 'done' ? finish() : stage.goTo(r.page)) },
+      const st = r.st && r.st !== 'none' && r.st !== 'open' ? '.' + r.st : '';
+      list.appendChild(el('button.step' + (isCur ? '.cur' : past ? '.past' : '') + st, { 'aria-current': isCur ? 'step' : null, title: r.st === 'done' ? `${r.name} · checked off` : r.st === 'flagged' ? `${r.name} · your build changed here: check it again` : r.title, onclick: () => (r.page === 'done' ? finish() : stage.goTo(r.page)) },
         [el('span.mark', { text: r.mark }), r.name]));
     }
     list.appendChild(el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { done = false; leaveScene(); stage.skipToEnd(); } }));
@@ -259,6 +292,13 @@ export function mountAssemble(stage, ctx) {
     // a folded step's beat (?fold=1, stage 2 of the redesign): "Case 2 of 4", that case's size and note, and the way to finish the step at once
     const bi = !isDone && !onCover && stage.beatInfo ? stage.beatInfo() : null;
     const more = !!bi && bi.k < bi.n - 1;
+    const checks = !isDone ? checksHere() : null, cs = checks ? stateOf(checks) : 'none';
+    const flagged = flaggedSteps();
+    // "Done, next": check off what this beat (or step) builds, save, then move on - the save comes first, so no animation blocks it
+    const doneNext = () => { if (checks && cs !== 'done') changeProg((r) => checkOff(asm.plan, r, checks, Date.now())); (cur === pageOf.finished && !more ? finish() : stage.next()); };
+    const status = checks && (cs === 'done' || cs === 'flagged') ? el('span.check.' + cs, {}, cs === 'done'
+      ? ['\u2713 Checked off', el('button.markall', { text: 'Undo', title: 'Take this check-off back', onclick: () => { changeProg((r) => takeBack(asm.plan, r, checks)); renderList(); renderPlayer(); } })]
+      : ['Check again: your build changed here', el('button.markall', { text: 'Still fine', title: 'It is still right as built: clear the mark', onclick: () => { changeProg((r) => stillFine(asm.plan, r, checks)); renderList(); renderPlayer(); } })]) : null;
     const text = bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
     player.replaceChildren(
       el('div.row1', {}, [
@@ -266,8 +306,13 @@ export function mountAssemble(stage, ctx) {
         el('div', {}, [el('div.title', { text: title }), bi ? el('div.beat', {}, [
           el('span.count', { text: `${bi.unit ? bi.unit[0].toUpperCase() + bi.unit.slice(1) : 'Part'} ${bi.k + 1} of ${bi.n}` }),
           bi.unit === 'case' ? el('span.beat-size', { text: bi.label.replace(/^.*·\s*/, '') }) : null,
-          more ? el('button.markall', { text: 'Mark all done', title: `Finish this step: every ${bi.unit || 'part'} in place`, onclick: () => stage.markAllDone() }) : null,
-        ]) : null, el('div.text', { text })]),
+          more ? el('button.markall', { text: 'Mark all done', title: `Finish this step: every ${bi.unit || 'part'} in place`, onclick: () => {
+            // with check-offs on, every beat of this step not yet done is checked off too ("Mark all done marks the remaining beats of the current step
+            // only"), an earlier one skipped out of order included (Sol 01a26709)
+            if (prog) { const rest = steps[cur - 1].beats.filter((b) => stateOf(b.checks) !== 'done').flatMap((b) => b.checks || []); changeProg((r) => checkOff(asm.plan, r, rest, Date.now())); renderList(); }
+            stage.markAllDone();
+          } }) : null,
+        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', { text })]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),
           el('button.seg' + (mine ? '.on' : ''), { text: 'My colors', 'aria-pressed': String(mine), onclick: () => setColors(true) }),
@@ -281,10 +326,21 @@ export function mountAssemble(stage, ctx) {
         el('button.key.sq', { 'aria-label': 'Replay step', title: 'Replay this step', disabled: isDone || onCover, onclick: () => stage.replay() }, [icon('arrow-counter-clockwise')]),
         // at the end, the Next slot is the way into the final scene (behind the flag); without it, "Finished", as before
         // inside a folded step "Next case →" / "Next drawer →"; the word goes on a phone, where the beat line already says it
-        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : cur === pageOf.finished && !more ? finish() : stage.next()) },   // a folded last step plays its beats before Done
-          isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
+        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : doneNext()) },   // a folded last step plays its beats before Done; with check-offs, Next checks off first
+          isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : checks && cs !== 'done' ? ['Done', el('span.unit', { text: ', next' }), more ? el('span.unit', { text: ` ${bi.unit || 'part'}` }) : null, ' →']
+            : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
     );
+    // one banner when an edit touched built steps (or took checked parts away), until dismissed for this visit
+    if (prog && !prog.dismissed && (flagged.length || prog.removed)) {
+      const words = [flagged.length ? `${flagged.length} built step${flagged.length > 1 ? 's need' : ' needs'} another look` : null,
+        prog.removed ? `${prog.removed} checked part${prog.removed > 1 ? 's were' : ' was'} removed` : null].filter(Boolean).join('; ');
+      player.prepend(el('div.banner', { role: 'status' }, [
+        el('span', { text: `Your build changed. ${words}.` }),
+        flagged.length > 0 && stage.cur !== flagged[0] + 1 ? el('button.markall', { text: 'Show me', onclick: () => stage.goTo(flagged[0] + 1) }) : null,   // a bare `0 &&` would hand el() a 0 to append (Sol 01a26709)
+        el('button.markall', { text: 'Dismiss', 'aria-label': 'Dismiss the message', onclick: () => { prog.dismissed = true; renderPlayer(); } }),
+      ]));
+    }
     if (isDone) {
       player.appendChild(el('div.row3', {}, [
         el('span.hint', { text: 'End of instructions.' }),
@@ -310,7 +366,9 @@ export function mountAssemble(stage, ctx) {
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
   // the stage on (Joey, 2026-10-20: Assemble opened "at the end" when reached from Build)
   const back = ctx.memo?.assemblePage;
+  const up = prog && prog.record.done.some((e) => !e[9]) ? nextUp(steps, prog.states) : null;   // with check-offs saved, a first arrival resumes at the first unchecked beat
   if (back != null) { done = !!ctx.memo.assembleDone; stage.goTo(back, { animate: false }); }   // a remembered Done comes back as the End page, not the scene
+  else if (up) stage.goTo(up.step + 1, up.beat != null ? { beat: up.beat } : {});
   else if (stage.cur !== pageOf.overview) stage.goTo(pageOf.overview);
   renderList(); renderPlayer(); tb.sync(); safe();
   if (showcase) { finish(); enterScene(); }   // straight into the scene

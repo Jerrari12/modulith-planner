@@ -370,8 +370,9 @@ function restsOnAffected(plan, part, affected) {
    - drawers fold by size: the Drawers step becomes one step per drawer size, each drawer a beat ("Drawer 7 of 12"),
      the first drawer of the build keeping the full demonstration; faceplates the same, by faceplate size.
    A folded step keeps every original phase (its `phases` are its beats' phases in order), so the stage's snap to "after
-   step i" is unchanged; `beats` lets the player stop after each one. Returns a new steps array; the manifest's own is
-   not touched. */
+   step i" is unchanged; `beats` lets the player stop after each one. Every step, folded or not, carries `checks`: the
+   plan's beats it checks off (stage 3) - a folded step's beats each carry their own. Returns a new steps array; the
+   manifest's own is not touched. */
 export function foldSteps(manifest, plan) {
   const steps = manifest.steps || [];
   const caseRows = [...new Set(plan.steps.filter((p) => p.stage === 'cases' && p.row != null).map((p) => p.row))].sort((a, b) => a - b);
@@ -382,21 +383,23 @@ export function foldSteps(manifest, plan) {
     if (foldable(p)) {
       let j = i + 1;
       while (j < steps.length && foldable(plan.steps[j]) && plan.steps[j].repeatGroup === p.repeatGroup) j++;
-      if (j - i >= 2) { out.push(rowStep(steps.slice(i, j), caseRows.indexOf(p.row) + 1)); i = j - 1; continue; }
+      if (j - i >= 2) { out.push(rowStep(steps.slice(i, j), caseRows.indexOf(p.row) + 1, plan.steps.slice(i, j))); i = j - 1; continue; }
     }
     if ((p.stage === 'drawers' || p.stage === 'fronts') && p.beats.length >= 2 && p.beats.every((b) => b.carrier)) { out.push(...sizeSteps(steps[i], p, plan)); continue; }
-    out.push(steps[i]);
+    out.push({ ...steps[i], checks: p.beats });
   }
   return out;
 }
-function rowStep(run, rowNo) {
+function rowStep(run, rowNo, planRun) {
+  const beats = run.map((s, k) => ({ label: s.title, note: s.note || null, camera: s.camera, phases: s.phases || [], checks: planRun[k].beats }));
   return {
     title: `Row ${rowNo} · ${run.length} cases`,
     note: run[0].note || null,
     camera: run[0].camera,
     phases: run.flatMap((s) => s.phases || []),
     fold: { kind: 'row', unit: 'case', row: rowNo },
-    beats: run.map((s) => ({ label: s.title, note: s.note || null, camera: s.camera, phases: s.phases || [] })),
+    beats,
+    checks: beats.flatMap((b) => b.checks),
   };
 }
 const sizeOf = (node) => { const m = /(\d)W(?:-(\d+)H)?/.exec(node || ''); if (!m) return ''; const h = m[2] ? (m[2].length > 1 && m[2].startsWith('0') ? '0.' + m[2].slice(1) : m[2].length > 1 && m[2].endsWith('5') ? m[2].slice(0, -1) + '.5' : m[2]) : null; return h ? `${m[1]}W-${h}H` : `${m[1]}W`; };
@@ -410,7 +413,7 @@ function sizeSteps(step, p, plan) {
   const many = groups.size > 1;
   return [...groups.entries()].map(([key, beats], g) => {
     const list = beats.map((b, k) => ({ label: `${unit[0].toUpperCase() + unit.slice(1)} ${k + 1} of ${beats.length}`, note: null, camera: step.camera,
-      phases: phasesFor(step.phases || [], new Set(b.parts), b === first) }));
+      phases: phasesFor(step.phases || [], new Set(b.parts), b === first), checks: [b] }));
     const size = sizeOf(key);
     return {
       title: many ? `${step.title} · ${size}` : step.title,
@@ -419,6 +422,7 @@ function sizeSteps(step, p, plan) {
       phases: list.flatMap((b) => b.phases),
       fold: { kind: 'size', unit, size },
       beats: list,
+      checks: list.flatMap((b) => b.checks),
     };
   });
 }
@@ -439,3 +443,30 @@ function phasesFor(phases, ids, first) {
   }
   return out;
 }
+
+/* ---------- check-offs on the steps the player shows (stage 3) ---------- */
+/* one state from the plan beats a step or beat checks off: 'flagged' if any is, 'done' if all are, 'open' if none is
+   started, else 'partial' (a step with nothing to check off is 'none') */
+export function checkState(states, checks) {
+  if (!checks || !checks.length) return 'none';
+  const s = checks.map((b) => states.get(b.key) || 'open');
+  if (s.includes('flagged')) return 'flagged';
+  if (s.every((x) => x === 'done')) return 'done';
+  if (s.every((x) => x === 'open')) return 'open';
+  return 'partial';
+}
+/* "Next up is simply the first unchecked beat": { step, beat } in the shown steps (beat null on a step without beats),
+   or null when everything is checked off */
+export function nextUp(steps, states) {
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (s.checklist) continue;
+    if (s.beats) { const k = s.beats.findIndex((b) => !['done', 'none'].includes(checkState(states, b.checks))); if (k >= 0) return { step: i, beat: k }; continue; }
+    if (!['done', 'none'].includes(checkState(states, s.checks))) return { step: i, beat: null };
+  }
+  return null;
+}
+/* check off (or take back) the plan beats of a shown step or beat in one go, at time t */
+export function checkOff(plan, record, checks, t) { return (checks || []).reduce((r, b) => checkBeat(plan, r, b, t), record); }
+export function takeBack(plan, record, checks) { return (checks || []).reduce((r, b) => uncheckBeat(plan, r, b), record); }
+export function stillFine(plan, record, checks) { return (checks || []).reduce((r, b) => clearFlag(plan, r, b), record); }
