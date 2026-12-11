@@ -18,6 +18,9 @@ const MOUNT_ICON = { 'under-table': 'desk', tabletop: 'table', wall: 'wall' };
 /* each mount's card wears a photo of the real thing (Joey 2026-12-11: "add background images to each mount method here, we
    could use the 3 mounting methods from my last video"): stills from the Tabletop Kit assembly video, sent by the video
    session, 720 x 480 WebP in img/mount (img/parts is the parts repo's, not this one's) */
+/* each step tab wears an icon (Joey 2026-12-11: "those 3 steps above feels almost lost into this menu, can we maybe add icons
+   for each of them?"): the mount chosen so far, a ruler for the length, the printer */
+const STEP_ICON = { mount: (d) => MOUNT_ICON[d.mount] || 'table', length: () => 'ruler', printer: () => 'printer-3d' };
 const MOUNT_IMG = { 'under-table': 'img/mount/mount-under-table.webp', tabletop: 'img/mount/mount-tabletop.webp', wall: 'img/mount/mount-wall.webp' };
 const LENGTH_NAME = (l) => (l.tagline || '').split(' · ')[0] || '';
 const LENGTH_INSIDE = (l) => ((l.tagline || '').match(/(\d+)mm inside/) || [])[1] || null;
@@ -167,7 +170,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     const bed = bedOf(draft.printer, draft.customBed);
     const pr = (G?.printers || []).find((p) => p.id === draft.printer);
     const stepVal = { mount: mountDef(draft.mount)?.label || draft.mount, length: `${draft.length} mm`, printer: draft.printer === 'any' ? 'Optional' : draft.printer === 'custom' ? (bed ? `Custom ${bed.x}×${bed.y}` : 'Custom bed') : (pr?.label || '').split(' / ')[0] };
-    box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('b', { text: `${fresh ? `${i + 1} · ` : ''}${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })]))));
+    box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('span.sico', {}, [icon(STEP_ICON[id] ? STEP_ICON[id](draft) : 'cube', { size: 20 })]), el('span.stx', {}, [el('b', { text: `${fresh ? `${i + 1} · ` : ''}${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })])]))));
     const body = el('div.body');
     if (cur === 'mount') {
       body.appendChild(el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' }, (G?.mounts || []).map((m) => el('button.card' + (draft.mount === m.id ? '.on' : '') + (MOUNT_IMG[m.id] ? '.photo' : ''), { 'aria-pressed': String(draft.mount === m.id), style: MOUNT_IMG[m.id] ? `--mimg: url("${new URL(MOUNT_IMG[m.id], location.href).href}")` : null, onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)

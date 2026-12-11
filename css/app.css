@@ -1405,10 +1405,14 @@ html[data-ws="labels"] #ws-tools { left: 364px; right: 344px; }
 #ws-setup .namerow { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
 #ws-setup .namerow input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; }
 #ws-setup .track.steps { grid-template-columns: 1fr 1fr 1fr; }
-#ws-setup .steps .seg { height: auto; padding: 8px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; }
+#ws-setup .steps .seg { height: auto; padding: 8px 10px; display: flex; flex-direction: row; align-items: center; gap: 10px; text-align: left; }
+/* the step's icon (2026-12-11): a small tile before the words, orange on the step that is open */
+#ws-setup .steps .seg .sico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--input-bg); color: var(--ink-2); }
+#ws-setup .steps .seg.on .sico { background: var(--orange); color: var(--on-orange); }
+#ws-setup .steps .seg .stx { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
 #ws-setup .steps .seg b { font-size: 12px; }
-#ws-setup .steps .seg span { font-size: 11px; font-weight: 500; color: var(--ink-2); }
-#ws-setup .steps .seg.on span { color: var(--ink); }
+#ws-setup .steps .seg .stx span { font-size: 11px; font-weight: 500; color: var(--ink-2); }
+#ws-setup .steps .seg.on .stx span { color: var(--ink); }
 #ws-setup .body { display: flex; flex-direction: column; gap: 10px; }
 #ws-setup .cards { display: grid; gap: 8px; }
 #ws-setup .cards.mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1460,6 +1464,10 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   /* with its photo the words stay one under another, at the card's bottom, and the card is shorter (the sheet scrolls less) */
   #ws-setup .cards.mounts .card.photo { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; min-height: 112px; }
   #ws-setup .cards.mounts .card.photo .ico { display: none; }   /* a short card: the photo says which mount it is, the icon sat on the title */
+  /* an upright phone's narrow tab: the step's icon above its words (beside them, the words wrapped onto three lines at 360 px) */
+  #ws-setup .steps .seg { flex-direction: column; align-items: flex-start; gap: 5px; }
+  #ws-setup .steps .seg .sico { width: 24px; height: 24px; border-radius: 7px; }
+  #ws-setup .steps .seg .sico .ph { width: 15px; height: 15px; }
   #ws-setup .cards.lengths { grid-template-columns: 1fr 1fr; }
 }
 
@@ -1794,6 +1802,10 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
   #ws-setup h2 { font-size: 16px; }
   #ws-setup .x { width: 28px; height: 24px; }
   #ws-setup .steps .seg { flex-direction: row; align-items: baseline; gap: 6px; padding: 6px 10px; }   /* a tab on one line: "Length 185 mm" */
+  #ws-setup .steps .seg { align-items: center; }   /* the icon small, beside the one-line words */
+  #ws-setup .steps .seg .sico { width: 22px; height: 22px; border-radius: 6px; }
+  #ws-setup .steps .seg .sico .ph { width: 14px; height: 14px; }
+  #ws-setup .steps .seg .stx { flex-direction: row; align-items: baseline; gap: 6px; }
   #ws-setup .cards.lengths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #ws-setup .cards.mounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
