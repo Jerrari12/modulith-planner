@@ -37,9 +37,16 @@ export function startCoach(steps, { root, phone = false, onEnd = null, key = KEY
   const bubble = el('div.glass', { id: 'ws-coach', role: 'region', 'aria-label': label, 'aria-live': 'polite' });
   root.append(ring, bubble);
 
+  /* THE CLOSING TIP DIMS NOTHING AND GOES ON THE NEXT CLICK (Joey, 2026-12-10: "i was wondering why it felt dark, i didn't
+     realize i had one last tool tip to dismiss"). The steps before it dim the page round their target, because each asks for
+     something to be done there; the closing one only says where things are, so its ring keeps a glow without the shade, and a
+     click anywhere else (or Escape) is taken as read - the click still lands where it was aimed */
+  const away = (e) => { if (!bubble.contains(e.target)) end('done'); };
+  const awayKey = (e) => { if (e.key === 'Escape') end('done'); };
+  const unhook = () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', awayKey, true); };
   function end(how) {
     if (over) return;
-    over = true; clearInterval(timer); markSeen(key);
+    over = true; clearInterval(timer); markSeen(key); unhook();
     ring.remove(); bubble.remove();
     removeEventListener('resize', place);
     if (onEnd) onEnd(how);
@@ -48,6 +55,8 @@ export function startCoach(steps, { root, phone = false, onEnd = null, key = KEY
     const s = steps[i];
     if (s.enter) { try { s.enter(); } catch { /* the tip still shows */ } }
     const n = steps.slice(0, i + 1).filter((x) => !x.closing).length;
+    ring.classList.toggle('soft', !!s.closing);
+    unhook(); if (s.closing) { addEventListener('pointerdown', away, true); addEventListener('keydown', awayKey, true); }
     bubble.replaceChildren(...[
       s.closing ? null : el('div.n', { text: `${n} of ${counted}` }),
       el('b.t', { text: s.title }),
@@ -98,5 +107,5 @@ export function startCoach(steps, { root, phone = false, onEnd = null, key = KEY
   }
   addEventListener('resize', place);
   timer = setInterval(place, 300);   // the "+" moves with the camera, a panel with its scroll: the ring follows
-  return { sync, stop: () => { if (!over) { over = true; clearInterval(timer); ring.remove(); bubble.remove(); removeEventListener('resize', place); } }, get step() { return over ? -1 : i; } };
+  return { sync, stop: () => { if (!over) { over = true; clearInterval(timer); unhook(); ring.remove(); bubble.remove(); removeEventListener('resize', place); } }, get step() { return over ? -1 : i; } };
 }

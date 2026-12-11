@@ -11553,8 +11553,12 @@ test('the first run: a first visit opens the setup sheet over the example, Start
   tip = await coachTip(page);
   assert.match(tip.text, /^That’s your first unit .* Got it$/);
   assert.ok(await ringOn('#ws-top .chip-btn.mount'), 'the closing tip rings the mount chip');
-  await page.click('#ws-coach button:has-text("Got it")');
-  assert.equal(await page.locator('#ws-coach, #ws-coach-ring').count(), 0, 'the tips are gone');
+  // the closing tip dims nothing (Joey, 2026-12-10: the page "felt dark" under a tip he had not noticed) and goes on the next
+  // click anywhere else, which still does what it was aimed at
+  const shade = await page.evaluate(() => getComputedStyle(document.getElementById('ws-coach-ring')).boxShadow);
+  assert.doesNotMatch(shade, /9999px/, 'the closing ring puts no shade over the page · ' + shade);
+  await page.click('#ws-lib .h2 >> nth=0');
+  await page.waitForFunction(() => !document.querySelector('#ws-coach, #ws-coach-ring'), null, { timeout: 10_000 }).catch(() => assert.fail('a click elsewhere did not put the closing tip away'));
   assert.equal(await page.evaluate(() => localStorage.getItem('gen2-coach')), '1', 'and stay gone');
   assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).includes('firstrun:tips-done'));
   await page.evaluate(() => window.__GEN2_STORE__.flush());   // the store writes the address 350 ms after an edit; a script reloads sooner than a hand

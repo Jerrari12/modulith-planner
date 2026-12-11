@@ -1703,7 +1703,7 @@ export function mountBuild(stage, ctx) {
         target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
       { title: `${tap} the + to place it`, text: 'The amber + is where your first unit goes.',
         target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },
-      { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length live in this button. When the build looks right, Get parts list is at the bottom.`, button: 'Got it', side: 'below',
+      { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length are up here: ${isPhone() ? 'tap' : 'click'} either to change it. When the build looks right, Get parts list is at the bottom.`, button: 'Got it', side: 'below',
         target: () => top.querySelector('.chip-btn.mount') },
     ], { root, phone: !!phone, onEnd: (how) => { coach = null; try { stage.track?.('firstrun:tips-' + how); } catch { /* counting only */ } } });
     coach.sync();

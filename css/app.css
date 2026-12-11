@@ -1208,6 +1208,8 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-coach-ring { position: fixed; z-index: 34; box-sizing: border-box; border: 2px solid var(--orange); box-shadow: 0 0 0 9999px rgba(8, 10, 18, .42); pointer-events: none; transition: left var(--d-pop) var(--ease-out), top var(--d-pop) var(--ease-out), width var(--d-pop) var(--ease-out), height var(--d-pop) var(--ease-out); }
 [data-mode="light"] #ws-coach-ring { box-shadow: 0 0 0 9999px rgba(30, 34, 46, .28); }
 #ws-coach-ring[hidden] { display: none; }
+/* the closing tip's ring (coach.js): a glow, not the shade the asking tips put over the rest of the page */
+#ws-coach-ring.soft, [data-mode="light"] #ws-coach-ring.soft { box-shadow: 0 0 0 5px rgba(255, 107, 26, .22); }
 #ws-coach { position: fixed; z-index: 35; width: 288px; box-sizing: border-box; padding: 12px 14px 12px; border-radius: 14px; display: flex; flex-direction: column; gap: 4px; }
 #ws-coach .n { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--orange); }
 #ws-coach .t { font-size: 14px; font-weight: 700; }
