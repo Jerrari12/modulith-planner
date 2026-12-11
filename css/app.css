@@ -78,7 +78,13 @@ html[data-ws] #stage-wrap { inset: 0 !important; top: 0 !important; bottom: 0 !i
 /* the unit after the length and the caret that marks the chip as something that opens (2026-12-07); both give way where the
    bar has no room for them (the phone, and 1280-1365, where 6 px were left) */
 #ws-top .chip-btn.mount .mm { margin-left: -4px; font-size: 12px; color: var(--ink-2); }
-#ws-top .chip-btn.mount > svg:last-child { margin-left: -2px; color: var(--ink-2); }
+#ws-top .chip-btn.mount .len > svg { margin-left: -2px; color: var(--ink-2); }
+/* one chip, two buttons (the layout handoff's item 3): the mount and the length each fill the chip's height and light up on
+   their own; the length's bar stands between them as the divider */
+#ws-top .chip-btn.mount { padding: 0; gap: 0; cursor: default; }
+#ws-top .chip-btn.mount .part { display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border: none; border-radius: 11px; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+#ws-top .chip-btn.mount .part:hover { background: var(--track); }
+#ws-top .chip-btn.mount .part:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
 #ws .chip-btn.strong { font-weight: 600; }
 #ws .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; cursor: pointer; }
 #ws .key { background: var(--key-bg); border: 1px solid var(--key-border); box-shadow: var(--key-shadow); color: var(--ink); cursor: pointer; }
@@ -150,9 +156,6 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-tabs .tab { display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 12px; border-radius: 11px; font-size: 14px; font-weight: 600; background: transparent; border: 1px solid transparent; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 #ws-tabs .tab.on { background: var(--key-on-bg); border-color: var(--orange); box-shadow: var(--key-on-shadow); color: var(--ink); }
 [data-mode="dark"] #ws-tabs .tab.on { color: #FFFFFF; }
-#ws-theme { display: flex; gap: 2px; padding: 3px; border-radius: 12px; }
-#ws-theme button { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: 9px; cursor: pointer; background: transparent; border: none; color: inherit; }
-#ws-theme button.on { background: var(--toggle-on); color: var(--ink); }
 #ws .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--warning); flex: none; }
 
 /* ---- left library ---- */
@@ -1434,9 +1437,9 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
      260 px menu under it ran 19 px past the screen's right edge and cut every row short (the phone sweep, 2026-12-09) */
   #ws-top #ws-switch { position: static; }
   #ws-switch .menu { left: 0; width: min(300px, calc(100vw - 20px)); max-height: calc(100vh - 72px); max-height: calc(100dvh - 72px); }   /* to the screen's floor: at 70vh its last row, Feedback & support, was a scroll away at 360 x 675 */
-  #ws-top .chip-btn.mount { padding: 0 10px; flex: none; }
-  #ws-top .chip-btn.mount .lbl, #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount > svg:last-child { display: none; }
-  #ws-theme button.on { display: none; }
+  #ws-top .chip-btn.mount { flex: none; }
+  #ws-top .chip-btn.mount .part { justify-content: center; min-width: 44px; padding: 0 10px; }
+  #ws-top .chip-btn.mount .lbl, #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount .len > svg { display: none; }
   #ws-logo img { height: 22px; }
   #ws-tabbar { display: flex; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; justify-content: space-around; align-items: stretch; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border-width: 1px 0 0 0; z-index: 12; }
   #ws-tabbar .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: none; background: transparent; color: var(--ink-2); font-size: 10px; font-weight: 600; position: relative; border-radius: 10px; }
@@ -1680,12 +1683,14 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
 /* 1280-1365: the bar is one row again, and full. At 1280 Share sat 11 px past the bar's edge on the root kit and 85 px
    with an Under-Table build and the widest tab badges (2026-10-23, DECISIONS). So the mount chip shows its icon and
    length, as on the phone; the words stay for a screen reader and in the setup sheet. The tabs keep their row: a second
-   row here would move every panel 44 px down on the shortest laptop screens. Even so, 6 px is left at 1280 in that case,
-   so the Feedback & support button stays in the build menu here */
+   row here would move every panel 44 px down on the shortest laptop screens. Feedback & support was hidden here until
+   2026-12-10 (the layout handoff's item 3): one theme button in place of the Day | Night pair (44 px for 86) made room
+   for it, and the group grew 8 px (296 to 304, measured in the widest case), which the space around the tabs takes; with
+   the widest badges the build name gives those 8 px (99.8 to 91.8 at 1280), as it gives way to them already */
 @media (min-width: 1280px) and (max-width: 1365px) {
-  #ws-top .feedback { display: none; }
+  #ws-top .chip-btn.mount .part { padding: 0 10px; }
   #ws-top .chip-btn.mount .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount > svg:last-child { display: none; }
+  #ws-top .chip-btn.mount .mm, #ws-top .chip-btn.mount .len > svg { display: none; }
 }
 /* narrow desktop (1024-1279): the workspace tabs keep their names on a row of their own under the bar, and the
    panels start below it; the chips go icon-only. From 1024 up only: this block comes after the phone's, so without the

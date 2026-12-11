@@ -6068,7 +6068,7 @@ test('the toolbar: 3D/2D only in Build, Explode only in Assemble, Measure in Bui
    opaque ground in the dark bar's charcoal */
 test('the setup sheet: the chip opens an existing build\'s settings on Length as plain tabs with one Apply; a new build keeps its steps, orange Next on Mount and the optional printer a plain Next; the printer list is opaque', async () => {
   const { ctx, page, errors } = await open('build');
-  await page.locator('#ws-top .chip-btn.mount').click();
+  await page.locator('#ws-top .chip-btn.mount .len').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
   const foot = () => page.evaluate(() => ({ cta: document.querySelector('#ws-setup .btns .cta')?.textContent.trim(), plain: [...document.querySelectorAll('#ws-setup .btns .key')].map((b) => b.textContent.trim()) }));
   /* AN EXISTING BUILD IS EDITED, NOT WALKED (2026-12-08, Joey: "i see the length in the top of the screen, but clicking it
@@ -6973,6 +6973,7 @@ test('the top bar fits at every desktop width in its widest case, in every works
       gaps: items.slice(1).map((k, i) => Math.round(r(k).left - r(items[i]).right)), name: r(document.querySelector('#ws-switch > .chip-btn > span')).width,
       squeezed: items.filter((k) => k.id !== 'ws-logo' && !k.closest('#ws-switch') && r(k).width < 44).map((k) => `${k.id || k.className} ${Math.round(r(k).width)}`),
       word: r(document.querySelector('#ws-top .mount .lbl')).width > 1, printer: document.querySelector('#ws-top .printer').textContent,
+      feedback: document.querySelector('#ws-top .feedback').checkVisibility(),   // on the bar at every desktop width (the layout handoff, 2026-12-10)
       // every control but the tabs (the badges widen them) and the name: the same width, to the 1/64 px Chrome lays out in,
       // with and without the widest badges (rounded, a squeeze under half a pixel would pass: Terra 01a16a58)
       others: items.filter((k) => k.id !== 'ws-tabs' && !k.closest('#ws-switch')).map((k) => `${k.id || k.className} ${r(k).width}`) };
@@ -6995,7 +6996,7 @@ test('the top bar fits at every desktop width in its widest case, in every works
       await page.waitForFunction(([w, l]) => document.documentElement.dataset.ws === w && document.querySelector('#ws-tabs .tab.on')?.textContent.startsWith(l), [ws, label], { timeout: 60_000 });
     }
     assert.equal((await bar()).printer, 'Prusa CORE One L', `${ws}: the widest printer name`);
-    assert.equal(await page.getByRole('button', { name: 'Under-Table · 185' }).count(), 1, `${ws}: the mount chip's accessible name keeps its word at 1280`);
+    assert.equal(await page.getByRole('button', { name: 'Mount: Under-Table' }).count(), 1, `${ws}: the mount chip's accessible name keeps its word at 1280`);
     const plain = {};
     for (const big of [false, true]) {
       await badges(big);
@@ -7009,6 +7010,7 @@ test('the top bar fits at every desktop width in its widest case, in every works
         if (m.tabsRow) assert.ok(m.tabs[0] >= 0 && m.tabs[1] <= m.inner, `the tabs' row is on the screen - ${at}`);
         const tier = w >= 1280 && w <= 1365;
         assert.equal(m.word, !tier, `the mount chip shows its word outside 1280-1365 only - ${at}`);
+        assert.ok(m.feedback, `Feedback & support is on the bar - ${at}`);
         if (!big) { plain[w] = m; assert.ok(m.name >= (tier ? 118 : 60), `the build name keeps ${tier ? 'its 120 px floor' : 'some room'} - ${at}`); }
         else {
           // the badges must be there and count, or this pass measures the plain bar again (Terra 01a16a58): 57 px wider here, 61 on the runner
@@ -7019,6 +7021,38 @@ test('the top bar fits at every desktop width in its widest case, in every works
       }
     }
   }
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE TOP BAR'S RIGHT GROUP (the layout handoff's item 3, Joey 2026-12-10). The mount chip is one pill with two buttons: the
+   mount opens the setup sheet on Mount, the length on Length; each has its own name. Day | Night is one button whose icon
+   is the mode the page is in and whose name says what a click does. */
+test('the top bar: the mount and the length open their own tabs, one theme button switches both ways and says what it does', async () => {
+  const { ctx, page, errors } = await open('build');
+  const names = await page.evaluate(() => [...document.querySelectorAll('#ws-top .mount button')].map((b) => b.getAttribute('aria-label')));
+  assert.equal(names.length, 2, 'two buttons in the chip · ' + JSON.stringify(names));
+  assert.match(names[0], /^Mount: (Tabletop|Wall Mount|Under-Table)$/);
+  assert.match(names[1], /^Length: \d+ mm$/);
+  const tab = () => page.evaluate(() => document.querySelector('#ws-setup .steps .seg[aria-selected="true"]')?.textContent.trim() || null);
+  for (const [half, want] of [['.mnt', /^Mount/], ['.len', /^Length/]]) {
+    await page.locator(`#ws-top .mount ${half}`).click();
+    await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
+    assert.match(await tab(), want, `the ${half === '.mnt' ? 'mount' : 'length'} opens its own tab`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#ws-setup .card'), null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the setup sheet'));
+  }
+  const theme = () => page.evaluate(() => { const b = document.getElementById('ws-theme'); return { tag: b.tagName, mode: document.documentElement.dataset.mode, name: b.getAttribute('aria-label'), icon: b.querySelector('use')?.getAttribute('href')?.split('#')[1] || null, buttons: document.querySelectorAll('#ws-theme button').length }; });
+  const a = await theme();
+  assert.equal(a.tag, 'BUTTON', 'the theme control is one button, not a pair · ' + JSON.stringify(a));
+  assert.deepEqual([a.name, a.icon], a.mode === 'light' ? ['Switch to Night Grid', 'ph-sun'] : ['Switch to Day Grid', 'ph-moon'], 'its icon is the mode the page is in, its name what a click does · ' + JSON.stringify(a));
+  await page.click('#ws-theme');
+  await page.waitForFunction((m) => document.documentElement.dataset.mode !== m, a.mode, { timeout: 15_000 });
+  const b = await theme();
+  assert.deepEqual([b.name, b.icon], b.mode === 'light' ? ['Switch to Night Grid', 'ph-sun'] : ['Switch to Day Grid', 'ph-moon'], 'one click switches the mode and the name follows · ' + JSON.stringify(b));
+  await page.click('#ws-theme');
+  await page.waitForFunction((m) => document.documentElement.dataset.mode === m, a.mode, { timeout: 15_000 }).catch(() => assert.fail('the second click did not switch back'));
+  assert.equal((await theme()).name, a.name, 'and back');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -7399,7 +7433,7 @@ test('the setup sheet: Joey\'s wall build switched to Tabletop settles toward th
   await page.evaluate((J) => window.__GEN2_STORE__.commit((s) => { s.placed = J.map(([id, x, y, w, hh]) => ({ id, x, y, w, hh, fill: 'decor', shelves: 0 })); s.nextId = 12; s.gridW = 7; s.gridH = 4; }, 'edit'), JOEY);
   await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 11 && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 90_000 }).catch(() => assert.fail('the wall build did not reach the stage'));
   // the chip opens the sheet on Length (2026-12-08); on its Mount tab, Tabletop says what the switch leaves before anything happens
-  await page.locator('#ws-top .chip-btn.mount').click();
+  await page.locator('#ws-top .chip-btn.mount .mnt').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
   await page.locator('#ws-setup .steps .seg:has-text("Mount")').click();
   await page.locator('#ws-setup .card:has-text("Tabletop")').click();
@@ -7486,7 +7520,7 @@ test('the setup sheet: a length its units are not made in is refused in the shee
   await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed = [{ id: 1, x: 0, y: 0, w: 2, hh: 6, fill: 'classic', shelves: 0 }]; s.nextId = 2; s.gridW = 2; s.gridH = 3; }, 'edit'));
   await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 1 && window.__GEN2_VIEWER__.build.placed[0].hh === 6 && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 90_000 });
   const before = await page.evaluate(() => JSON.stringify(window.__GEN2_STORE__.serialize()));
-  await page.locator('#ws-top .chip-btn.mount').click();
+  await page.locator('#ws-top .chip-btn.mount .len').click();
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
   await page.locator('#ws-setup button.seg:has-text("Length")').click();
   await page.locator('#ws-setup .card.len:has-text("59 mm")').click();
@@ -10922,8 +10956,8 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
 });
 
 /* FEEDBACK & SUPPORT (the cutover parity check's I1, 2026-10-22): the old planner offers the shared MODULITH dialog in its
-   nav and its phone menu; the new one had no way in. The top bar has a button where it has room (not 1280-1365, where the
-   bar was already full), and the build menu has the entry on every layout - the phone's only one. The desktop is 1366x768,
+   nav and its phone menu; the new one had no way in. The top bar has a button on every desktop (1280-1365 since 2026-12-10;
+   the bar was full there before), and the build menu has the entry on every layout - the phone's only one. The desktop is 1366x768,
    about the suite's 1280x800 in pixels, because the bar hides the button at 1280. GoatCounter is blocked outright. */
 test('Feedback & support: the top bar button and the build menu open the shared dialog, desktop and phone; Escape closes it, focus comes back, and no key reaches the build behind it', async () => {
   const fresh = async (phone) => { const c = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 768 } }); contexts.add(c); await c.addInitScript(FAST); await c.route(/goatcounter|gc\.zgo/, (r) => r.abort()); return c; };
@@ -10975,9 +11009,10 @@ test('Feedback & support: the top bar button and the build menu open the shared 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return window.__GEN2_STORE__.state.selectedUnit; });
   assert.equal(raced, null, 'an Escape between close() and its queued close event still reaches the build');
   await shut(page, '#ws-top .feedback');
-  // at 1280 the bar has no room: no button there, and the build menu opens the dialog with the focus coming back to its chip
+  // at 1280 the bar has the button too since 2026-12-10 (the layout handoff: one theme button made room); the build menu still
+  // opens the dialog, with the focus coming back to its chip
   await page.setViewportSize({ width: 1280, height: 800 });
-  assert.equal(await page.locator('#ws-top .feedback').isVisible(), false, 'no bar button at 1280');
+  assert.equal(await page.locator('#ws-top .feedback').isVisible(), true, 'the bar button at 1280');
   await page.click('#ws-switch .chip-btn');
   await page.getByRole('menuitem', { name: 'Feedback & support' }).click({ timeout: 15_000 });
   await shown(page);
@@ -11602,11 +11637,11 @@ test('an empty build: removing the last unit blanks the stage, Undo brings it ba
   assert.match(await text(page, '#ws-toast'), /^Your build is empty now/);
   // what joins the hidden scene later stays hidden: a theme change rebuilds the stage's materials and puts its handle style back
   const leaked = () => page.evaluate(() => { let n = 0; for (const i of window.__GEN2_VIEWER__.instances.values()) i.group.traverse((o) => { if (o.isMesh && o.layers.mask !== (1 << 30)) n++; }); return n; });
-  await page.click('#ws-theme button[aria-label="Day Grid"]');
+  await page.click('#ws-theme[aria-label="Switch to Day Grid"]');
   await settle(page, 1500);
   assert.equal(await leaked(), 0, 'no mesh of the hidden scene is back on a layer the camera reads');
   // and a blank build can still change its mount: the sheet checks the stand-in, the record stays empty
-  await page.click('#ws-top .chip-btn.mount');
+  await page.click('#ws-top .chip-btn.mount .mnt');
   await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
   await page.locator('#ws-setup .steps .seg:has-text("Mount")').click();   // the chip opens on Length (2026-12-08)
   await page.locator('#ws-setup .card:has-text("Wall Mount")').click();
@@ -13071,7 +13106,7 @@ test('the phone: the setup sheet ends on the screen at 360 x 675 and 780 x 260 -
   for (const [size, viewport] of [['upright', { width: 360, height: 675 }], ['on its side', { width: 780, height: 260 }]]) {
     for (const fresh of [false, true]) {
       const { ctx, page, errors } = await open('build', { phone: true, viewport, query: hashOfRec(rec) });
-      if (fresh) await page.evaluate(() => window.__GEN2_CTX__().openSetup('mount', true)); else await page.locator('#ws-top .chip-btn.mount').tap();
+      if (fresh) await page.evaluate(() => window.__GEN2_CTX__().openSetup('mount', true)); else await page.locator('#ws-top .chip-btn.mount .len').tap();
       await page.waitForSelector('#ws-setup .card', { timeout: 30_000 });
       for (const tab of ['Mount', 'Length', 'Printer']) {
         await page.locator(`#ws-setup .steps .seg:has-text("${tab}")`).tap();

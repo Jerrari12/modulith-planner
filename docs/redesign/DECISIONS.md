@@ -7991,3 +7991,13 @@ From the layout handoff's item 1, with Joey's corrections. With 17 saved builds 
 - **The two notes are gone** (Joey's B6: "do we even need this?"): the heading and All builds show only when there is a recent build, and the autosave sentence is Save build file's tooltip.
 - **Only the recents scroll** on a short screen, down to one row; the actions and Feedback stay in view. The menu reaches the screen's floor less 92 px (it stopped at 70vh, which at 1280 x 800 left Feedback below the fold). At 1280 x 655 one recent shows; a phone on its side still scrolls the whole menu, as before.
 - Review: Terra thread 01a262c5 (nothing changed: the whole menu scrolling on a screen too short even for one recent, or with the full-at-20 warning showing, is the old fallback and rare; the × and Delete/Keep buttons inside a role=menu were already so, noted for Joey).
+
+## 2026-12-10 · The top bar: Feedback on the bar from 1024 up, the mount and the length as two buttons, one theme button
+
+From the layout handoff's item 3, with Joey's corrections. Feedback & support was hidden at 1280-1365 because the bar was full there; its only other way in was the build menu.
+
+- **One theme button** in place of the Day | Night pair (44 px for 86). Its icon is the mode the page is in; its name says what a click does ("Switch to Day Grid"). The phone's single button showed the other mode's icon; it shows the current one now too.
+- **The mount chip is one pill with two buttons:** the mount opens the setup sheet on Mount, the length on Length ("Mount: Tabletop", "Length: 240 mm"). This reverses the 2026-12-08 call for one target (Terra 01a258e1) on Joey's word; each half lights up on its own. At 1280-1365 the mount stays its icon (Joey).
+- **Measured in the widest case** (a long name, Under-Table, Prusa CORE One L, badges 99/99 and 999), as Joey asked before anything was hidden: the right group is 304 px for 296 (the bar's gaps are 10 px, not the 6 the handoff assumed). The space around the tabs takes it: without the big badges the build name keeps its 120 px at 1280-1365; with them it gives 8 px (99.8 to 91.8 at 1280). Nothing passes the edge and nothing else is hidden. At 1366 the name with those badges grows from 0 to 37.7 px, without them from 85.7 to 120.
+- The top-bar-fits case asserts Feedback on the bar at all 18 widths; a new case clicks each half and toggles the theme both ways.
+- Review: Terra thread 01a262d8 (no certain findings; the group's label repeating its buttons' names is kept, the e2e reads it; the length bar's style was checked on screen).

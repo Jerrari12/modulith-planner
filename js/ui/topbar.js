@@ -30,16 +30,18 @@ export function topbar(stage, ctx) {
     /* the length wears its own colour (the setup sheet's stripes, GEN2.lengths[].color): a bar in it divides the mount from
        the length in place of the "·" (Joey 2026-10-27, "240 teal ... using the color as a vertical division"); the
        accessible name keeps the words, "Tabletop · 240" */
-    /* it opens on LENGTH (2026-12-08, Joey: "if a user wants to change the build length, do you feel it's a bit hidden inside of
-       here, like i see the length in the top of the screen, but clicking it opens the wizard?"). The number is what the eye
-       lands on and what was clicked; Mount is the tab beside it. One target, not two halves: two small targets in one chip
-       are easy to mis-hit and nothing shows they differ (Terra 01a258e1) */
-    /* it reads as a button now (2026-12-07): the length says its unit and a caret marks it as something that opens, like the
-       build menu beside it. Before, "Tabletop | 185" looked like a status readout, and nothing said where mount and length
-       are changed */
-    el('button.chip.chip-btn.mount', { title: 'Change mount or length', 'aria-label': `${MOUNT_NAME[build?.mount] || 'Tabletop'} · ${length} mm`, 'aria-haspopup': 'dialog', style: `--len:${lengthColor(length)}`, onclick: ctx.openSetup ? () => ctx.openSetup('length') : ctx.soon('The setup sheet', 'the next phase-0 step') }, [
-      icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: MOUNT_NAME[build?.mount] || 'Tabletop' }), el('span.lenbar', { 'aria-hidden': 'true' }), el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 }),
-    ]),
+    /* ONE CHIP, TWO BUTTONS (the layout handoff's item 3, Joey 2026-12-10): the mount opens the setup sheet on Mount, the length
+       on Length, with the length's colored bar between them. On 2026-12-08 it was one target that opened on Length ("two
+       small targets in one chip are easy to mis-hit and nothing shows they differ", Terra 01a258e1); Joey chose the split, and
+       each half is its own hover and its own name ("Mount: Tabletop", "Length: 240 mm"). At 1280-1365 the mount is its icon
+       (its word stays in the name); the length says its unit and a caret marks it as something that opens (2026-12-07) */
+    (() => { const mount = MOUNT_NAME[build?.mount] || 'Tabletop';
+      const go = (step) => (ctx.openSetup ? () => ctx.openSetup(step) : ctx.soon('The setup sheet', 'the next phase-0 step'));
+      return el('div.chip.chip-btn.mount', { role: 'group', 'aria-label': `${mount} · ${length} mm`, style: `--len:${lengthColor(length)}` }, [
+        el('button.part.mnt', { title: 'Change mount', 'aria-label': `Mount: ${mount}`, 'aria-haspopup': 'dialog', onclick: go('mount') }, [icon(MOUNT_ICON[build?.mount] || 'table'), el('span.lbl', { text: mount })]),
+        el('span.lenbar', { 'aria-hidden': 'true' }),
+        el('button.part.len', { title: 'Change length', 'aria-label': `Length: ${length} mm`, 'aria-haspopup': 'dialog', onclick: go('length') }, [el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 })]),
+      ]); })(),
     el('button.chip.chip-btn.printer', { title: 'Printer · optional; grays out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
     themeToggle(),
     el('button.chip.icon-btn.feedback', { title: FEEDBACK, 'aria-label': FEEDBACK, 'aria-haspopup': 'dialog', onclick: (e) => feedback(e.currentTarget) }, [icon('chat-circle-dots')]),
@@ -161,13 +163,15 @@ export function topbar(stage, ctx) {
     if (ctx.store?.subscribe) { const off = ctx.store.subscribe(() => draw()); ctx.signal?.addEventListener('abort', off, { once: true }); }
     return nav;
   }
+  /* ONE THEME BUTTON (the layout handoff's item 3, 2026-12-10): it was a Day | Night pair on a desktop, two buttons for one
+     switch. The icon shows the mode the page is in; the name says what a click does ("Switch to Day Grid"). The phone's bar
+     had one button already, showing the other mode's icon: it shows the current one now, as here */
   function themeToggle() {
-    const g = el('div.chip', { id: 'ws-theme', role: 'group', 'aria-label': 'Day Grid or Night Grid' });
-    const mk = (mode, ic, label) => el('button', { title: label, 'aria-label': label, onclick: () => { ctx.setMode(mode, stage); sync(); } }, [icon(ic)]);
-    const sun = mk('light', 'sun', 'Day Grid'), moon = mk('dark', 'moon', 'Night Grid');
-    const sync = () => { const m = document.documentElement.dataset.mode; sun.classList.toggle('on', m === 'light'); moon.classList.toggle('on', m === 'dark'); sun.setAttribute('aria-pressed', String(m === 'light')); moon.setAttribute('aria-pressed', String(m === 'dark')); };
-    g.append(sun, moon); sync();
-    return g;
+    const b = el('button.chip.icon-btn', { id: 'ws-theme', onclick: () => { ctx.setMode(document.documentElement.dataset.mode === 'light' ? 'dark' : 'light', stage); sync(); } });
+    const sync = () => { const day = document.documentElement.dataset.mode === 'light', say = day ? 'Switch to Night Grid' : 'Switch to Day Grid';
+      b.replaceChildren(icon(day ? 'sun' : 'moon')); b.title = say; b.setAttribute('aria-label', say); };
+    sync();
+    return b;
   }
   async function share() {
     try { await navigator.clipboard.writeText(location.href); ctx.say('Link copied.'); }
