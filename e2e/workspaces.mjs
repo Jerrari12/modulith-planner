@@ -13263,9 +13263,10 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
   assert.deepEqual(await b.page.evaluate(() => window.__GEN2_STORE__.state.removedStoppers), ['1:2'], 'the removed stopper stays under the same column: its index inside the unit moved with the growth to the left');
   await press(b.page, 'Width smaller');
   assert.deepEqual(await b.page.evaluate(() => window.__GEN2_STORE__.state.removedStoppers), [], 'shrinking from the right takes that column, and its stopper setting, away');
-  // neighbours on both sides: refused, and says why
+  // neighbours on both sides: the old Width +/- (?widthpush=0, kept to compare) refuses, and says why; the default now
+  // pushes one aside (the ?widthpush case below)
   const rec2b = { mount: 'wall', length: 240, gridW: 4, gridH: 2, nextId: 4, buildId: 'e2ewidthnb02', placed: [{ id: 1, x: 1, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 3, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 3, x: 0, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }] };
-  await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off${hashOfRec(rec2b)}`, { waitUntil: 'load', timeout: 90_000 });
+  await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off&widthpush=0${hashOfRec(rec2b)}`, { waitUntil: 'load', timeout: 90_000 });
   await waitBoot(b.page);
   await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
   await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
@@ -13296,19 +13297,21 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
   await b.ctx.close();
 });
 
-/* WIDTH IN THE MIDDLE OF A BUILD (?widthpush=1, js/rules/resize.js, 2026-12-11; Astra's recommendation, thread 01a26341): Width
+/* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11; Astra's recommendation, thread 01a26341, the default since Joey
+   chose it with both refinements: "yes to the recommendations, both a and b"): Width
    + takes a sound side first (right, then left), widens with a warning where every side it has room on would leave a problem,
    and only when both sides are taken pushes the units in the way one column - the sound direction, fewest units moved.
    Width - takes the sound end and never pulls neighbors in. One edit: the settle, the stoppers, the stage and one Undo follow.
-   Each record below is a case Astra listed; without the flag the planner does what 8606e9f did, which fails them. */
-test('?widthpush=1: Width +/- in the middle of a build: the sound side, a warning, a push when both sides are taken, one Undo', async () => {
+   Each record below is a case Astra listed; with ?widthpush=0 the planner does what 8606e9f did, which fails them. (a) a push
+   too big to make unasked is offered as "Make room anyway"; (b) a warning offers a sound push as "Make room instead". */
+test('Width +/- in the middle of a build: the sound side, a warning, a push when both sides are taken, (a) a big push asked first, (b) make room instead, one Undo', async () => {
   const press = async (page, label) => { await page.locator(`#ws-insp button[aria-label="${label}"]`).click(); await settle(page, 800); };
   // each unit as [id, x, w, half-rows above the mount's surface (tabletop) or below the mount's top (hanging), hh]
   const lay = (page) => page.evaluate(() => { const s = window.__GEN2_STORE__.state, rows = s.gridH * 2; return s.placed.map((p) => [p.id, p.x, p.w, s.mount === 'tabletop' ? rows - p.y - p.hh : p.y, p.hh]).sort((a, b) => a[0] - b[0]); });
   const stageLay = (page) => page.evaluate(() => { const s = window.__GEN2_VIEWER__.build, rows = s.gridH * 2; return s.placed.map((p) => [p.id, p.x, p.w, s.mount === 'tabletop' ? rows - p.y - p.hh : p.y, p.hh]).sort((a, b) => a[0] - b[0]); });
   const go = async (page, rec) => {
     // (the record's id in the query too: two addresses that differ only after the # are one page, and would not reload)
-    await page.goto(`${base}/index.html?ws=build&debug=1&done=off&more=open&widthpush=1&case=${rec.buildId}${hashOfRec(rec)}`, { waitUntil: 'load', timeout: 90_000 });
+    await page.goto(`${base}/index.html?ws=build&debug=1&done=off&more=open&case=${rec.buildId}${hashOfRec(rec)}`, { waitUntil: 'load', timeout: 90_000 });
     await waitBoot(page);
   };
   const pick = async (page, id) => {
@@ -13319,7 +13322,7 @@ test('?widthpush=1: Width +/- in the middle of a build: the sound side, a warnin
   const u = (id, x, y, w, hh, fill = 'decor') => ({ id, x, y, w, hh, fill, shelves: 0 });
   const toast = (page) => text(page, '#ws-toast');
   const first = { mount: 'tabletop', length: 240, gridW: 1, gridH: 1, nextId: 2, buildId: 'e2ewpush0001', placed: [u(1, 0, 0, 1, 2)] };
-  const { ctx, page, errors } = await open('build', { query: '&widthpush=1' + hashOfRec(first) });
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(first) });
   // 1. growth past the hugged edge: a lone unit widens, right first
   await pick(page, 1); await press(page, 'Width larger');
   assert.deepEqual(await lay(page), [[1, 0, 2, 0, 2]], 'a lone 1W grows to 2W at the build\'s edge');
@@ -13383,6 +13386,46 @@ test('?widthpush=1: Width +/- in the middle of a build: the sound side, a warnin
   await pick(page, 1); await press(page, 'Width larger');
   assert.deepEqual(await lay(page), [[1, 0, 1, 0, 2], [2, 1, 1, 0, 2]], 'nothing changed');
   assert.match(await toast(page), /already as wide as this mount allows \(2W\)/);
+  // (b) a warning that can be a sound push instead: two 1W on a 2W, the right one widened. To the right it would overhang (the
+  //     warning), to the left its neighbor is in the way - and pushing that one onto the 1W beside the 2W is sound
+  const altStart = [[1, 0, 1, 0, 2], [2, 1, 2, 0, 2], [3, 1, 1, 2, 2], [4, 2, 1, 2, 2]];
+  await go(page, { mount: 'tabletop', length: 240, gridW: 3, gridH: 2, nextId: 5, buildId: 'e2ewpush0012', placed: [u(1, 0, 2, 1, 2), u(2, 1, 2, 2, 2), u(3, 1, 0, 1, 2), u(4, 2, 0, 1, 2)] });
+  assert.deepEqual(await lay(page), altStart);
+  await pick(page, 4);
+  // the toast stays up 8 s and a pointer on its button holds it: point at it at once, as a person reaching for it would
+  // (a loaded runner can take longer than that to settle the stage)
+  await page.locator('#ws-insp button[aria-label="Width larger"]').click();
+  const instead = page.locator('#ws-toast button', { hasText: /^Make room instead$/ });
+  await instead.hover({ timeout: 30_000 });
+  assert.match(await toast(page), /^⚠ Widened to 2W · .*Make room instead$/, 'the warning offers the push');
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await instead.click();
+  await settle(page, 800);
+  assert.deepEqual(await lay(page), [[1, 0, 1, 0, 2], [2, 1, 2, 0, 2], [3, 0, 1, 2, 2], [4, 1, 2, 2, 2]], 'the overhang is gone: the neighbor moved onto the 1W, the widened one sits on the 2W');
+  assert.match(await toast(page), /^✓ Widened to 2W · grew to the left · moved 1W·1H \(unit 3\) left to make room/);
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction((n) => window.__GEN2_STORE__.state.placed.find((p) => p.id === 4).w === n, 1, { timeout: 30_000 });
+  assert.deepEqual(await lay(page), altStart, 'one Undo puts the build back as it was before Width + (not the warned widen)');
+
+  // (a) a push too big to make unasked: nine 1W on the table, the middle one widened would move four. It asks first
+  const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => u(id, id - 1, 0, 1, 2));
+  await go(page, { mount: 'tabletop', length: 240, gridW: 9, gridH: 1, nextId: 10, buildId: 'e2ewpush0013', placed: nine });
+  const nineStart = await lay(page);
+  await pick(page, 5);
+  await page.locator('#ws-insp button[aria-label="Width larger"]').click();
+  const anyway = page.locator('#ws-toast button', { hasText: /^Make room anyway$/ });
+  await anyway.hover({ timeout: 30_000 });
+  assert.deepEqual(await lay(page), nineStart, 'nothing moved on its own');
+  assert.match(await toast(page), /^No room for 2W beside it · making room would be a big change \(4 units would move\)Make room anyway$/);
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await anyway.click();
+  await settle(page, 800);
+  assert.deepEqual((await lay(page)).map((p) => [p[0], p[1], p[2]]), [[1, 0, 1], [2, 1, 1], [3, 2, 1], [4, 3, 1], [5, 4, 2], [6, 6, 1], [7, 7, 1], [8, 8, 1], [9, 9, 1]], 'made when asked: the four on the right moved one column');
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 5).w === 1, null, { timeout: 30_000 });
+  assert.deepEqual(await lay(page), nineStart, 'one Undo');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

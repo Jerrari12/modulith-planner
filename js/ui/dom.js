@@ -34,7 +34,18 @@ export function makeToast(root) {
   const toast = el('div', { id: 'ws-toast', class: 'glass', role: 'status', 'aria-live': 'polite' });
   root.appendChild(toast);
   let t = 0;
-  const say = (msg) => { toast.textContent = msg; toast.classList.add('show'); clearTimeout(t); t = setTimeout(() => toast.classList.remove('show'), 2600); };
+  // an optional action ({ label, run }, 2026-12-11: Width's "Make room instead") is a button in the toast, which then stays
+  // up long enough to reach it (and while the pointer is on it)
+  const say = (msg, action = null) => {
+    toast.textContent = msg; toast.classList.add('show'); clearTimeout(t);
+    const hide = () => { t = setTimeout(() => toast.classList.remove('show'), action ? 8000 : 2600); };
+    // only the button takes the pointer (the toast's text stays click-through, so the build under it can still be clicked:
+    // Terra 01a265b1); the pointer on the button holds the toast up
+    if (action) toast.appendChild(el('button.key.sm.strong.tact', { type: 'button', text: action.label,
+      onclick: () => { clearTimeout(t); toast.classList.remove('show'); action.run(); },
+      onpointerenter: () => clearTimeout(t), onpointerleave: () => { clearTimeout(t); hide(); } }));
+    hide();
+  };
   const soon = (what, when) => () => say(`${what} comes with ${when}.`);
   return { say, soon };
 }

@@ -1764,6 +1764,10 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
 /* ---- toast ---- */
 #ws-toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; opacity: 0; transition: opacity var(--d-pop) var(--ease-out); pointer-events: none; }
 #ws-toast.show { opacity: 1; }
+/* a toast with an action (2026-12-11, Width's "Make room instead"): only its button takes the pointer while it shows; the rest
+   stays click-through, so the build under it can still be clicked */
+#ws-toast .tact { margin-left: 10px; vertical-align: middle; }
+#ws-toast.show .tact { pointer-events: auto; }
 /* Assemble: the player card is 126 to 231 px tall (the end page adds a row), so a toast at 100 px sat behind it on the
    desktop and "Link copied." never showed (Joey, 2026-10-23: Share "does nothing"). It rides on the card's own height
    (assemble.js observes the card's size into --player-h), over it. The phone rule (#ws #ws-toast, above) still wins there */

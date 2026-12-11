@@ -77,6 +77,41 @@ test('both sides taken, and every push would leave a problem: refused, saying wh
   assert.equal(r.ok, false); assert.equal(r.why, 'room'); assert.ok(r.pushWhy);
 });
 
+test('(a) a push that would move more than 3 units is not made unasked: refused as "big", the push handed over', () => {
+  // nine 1W drawers on the table: widening the middle one pushes four on either side
+  const s = record('tabletop', 1, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => [id, id - 1, 0, 1, 2]));
+  const r = planWidth(s, rules, 5, 1);
+  assert.equal(r.ok, false); assert.equal(r.why, 'big');
+  assert.equal(r.push.moved.length, 4); assert.equal(r.push.kind, 'push');
+  const t = land(s, r.push); assert.equal(at(t, 5), '4,0 2W', 'made anyway, it lands as planned');
+});
+
+test('(a) a push whose settle would carry a unit more than 2H is not made unasked', () => {
+  // both neighbors are 4H towers carrying a 1W on top: pushed aside, the 1W drops 3H onto the widened drawer
+  const s = record('tabletop', 5, [[1, 0, 2, 1, 8], [2, 0, 0, 1, 2], [3, 1, 8, 1, 2], [4, 2, 2, 1, 8], [5, 2, 0, 1, 2]]);
+  const r = planWidth(s, rules, 3, 1);
+  assert.equal(r.ok, false); assert.equal(r.why, 'big');
+  assert.equal(r.push.far, 6, 'the 1W would settle 3H');
+});
+
+test('(b) a warned widen offers the sound push instead (alt), when the blocked side can make room', () => {
+  // the table: a 1W and a 2W; on the 2W, two 1W. Widening the right one: to the right it overhangs (a warning); to the
+  // left its neighbor is in the way, and pushing that one onto the 1W is sound
+  const s = record('tabletop', 2, [[1, 0, 2, 1, 2], [2, 1, 2, 2, 2], [3, 1, 0, 1, 2], [4, 2, 0, 1, 2]]);
+  const r = planWidth(s, rules, 4, 1);
+  assert.equal(r.kind, 'warn'); assert.equal(r.side, 'right');
+  assert.ok(r.alt, 'a sound push is offered'); assert.equal(r.alt.side, 'left'); assert.deepEqual(r.alt.sideways, [3]);
+  const t = land(s, r.alt); assert.equal(at(t, 4), '1,0 2W'); assert.equal(at(t, 3), '0,0 1W');
+});
+
+test('(b) no alt when the push on the blocked side would be unsound', () => {
+  // a 3W on the table; on it a 2W and a 1W. Widening the 1W: to the right it overhangs; to the left, pushing the 2W one
+  // column out would leave it half over nothing (its other end still on the 3W, so the settle cannot drop it)
+  const s = record('tabletop', 2, [[1, 0, 2, 3, 2], [2, 0, 0, 2, 2], [3, 2, 0, 1, 2]]);
+  const r = planWidth(s, rules, 3, 1);
+  assert.equal(r.kind, 'warn'); assert.equal(r.alt, null);
+});
+
 test('the mount\'s width cap: a full-width wall build refuses Width + as too wide, pushes included', () => {
   // a wall build capped at 2W by the space asked for (2 x 88 mm)
   const s = record('wall', 1, [[1, 0, 0, 1, 2], [2, 1, 0, 1, 2]], { spaceW: 180 });

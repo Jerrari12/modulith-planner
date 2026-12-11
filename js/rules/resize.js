@@ -1,6 +1,7 @@
-/* WIDER OR NARROWER IN THE MIDDLE OF A BUILD (the unit card's Width +/-, behind ?widthpush=1; Joey 2026-12-10, via the
- * usability review: "might get complicated if there are other units above or below, but seems like it should be possible").
- * Astra's recommendation (gpt-6-astra, thread 01a26341), prototyped here so Build and the simulation run the same code:
+/* WIDER OR NARROWER IN THE MIDDLE OF A BUILD (the unit card's Width +/-; Joey 2026-12-10, via the usability review: "might
+ * get complicated if there are other units above or below, but seems like it should be possible"). Astra's recommendation
+ * (gpt-6-astra, thread 01a26341), here so Build and the simulation run the same code; Joey chose it on 2026-12-11 with both
+ * refinements ("yes to the recommendations, both a and b"), and it is the default (?widthpush=0 turns it off):
  *
  *   Width +   two candidates, right (keep x) and left (x - 1). Each is applied to a copy, SETTLED as the edit will settle
  *             it, hugged, and judged like a "+" spot: no new problem on any unit (u unsupported, s sag, w wall 0.5H top),
@@ -10,6 +11,10 @@
  *             Only when NEITHER side has room (another unit, or the cap): push the units in the way one column outward,
  *             recursively (S1), to the right and to the left. Only a fully valid result is taken; the fewest other units
  *             moved wins (the settle counts), then the least vertical travel, then right. Otherwise it refuses.
+ *             (a) A push whose settle carries a unit more than 2H, or that moves more than 3 units, is never made unasked:
+ *             it refuses with why 'big' and hands the push over (`push`), which Build offers as "Make room anyway".
+ *             (b) A warned widen, where pushing the units on a blocked side would be sound (and not big), carries that
+ *             push as `alt`, which Build offers in the warning as "Make room instead".
  *   Width -   right edge, else left edge, valid first; neither valid: the right edge with a warning. Neighbors never move in.
  *
  * Astra's principle: "a direct edit may leave repairable structural warnings; an unsolicited sideways rearrangement must
@@ -76,26 +81,26 @@ function trial(s, rules, plan, before) {
   // (the settle moves units up or down only, so the unit's own x gives k)
   const k = t.placed.find((p) => p.id === plan.id).x - plan.x;
   const moved = [], sideways = [];
-  let travel = 0;
+  let travel = 0, far = 0;   // the half-rows every unit moved up or down, in all; and the most any one moved
   for (const q of s.placed) {
     if (q.id === plan.id) continue;
     const p = t.placed.find((v) => v.id === q.id);
     const dx = p.x - (q.x + k), dy = p.y - q.y;
     if (dx || dy) moved.push(q.id);
     if (dx) sideways.push(q.id);
-    travel += Math.abs(dy);
+    travel += Math.abs(dy); far = Math.max(far, Math.abs(dy));
   }
   // the judge: per unit, a problem that was not there before; a new empty slot; the cap
   // the cap refuses growth past it, not a build that was already wider (a space made smaller later): narrowing one of its
   // units, or widening into a gap inside it, stays possible (Sol 01a2635b)
   const Rt = rules(t);
-  if (t.gridW > Rt.capW() && t.gridW > before.span) return { t, moved, sideways, travel, code: 'cap' };
-  if (t.placed.some((p, i) => t.placed.some((q, j) => j > i && hits(p, q)))) return { t, moved, sideways, travel, code: 'fit' };   // never expected: a guard
+  if (t.gridW > Rt.capW() && t.gridW > before.span) return { t, moved, sideways, travel, far, code: 'cap' };
+  if (t.placed.some((p, i) => t.placed.some((q, j) => j > i && hits(p, q)))) return { t, moved, sideways, travel, far, code: 'fit' };   // never expected: a guard
   const j = clone(t); const Rj = rules(j); Rj.syncTabletopGrid();
   let code = null;
   for (const key of problemKeys(Rj)) if (!before.keys.has(key)) { code = key.split(':')[0]; break; }
   if (!code && openCells(j, Rj).length > before.open) code = 'v';
-  return { t, moved, sideways, travel, code };
+  return { t, moved, sideways, travel, far, code };
 }
 
 /* may the footprint sit there: no other unit in its cells */
@@ -127,28 +132,45 @@ export function planWidth(s, rules, id, dw, { show = null, push = true } = {}) {
     cands.push({ side, plan, ...r });
   }
   const open = cands.filter((c) => !c.blocked);
+  // the push on a side another unit blocks: the units in the way move one column on, transitively; sound ones only,
+  // fewest units moved first (the settle counts), then the least vertical travel, then right
+  const pushOn = (list) => {
+    const out = [];
+    for (const [side, x] of list) {
+      const dir = side === 'right' ? dw : -dw;
+      const ids = pushClosure(s, { x, y: u.y, w, hh: u.hh }, id, dir);
+      if (!ids.length) continue;
+      const plan = { id, x, w, pushed: ids, pushDir: dir, side };
+      out.push({ side, plan, ...trial(s, rules, plan, before) });
+    }
+    return out;
+  };
+  const soundFirst = (ps) => ps.filter((c) => c.code === null).sort((a, b) => a.moved.length - b.moved.length || a.travel - b.travel || (a.side === 'right' ? -1 : 1));
+  // (a) a push that is too big to make on its own (Joey 2026-12-11, "yes to the recommendations, both a and b"): its
+  // settle carries a unit more than 2H, or more than 3 units move. It is offered, never made unasked.
+  const big = (c) => c.far > BIG.travel || c.moved.length > BIG.units;
   // 1. a valid candidate, right before left
   for (const c of open) if (c.code === null && shows(c.t)) return { ok: true, kind: 'free', code: null, ...pick(c) };
-  // 2. room on a side, but a problem: widen (or narrow) anyway, with the warning
-  for (const c of open) if (shows(c.t)) return { ok: true, kind: 'warn', code: c.code, ...pick(c), others: cands.map(summary) };
+  // 2. room on a side, but a problem: widen (or narrow) anyway, with the warning; (b) where pushing the units on a
+  //    blocked side would leave the build sound (and is not too big), the warning offers that instead: `alt`
+  for (const c of open) if (shows(c.t)) {
+    const alt = dw > 0 ? soundFirst(pushOn(sides.filter(([side]) => cands.find((k) => k.side === side).blocked === 'unit'))).find((p) => !big(p) && shows(p.t)) : null;
+    return { ok: true, kind: 'warn', code: c.code, ...pick(c), alt: alt ? { kind: 'push', code: null, ...pick(alt) } : null, others: cands.map(summary) };
+  }
   if (open.length) return { ok: false, why: 'gen' };
   // 3. no room on either side: push (widening only)
   if (dw < 0) return { ok: false, why: 'gen' };
   if (cands.every((c) => c.blocked === 'cap')) return { ok: false, why: 'cap' };
   if (!push) return { ok: false, why: 'room', pushWhy: null };
-  const pushes = [];
-  for (const [side, x] of sides) {
-    const dir = side === 'right' ? dw : -dw;
-    const foot = { x, y: u.y, w, hh: u.hh };
-    const ids = pushClosure(s, foot, id, dir);
-    const plan = { id, x, w, pushed: ids, pushDir: dir, side };
-    const r = trial(s, rules, plan, before);
-    pushes.push({ side, plan, ...r });
-  }
-  const sound = pushes.filter((c) => c.code === null).sort((a, b) => a.moved.length - b.moved.length || a.travel - b.travel || (a.side === 'right' ? -1 : 1));
-  for (const c of sound) if (shows(c.t)) return { ok: true, kind: 'push', code: null, ...pick(c), others: pushes.map(summary) };
+  const pushes = pushOn(sides);
+  const sound = soundFirst(pushes).filter((c) => shows(c.t));
+  const small = sound.find((c) => !big(c));
+  if (small) return { ok: true, kind: 'push', code: null, ...pick(small), others: pushes.map(summary) };
+  if (sound.length) return { ok: false, why: 'big', push: { kind: 'push', code: null, ...pick(sound[0]) }, others: pushes.map(summary) };
   const best = pushes.find((c) => c.code && c.code !== 'cap') || pushes[0];
   return { ok: false, why: pushes.every((c) => c.code === 'cap') ? 'cap' : 'room', pushWhy: best ? best.code : null, others: pushes.map(summary) };
 }
-const pick = (c) => ({ plan: c.plan, side: c.side, t: c.t, moved: c.moved, sideways: c.sideways, travel: c.travel });
+/* (a)'s limits: half-rows one unit may travel in the settle (2H), and units moved in all */
+export const BIG = { travel: 4, units: 3 };
+const pick = (c) => ({ plan: c.plan, side: c.side, t: c.t, moved: c.moved, sideways: c.sideways, travel: c.travel, far: c.far });
 const summary = (c) => ({ side: c.side, blocked: c.blocked || null, code: c.code ?? null, moved: c.moved ? c.moved.length : null, pushed: c.plan.pushed.length });

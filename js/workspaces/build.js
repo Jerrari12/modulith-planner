@@ -40,7 +40,7 @@ import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
-import { planWidth, applyWidth } from '../rules/resize.js';   // Width +/- in the middle of a build, behind ?widthpush=1 (2026-12-11)
+import { planWidth, applyWidth, BIG } from '../rules/resize.js';   // Width +/- in the middle of a build (2026-12-11)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
 
@@ -54,9 +54,9 @@ const CLUB = { edgelabel: 1, classicpro: 1, chevron: 1 };
 const GLASS_SIZES = GLASS_TOP.widths.map((w) => w + 'W').join(' and ');   // "2W and 4W": the widths a glass board exists in
 const UNIT_CAP = 80;   // the viewer's instruction cap (the plan's risk register: a Build warning, not a refusal)
 const VIEWER_UT_LENGTHS = [59, 115, 165, 185, 240, 270];
-/* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11): a prototype behind ?widthpush=1 while Joey decides; without
-   the flag Width +/- is exactly as before */
-const WIDTH_PUSH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('widthpush') === '1';
+/* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11): the rule Joey chose ("yes to the recommendations, both a
+   and b"), on for everyone; ?widthpush=0 gives the old Width +/- back, to compare */
+const WIDTH_PUSH = typeof location === 'undefined' || new URLSearchParams(location.search).get('widthpush') !== '0';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 const sigOf = (m) => { const s = JSON.stringify(m); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + s.length; };
@@ -664,15 +664,40 @@ export function mountBuild(stage, ctx) {
     const reason = (code) => refusalReason(code, { w, hanging }).replace(/\.$/, '');   // a clause between the toast's dots
     const r = planWidth(s0, (s) => layoutRules(s, G, { tabletop: TT }), u.id, dw, { show: (t) => !!tryShow(serializeBuild(t)).manifest });
     if (!r.ok) {
+      // (a) a push too big to make unasked (Joey 2026-12-11): say what it would move, and offer it
+      if (r.why === 'big') {
+        const p = r.push, units = p.moved.length;
+        const why = p.far > BIG.travel ? `a unit would settle ${p.far / 2}H ${hanging ? 'up' : 'down'}` : `${n(units, 'unit')} would move`;
+        const at0 = JSON.stringify(store.serialize());   // the whole record the plan was made on (Sol 01a265af: not the units alone)
+        say(`No room for ${w}W beside it · making room would be a big change (${why})`, { label: 'Make room anyway', run: () => {
+          // only on the build it was planned for (the toast stays up for 8 s; an edit in between makes the plan stale)
+          if (JSON.stringify(store.serialize()) !== at0) { say('The build has changed since · press Width + again.'); return; }
+          landWidth(u, w, dw, p, S());
+        } });
+        return;
+      }
       say(r.why === 'cap' ? `The build is already as wide as this mount allows (${R().capW()}W).`
         : r.why === 'room' ? `No room for ${w}W here, on either side${r.pushWhy ? ` · moving the units beside it would leave a problem: ${reason(r.pushWhy)}` : ''} · move it, or make room first.`
           : 'That size can’t be built here.');
       return;
     }
+    landWidth(u, w, dw, r, s0);
+  }
+  /* one width change made: the edit (which settles and hugs as the plan's trial did), then the toast that says what moved
+     and what is wrong, and the pulse on every unit that changed. (b) a ⚠ result whose `alt` is a sound push offers it in
+     the toast, "Make room instead": that puts this change back (Undo) and makes the push, so one Undo still restores the
+     build as it was before the click. */
+  function landWidth(u, w, dw, r, s0) {
+    const hanging = s0.mount !== 'tabletop';
+    const reason = (code) => refusalReason(code, { w, hanging }).replace(/\.$/, '');
     const glassBefore = glassPlan(s0).ids.has(u.id);
     const before = new Map(s0.placed.map((p) => [p.id, `${p.w}W·${p.hh / 2}H`]));
+    // its own undo step, never joined to an edit just before it (Sol 01a265af): "Make room instead" undoes exactly this
+    store.flush();
     edit((s) => { const p = s.placed.find((q) => q.id === u.id); if (pd) pd.resized(p, w, p.hh); applyWidth(s, r.plan); }, 'resize');
+    store.flush();
     const s1 = S(); const glassNow = glassPlan(s1).ids.has(u.id);
+    const at1 = JSON.stringify(store.serialize());   // the whole record as this change left it (a snapshot: the store's record may be edited in place)
     const verb = dw > 0 ? 'Widened' : 'Narrowed';
     const bits = [`${verb} to ${w}W`];
     if (r.side === 'left') bits.push(dw > 0 ? 'grew to the left' : 'from its left end');
@@ -686,7 +711,12 @@ export function mountBuild(stage, ctx) {
     if (r.kind === 'warn') bits.push(reason(r.code));
     const moved = r.moved.length > 0;
     if (r.side === 'left' || moved || r.kind === 'warn' || glassNow !== glassBefore) {
-      say(`${r.kind === 'warn' ? '⚠ ' : '✓ '}${bits.join(' · ')} · ${moved ? 'one Undo puts it all back' : 'Undo puts it back'}.`);
+      const alt = r.kind === 'warn' && r.alt ? { label: 'Make room instead', run: () => {
+        // only while this change is still the last thing done: Undo puts it back, then the push is made from there
+        if (JSON.stringify(store.serialize()) !== at1) { say('The build has changed since · press Width + again.'); return; }
+        store.flush(); store.undo(); landWidth(u, w, dw, r.alt, s0);
+      } } : null;
+      say(`${r.kind === 'warn' ? '⚠ ' : '✓ '}${bits.join(' · ')} · ${moved ? 'one Undo puts it all back' : 'Undo puts it back'}.`, alt);
       st.pulse = [u.id, ...r.moved];
     }
   }
