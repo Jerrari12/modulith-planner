@@ -111,10 +111,20 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
    room to spare); the width terms are measured: the bar's other items fill about 1424 px above 1580 (1370 above 1500
    until the Feedback & support button's 54 px, 2026-10-22), 1260 up to it */
 #ws-switch > .chip-btn > span { max-width: clamp(150px, calc(100vw - 1424px), 240px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ws-switch .menu { position: absolute; top: 52px; left: 0; width: 300px; max-height: min(70vh, 640px); overflow-y: auto; padding: 8px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; z-index: 9; }
+/* to the screen's floor less a margin (70vh until the layout handoff, 2026-12-10: with the actions above the recents, 70vh
+   of a 1280 x 800 screen left Feedback & support below the fold) */
+#ws-switch .menu { position: absolute; top: 52px; left: 0; width: 300px; max-height: calc(100vh - 92px); max-height: calc(100dvh - 92px); overflow-y: auto; padding: 8px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; z-index: 9; }
 #ws-switch .item.recent { padding: 0; height: auto; gap: 2px; }
-#ws-switch .item.recent .open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: none; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#ws-switch .item.recent .open > span:first-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+#ws-switch .item.recent .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: none; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#ws-switch .item.recent .open .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+#ws-switch .item.recent .open .txt > span:first-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+#ws-switch .item.recent .when { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+/* the recent builds are the part that scrolls on a short screen (the layout handoff's item 1): the actions above and
+   Feedback below keep their rows, and one recent at least stays in view (at 1280 x 655 the rest leave 53 px); a screen too
+   short even for that scrolls the whole menu, as before */
+#ws-switch .menu > .recents { flex: 0 1 auto; min-height: 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#ws-switch .recents > * { flex: none; }
+#ws-switch .item.all .meta { font-family: var(--font-mono); }
 #ws-switch .item.recent .open:hover, #ws-switch .item:not(.current):not(.recent):not(.confirm):hover { background: var(--track); }
 #ws-switch .item.recent .x { width: 26px; height: 26px; padding: 0; margin-right: 4px; border: none; border-radius: 7px; background: transparent; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 #ws-switch .item.recent .x:hover { background: var(--warn-bg); color: var(--warn-fg); }

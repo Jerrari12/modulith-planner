@@ -50,13 +50,16 @@ export function topbar(stage, ctx) {
   function switcher() {
     const wrap = el('div', { id: 'ws-switch' });
     const B = ctx.builds;
-    let open = false, renaming = false, confirmId = null;
+    let open = false, renaming = false, confirmId = null, showAll = false;
     const nameEl = el('span', { text: buildName(B ? B.name : name) });
     const btn = el('button.chip.chip-btn.strong', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [icon('folder-simple'), nameEl, icon('caret-down', { size: 16 })]);
     const menu = el('div.menu.glass', { role: 'menu', hidden: true });
     const fileIn = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
     fileIn.addEventListener('change', async () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (!f || !B) return; const problem = await B.loadFile(f); if (problem === 'cap') { await render(); } else if (problem) ctx.say(problem); });
-    const when = (ts) => { const d = Date.now() - ts; if (d < 60e3) return 'just now'; if (d < 3600e3) return `${Math.round(d / 60e3)} min ago`; if (d < 86400e3) return `${Math.round(d / 3600e3)} h ago`; return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+    /* when a recent build last changed: the time for today ("5:42 PM"), a short date before that ("Dec 9"). "3 h ago" gave
+       four copies of one build the same words, and their names were cut to the same ellipsis (the layout handoff, 2026-12-10) */
+    const when = (ts) => { const d = new Date(ts); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+    const RECENT_MAX = 5;   // the rest behind "All builds…": with 17 the actions were 666 px of scrolling away
     // counted when the menu opens: the bar outlives the edits ("185 · 3 units" with 4 in the Dock, the phone check, 2026-10-17)
     const units = () => { const k = (ctx.store?.state?.placed ?? build?.placed ?? []).length; return `${k} ${k === 1 ? 'unit' : 'units'}`; };
     const item = (text, onclick, title = null) => el('button.item', { role: 'menuitem', title, onclick }, [el('span', { text })]);
@@ -66,6 +69,18 @@ export function topbar(stage, ctx) {
       const cur = B ? B.entry : null;
       const cap = B ? B.capPending : null;
       const others = list.filter((e) => !cur || e.id !== cur.id);
+      const shown = showAll ? others : others.slice(0, RECENT_MAX);
+      /* THE ORDER (the layout handoff's item 1, Joey 2026-12-10): the current build, its actions, the file actions, then the
+         recent builds (five, then "All builds…"), then Feedback & support. The recents came first and pushed every action
+         out of sight; they are the one part that scrolls when the screen is short, so the actions and Feedback stay put */
+      const recentRow = (e) => confirmId === e.id
+        ? el('div.item.confirm', {}, [el('span', { text: `Delete “${e.name}”?` }), el('button.key.sm', { text: 'Delete', onclick: async () => { confirmId = null; await B.remove(e.id); ctx.say('Build deleted.'); render(); } }), el('button.key.sm', { text: 'Keep', onclick: () => { confirmId = null; render(); } })])
+        : el('div.item.recent', {}, [
+          el('button.open', { role: 'menuitem', title: 'Open this build', onclick: () => B.open(e.id) }, [
+            el('span.txt', {}, [el('span', { text: buildName(e.name) }), el('span.meta', { text: `${e.length} · ${e.units} ${e.units === 1 ? 'unit' : 'units'}` })]),
+            el('span.when', { text: when(e.savedAt) })]),
+          el('button.x', { title: 'Delete build', 'aria-label': `Delete ${e.name}`, onclick: () => { confirmId = e.id; render(); } }, [icon('x', { size: 14 })]),
+        ]);
       menu.replaceChildren(...[
         el('div.label', { text: 'Current build' }),
         renaming ? (() => { const inp = el('input.rename', { type: 'text', maxlength: '60', value: B.name, 'aria-label': 'Build name', autocomplete: 'off' });
@@ -74,24 +89,21 @@ export function topbar(stage, ctx) {
           const row = el('div.renamerow', {}, [inp, el('button.key.sm', { text: 'Save', onclick: done })]); setTimeout(() => { inp.focus(); inp.select(); }, 0); return row; })()
           : el('button.item.current', { role: 'menuitem', title: 'Rename', onclick: () => { renaming = true; render(); } }, [el('span', { text: buildName(B ? B.name : name) }), el('span.meta', { text: `${length} · ${units()}` })]),
         el('div.divider'),
-        el('div.label', { text: 'Recent builds' }),
-        cap ? el('div.notice', {}, [el('p', { text: `Recent builds is full (20). “${cap.drop.name}”, opened longest ago, would be dropped to make room for this one.` }),
-          el('div.row', {}, [el('button.key.sm', { text: 'Save it as a file', onclick: () => B.capSave() }), el('button.key.sm', { text: 'Drop it', onclick: () => B.capDrop() }), el('button.key.sm', { text: 'Not now', onclick: () => { B.capKeep(); render(); } })])]) : null,
-        ...others.map((e) => confirmId === e.id
-          ? el('div.item.confirm', {}, [el('span', { text: `Delete “${e.name}”?` }), el('button.key.sm', { text: 'Delete', onclick: async () => { confirmId = null; await B.remove(e.id); ctx.say('Build deleted.'); render(); } }), el('button.key.sm', { text: 'Keep', onclick: () => { confirmId = null; render(); } })])
-          : el('div.item.recent', {}, [
-            el('button.open', { role: 'menuitem', title: 'Open this build', onclick: () => B.open(e.id) }, [el('span', { text: buildName(e.name) }), el('span.meta', { text: `${e.length} · ${e.units} ${e.units === 1 ? 'unit' : 'units'} · ${when(e.savedAt)}` })]),
-            el('button.x', { title: 'Delete build', 'aria-label': `Delete ${e.name}`, onclick: () => { confirmId = e.id; render(); } }, [icon('x', { size: 14 })]),
-          ])),
-        others.length ? null : el('div.meta', { text: cur ? 'Other builds you open or start appear here.' : 'This build joins the list at its first change.', style: 'padding:4px 10px 8px' }),
-        el('div.meta', { text: 'Autosaved in this browser · save a file or copy a link for builds that matter', style: 'padding:2px 10px 8px' }),
-        el('div.divider'),
-        el('button.item', { role: 'menuitem', onclick: () => { set(false); share(); } }, [el('span', { text: 'Share link' }), icon('share-network', { size: 16 })]),
-        item('Rename', () => { renaming = true; render(); }),
-        item('Duplicate', async () => { set(false); if (B && !(await B.duplicate())) { set(true); render(); } }, 'A copy of this build, with its colors, as a new Recent build'),
-        item('Save build file', () => { set(false); B && B.saveFile(); }, 'A .json file of this build; Load build file opens it anywhere'),
-        item('Load build file…', () => fileIn.click(), 'A build saved from this planner or the old one, or an official kit file'),
         item('New build', () => { set(false); B && B.newBuild(); }, 'A fresh copy of this kit; this build stays in Recent builds (the setup sheet for mount, length and printer comes later)'),
+        item('Rename', () => { renaming = true; render(); }),
+        item('Duplicate build', async () => { set(false); if (B && !(await B.duplicate())) { set(true); render(); } }, 'A copy of this build, with its colors, as a new Recent build'),
+        el('button.item', { role: 'menuitem', onclick: () => { set(false); share(); } }, [el('span', { text: 'Share link' }), icon('share-network', { size: 16 })]),
+        el('div.divider'),
+        item('Save build file', () => { set(false); B && B.saveFile(); }, 'A .json file of this build, to open anywhere with Load build file. This browser autosaves your builds; a file or a link keeps the ones that matter'),
+        item('Load build file…', () => fileIn.click(), 'A build saved from this planner or the old one, or an official kit file'),
+        ...(others.length || cap ? [
+          el('div.divider'),
+          el('div.label', { text: 'Recent builds' }),
+          cap ? el('div.notice', {}, [el('p', { text: `Recent builds is full (20). “${cap.drop.name}”, opened longest ago, would be dropped to make room for this one.` }),
+            el('div.row', {}, [el('button.key.sm', { text: 'Save it as a file', onclick: () => B.capSave() }), el('button.key.sm', { text: 'Drop it', onclick: () => B.capDrop() }), el('button.key.sm', { text: 'Not now', onclick: () => { B.capKeep(); render(); } })])]) : null,
+          shown.length ? el('div.recents', {}, shown.map(recentRow)) : null,
+          others.length > shown.length ? el('button.item.all', { role: 'menuitem', title: 'Show every build saved in this browser', onclick: async () => { showAll = true; await render(); menu.querySelectorAll('.recents .open')[RECENT_MAX]?.focus(); } }, [el('span', { text: 'All builds…' }), el('span.meta', { text: String(others.length) })]) : null,
+        ] : []),
         el('div.divider'),
         // the phone's only way in (its bar has no room), and a second one on a desktop whose bar hides the button
         el('button.item', { role: 'menuitem', 'aria-haspopup': 'dialog', onclick: () => { set(false); feedback(btn); } }, [el('span', { text: FEEDBACK }), icon('chat-circle-dots', { size: 16 })]),
@@ -105,7 +117,7 @@ export function topbar(stage, ctx) {
        current build's count is refreshed synchronously here: a read right after the click saw the previous count for a
        few ms ("185 · 4 units" with 1 in the store; the phone-check case flaked on it, deploy run 39317757575, 2026-10-19) */
     const freshCount = () => { const m = menu.querySelector('.item.current .meta'); if (m) m.textContent = `${length} · ${units()}`; };
-    const set = (v) => { open = v; menu.hidden = !v; btn.setAttribute('aria-expanded', String(v)); if (v) { freshCount(); rendering = render(); return rendering; } renaming = false; confirmId = null; return rendering; };
+    const set = (v) => { open = v; menu.hidden = !v; btn.setAttribute('aria-expanded', String(v)); if (v) { freshCount(); rendering = render(); return rendering; } renaming = false; confirmId = null; showAll = false; return rendering; };   // the next opening starts at five recents again
     btn.addEventListener('click', () => set(!open));
     /* keyboard: Down or Enter on the chip opens with the first item focused; arrows walk the items (the delete marks too),
        Home and End jump, Escape closes and returns to the chip; a Tab leaves the menu as it would any popup */

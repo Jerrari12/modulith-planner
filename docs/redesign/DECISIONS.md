@@ -7981,3 +7981,13 @@ From the layout handoff's item 4 (a design review of the live planner), with Joe
 - **The menu:** rows act through the real buttons, toggles say On or Off, Quality's row shows its tier and stays open to step through them; Esc and a tap outside close it. Measure is left out of it in 2D, where it does nothing.
 - **The desktop row is unchanged.**
 - Review: Terra thread 01a262b6 (3 of 6 points taken: the menu read the buttons' states before they were set, the invisible 2D Measure could leave an empty menu, Up from the "..." button went to the next-to-last row).
+
+## 2026-12-10 · The build menu: actions first, five recent builds, All builds
+
+From the layout handoff's item 1, with Joey's corrections. With 17 saved builds the recent builds came first and every action was 666 px of scrolling away; four copies of one build showed the same cut name and the same "3 h ago".
+
+- **The order:** the current build (its row still renames on a click), New build, Rename, Duplicate build (was "Duplicate"), Share link; Save build file, Load build file…; Recent builds (the full-at-20 warning, five builds, then "All builds… 17", which lists the rest in place); Feedback & support. Joey kept the current-build row, Share link (the phone's only one), each recent's × and the full-at-20 warning.
+- **A recent row:** the name, then length and units; on the right the time for a build changed today ("8:05 PM"), a short date before that ("Dec 5").
+- **The two notes are gone** (Joey's B6: "do we even need this?"): the heading and All builds show only when there is a recent build, and the autosave sentence is Save build file's tooltip.
+- **Only the recents scroll** on a short screen, down to one row; the actions and Feedback stay in view. The menu reaches the screen's floor less 92 px (it stopped at 70vh, which at 1280 x 800 left Feedback below the fold). At 1280 x 655 one recent shows; a phone on its side still scrolls the whole menu, as before.
+- Review: Terra thread 01a262c5 (nothing changed: the whole menu scrolling on a screen too short even for one recent, or with the full-at-20 warning showing, is the old fallback and rare; the × and Delete/Keep buttons inside a role=menu were already so, noted for Joey).

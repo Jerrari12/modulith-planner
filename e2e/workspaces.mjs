@@ -6425,7 +6425,7 @@ test('the build store: an edit autosaves, a bare address reopens the build, Rena
   // a rename is a new version: the first tab, still open on the build, is behind it now (the stale-tab guard)
   await page.waitForSelector('#ws-stale', { timeout: 30_000 }).catch(() => assert.fail('the first tab did not go stale after the rename in the second'));
   // duplicate (navigates), then delete the original from the copy's menu
-  await p2.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+  await p2.getByRole('menuitem', { name: 'Duplicate build', exact: true }).click();
   await p2.waitForFunction((old) => window.__GEN2_STORE__ && window.__GEN2_STORE__.state.buildId !== old, id, { timeout: 60_000 });
   await waitBoot(p2);
   assert.equal(await p2.evaluate(() => document.title), 'Copy of E2E bench · MODULITH Planner');   // the tab is the build, then the product (js/ui/names.js)
@@ -6480,6 +6480,76 @@ test('the journeys: a share link opens the same build elsewhere, Load build file
   assert.equal(names.length, 20, 'still twenty');
   assert.ok(!names.some((e) => e[1] === 'Filler 0'), 'the one opened longest ago went');
   assert.ok(names.some((e) => e[0] === held), 'the held build is saved');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE BUILD MENU'S ORDER (the layout handoff's item 1, Joey 2026-12-10). The recent builds came first: with 17 of them the
+   actions were 666 px of scrolling away, and four copies of one build read alike ("3 h ago" and the same cut name). Now the
+   actions come first, five recents with a time for today's and a date before, then "All builds…", then Feedback; on a short
+   screen only the recents scroll. */
+test('the build menu: actions first, five recent builds told apart by their time, All builds shows the rest, Feedback in view at 1280 x 655', async () => {
+  const { ctx, page, errors } = await open('build', { query: '&new=1' });
+  await page.setViewportSize({ width: 1280, height: 655 });
+  const seed = (n) => page.evaluate((n) => new Promise((r) => { const q = indexedDB.open('modulith-planner'); q.onsuccess = () => { const t = q.result.transaction('builds', 'readwrite'); const st = t.objectStore('builds'); st.clear();
+    const now = Date.now(), day = 86400e3, midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    for (let i = 0; i < n; i++) { const id = 'e2emenu' + String(i).padStart(3, '0'), same = i < 2;
+      // two copies of one build changed today, a minute apart (never before midnight); the rest on earlier days
+      const savedAt = same ? Math.max(midnight.getTime() + 60e3 * (2 - i), now - 60e3 * (i + 1)) : now - (i + 1) * day;
+      st.put({ id, name: same ? 'Twin bench' : 'Bench ' + i, savedAt, openedAt: now - i * 1000, kit: null, mount: 'tabletop', length: 185, units: 2, record: { mount: 'tabletop', length: 185, placed: [], nextId: 1, buildId: id } }); }
+    t.oncomplete = () => r(); }; }), n);
+  const menu = () => page.evaluate(() => { const m = document.querySelector('#ws-switch .menu'), mr = m.getBoundingClientRect(), R = (n) => n.getBoundingClientRect();
+    const inView = (n) => { const r = R(n); return r.height > 0 && r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5 && r.bottom <= innerHeight + 0.5; };
+    const rows = [...m.querySelectorAll('button.item, .recents .open, .item.all, .label')];
+    return { order: rows.map((n) => (n.classList.contains('open') ? 'recent' : n.querySelector('span') ? n.querySelector('span').textContent.trim() : n.textContent.trim())),
+      seen: Object.fromEntries(rows.filter((n) => !n.classList.contains('open')).map((n) => [n.querySelector('span') ? n.querySelector('span').textContent.trim() : n.textContent.trim(), inView(n)])),
+      whens: [...m.querySelectorAll('.recents .item.recent')].map((n) => [n.querySelector('.txt span').textContent, n.querySelector('.when').textContent]),
+      all: m.querySelector('.item.all')?.textContent.trim() || null, menuScrolls: m.scrollHeight > m.clientHeight + 1 }; });
+  // no saved builds: no Recent builds heading, no All builds
+  await page.click('#ws-switch .chip-btn');
+  await page.waitForSelector('#ws-switch .menu:not([hidden]) .item', { timeout: 30_000 });
+  let m = await menu();
+  assert.ok(!m.order.includes('Recent builds') && m.all === null, 'with no saved builds the heading and All builds are hidden · ' + JSON.stringify(m.order));
+  await page.click('#ws-switch .chip-btn');   // closes it (an Escape only closes from inside the menu)
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  // seventeen saved builds
+  await seed(17);
+  await page.click('#ws-switch .chip-btn');
+  await page.waitForSelector('#ws-switch .menu:not([hidden]) .recents', { timeout: 30_000 });
+  m = await menu();
+  const at = JSON.stringify(m);
+  const first = (t) => m.order.indexOf(t);
+  assert.ok(first('New build') < first('Rename') && first('Rename') < first('Duplicate build') && first('Duplicate build') < first('Share link') && first('Share link') < first('Save build file') && first('Save build file') < first('Load build file…') && first('Load build file…') < first('Recent builds') && first('Recent builds') < first('recent') && m.order.lastIndexOf('recent') < m.order.findIndex((t) => /^All builds/.test(t)) && m.order.findIndex((t) => /^All builds/.test(t)) < first('Feedback & support'), 'the order: the build actions, the file actions, the recents, All builds, Feedback · ' + at);
+  assert.equal(m.order.filter((t) => t === 'recent').length, 5, 'five recents before All builds · ' + at);
+  assert.match(m.all, /^All builds…\s*17$/, 'All builds carries the total · ' + at);
+  for (const k of ['New build', 'Rename', 'Duplicate build', 'Share link', 'Save build file', 'Load build file…', 'Feedback & support']) assert.ok(m.seen[k], `${k} is in view without a scroll at 1280 x 655 · ` + at);
+  assert.ok(!m.menuScrolls, 'the menu itself does not scroll: only the recents do · ' + at);
+  const twins = m.whens.filter((w) => w[0] === 'Twin bench');
+  assert.equal(twins.length, 2, 'both twins listed · ' + at);
+  assert.notEqual(twins[0][1], twins[1][1], 'two builds with one name show different times · ' + at);
+  assert.ok(twins.every((w) => /\d:\d\d/.test(w[1])) && m.whens.filter((w) => w[0] !== 'Twin bench').every((w) => !/\d:\d\d/.test(w[1])), 'a time for today, a date before · ' + at);
+  // All builds: the rest in place, the menu still whole
+  await page.locator('#ws-switch .item.all').click();
+  await page.waitForFunction(() => document.querySelectorAll('#ws-switch .recents .item.recent').length === 17, null, { timeout: 15_000 }).catch(() => assert.fail('All builds did not list all 17'));
+  m = await menu();
+  assert.ok(m.all === null && m.seen['Feedback & support'] && !m.menuScrolls, 'All builds lists every build in the recents area, Feedback still in view · ' + JSON.stringify(m));
+  // the keyboard walks the items in the order they show; Escape closes and the name's button has focus
+  await page.keyboard.press('Escape');   // focus is on the first build All builds added, inside the menu
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  await page.focus('#ws-switch .chip-btn');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('#ws-switch .menu:not([hidden]) .recents', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-switch .recents .item.recent').count(), 5, 'the next opening starts at five recents again');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => { const x = document.querySelector('#ws-switch .menu'); return x && !x.hidden && x.contains(document.activeElement); }, null, { timeout: 15_000 });
+  const walk = [];
+  for (let i = 0; i < 9; i++) { walk.push(await page.evaluate(() => (document.activeElement.querySelector('span') || document.activeElement).textContent.trim())); await page.keyboard.press('ArrowDown'); }
+  assert.deepEqual(walk.slice(1, 8), ['New build', 'Rename', 'Duplicate build', 'Share link', 'Save build file', 'Load build file…', walk[7]], 'Down walks the actions in their order · ' + JSON.stringify(walk));
+  assert.ok(/Twin bench|Bench/.test(walk[7]), 'then the first recent build · ' + JSON.stringify(walk));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ws-switch .menu').hidden && document.activeElement === document.querySelector('#ws-switch .chip-btn'), null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the menu and return focus to the name'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
