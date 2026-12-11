@@ -13166,6 +13166,26 @@ test('the phone: the build menu and every tab\'s main button stay on the screen 
   }
 });
 
+/* AN EMPTY WALL BUILD GREYS ITS 0.5H SIZES (Joey, 2026-12-10). A wall's top row is 1H or taller, and an empty build's first
+   unit is its top row, so a 0.5H picked first had no "+" anywhere. Greyed with the reason (its title, and a tap says it)
+   until a taller unit is up; then they come back and go under it. */
+test('Build: an empty wall build greys its 0.5H sizes with the reason, and a taller unit placed brings them back', async () => {
+  const rec = { mount: 'wall', length: 240, gridW: 4, gridH: 4, nextId: 1, buildId: 'e2ewall05h01', placed: [] };
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(rec) });
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('#ws-lib .size')].map((t) => ({ cap: t.querySelector('.cap').textContent, dis: t.classList.contains('dis'), why: t.title })));
+  await page.waitForSelector('#ws-lib .size', { timeout: 60_000 });
+  let t = await tiles();
+  const half = t.filter((x) => /·0\.5H$/.test(x.cap)), whole = t.filter((x) => /·1H$/.test(x.cap));
+  assert.ok(half.length && half.every((x) => x.dis && /starts with a 1H or taller unit/.test(x.why)), 'every 0.5H is greyed with the reason · ' + JSON.stringify(half));
+  assert.ok(whole.some((x) => !x.dis), 'the 1H sizes are not · ' + JSON.stringify(whole));
+  await page.locator('#ws-lib .size.dis', { hasText: '0.5H' }).first().dispatchEvent('click');   // aria-disabled: Playwright's click would wait for it to be enabled
+  await page.waitForFunction(() => /starts with a 1H or taller unit/.test(document.getElementById('ws-toast')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('a tap on a greyed 0.5H did not say why'));
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed.push({ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }); s.nextId = 2; }, 'edit'));
+  await page.waitForFunction(() => [...document.querySelectorAll('#ws-lib .size')].some((x) => /·0\.5H$/.test(x.querySelector('.cap').textContent) && !x.classList.contains('dis')), null, { timeout: 30_000 }).catch(() => assert.fail('the 0.5H sizes did not come back with a unit up'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE UNIT CARD (the layout handoff's item 2, Joey 2026-12-10). At 1280 x 655 the card got 446 px and Move, Duplicate and
    Remove sat below its fold. Now they are a footer pinned to the card's bottom; the Name row is "Add a name" under the title
    (a named unit's title opens the field); Width and Height sit side by side; the header is one line. */

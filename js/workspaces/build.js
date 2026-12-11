@@ -791,6 +791,10 @@ export function mountBuild(stage, ctx) {
     if (def.integerHeightsOnly && !Number.isInteger(h)) return `${def.label}s come in whole heights only`;
     if (def.minHeight && h < def.minHeight) return `${def.label}s start at ${def.minHeight}H`;
     if (!Rs.fillFits(w, fill)) return Rs.fitProblem(w, fill) || 'Won’t fit the selected printer';
+    /* an empty wall build has no place for a 0.5H: its first unit is the top row, and a wall's top row is 1H or taller (the
+       wall-mount holes; layout.js wallTopHalfHeight). Picked anyway it showed no "+" at all, at the top of the list, where a
+       first visitor looks first (Joey, 2026-12-10); greyed with the reason until a taller unit is up, then it goes under it */
+    if (s.mount === 'wall' && h === 0.5 && !s.placed.length) return 'A wall build starts with a 1H or taller unit: 0.5H is too low for the wall-mount holes. Place a taller one first, then 0.5H units fit under it';
     if (fill === 'decor' && st.gf === 'gridfinity' && !G.gridfinity.heights.includes(h)) return `Gridfinity drawers come in ${G.gridfinity.heights.join(', ')}H`;
     if (fill === 'decor' && st.gf === 'gridfinity' && !G.gridfinity.lengths.includes(+s.length)) return `No Gridfinity drawers for ${s.length}`;
     if (pd && fill === 'decor' && st.gf === 'parts') { const why = pd.sizeWhy(w, h); if (why) return why; }

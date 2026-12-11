@@ -8014,3 +8014,7 @@ From the layout handoff's item 2. At 1280 x 655 the "This unit only" card got 44
 - **Not built (Joey: a separate change after these four):** units keeping their own Closure and Stoppers against a build-wide pick, the OWN tag, MIXED and "Apply to all units". Closure and Stoppers behave as before.
 - Measured: at 1280 x 655 the footer is in view for a drawer, a shelf and a cabinet; at 1718 the card is 39 px shorter than before for all three.
 - Review: Terra thread 01a262e9 (taken: a field closed with nothing to save rebuilt the card and swallowed the click that left it. Left as before: a changed name still commits on blur and rebuilds the card, as the Name row did; noted for Joey).
+
+## 2026-12-10 · An empty wall build greys its 0.5H sizes
+
+Joey, trying the preview: on Wall Mount the 0.5H sizes are at the top of the list, likely the first thing picked, and picking one showed no "+" anywhere. A wall's top row is 1H or taller (the wall-mount holes; layout.js wallTopHalfHeight), and an empty build's first unit is its top row. So while a wall build is empty the 0.5H sizes are greyed with the reason (the title on hover; a tap says it), and they come back once a taller unit is up, to go under it. Review: Terra thread 01a26311 (no finding; its question, whether placed holds previews, is no: the record holds committed units only).
