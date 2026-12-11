@@ -261,7 +261,7 @@ const ROOM_PAINT = (() => {
   let q; try { q = new URLSearchParams(location.search); } catch { q = new URLSearchParams(); }
   // the knobs held to a sane range (Terra 01a265ec): a tiny grain would underflow the slope's step, a huge one overflow
   const num = (k, d, lo, hi) => { const v = parseFloat(q.get(k)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
-  return { on: q.get('roompaint') !== 'off', grain: num('rg', 2.5, 0.5, 50), k: num('rk', 0.55, 0, 3) };
+  return { on: q.get('roompaint') !== 'off', grain: num('rg', 1.4, 0.5, 50), k: num('rk', 0.55, 0, 3) };
 })();
 function addWallPaint(m, axes) {
   // once per shader: a material that came through here before, with nothing replacing its shader since, keeps the one it has
