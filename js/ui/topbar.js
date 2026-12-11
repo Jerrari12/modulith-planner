@@ -119,7 +119,11 @@ export function topbar(stage, ctx) {
        current build's count is refreshed synchronously here: a read right after the click saw the previous count for a
        few ms ("185 · 4 units" with 1 in the store; the phone-check case flaked on it, deploy run 39317757575, 2026-10-19) */
     const freshCount = () => { const m = menu.querySelector('.item.current .meta'); if (m) m.textContent = `${length} · ${units()}`; };
-    const set = (v) => { open = v; menu.hidden = !v; btn.setAttribute('aria-expanded', String(v)); if (v) { freshCount(); rendering = render(); return rendering; } renaming = false; confirmId = null; showAll = false; return rendering; };   // the next opening starts at five recents again
+    const set = (v) => { open = v; menu.hidden = !v; btn.setAttribute('aria-expanded', String(v)); if (v) { freshCount(); rendering = render(); return rendering; } renaming = false; confirmId = null;
+      /* the next opening starts at five recents again, and SHOWS five from its first frame: the list is drawn only once the
+         builds are read (render awaits B.list), so a reopen after All builds showed all 17 until then (node0, 2026-12-11) */
+      if (showAll) menu.querySelectorAll('.recents .item.recent').forEach((n, i) => { if (i >= RECENT_MAX) n.remove(); });
+      showAll = false; return rendering; };
     btn.addEventListener('click', () => set(!open));
     /* keyboard: Down or Enter on the chip opens with the first item focused; arrows walk the items (the delete marks too),
        Home and End jump, Escape closes and returns to the chip; a Tab leaves the menu as it would any popup */
