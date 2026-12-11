@@ -13297,8 +13297,15 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
     await page.waitForFunction(() => window.__GEN2_VIEWER__.renderer.shadowMap.enabled, null, { timeout: 15_000 }).catch(() => assert.fail('Medium did not draw shadows'));
     await settle(page, 800);
     const st = await page.evaluate((mount) => { const v = window.__GEN2_VIEWER__, on = v.renderer.shadowMap.enabled;
-      return { on, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow, wallShown: v.wall.visible, slabShown: v.surface.visible, mount }; }, mount);
+      return { on, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow, wallShown: v.wall.visible, slabShown: v.surface.visible, mount,
+        paint: v.wall.material.customProgramCacheKey(), wallMap: !!v.wall.material.map,
+        // the wall's compiled program links (a broken paint shader logged nothing the page errors caught: it just drew no wall)
+        linked: (() => { const pr = v.renderer.properties.get(v.wall.material).currentProgram, gl = v.renderer.getContext(); return pr ? gl.getProgramParameter(pr.program, gl.LINK_STATUS) : 'never drawn'; })() }; }, mount);
     assert.ok(st.on, 'Medium draws shadows · ' + JSON.stringify(st));
+    // the wall wears the computed paint (Joey 2026-12-11, "go with 55%"): its own shader, no canvas picture; a shader that
+    // failed to compile would show in the page errors checked below
+    assert.ok(st.paint === 'wall-paint-proc' && !st.wallMap, 'the computed wall paint · ' + JSON.stringify(st));
+    if (mount === 'wall') assert.equal(st.linked, true, 'the wall paint shader compiles and links · ' + JSON.stringify(st));
     if (mount === 'wall') assert.ok(st.wallShown && st.wallCatches === st.on && !st.slabCatches, 'the wall catches whenever the tier draws a shadow · ' + JSON.stringify(st));
     else {
       assert.ok(st.slabShown && st.slabCatches === st.on && !st.wallCatches, 'the slab catches whenever the tier draws a shadow · ' + JSON.stringify(st));
@@ -13328,8 +13335,8 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
     await off.page.evaluate(() => window.__GEN2_VIEWER__.setQuality('balanced'));
     await settle(off.page, 800);
     const o = await off.page.evaluate(() => { const v = window.__GEN2_VIEWER__, c = v.buildCenter.clone(); v.controls.target.copy(c); v.camera.position.set(c.x + 260, c.y + 480, c.z + 620); v.controls.update();
-      return { tier: v.quality, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow }; });
-    assert.deepEqual(o, { tier: 'balanced', wallCatches: false, slabCatches: false }, 'with ?wall=off nothing catches, on Medium too · ' + mount);
+      return { tier: v.quality, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow, paint: v.wall.material.customProgramCacheKey() === 'wall-paint-proc' }; });
+    assert.deepEqual(o, { tier: 'balanced', wallCatches: false, slabCatches: false, paint: false }, 'with ?wall=off nothing catches, on Medium too, and the wall is plain · ' + mount);
     if (mount === 'under-table') await off.page.waitForFunction(() => !window.__GEN2_VIEWER__.surface.visible, null, { timeout: 10_000 }).catch(() => assert.fail('with ?wall=off the slab did not hide from above'));
     assert.deepEqual(clean(off.errors), [], mount + ' ?wall=off');
     await off.ctx.close();

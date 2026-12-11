@@ -8066,3 +8066,12 @@ Joey, after the today-vs-lit pictures (wall: Night and Day; under-table: Night, 
 
 - Every wall and under-table build now has the key light from the left (above for a wall, below for an under-table build), the shadow on the wall or the slab's underside (Medium and up; Low draws no shadow, as before), the paint, the satin 0.5 mm-bevel slab and the ghost table from above.
 - `?wall=off` shows the old stage for a comparison; `?wall=lit` still works. The e2e case now opens with no flag and checks `?wall=off` as well (nothing catches, the slab hides from above).
+
+## 2026-12-11 · The wall's paint is computed in its shader, at 55 %
+
+Joey asked to try the Parts flow session's procedural texture approach on the wall ("Let's try it"), then, after a 2x zoom of today's canvas paint, the computed paint at full strength and at 55 % (Night and Day Grid): "go with 55%".
+
+- The wall's paint is drawn in its own shader from the wall's plane (world x, y) instead of two canvas pictures. It is sized in pixels: the grain is the build's diameter / 450, about two pixels at the fitted view, and every octave fades out as it nears a pixel, so nothing blurs to grey or shimmers. Soft shallow bumps and a crisp ridged stipple carry the slope; the broad rolling keeps a third of its depth; no pits. Eggshell roughness 0.88, colour mottling under 3 %, dithered.
+- The bump is 55 % of the first try. `?paint=canvas` shows the canvas paint it replaced; `?pk=`, `?pm=`, `?pg=` scale the bump, the mottling and the grain. The under-table slab keeps its canvas paint (a box has more faces than the wall's one plane).
+- Cost: three height evaluations a pixel, over the wall only (wall builds). Not yet measured on a phone.
+- The lit e2e case checks the wall wears it and that its compiled program links: a broken paint shader logged no error the page errors caught, it just drew no wall (shown by a deliberately broken shader, which the case now fails).

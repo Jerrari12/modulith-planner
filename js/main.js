@@ -433,6 +433,65 @@ const wallPaint = (() => {
   const smap = map.clone(), sbump = bump.clone(); smap.needsUpdate = sbump.needsUpdate = true;   // the under-table slab's, put on it where the slab is made (fitSurface sizes them)
   return { map, bump, smap, sbump, tile: 1200, grainTile: 150 };   // the broad picture covers 1.2 m of wall, the grain's 150 mm
 })();
+/* THE PAINT, COMPUTED (the wall's paint since 2026-12-11; tried behind ?paint=proc, Joey: "Let's try it", then "go with 55%"; after the Parts flow session's notes on
+   its paper floor, D:/Claude - Output/parts-flow-looks-2026-12-10/clay/TEXTURE-NOTES.md). The wall's paint drawn in its
+   shader from the wall's own plane (world x, y) instead of two canvas pictures, sized in PIXELS: a real roller's orange peel
+   is below a pixel at the planner's framing, so the grain is the build's size / 450 (about two pixels at the fitted view,
+   fitWall), the finest detail two to four pixels across and every octave faded out as it nears a pixel (pAA), so nothing
+   blurs to grey or shimmers. Soft shallow bumps (the peel) and a crisp ridged stipple carry the slope; the large rolling
+   keeps only a third of its depth (soft-only noise read as "moon surface"), and no pits (they read "a bit harsh").
+   Eggshell (roughness 0.88), colour mottling under 3 %, dithered (a dark wall bands). The bump at 55 % of the first try
+   (Joey's pick from full and 55 %). ?paint=canvas shows the canvas paint it replaced; ?pk= scales the bump, ?pm= the
+   mottling, ?pg= the grain */
+const PAINT_PROC = !!wallPaint && (() => { try { return new URLSearchParams(location.search).get('paint') !== 'canvas'; } catch { return true; } })();
+const paintU = (() => {
+  const q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
+  const num = (k, d) => { const v = parseFloat(q.get(k)); return Number.isFinite(v) && v >= 0 ? v : d; };
+  return { uGrain: { value: 1 }, uPaintK: { value: num('pk', 0.55) }, uMottle: { value: num('pm', 1) }, grainK: num('pg', 1) };
+})();
+if (PAINT_PROC) {
+  const m = wall.material;
+  m.map = null; m.bumpMap = null; m.roughness = 0.88; m.dithering = true;
+  m.customProgramCacheKey = () => 'wall-paint-proc';
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrain = paintU.uGrain; sh.uniforms.uPaintK = paintU.uPaintK; sh.uniforms.uMottle = paintU.uMottle;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPaintW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaintW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vPaintW;
+        uniform float uGrain; uniform float uPaintK; uniform float uMottle;
+        float qHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float qNoise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(qHash(i), qHash(i + vec2(1.0, 0.0)), u.x), mix(qHash(i + vec2(0.0, 1.0)), qHash(i + vec2(1.0, 1.0)), u.x), u.y); }
+        // a feature s mm across, faded out as it nears a pixel (fw: mm per pixel here)
+        float qAA(float s, float fw) { return smoothstep(1.0 * fw, 2.5 * fw, s); }
+        float qRidge(vec2 p) { return 1.0 - abs(2.0 * qNoise(p) - 1.0); }
+        // the paint's height in mm: the roll's broad waviness (a third deep), the peel's soft shallow bumps, a crisp stipple
+        float paintH(vec2 p, float fw) {
+          float g = uGrain, h = 0.0, s = g * 8.0; mat2 R = mat2(0.8, -0.6, 0.6, 0.8); vec2 q = p;
+          for (int i = 0; i < 3; i++) { h += 0.08 * s * qAA(s, fw) * qNoise(q / s); q = R * q; s *= 0.5; }
+          float peel = 0.09 * (g * 3.0) * qAA(g * 3.0, fw) * qNoise(p / (g * 3.0) + 5.3);
+          float stip = 0.14 * g * qAA(g * 1.2, fw) * qRidge(p / (g * 1.2) + 3.1) + 0.07 * g * qAA(g * 2.0, fw) * qRidge(R * p / (g * 2.0) + 7.7);
+          return 0.33 * h + peel + stip;
+        }
+        // the colour as a factor: a rolled wall is never quite even, under 3 %, and no flecks
+        float paintA(vec2 p) { float g = uGrain; return 1.0 + uMottle * 0.05 * (0.6 * qNoise(p / (g * 260.0)) + 0.4 * qNoise(p / (g * 70.0) + 2.0) - 0.5); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 paintP = vPaintW.xy; float paintFw = max(length(fwidth(paintP)), 1e-4);
+        diffuseColor.rgb *= paintA(paintP);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float e = uGrain * 0.25;
+          float h0 = paintH(paintP, paintFw), hx = paintH(paintP + vec2(e, 0.0), paintFw), hy = paintH(paintP + vec2(0.0, e), paintFw);
+          vec2 gq = vec2(hx - h0, hy - h0) / e;
+          vec3 nW = normalize(vec3(-gq.x * uPaintK, -gq.y * uPaintK, 1.0));   // the wall faces +z
+          normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+        }`);
+  };
+  m.needsUpdate = true;
+}
 
 // mounting-surface slab for under-table builds: the horizontal twin of the wall
 // backdrop — the rails screw UP into it and the build hangs below. Sized to the
@@ -5446,6 +5505,7 @@ function fitWall() {
   wall.geometry.dispose();
   wall.geometry = new THREE.PlaneGeometry(w, h);
   wall.position.set(ctr.x, ctr.y - R, box.min.z - 2); // just behind the case backs / bracket
+  if (PAINT_PROC) paintU.uGrain.value = Math.max(0.05, (R * 2 / 450) * paintU.grainK);   // the computed paint's grain: about two pixels at the fitted view (never 0: ?pg=0 would divide by it)
   if (wallPaint) { wallPaint.map.repeat.set(w / wallPaint.tile, h / wallPaint.tile); wallPaint.bump.repeat.set(w / wallPaint.grainTile, h / wallPaint.grainTile); }   // the lit wall's paint, the same grain on any size of wall
 }
 
