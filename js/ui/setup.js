@@ -10,6 +10,7 @@ import { settleToward } from '../rules/settle.js';
 import { serializeBuild } from '../rules/schema.js';
 import { generateManifest } from '../generate.js';
 import { buildName } from './names.js';
+import { attachHint, hideHint } from './hint.js';   // the mount cards' hover clips (2026-12-11)
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;   // the planner's catalog: a classic-script LEXICAL global, not a globalThis property
@@ -21,7 +22,60 @@ const MOUNT_ICON = { 'under-table': 'desk', tabletop: 'table', wall: 'wall' };
 /* each step tab wears an icon (Joey 2026-12-11: "those 3 steps above feels almost lost into this menu, can we maybe add icons
    for each of them?"): the mount chosen so far, a ruler for the length, the printer */
 const STEP_ICON = { mount: (d) => MOUNT_ICON[d.mount] || 'table', length: () => 'ruler', printer: () => 'printer-3d' };
+/* and a short looping clip of each going up, on hover (Joey 2026-12-11: "on hover over the under-table, tabletop and wall mount
+   ... short clips that play like a tool tip, looping showing those installation methods"), cut by the video session from the
+   same video: 640 x 426, 8 s, muted, the last half second dissolving into the first */
+const MOUNT_CLIP = {
+  'under-table': { video: 'img/mount/mount-under-table.mp4', text: 'The unit slides onto rails screwed under the table, then the drawers go in.' },
+  tabletop: { video: 'img/mount/mount-tabletop.mp4', text: 'It stands on its own on any table or bench.' },
+  wall: { video: 'img/mount/mount-wall.mp4', text: 'The cases go straight onto the wall, then the drawers slide in.' },
+};
 const MOUNT_IMG = { 'under-table': 'img/mount/mount-under-table.webp', tabletop: 'img/mount/mount-tabletop.webp', wall: 'img/mount/mount-wall.webp' };
+
+/* a mount card's hover clip: the bubble sits under the row of cards, centred on the card (beside it, it covered the next one) */
+function withClip(m, row, card) {
+  const c = MOUNT_CLIP[m.id];
+  if (c) attachHint(card, { title: m.label, text: c.text, video: c.video, poster: MOUNT_IMG[m.id], photo: true, below: true }, row);
+  // and its line under the card (a link cannot sit inside the card's button): the full video, or the install guide
+  const link = mountLink(m);
+  return link ? el('div.mcell', {}, [card, link]) : card;
+}
+/* WATCH THE FULL BUILD (Joey 2026-12-11, via the video session: "should we somehow have a link for users to watch the full
+   tabletop build or maybe have it open in a model viewer on the planner?" - a window over the sheet, so a visitor mid-setup
+   watches and carries on). Nothing from YouTube loads until the link is pressed (the no-cookie player, as the website plays
+   this video); the window keeps "Open on YouTube" for anyone who would rather watch there. The other two mounts have no full
+   video yet: their line is the site's install guide. */
+const MOUNT_LINK = {
+  tabletop: { video: { id: 'Ur0XpESsifs', title: 'Modulith Tabletop Kit: Full Assembly Guide', length: '12:37' } },
+  'under-table': { guide: 'https://modulith.systems/instructions/under-table/' },
+  wall: { guide: 'https://modulith.systems/instructions/wall-mount/' },
+};
+function mountLink(m) {
+  const l = MOUNT_LINK[m.id];
+  if (!l) return null;
+  if (l.video) return el('button.mlink.watch', { type: 'button', title: `${l.video.title} · ${l.video.length}`, 'aria-label': `Watch the full build, ${l.video.length}`, onclick: () => openVideo(l.video) }, [el('span.pl', {}, [icon('play', { size: 12, fill: true })]), el('span.mt', { text: 'Watch the full build' }), el('span.ml', { text: l.video.length })]);
+  return el('a.mlink', { href: l.guide, target: '_blank', rel: 'noopener' }, [el('span.mt', { text: 'Install guide' }), icon('arrow-square-out', { size: 14 })]);
+}
+function openVideo(v) {
+  const ret = document.activeElement;
+  const veil = el('div', { id: 'ws-video', role: 'dialog', 'aria-modal': 'true', 'aria-label': v.title });
+  // Escape closes this window only: caught on the window, before the setup sheet's own listener on the document
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  const close = () => { veil.remove(); window.removeEventListener('keydown', onKey, true); if (ret && typeof ret.focus === 'function' && document.contains(ret)) { try { ret.focus(); } catch { /* gone */ } } };
+  window.addEventListener('keydown', onKey, true);
+  const frame = el('iframe', { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0`, title: v.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' });
+  const x = el('button.x', { type: 'button', 'aria-label': 'Close the video', onclick: close }, [icon('x', { size: 16 })]);
+  const box = el('div.vbox.glass', {}, [
+    el('div.vhead', {}, [el('b', { text: v.title }), x]),
+    el('div.vframe', {}, [frame]),
+    el('div.vfoot', {}, [el('span', { text: v.length }), el('a.lnk', { href: `https://youtu.be/${v.id}`, target: '_blank', rel: 'noopener', text: 'Open on YouTube ↗' })]),
+  ]);
+  veil.appendChild(box);
+  veil.addEventListener('click', (e) => { if (e.target === veil) close(); });
+  trapTab(veil, box);
+  document.body.appendChild(veil);
+  x.focus();
+}
 /* the cards' bars are drawn to scale: the longest length fills its card */
 const LONGEST = Math.max(270, ...((G?.lengths || []).map((l) => l.id)));
 /* a case seen from the side: its front on the left, the length running front to back under it (a case, not a drawer: Joey
@@ -164,6 +218,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
   const slotsAfter = () => { try { return candidate().slots; } catch { return 0; } };
 
   function render() {
+    hideHint();   // a mount card under a clip bubble is about to be rebuilt; a removed card never fires mouseleave (Terra 01a26651)
     /* a press re-renders the sheet, which removes the button that was pressed: the keyboard goes back to where the press
        was (the chosen card after a card, the selected tab after a tab or Back or Next), or Tab would walk out of the
        dialog into the page behind it (Terra 01a25900) */
@@ -183,7 +238,9 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     box.appendChild(el('div.track.steps', { role: 'tablist' }, STEPS.map((id, i) => el('button.seg' + (cur === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(cur === id), onclick: () => { cur = id; render(); } }, [el('span.sico', {}, [icon(STEP_ICON[id] ? STEP_ICON[id](draft) : 'cube', { size: 20 })]), el('span.stx', {}, [el('b', { text: `${fresh ? `${i + 1} · ` : ''}${id === 'mount' ? 'Mount' : id === 'length' ? 'Length' : 'Printer'}` }), el('span', { text: stepVal[id] })])]))));
     const body = el('div.body');
     if (cur === 'mount') {
-      body.appendChild(el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' }, (G?.mounts || []).map((m) => el('button.card' + (draft.mount === m.id ? '.on' : '') + (MOUNT_IMG[m.id] ? '.photo' : ''), { 'aria-pressed': String(draft.mount === m.id), style: MOUNT_IMG[m.id] ? `--mimg: url("${new URL(MOUNT_IMG[m.id], location.href).href}")` : null, onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)
+      const mrow = el('div.cards.mounts', { role: 'group', 'aria-label': 'Mount' });
+      body.appendChild(mrow);
+      mrow.append(...(G?.mounts || []).map((m) => withClip(m, mrow, el('button.card' + (draft.mount === m.id ? '.on' : '') + (MOUNT_IMG[m.id] ? '.photo' : ''), { 'aria-pressed': String(draft.mount === m.id), style: MOUNT_IMG[m.id] ? `--mimg: url("${new URL(MOUNT_IMG[m.id], location.href).href}")` : null, onclick: () => { if (m.id !== draft.mount) { draft.spaceW = ''; draft.spaceH = ''; } draft.mount = m.id; if (blocked(draft.length)) draft.length = 185; render(); } }, [   // a workable area belongs to the mount it was typed for (Terra 01a13595)
         el('span.ico', {}, [icon(MOUNT_ICON[m.id] || 'table', { size: 28 })]), el('b', { text: m.label }), el('span.blurb', { text: (m.blurb || '').split('. ')[0].replace(/\.$/, '') }), el('span.note', { text: MOUNT_NOTE[m.id] || '' }),
       ]))));
       const m = mountDef(draft.mount);

@@ -164,7 +164,7 @@ jobs:
           sed -i "s|'./build-link.js'|'./build-link.js?v=$V'|" js/app.js js/link-boot.js
           sed -i "s|'./inflate-raw.js'|'./inflate-raw.js?v=$V'|" js/build-link.js
           sed -i "s|'../build-link.js'|'../build-link.js?v=$V'|" js/scenes/done.js
-          sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|; s|'../rules/layout.js'|'../rules/layout.js?v=$V'|; s|'../rules/stand.js'|'../rules/stand.js?v=$V'|; s|'../rules/schema.js'|'../rules/schema.js?v=$V'|; s|'../generate.js'|'../generate.js?v=$V'|; s|'./names.js'|'./names.js?v=$V'|" js/ui/setup.js
+          sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|; s|'../rules/layout.js'|'../rules/layout.js?v=$V'|; s|'../rules/stand.js'|'../rules/stand.js?v=$V'|; s|'../rules/schema.js'|'../rules/schema.js?v=$V'|; s|'../generate.js'|'../generate.js?v=$V'|; s|'./names.js'|'./names.js?v=$V'|; s|'./hint.js'|'./hint.js?v=$V'|" js/ui/setup.js
           sed -i "s|'./layout.js'|'./layout.js?v=$V'|" js/rules/stand.js   # the hand-written structure helpers (2026-10-20)
           sed -i "s|'../rules/settle.js'|'../rules/settle.js?v=$V'|" js/workspaces/build.js js/ui/setup.js   # the settle rule (2026-10-25)
           sed -i "s|'../rules/retype.js'|'../rules/retype.js?v=$V'|" js/workspaces/build.js   # the Type row's four units (2026-12-03)

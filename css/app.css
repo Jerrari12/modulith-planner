@@ -1209,6 +1209,9 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-hint .scene svg, #ws-hint .scene video { display: block; width: 100%; height: auto; aspect-ratio: 240 / 110; object-fit: cover; }
 #ws-hint .t { margin: 8px 4px 0; font-size: 12px; font-weight: 700; }
 #ws-hint .d { margin: 2px 4px 0; font-size: 11px; line-height: 1.4; color: var(--ink-2); }
+/* a real-world clip (the setup sheet's mount cards, 2026-12-11): a wider bubble, the clip in its own 3:2 */
+#ws-hint.photo { width: 288px; background: var(--menu-bg); }   /* solid: over the sheet's foot and the dock, glass let their words through */
+#ws-hint.photo .scene video { aspect-ratio: 3 / 2; }
 /* THE FIRST-RUN TIPS (js/ui/coach.js, 2026-12-07): a ring on the control the tip is about, its shadow dimming the rest of the
    page (no pointer events: nothing under it is blocked), and the tip beside it. Under the setup sheet (40) and the stale notice */
 #ws-coach-ring { position: fixed; z-index: 34; box-sizing: border-box; border: 2px solid var(--orange); box-shadow: 0 0 0 9999px rgba(8, 10, 18, .42); pointer-events: none; transition: left var(--d-pop) var(--ease-out), top var(--d-pop) var(--ease-out), width var(--d-pop) var(--ease-out), height var(--d-pop) var(--ease-out); }
@@ -1427,7 +1430,29 @@ html[data-ws="labels"] #ws-tools { left: 364px; right: 344px; }
 #ws-setup .cards.mounts .card.photo { position: relative; min-height: 150px; justify-content: flex-end; border-color: rgba(255, 255, 255, .14); color: #fff;
   background: linear-gradient(180deg, rgba(8, 9, 12, .10) 0%, rgba(8, 9, 12, .45) 38%, rgba(8, 9, 12, .86) 78%, rgba(8, 9, 12, .92) 100%), var(--mimg) center / cover no-repeat, #15161a; }
 #ws-setup .cards.mounts .card.photo:hover { background: linear-gradient(180deg, rgba(8, 9, 12, 0) 0%, rgba(8, 9, 12, .32) 38%, rgba(8, 9, 12, .80) 78%, rgba(8, 9, 12, .90) 100%), var(--mimg) center / cover no-repeat, #15161a; }
-#ws-setup .cards.mounts .card.photo.on { border-color: var(--orange); }   /* the chosen card's border stays orange (Terra 01a26627) */
+#ws-setup .cards.mounts .card.photo.on { border-color: var(--orange); }
+/* a mount card with its line under it (2026-12-11): the full video, or the install guide */
+#ws-setup .cards.mounts .mcell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#ws-setup .cards.mounts .mcell > .card { flex: 1; }
+/* a real button under its card (Joey 2026-12-11: "less like a text footnote and more like a key clickable item"): the card's
+   width, its own border; the full video wears an orange play badge, the install guides stay quieter */
+#ws-setup .mlink { display: flex; align-items: center; gap: 8px; min-height: 36px; box-sizing: border-box; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--hair); background: var(--input-bg); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
+#ws-setup .mlink .mt { flex: 1; text-align: left; }
+#ws-setup .mlink:hover { background: var(--track); color: var(--ink); }
+#ws-setup .mlink.watch { color: var(--ink); border-color: var(--orange-edge); }
+#ws-setup .mlink.watch:hover { border-color: var(--orange); }
+#ws-setup .mlink .pl { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--orange); color: var(--on-orange); }
+#ws-setup .mlink .ml { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--ink-2); }
+#ws-setup .mlink:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+/* the full build video's window, over the setup sheet */
+#ws-video { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, .62); font-family: var(--font-ui); color: var(--ink); }
+#ws-video .vbox { width: min(960px, 100%); box-sizing: border-box; padding: 12px; border-radius: 16px; background: var(--menu-bg); display: flex; flex-direction: column; gap: 10px; }
+#ws-video .vhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#ws-video .vhead b { font-size: 14px; }
+#ws-video .vhead .x { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--hair); background: var(--input-bg); color: var(--ink); cursor: pointer; }
+#ws-video .vframe { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
+#ws-video .vframe iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#ws-video .vfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ink-2); }   /* the chosen card's border stays orange (Terra 01a26627) */
 #ws-setup .cards.mounts .card.photo .ico { position: absolute; top: 10px; left: 12px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
 #ws-setup .cards.mounts .card.photo b { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
 #ws-setup .cards.mounts .card.photo .blurb { color: rgba(255, 255, 255, .86); }

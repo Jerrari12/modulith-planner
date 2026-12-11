@@ -56,7 +56,9 @@ function place(target, anchor, below) {
   y = Math.max(8, Math.min(innerHeight - h - 8, y));
   /* never over the dock: a bubble centred on a button low in the issue card reached the dock's CTA; such a bubble sits above the dock */
   const dock = document.getElementById('ws-dock'); const q = dock && !dock.hidden ? dock.getBoundingClientRect() : null;
-  if (q && q.width > 0 && x < q.right && x + w > q.left && y + h > q.top && y < q.bottom) y = Math.max(8, q.top - h - 12);
+  // (not for a control inside an open dialog: its veil covers the dock already, and lifting the bubble put it over the
+  // control's own row - the setup sheet's mount cards, 2026-12-11)
+  if (q && q.width > 0 && !target.closest('[role="dialog"]') && x < q.right && x + w > q.left && y + h > q.top && y < q.bottom) y = Math.max(8, q.top - h - 12);
   b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
 }
 function show(target, spec, anchor) {
@@ -73,6 +75,9 @@ function show(target, spec, anchor) {
     media.src = spec.video;
     media.play?.().catch(() => {});
   } else media = (spec.scene || pressScene)();
+  // `photo`: a wider bubble with a 3:2 clip, for a real-world video rather than a screen recording (the setup sheet's mount cards, 2026-12-11)
+  b.classList.toggle('photo', !!spec.photo);
+  if (spec.poster && media.tagName === 'VIDEO') media.poster = spec.poster;
   b.replaceChildren(el('div.scene', {}, [media]), el('div.t', { text: spec.title }), spec.text ? el('div.d', { text: spec.text }) : null);
   b.hidden = false;
   place(target, anchor, spec.below);
@@ -90,7 +95,7 @@ export function hideHint() {
   clearTimeout(timer); timer = 0; current = null;
   if (bubble) { bubble.classList.remove('show'); bubble.hidden = true; bubble.replaceChildren(); }
 }
-/* target: the control; spec: { title, text?, scene?() -> svg, video?: url, below?: true }; anchor: the panel the bubble sits
+/* target: the control; spec: { title, text?, scene?() -> svg, video?: url, poster?: url, photo?: true (3:2, wider), below?: true }; anchor: the panel the bubble sits
    beside (default: the control), or with `below` the toolbar it sits under. The control carries data-hint = the clip's name
    (its title without one), so a harness can find every hinted control and the clip it plays. */
 export function attachHint(target, spec, anchor = null) {
