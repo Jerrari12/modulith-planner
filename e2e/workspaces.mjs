@@ -13722,6 +13722,51 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
   await b.ctx.close();
 });
 
+/* HEIGHT IN THE MIDDLE OF A BUILD (js/rules/resize.js planHeight, 2026-12-11; Joey: a Height version of Width's rule): the
+   unit grows away from the mount, the unit on it is pushed up, the toast says so, one Undo restores both; a push of more
+   than 3 units is offered, not made, and "Make room anyway" makes it; Height - leaving a problem warns. */
+test('Height +/- in the middle of a build: a push up, one Undo, (a) a big push offered, a warning on Height -', async () => {
+  const press = async (page, label) => { await page.locator(`#ws-insp button[aria-label="${label}"]`).click(); await settle(page, 800); };
+  const lay = (page) => page.evaluate(() => { const s = window.__GEN2_STORE__.state, rows = s.gridH * 2; return s.placed.map((p) => [p.id, p.x, rows - p.y - p.hh, p.hh]); });
+  const pick = async (page, id) => {
+    await page.evaluate((id) => window.__GEN2_VIEWER__.selectUnit(id), id);
+    await page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Height larger"]', { timeout: 60_000 });
+    await page.evaluate(() => window.__GEN2_STORE__.flush());
+  };
+  const go = async (page, rec) => {
+    await page.goto(`${base}/index.html?ws=build&debug=1&done=off&more=open&case=${rec.buildId}${hashOfRec(rec)}`, { waitUntil: 'load', timeout: 90_000 });
+    await waitBoot(page);
+  };
+  const u = (id, x, y, w, hh) => ({ id, x, y, w, hh, fill: 'decor', shelves: 0 });
+  const toast = (page) => text(page, '#ws-toast');
+  const two = { mount: 'tabletop', length: 240, gridW: 1, gridH: 3, nextId: 3, buildId: 'e2ehpush0001', placed: [u(1, 0, 4, 1, 2), u(2, 0, 2, 1, 2)] };
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(two) });
+  // 1. the 1H under a 1H grows to 1.5H: the one on it moves up and stays on it
+  await pick(page, 1); await press(page, 'Height larger');
+  assert.deepEqual(await lay(page), [[1, 0, 0, 3], [2, 0, 3, 2]], 'the bottom unit grew up, the top one moved up with it');
+  assert.match(await toast(page), /Taller: 1\.5H · moved 1W·1H \(unit 2\) up to make room · one Undo puts it all back/, 'the toast names what moved');
+  // 2. one Undo restores both
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).hh === 2, null, { timeout: 30_000 });
+  assert.deepEqual(await lay(page), [[1, 0, 0, 2], [2, 0, 2, 2]], 'one Undo put both back');
+  // 3. (a) five 1H stacked: Height + on the bottom would move four - offered, not made; "Make room anyway" makes it
+  await go(page, { mount: 'tabletop', length: 240, gridW: 1, gridH: 6, nextId: 6, buildId: 'e2ehpush0002', placed: [1, 2, 3, 4, 5].map((i) => u(i, 0, 12 - i * 2, 1, 2)) });
+  await pick(page, 1); await press(page, 'Height larger');
+  assert.match(await toast(page), /No room for 1\.5H here · making room would be a big change \(4 units would move\)/, 'the big push is offered');
+  assert.equal(await page.evaluate(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).hh), 2, 'and not made');
+  await page.locator('#ws-toast button', { hasText: 'Make room anyway' }).click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).hh === 3, null, { timeout: 30_000 });
+  assert.deepEqual((await lay(page)).map((r) => r[2]), [0, 3, 5, 7, 9], 'Make room anyway moved the stack up');
+  // 4. Height - under a 2W lid: the lid would rest on one end - shrunk anyway, with the warning
+  await go(page, { mount: 'tabletop', length: 240, gridW: 2, gridH: 4, nextId: 4, buildId: 'e2ehpush0003', placed: [u(1, 0, 4, 1, 4), u(2, 1, 4, 1, 4), u(3, 0, 2, 2, 2)] });
+  await pick(page, 1); await press(page, 'Height smaller');
+  assert.equal(await page.evaluate(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).hh), 3, 'it shrank to the next size down, 1.5H');
+  assert.match(await toast(page), /^⚠ Shorter: 1\.5H/, 'and the toast warns');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 /* THE WIDE DRAWER BELOW THE NARROW ONES (Joey 2026-12-11, an under-table build: a 4W hanging from the table with two 2W-0.5H
    drawers hanging under it, the 4W marked "will bow under load"). He could not drag the 4W below them in 3D - the drop is
    free, but the settle then lifts the two 0.5H to the table and the 4W up under them, and the 3D view offered only spots

@@ -174,3 +174,105 @@ export function planWidth(s, rules, id, dw, { show = null, push = true } = {}) {
 export const BIG = { travel: 4, units: 3 };
 const pick = (c) => ({ plan: c.plan, side: c.side, t: c.t, moved: c.moved, sideways: c.sideways, travel: c.travel, far: c.far });
 const summary = (c) => ({ side: c.side, blocked: c.blocked || null, code: c.code ?? null, moved: c.moved ? c.moved.length : null, pushed: c.plan.pushed.length });
+
+/* TALLER OR SHORTER IN THE MIDDLE OF A BUILD (the unit card's Height +/-; Joey 2026-12-11: "does this also include height?",
+ * then "yes" to a Height version built the same way). Today's Height path refused every Height + with a unit in the way
+ * (1,991 of 3,283 measured clicks) and let Height - leave a problem silently (453 of 2,774). The same rule as Width:
+ *
+ *   Height +  the unit grows AWAY from the mount (up on a tabletop, down on a wall or under a table); its mount side stays
+ *             where it is, so whatever holds it up still does. Room there: applied to a copy, settled, judged like a "+"
+ *             spot; valid, it grows; a problem only, it grows anyway with the warning (`warn`). A unit in the way: the units
+ *             in the way move away from the mount by the growth, transitively (everything they would then hit moves too);
+ *             only a fully valid result is taken. (a) as Width: a push whose settle carries a unit more than 2H, or that
+ *             moves more than 3 units, is offered ("Make room anyway"), never made unasked. Past the mount's height cap:
+ *             refused, as today.
+ *   Height -  the unit shrinks from its far side (its mount side stays); what stood on it settles down after it. Valid, or
+ *             else with the warning. Nothing is pushed.
+ *
+ * There is no (b) here: a unit that has room to grow has nothing in the way to push. */
+
+const hTall = (s) => (Math.max(...s.placed.map((p) => p.y + p.hh)) - Math.min(...s.placed.map((p) => p.y))) / 2;   // the build's own height, in H
+/* the grid around the change: a tabletop build that grew above its grid's top gets the rows (every unit moves down with
+   them: y counts from the grid's top), and a hanging build that grew below its grid's bottom gets them there */
+export function hugRows(s) {
+  if (!s.placed.length) return;
+  if (s.mount === 'tabletop') {
+    const top = Math.min(...s.placed.map((p) => p.y));
+    if (top < 0) { const add = Math.ceil(-top / 2); s.gridH += add; for (const p of s.placed) p.y += add * 2; }
+  } else s.gridH = Math.max(s.gridH, Math.ceil(Math.max(...s.placed.map((p) => p.y + p.hh)) / 2));
+}
+/* the units a taller footprint would hit, and every unit those would hit when moved `dir` half-rows, transitively */
+export function pushClosureRows(s, foot, id, dir) {
+  const set = new Set(), queue = s.placed.filter((p) => p.id !== id && hits(foot, p)).map((p) => p.id);
+  while (queue.length) {
+    const k = queue.shift(); if (set.has(k)) continue; set.add(k);
+    const p = s.placed.find((q) => q.id === k), moved = { ...p, y: p.y + dir };
+    for (const q of s.placed) if (q.id !== id && !set.has(q.id) && hits(moved, q)) queue.push(q.id);
+  }
+  return [...set];
+}
+/* the change: the pushed units move, the unit takes its new y and height, the grid takes the rows */
+export function applyHeight(s, plan) {
+  const u = s.placed.find((p) => p.id === plan.id);
+  for (const p of s.placed) if (plan.pushed.includes(p.id)) p.y += plan.pushDir;
+  u.y = plan.y; u.hh = plan.hh;
+  hugRows(s);
+  return s;
+}
+function trialRows(s, rules, plan, before) {
+  const t = applyHeight(clone(s), plan);
+  settleToward(t, rules(t));
+  hugRows(t); hugBuild(t);
+  // an unmoved unit sits where it was, shifted with the whole build: the unit's own place gives the shift (its mount
+  // side never moves, so it does not settle)
+  const me = t.placed.find((p) => p.id === plan.id), kx = me.x - s.placed.find((p) => p.id === plan.id).x, ky = me.y - plan.y;
+  const moved = [], sideways = [];
+  let travel = 0, far = 0;
+  for (const q of s.placed) {
+    if (q.id === plan.id) continue;
+    const p = t.placed.find((v) => v.id === q.id);
+    const dx = p.x - (q.x + kx), dy = p.y - (q.y + ky);
+    if (dx || dy) moved.push(q.id);
+    if (dx) sideways.push(q.id);
+    travel += Math.abs(dy); far = Math.max(far, Math.abs(dy));
+  }
+  const Rt = rules(t);
+  if (hTall(t) > Rt.capH() && hTall(t) > before.tall) return { t, moved, sideways, travel, far, code: 'cap' };
+  if (t.placed.some((p, i) => t.placed.some((q, j) => j > i && hits(p, q)))) return { t, moved, sideways, travel, far, code: 'fit' };
+  const j = clone(t); const Rj = rules(j); Rj.syncTabletopGrid();
+  let code = null;
+  for (const key of problemKeys(Rj)) if (!before.keys.has(key)) { code = key.split(':')[0]; break; }
+  if (!code && openCells(j, Rj).length > before.open) code = 'v';
+  return { t, moved, sideways, travel, far, code };
+}
+/* Returns { ok: true, plan, kind, code, t, moved, ... } or { ok: false, why } as planWidth does; `hh` is the new height in
+   half-rows (the fill's height list decides it, so a step may be more than one half-row). why: 'cap', 'room' (`pushWhy`),
+   'big' (with `push`), 'gen'. */
+export function planHeight(s, rules, id, hh, { show = null } = {}) {
+  const u = s.placed.find((p) => p.id === id);
+  if (!u || !hh || hh === u.hh) return { ok: false, why: 'none' };
+  const d = hh - u.hh, table = s.mount === 'tabletop';
+  const Rs = rules(s);
+  const before = { keys: problemKeys(Rs), open: openCells(s, Rs).length, tall: hTall(s) };
+  const shows = (t) => !show || show(t);
+  const y = table ? u.y + u.hh - hh : u.y;   // the mount side stays: a tabletop unit's bottom, a hanging unit's top
+  const plan = { id, y, hh, pushed: [], pushDir: 0, side: table ? 'up' : 'down' };
+  const foot = { x: u.x, y, w: u.w, hh };
+  const big = (c) => c.far > BIG.travel || c.moved.length > BIG.units;
+  if (d < 0 || clear(s, foot, id)) {
+    const r = trialRows(s, rules, plan, before);
+    if (r.code === 'cap') return { ok: false, why: 'cap' };
+    if (r.code === 'fit' || !shows(r.t)) return { ok: false, why: 'gen' };
+    return { ok: true, kind: r.code ? 'warn' : 'free', code: r.code, ...pick({ ...r, plan, side: plan.side }) };
+  }
+  // a unit in the way: push it (and what it would hit) away from the mount by the growth
+  const dir = table ? -d : d;
+  const ids = pushClosureRows(s, foot, id, dir);
+  const p = { ...plan, pushed: ids, pushDir: dir };
+  const r = trialRows(s, rules, p, before);
+  if (r.code === 'cap') return { ok: false, why: 'cap' };
+  if (r.code || !shows(r.t)) return { ok: false, why: r.code === 'fit' || !r.code ? 'gen' : 'room', pushWhy: r.code === 'fit' ? null : r.code };
+  const c = { ...r, plan: p, side: plan.side };
+  if (big(c)) return { ok: false, why: 'big', push: { kind: 'push', code: null, ...pick(c) } };
+  return { ok: true, kind: 'push', code: null, ...pick(c) };
+}

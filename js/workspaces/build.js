@@ -41,7 +41,7 @@ import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '.
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { planFlexFix, applyFlexFix } from '../rules/flex-fix.js';   // the flex caution's one-click fix (2026-12-11)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
-import { planWidth, applyWidth, BIG } from '../rules/resize.js';   // Width +/- in the middle of a build (2026-12-11)
+import { planWidth, applyWidth, planHeight, applyHeight, BIG } from '../rules/resize.js';   // Width +/- in the middle of a build (2026-12-11)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
 
@@ -58,6 +58,8 @@ const VIEWER_UT_LENGTHS = [59, 115, 165, 185, 240, 270];
 /* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11): the rule Joey chose ("yes to the recommendations, both a
    and b"), on for everyone; ?widthpush=0 gives the old Width +/- back, to compare */
 const WIDTH_PUSH = typeof location === 'undefined' || new URLSearchParams(location.search).get('widthpush') !== '0';
+/* HEIGHT IN THE MIDDLE OF A BUILD (js/rules/resize.js planHeight, 2026-12-11): Width's rule for Height +/-; ?heightpush=0 gives the old path */
+const HEIGHT_PUSH = typeof location === 'undefined' || new URLSearchParams(location.search).get('heightpush') !== '0';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 const sigOf = (m) => { const s = JSON.stringify(m); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + s.length; };
@@ -703,6 +705,7 @@ export function mountBuild(stage, ctx) {
     if (!Rs.sizeExists(w, h, u.fill)) { say(`${w}W·${h}H ${G.fills.find((f) => f.id === u.fill)?.label || u.fill} isn’t in the ${S().length} lineup.`); return; }
     if (!Rs.fillFits(w, u.fill)) { say(Rs.fitProblem(w, u.fill) || 'That size won’t print on the selected printer.'); return; }
     if (WIDTH_PUSH && dw && !dh) { resizeWidth(u, w, dw); return; }
+    if (HEIGHT_PUSH && dh && !dw) { resizeHeight(u, h * 2); return; }
     const hh = h * 2; const y = S().mount === 'tabletop' ? u.y + u.hh - hh : u.y;
     /* WIDER PAST THE BUILD'S EDGE (Joey, 2026-12-10: "i seem to be able to make this cabinet more narrow, but not wider"). The
        grid hugs the build after every edit, so a unit at its edge had no column to grow into and Width + was refused, while
@@ -781,6 +784,54 @@ export function mountBuild(stage, ctx) {
         store.flush(); store.undo(); landWidth(u, w, dw, r.alt, s0);
       } } : null;
       say(`${r.kind === 'warn' ? '⚠ ' : '✓ '}${bits.join(' · ')} · ${moved ? 'one Undo puts it all back' : 'Undo puts it back'}.`, alt);
+      st.pulse = [u.id, ...r.moved];
+    }
+  }
+  /* Height +/- (js/rules/resize.js planHeight): Width's rule turned upright. The unit grows away from the mount, pushing what
+     is in the way after it; a push too big to make unasked is offered (a); a change that leaves a problem is made with the
+     warning, never silently. One edit, one Undo, the same toast and pulse as Width. */
+  function resizeHeight(u, hh) {
+    const s0 = S(), hanging = s0.mount !== 'tabletop', H = `${hh / 2}H`;
+    const reason = (code) => refusalReason(code, { w: u.w, hanging }).replace(/\.$/, '');
+    const r = planHeight(s0, (s) => layoutRules(s, G, { tabletop: TT }), u.id, hh, { show: (t) => !!tryShow(serializeBuild(t)).manifest });
+    if (!r.ok) {
+      if (r.why === 'big') {
+        const p = r.push;
+        const why = p.far > BIG.travel ? `a unit would move ${p.far / 2}H ${hanging ? 'down' : 'up'}` : `${n(p.moved.length, 'unit')} would move`;
+        const at0 = JSON.stringify(store.serialize());
+        say(`No room for ${H} here · making room would be a big change (${why})`, { label: 'Make room anyway', run: () => {
+          if (JSON.stringify(store.serialize()) !== at0) { say('The build has changed since · press Height + again.'); return; }
+          landHeight(u, hh, p, S());
+        } });
+        return;
+      }
+      say(r.why === 'cap' ? `The build is already as tall as this mount allows (${R().capH()}H).`
+        : r.why === 'room' ? `No room for ${H} here${r.pushWhy ? ` · moving the units ${hanging ? 'below' : 'above'} it would leave a problem: ${reason(r.pushWhy)}` : ''} · move it, or make room first.`
+          : 'That size can’t be built here.');
+      return;
+    }
+    landHeight(u, hh, r, s0);
+  }
+  function landHeight(u, hh, r, s0) {
+    const hanging = s0.mount !== 'tabletop';
+    const reason = (code) => refusalReason(code, { w: u.w, hanging }).replace(/\.$/, '');
+    const glassBefore = glassPlan(s0).ids.has(u.id);
+    const before = new Map(s0.placed.map((p) => [p.id, `${p.w}W·${p.hh / 2}H`]));
+    const taller = hh > u.hh;
+    store.flush();
+    edit((s) => { const p = s.placed.find((q) => q.id === u.id); if (pd) pd.resized(p, p.w, hh); applyHeight(s, r.plan); }, 'resize');
+    store.flush();
+    const s1 = S(); const glassNow = glassPlan(s1).ids.has(u.id);
+    const bits = [`${taller ? 'Taller' : 'Shorter'}: ${hh / 2}H`];
+    const away = hanging ? 'down' : 'up';
+    if (r.kind === 'push') bits.push(`moved ${r.plan.pushed.map((id) => `${before.get(id)} (unit ${s1.placed.findIndex((p) => p.id === id) + 1})`).join(', ')} ${away} to make room`);
+    const settled = r.moved.filter((id) => !r.plan.pushed.includes(id));
+    if (settled.length) bits.push(`${n(settled.length, 'unit')} settled`);
+    if (glassNow !== glassBefore) bits.push(glassNow ? 'it takes a glass top now' : `standard covers on it now: glass boards come in ${GLASS_SIZES}`);
+    if (r.kind === 'warn') bits.push(reason(r.code));
+    const moved = r.moved.length > 0;
+    if (moved || r.kind === 'warn' || glassNow !== glassBefore) {
+      say(`${r.kind === 'warn' ? '⚠ ' : '✓ '}${bits.join(' · ')} · ${moved ? 'one Undo puts it all back' : 'Undo puts it back'}.`);
       st.pulse = [u.id, ...r.moved];
     }
   }
