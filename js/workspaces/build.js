@@ -40,7 +40,7 @@ import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
-import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX } from '../rules/schema.js';
+import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
 
 /* `const GEN2` at a classic script's top level is a global LEXICAL binding: visible to modules by name, absent from globalThis */
@@ -269,20 +269,16 @@ export function mountBuild(stage, ctx) {
     s.gridW = Math.max(1, Math.max(...s.placed.map((p) => p.x + p.w)));
   }
   let settledNote = '';   // what the last edit's settle moved, for a caller that speaks after it (removeUnit)
-  /* A DRAWER ADDED BY ANY EDIT TAKES THE BUILD'S CLOSURE when every drawer already shares one (2026-11-10, a user's
-     report via Joey: Closures was set to Magnets on a 3-drawer build, the nine drawers added after it had none, and the
-     Parts list billed 6 magnet clips for 12 drawers). The Closures buttons light Magnets when every drawer has it, so
-     to the person that is the build's choice, and a new drawer keeps it. A mixed build is a per-drawer choice, so a new
-     drawer there stays on None, the catalog's default. Here in edit(), not in placeAt alone, so a drawer the structure
-     fixer, Fill all or a settle adds follows too; duplicate already copies its source's closure. */
-  const sharedClosure = (s, Rs) => { const ds = s.placed.filter(Rs.isDrawerUnit); return ds.length && ds.every((p) => p.closure === ds[0].closure) ? ds[0].closure : undefined; };
+  /* A DRAWER ADDED BY ANY EDIT TAKES THE BUILD'S CLOSURE (2026-11-10, a user's report via Joey: Closures was set to Magnets
+     on a 3-drawer build, the nine drawers added after it had none, and the Parts list billed 6 magnet clips for 12 drawers).
+     Since 2026-12-11 the build keeps its own closure and stoppers (schema.js followBuild), and the store applies them to
+     every drawer that does not own its setting after every commit, so a drawer the structure fixer, Fill all or a settle
+     adds follows too; duplicate copies its source's settings, own ones included. */
   function edit(fn, why = 'edit', { gravity = true } = {}) {
     let dropped = new Map(); settledNote = '';
     const r = store.commit((s, Rs) => {
-      const firstNew = s.nextId, closure = sharedClosure(s, Rs);
       const out = fn(s, Rs);
       if (gravity) dropped = settle(s, Rs);
-      if (closure) for (const p of s.placed) if (p.id >= firstNew && Rs.isDrawerUnit(p) && !p.closure) p.closure = closure;
       hug(s); return out;
     }, why);
     if (dropped.size) {
@@ -570,7 +566,9 @@ export function mountBuild(stage, ctx) {
     const near = spots.slice().sort((a, b) => (Math.abs(a.x - u.x) + Math.abs(a.y - u.y)) - (Math.abs(b.x - u.x) + Math.abs(b.y - u.y)))[0];
     let nid;
     edit((s, Rs) => { s.gridH = Math.max(s.gridH, tallFor(near.y, u.hh, s, Rs) || 0);   // a spot below a hanging build grows the grid down (hug() takes care of the width)
-      nid = s.nextId++; const c = { ...clone(u), id: nid, x: near.x, y: near.y }; delete c.label; delete c.labelBadge; s.placed.push(c); s.selectedUnit = nid; }, 'duplicate');
+      nid = s.nextId++; const c = { ...clone(u), id: nid, x: near.x, y: near.y }; delete c.label; delete c.labelBadge; s.placed.push(c); s.selectedUnit = nid;
+      // stoppers of its own come with it, pair by pair (a copy that follows the build takes the build's: store followBuild)
+      if (ownsSetting(u, 'stoppers')) for (const k of [...s.removedStoppers]) { const [kid, col] = k.split(':'); if (+kid === id) s.removedStoppers.push(`${nid}:${col}`); } }, 'duplicate');
     st.selId = nid; ctx.memo.buildSel = nid;
   }
   function nudge(dir) {
@@ -654,6 +652,33 @@ export function mountBuild(stage, ctx) {
       s.removedStoppers = s.removedStoppers.map((k) => { const [kid, col] = k.split(':').map(Number); return kid === id ? `${kid}:${col + left}` : k; }).filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
   }
   function setUnitOption(id, fn) { edit((s) => { const p = s.placed.find((q) => q.id === id); if (p) fn(p, s); }, 'option', { gravity: false }); }
+  /* THE BUILD'S OWN CLOSURE AND STOPPERS (2026-12-11): a pick in Build style sets the build's value, and the store gives it to
+     every drawer that follows the build (schema.js followBuild); Apply to all units makes every drawer follow it again */
+  const MIXED_OWN = 'Some drawers set their own on their card · a choice below changes only the drawers that follow the build';
+  const CLOSURE_WORD = { none: 'None', magnet: 'Magnets' };
+  const dropOwn = (p, key) => { if (!p.own) return; p.own = p.own.filter((k) => k !== key); if (!p.own.length) delete p.own; };
+  function setBuildOpt(key, v) {
+    try { stage.track?.(`opt:${key}:${v}`); } catch { /* counting only */ }
+    edit((s) => { s[key] = v; }, 'option', { gravity: false });
+  }
+  function applyAll(key, differ) {
+    return el('p.applyall', {}, [`${n(differ, 'drawer')} ${differ === 1 ? 'has' : 'have'} ${key === 'closure' ? 'a closure' : 'stoppers'} of ${differ === 1 ? 'its' : 'their'} own. `,
+      el('button.linkish', { type: 'button', text: 'Apply to all units', title: `Every drawer takes the build’s ${key}, and follows it from now on`,
+        onclick: () => { try { stage.track?.(`opt:${key}:applyall`); } catch { /* counting only */ } edit((s) => { for (const p of s.placed) dropOwn(p, key); }, 'option', { gravity: false }); } })]);
+  }
+  /* OWN beside a setting the drawer chose itself: a button that opens one choice, "Use the build's closure (None)" */
+  function ownTag(unit, key, word) {
+    const what = key === 'closure' ? 'closure' : 'stoppers';
+    const use = el('button.key.sm', { type: 'button', text: `Use the build’s ${what} (${word})`, onclick: () => { close(); setUnitOption(unit.id, (p) => dropOwn(p, key)); } });
+    const pop = el('div.ownpop', { hidden: true }, [use]);
+    const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+    const close = () => { pop.hidden = true; tag.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); };
+    const tag = el('button.owntag', { type: 'button', text: 'Own', 'aria-expanded': 'false', 'aria-label': `This drawer’s own ${what}`, title: `Set on this drawer · the build’s is ${word}`,
+      onclick: () => { if (!pop.hidden) { close(); return; } pop.hidden = false; tag.setAttribute('aria-expanded', 'true'); document.addEventListener('pointerdown', outside, true); use.focus(); } });
+    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); tag.focus(); } });
+    const wrap = el('span.own', {}, [tag, pop]);
+    return wrap;
+  }
   /* the unit's own name (schema.js unitName; Joey, 2026-11-06: a drawer someone laid out deserves more than "unit 3"): one
      line, committed on Enter or blur as the Part field is, cleared by an empty field. The placeholder suggests a name
      for a parts drawer with parts; a drawer with a faceplate label shows that label's words until a name is typed. */
@@ -883,9 +908,9 @@ export function mountBuild(stage, ctx) {
     if (phone) phone.open(lib);
     requestAnimationFrame(() => lib.querySelector('section.' + cls)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
-  function head(sec, key, title, { all = false, mixed = false } = {}) {
+  function head(sec, key, title, { all = false, mixed = false, mixedTitle = 'Not every unit is the same · a choice below sets them all' } = {}) {
     const h = el('h2.h2', {}, [title]);
-    if (mixed) h.appendChild(el('span.mixed', { text: 'Mixed', title: 'Not every unit is the same · a choice below sets them all' }));
+    if (mixed) h.appendChild(el('span.mixed', { text: 'Mixed', title: mixedTitle }));
     // no tag on a heading that sets every unit (the design critique, 2026-12-08: eight headings each repeating the intro's
     // one sentence was noise, H8); the intro says it once, and Mixed above still marks the one case that needs saying
     void all;
@@ -1042,15 +1067,22 @@ export function mountBuild(stage, ctx) {
     }
     lib.appendChild(faces);
 
-    const closures = drawers.map((u) => u.closure === 'magnet' ? 'magnet' : 'none');
-    const closureOn = closures.length && closures.every((c) => c === closures[0]) ? closures[0] : null;
+    /* THE BUILD'S CLOSURE (2026-12-11, Joey: "units keep their own setting"): the lit button is the build's own choice; a
+       pick changes the drawers that follow the build, never one that set its own on its card. Mixed says some differ, and
+       Apply to all units under it gives every drawer the build's choice, the old behavior */
+    const closures = drawers.map((u) => unitClosure(u) === 'magnet' ? 'magnet' : 'none');
+    const closureOn = s.closure === 'magnet' ? 'magnet' : 'none';
+    // Mixed: some drawer differs from the build's choice (followers never do, so only an own one can); Apply to all units
+    // shows while any drawer owns the setting, even one equal to the build's (Sol 01a26734)
+    const clMixed = closures.some((c) => c !== closureOn), clOwn = drawers.filter((u) => ownsSetting(u, 'closure')).length;
     const cl = el('section');
-    head(cl, 'closures', 'Closures', { all: true, mixed: closures.length > 1 && !closureOn });
-    cl.appendChild(el('div.track.seg3', { role: 'group' }, [
-      el('button.seg' + (closureOn === 'none' ? '.on' : ''), { text: 'None', onclick: async () => { await stage.setAllClosure('none'); await adopt(); } }),
-      el('button.seg' + (closureOn === 'magnet' ? '.on' : ''), { text: 'Magnets', title: 'Every drawer, and each one you add while all have them · 2 disc magnets per drawer (10×2 or 6×2 mm) · hardware store', onclick: async () => { await stage.setAllClosure('magnet'); await adopt(); } }),
+    head(cl, 'closures', 'Closures', { all: true, mixed: clMixed, mixedTitle: MIXED_OWN });
+    cl.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'The build’s closure' }, [
+      el('button.seg' + (closureOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(closureOn === 'none'), onclick: () => setBuildOpt('closure', 'none') }),
+      el('button.seg' + (closureOn === 'magnet' ? '.on' : ''), { text: 'Magnets', 'aria-pressed': String(closureOn === 'magnet'), title: 'Every drawer that follows the build, and each one you add · 2 disc magnets per drawer (10×2 or 6×2 mm) · hardware store', onclick: () => setBuildOpt('closure', 'magnet') }),
       el('button.seg.soonseg', { disabled: true, title: 'Not released yet · not for wall builds' }, ['Push-Click', el('span.soon', { text: 'Soon' })]),
     ]));
+    if (clOwn) cl.appendChild(applyAll('closure', clOwn));
     // what the choice adds to buy, where it is chosen: a pack of magnets matters more to a newcomer than a part count
     const mags = closures.filter((c) => c === 'magnet').length * 2;
     // a mixed build says which drawers it counts (Terra 01a25753: "(2 per drawer)" read as every drawer)
@@ -1063,15 +1095,18 @@ export function mountBuild(stage, ctx) {
     const more = el('div.morebody', { id: 'ws-style-more', hidden: !st.moreOpen });
     const sum = [];   // the closed row's words, in the order the sections are built
     more.appendChild(el('h3.grp', { text: 'Drawers' }));
-    const removed = new Set(s.removedStoppers || []);
-    sum.push(['Stoppers', removed.size === 0 ? 'All' : 'Some or all off'], ['Back cover', s.backCover ? 'On' : 'Off']);
+    // the build's stoppers, as its closure above: the lit one is the build's, Mixed when some drawer has its own
+    const stopsOf = drawers.map((u) => unitStoppers(s, u)), stopOn = s.stoppers === 'none' ? 'none' : 'all';
+    const stMixed = stopsOf.some((v) => v !== stopOn), stOwn = drawers.filter((u) => ownsSetting(u, 'stoppers')).length;   // "some" is never the build's (Sol 01a26734)
+    sum.push(['Stoppers', stMixed ? 'Mixed' : stopOn === 'none' ? 'None' : 'All'], ['Back cover', s.backCover ? 'On' : 'Off']);
     const two = el('div.two');
     const stp = el('section');
-    head(stp, 'stoppers', 'Stoppers');   // its own All / None already say it; a tag would not fit the half column
-    stp.appendChild(el('div.track.seg2', { role: 'group' }, [
-      el('button.seg.sm' + (removed.size === 0 ? '.on' : ''), { text: 'All', onclick: async () => { await stage.setAllStoppers(true); await adopt(); } }),
-      el('button.seg.sm' + (removed.size > 0 ? '.on' : ''), { text: 'None', onclick: async () => { await stage.setAllStoppers(false); await adopt(); } }),
+    head(stp, 'stoppers', 'Stoppers', { mixed: stMixed, mixedTitle: MIXED_OWN });
+    stp.appendChild(el('div.track.seg2', { role: 'group', 'aria-label': 'The build’s stoppers' }, [
+      el('button.seg.sm' + (stopOn === 'all' ? '.on' : ''), { text: 'All', 'aria-pressed': String(stopOn === 'all'), onclick: () => setBuildOpt('stoppers', 'all') }),
+      el('button.seg.sm' + (stopOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(stopOn === 'none'), onclick: () => setBuildOpt('stoppers', 'none') }),
     ]));
+    if (stOwn) stp.appendChild(applyAll('stoppers', stOwn));
     const bc = el('section');
     head(bc, 'backcover', 'Back cover');
     bc.appendChild(el('div.track.seg2', { role: 'group' }, [
@@ -1304,15 +1339,22 @@ export function mountBuild(stage, ctx) {
       }
     }
     if (unit.fill === 'classic' || unit.fill === 'decor') {
-      box.appendChild(el('div.row', {}, ['Closure', el('div.track.seg2.mini', { role: 'group' }, [
-        el('button.seg.sm' + (unit.closure !== 'magnet' ? '.on' : ''), { text: 'None', onclick: () => setUnitOption(unit.id, (p) => { delete p.closure; }) }),
-        el('button.seg.sm' + (unit.closure === 'magnet' ? '.on' : ''), { text: 'Magnets', onclick: () => setUnitOption(unit.id, (p) => { p.closure = 'magnet'; }) }),
+      /* FOLLOWS THE BUILD UNLESS CHANGED (the layout handoff's item 2, unblocked by Joey 2026-12-11): a pick here is this
+         drawer's own, marked OWN, unless it is the build's choice, which makes it follow the build again. OWN opens "Use the
+         build's ..." */
+      box.appendChild(el('div.grp', { text: 'Follows the build unless changed' }));
+      const pick = (key, apply, isBuilds) => setUnitOption(unit.id, (p, s2) => { apply(p, s2); const own = new Set(p.own || []);
+        if (isBuilds(s2)) own.delete(key); else own.add(key); if (own.size) p.own = OWNABLE.filter((k) => own.has(k)); else delete p.own; });
+      const cOn = unitClosure(unit) === 'magnet' ? 'magnet' : 'none';
+      box.appendChild(el('div.row', {}, [el('span.rlab', {}, ['Closure', ownsSetting(unit, 'closure') ? ownTag(unit, 'closure', CLOSURE_WORD[s.closure] || 'None') : null]), el('div.track.seg2.mini', { role: 'group', 'aria-label': 'This drawer’s closure' }, [
+        el('button.seg.sm' + (cOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(cOn === 'none'), onclick: () => pick('closure', (p) => { delete p.closure; }, (s2) => s2.closure !== 'magnet') }),
+        el('button.seg.sm' + (cOn === 'magnet' ? '.on' : ''), { text: 'Magnets', 'aria-pressed': String(cOn === 'magnet'), onclick: () => pick('closure', (p) => { p.closure = 'magnet'; }, (s2) => s2.closure === 'magnet') }),
       ])]));
       const keys = Array.from({ length: unit.w }, (_, k) => `${unit.id}:${k}`);
-      const removedHere = keys.filter((k) => s.removedStoppers.includes(k)).length;
-      box.appendChild(el('div.row', {}, ['Stoppers', el('div.track.seg2.mini', { role: 'group' }, [
-        el('button.seg.sm' + (removedHere === 0 ? '.on' : ''), { text: 'All', onclick: () => setUnitOption(unit.id, (p, s2) => { s2.removedStoppers = s2.removedStoppers.filter((k) => !keys.includes(k)); }) }),
-        el('button.seg.sm' + (removedHere === keys.length ? '.on' : ''), { text: 'None', onclick: () => setUnitOption(unit.id, (p, s2) => { s2.removedStoppers = [...new Set([...s2.removedStoppers, ...keys])]; }) }),
+      const sOn = unitStoppers(s, unit);
+      box.appendChild(el('div.row', {}, [el('span.rlab', {}, ['Stoppers', ownsSetting(unit, 'stoppers') ? ownTag(unit, 'stoppers', s.stoppers === 'none' ? 'None' : 'All') : null]), el('div.track.seg2.mini', { role: 'group', 'aria-label': 'This drawer’s stoppers' }, [
+        el('button.seg.sm' + (sOn === 'all' ? '.on' : ''), { text: 'All', 'aria-pressed': String(sOn === 'all'), onclick: () => pick('stoppers', (p, s2) => { s2.removedStoppers = s2.removedStoppers.filter((k) => !keys.includes(k)); }, (s2) => s2.stoppers !== 'none') }),
+        el('button.seg.sm' + (sOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(sOn === 'none'), onclick: () => pick('stoppers', (p, s2) => { s2.removedStoppers = [...new Set([...s2.removedStoppers, ...keys])]; }, (s2) => s2.stoppers === 'none') }),
       ])]));
       /* the drawer type (2026-11-07): Standard, Gridfinity (Decor, on its sizes) and Chip (Classic and Decor, 1W-0.5H); behind
          ?partsdrawer=1 a Decor drawer also offers main's Parts drawer (merged 2026-11-08). Gridfinity and Parts drawer are greyed

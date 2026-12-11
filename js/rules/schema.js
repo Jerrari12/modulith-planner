@@ -73,7 +73,39 @@ export const BUILD_FIELDS = ["mount", "length", "printer", "customBed", "spaceW"
   // the planner's own field (2026-11-23): the Chevron strip ARRANGEMENT, a uint32 >= 1 each part's strips are rolled from
   // (js/chevron-mix.js; the strip colours themselves ride in look.colors). Absent in every older record and share link,
   // which read as null - the first arrangement
-  "stripSeed"];
+  "stripSeed",
+  // the planner's own fields (2026-12-11): the BUILD'S closure ("none" or a released closure id) and stoppers ("all" or
+  // "none"), which every drawer follows unless its `own` list names the setting (followBuild below). The units keep the
+  // effective values (unit.closure, removedStoppers), so the generator, the bill and the old planner read nothing new.
+  // Absent in every older record and share link, which derive them from the drawers (sanitizeBuild)
+  "closure", "stoppers"];
+/* UNITS KEEP THEIR OWN CLOSURE AND STOPPERS (Joey 2026-12-11: "units keep their own setting ... A build-wide pick then
+   changes only units still following the build, MIXED stays, and add an "Apply to all units" action"). A drawer's `own`
+   list names the settings it chose on its card; every other drawer follows the build's `closure` and `stoppers`. */
+export const OWNABLE = ['closure', 'stoppers'];
+const drawerFill = (f) => f === 'classic' || f === 'decor';
+export const unitClosure = (u) => (u && u.closure) || 'none';
+/* a drawer's stoppers: "all", "none", or "some" when only some of its 1W pairs are taken out */
+export function unitStoppers(b, u) {
+  const r = new Set(b.removedStoppers || []); let off = 0;
+  for (let k = 0; k < u.w; k++) if (r.has(`${u.id}:${k}`)) off++;
+  return off === 0 ? 'all' : off === u.w ? 'none' : 'some';
+}
+export const ownsSetting = (u, k) => !!(u && Array.isArray(u.own) && u.own.includes(k));
+/* every drawer that follows the build takes its closure and stoppers; a unit that is not a drawer owns nothing. Run after
+   every commit (store normalize), so a drawer added, converted, resized or duplicated by any edit follows too */
+export function followBuild(b) {
+  const r = new Set(b.removedStoppers || []); let moved = false;
+  for (const u of b.placed || []) {
+    if (!drawerFill(u.fill)) { if ('own' in u) delete u.own; continue; }
+    if (!ownsSetting(u, 'closure')) { if (b.closure && b.closure !== 'none') u.closure = b.closure; else delete u.closure; }
+    if (!ownsSetting(u, 'stoppers')) for (let k = 0; k < u.w; k++) {
+      const key = `${u.id}:${k}`;
+      if (b.stoppers === 'none' ? !r.has(key) : r.has(key)) { moved = true; if (b.stoppers === 'none') r.add(key); else r.delete(key); }
+    }
+  }
+  if (moved) b.removedStoppers = [...r];
+}
 /* the per-part plate finishes, cleaned (2026-10-26, the planner's own field): an object of type name -> one of
    BUILD_PLATES; anything else is dropped, never guessed. Type names are the manifest's part types ("Faceplate",
    "Case", "Stopper", "MagnetClip"...): a letter, then letters, digits, spaces, "-" or "_", 1-40 characters in all. */
@@ -374,6 +406,8 @@ export function sanitizeBuild(d, GEN2) {
     if ((u.fill === "classic" || u.fill === "decor") &&
         GEN2.closures.some((c) => c.id === u.closure && c.parts && !c.soon))
       unit.closure = u.closure;
+    // the settings this drawer chose for itself (2026-12-11): drawers only, the known names, written only when there are any
+    if (drawerFill(u.fill) && Array.isArray(u.own)) { const own = OWNABLE.filter((k) => u.own.includes(k)); if (own.length) unit.own = own; }
     /* shelf lip: shelves only. "front" | "both"; the field's ABSENCE is
        "no lip", so nothing is written for the default and old share links
        decode unchanged. ⚠ Never write lip:false. A rear-only shelf is not
@@ -436,5 +470,19 @@ export function sanitizeBuild(d, GEN2) {
     const u = byId.get(id);
     return !!u && (u.fill === "classic" || u.fill === "decor") && col < u.w;
   });
+  /* THE BUILD'S CLOSURE AND STOPPERS (2026-12-11). A record without them (every older record and share link, where a
+     build-wide pick set every drawer) takes the value most of its drawers have, None and All on a tie; then any drawer that
+     differs from the build is marked as its own, so loading never changes what any drawer has */
+  const drawers = kept.filter((k) => drawerFill(k.fill));
+  const most = (vals, dflt) => { const n = new Map(); vals.forEach((v) => n.set(v, (n.get(v) || 0) + 1)); let best = dflt, c = n.get(dflt) || 0; n.forEach((m, v) => { if (m > c) { best = v; c = m; } }); return best; };
+  const released = (id) => (GEN2.closures || []).some((c) => c.id === id && c.parts && !c.soon);
+  d.closure = d.closure === 'none' || released(d.closure) ? d.closure : most(drawers.map(unitClosure), 'none');
+  d.stoppers = d.stoppers === 'all' || d.stoppers === 'none' ? d.stoppers : most(drawers.map((k) => unitStoppers(d, k)).filter((v) => v !== 'some'), 'all');
+  for (const k of drawers) {
+    const own = new Set(k.own || []);
+    if (unitClosure(k) !== d.closure) own.add('closure');
+    if (unitStoppers(d, k) !== d.stoppers) own.add('stoppers');
+    if (own.size) k.own = OWNABLE.filter((x) => own.has(x)); else delete k.own;
+  }
   return dropped;
 }

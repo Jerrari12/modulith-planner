@@ -7167,12 +7167,15 @@ test('the label editor: a label longer than 40 characters is not cut by an Enter
 });
 
 /* A DRAWER ADDED TO AN ALL-MAGNET BUILD GETS MAGNETS TOO (2026-11-10, a user's report via Joey: Closures set to Magnets
-   on three drawers, nine drawers added after it, and the Parts list billed 6 magnet clips for 12 drawers). Every drawer
-   sharing a closure is the build's choice, so a new one keeps it; a mixed build keeps a new drawer on None; a shelf
-   never takes one. The Parts list bills the pair per magnet drawer */
-test('Build: a drawer added after Closures · Magnets gets magnets too, a mixed build keeps None, and the Parts list bills 2 clips per drawer', async () => {
+   on three drawers, nine drawers added after it, and the Parts list billed 6 magnet clips for 12 drawers). The build's
+   closure is the build's choice, so a new drawer takes it; since 2026-12-11 the build keeps its own closure, so a new
+   drawer takes it in a mixed build too (one drawer set to its own None); a shelf never takes one. The Parts list bills the
+   pair per magnet drawer */
+test('Build: a drawer added after Closures · Magnets gets magnets too, also beside a drawer with its own None, and the Parts list bills 2 clips per drawer', async () => {
   const { ctx, page, errors } = await open('build');
-  await startBuild(page, [{ id: 1, x: 0, w: 1, closure: 'magnet' }, { id: 2, x: 1, w: 2, closure: 'magnet' }]);
+  await startBuild(page, [{ id: 1, x: 0, w: 1 }, { id: 2, x: 1, w: 2 }]);
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.closure = 'magnet'; }, 'edit'));   // Closures · Magnets, the build's
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.every((p) => p.closure === 'magnet'), null, { timeout: 15_000 });
   const y = await page.evaluate(() => window.__GEN2_STORE__.state.gridH * 2 - 2);
   const place = async (x, fill, n) => {
     await page.evaluate(([x, yy, fill]) => window.__GEN2_BUILD__.placeAt(x, yy, { w: 1, h: 1, hh: 2 }, fill), [x, y, fill]);
@@ -7193,12 +7196,12 @@ test('Build: a drawer added after Closures · Magnets gets magnets too, a mixed 
   const clips = () => page.evaluate(() => { const row = [...document.querySelectorAll('#ws-parts .prow')].find((x) => /Magnet Clip/.test(x.querySelector('.name').textContent)); return row ? parseInt(row.querySelector('.qty').textContent.replace('×', ''), 10) : 0; });
   await page.waitForFunction(() => [...document.querySelectorAll('#ws-parts .prow .name')].some((n) => /Magnet Clip/.test(n.textContent)), null, { timeout: 30_000 }).catch(() => assert.fail('no Magnet Clip row in the Parts list'));
   assert.equal(await clips(), 6, 'three magnet drawers bill six clips');
-  // a mixed build: one drawer back on None, and the next drawer stays on None
+  // a mixed build: drawer 1 set to its own None (its card), and the next drawer still takes the build's Magnets
   await page.evaluate(() => window.__GEN2_CTX__().switchTo('build'));
-  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { delete s.placed.find((p) => p.id === 1).closure; }, 'edit'));
-  const plain = await place(await right(), 'decor', 5);
-  assert.equal(plain.closure, undefined, 'in a mixed build a new drawer stays on None');
-  assert.deepEqual((await S(page)).placed.filter((p) => p.closure === 'magnet').map((p) => p.id).sort((a, b) => a - b), [2, added.id], 'and no other drawer changed');
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { const p = s.placed.find((q) => q.id === 1); delete p.closure; p.own = ['closure']; }, 'edit'));
+  const next = await place(await right(), 'decor', 5);
+  assert.equal(next.closure, 'magnet', 'in a mixed build a new drawer takes the build’s Magnets');
+  assert.deepEqual((await S(page)).placed.filter((p) => p.closure === 'magnet').map((p) => p.id).sort((a, b) => a - b), [2, added.id, next.id], 'and drawer 1 keeps its own None');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -13024,7 +13027,7 @@ test('the K-cups: a foil lid on every cup, the blends in turn, GEN2 on the 7th, 
   await page.evaluate(() => window.__GEN2_VIEWER__.setSelected(null));
   assert.deepEqual((await lids(page)).map((l) => l.mat), v.map((l) => l.id), 'still the lids after a repaint and a selection');
   // an edit rebuilds every instance: the new cups get their lids again, once each
-  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed[0].closure = 'magnet'; }));
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed[0].closure = 'magnet'; s.placed[0].own = ['closure']; }));   // its own (2026-12-11): a follower would take the build's back
   await page.waitForFunction(() => { const V = window.__GEN2_VIEWER__; if (V.regenBusy || !V.instances.has('dm0')) return false; const c = [...V.instances.values()].filter((i) => i.cfg.type === 'KCup'); return c.length === 9 && c.every((i) => i.group.children.filter((o) => o.userData.cupLid).length === 1); }, null, { timeout: 120_000 });
   assert.deepEqual(clean(errors), []);
   await ctx.close();
@@ -13374,6 +13377,88 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
   }
 });
 
+/* UNITS KEEP THEIR OWN CLOSURE AND STOPPERS (Joey 2026-12-11: "units keep their own setting ... A build-wide pick then changes
+   only units still following the build, MIXED stays, and add an "Apply to all units" action"). An older record derives the
+   build's values from its drawers and marks the odd ones as their own; Build style's pick moves only the followers; the card's
+   OWN tag and "Use the build's ..." send a drawer back; Apply to all units ends Mixed; a new drawer follows; it all survives a
+   reload, own settings included. */
+test('Build: units keep their own closure and stoppers - a build-wide pick moves only the followers, OWN on the card, Mixed with Apply to all units, survives a reload', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: ['3:0', '3:1'], gridW: 6, gridH: 2, nextId: 4, labelStyle: null, buildId: 'e2eownsettings1', sideCovers: true, plateParts: {},
+    placed: [{ id: 1, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }, { id: 3, x: 4, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  const hash = (r) => `&done=off#build=${Buffer.from(JSON.stringify(r), 'utf8').toString('base64')}`;
+  let { ctx, page, errors } = await open('build', { query: hash(rec) });
+  const now = () => page.evaluate(() => { const s = window.__GEN2_STORE__.state, rs = new Set(s.removedStoppers);
+    return { closure: s.closure, stoppers: s.stoppers, u: Object.fromEntries(s.placed.map((p) => [p.id, [p.closure || 'none', [0, 1].every((k) => rs.has(`${p.id}:${k}`)) ? 'off' : 'on', (p.own || []).join('+')]])),
+      mixed: [...document.querySelectorAll('#ws-lib .h2 .mixed')].map((m) => m.parentElement.firstChild.textContent.trim()), apply: document.querySelectorAll('#ws-lib .applyall .linkish').length }; });
+  const until = async (fn, arg, why) => page.waitForFunction(fn, arg, { timeout: 15_000 }).catch(async () => assert.fail(why + ' · ' + JSON.stringify(await now())));
+  await page.keyboard.press('Escape');
+  await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click({ timeout: 30_000 });
+  await page.waitForSelector('#ws-lib [aria-label="The build’s closure"]', { timeout: 30_000 });
+  // the older record: None and All are the build's (most drawers have them); drawer 2's magnets and drawer 3's missing stoppers are their own
+  let n = await now();
+  assert.deepEqual([n.closure, n.stoppers, n.u], ['none', 'all', { 1: ['none', 'on', ''], 2: ['magnet', 'on', 'closure'], 3: ['none', 'off', 'stoppers'] }], 'the older record loads unchanged, the odd drawers marked as their own · ' + JSON.stringify(n));
+  assert.deepEqual([n.mixed, n.apply], [['Closures', 'Stoppers'], 2], 'Mixed on both, each with Apply to all units · ' + JSON.stringify(n));
+  // the build's Magnets: drawers 1 and 3 follow, drawer 2 keeps its own; the build's None again: they go back, drawer 2 still has magnets
+  const buildPick = (group, word) => page.locator(`#ws-lib [aria-label="${group}"] button`, { hasText: word }).click();
+  await buildPick('The build’s closure', 'Magnets');
+  await until(() => { const s = window.__GEN2_STORE__.state; return s.closure === 'magnet' && s.placed.every((p) => p.closure === 'magnet'); }, null, 'the build’s Magnets did not reach the followers');
+  await buildPick('The build’s closure', 'None');
+  await until(() => { const s = window.__GEN2_STORE__.state; return s.closure === 'none' && !s.placed.find((p) => p.id === 1).closure && !s.placed.find((p) => p.id === 3).closure; }, null, 'the build’s None did not reach the followers');
+  n = await now();
+  assert.deepEqual(n.u[2], ['magnet', 'on', 'closure'], 'drawer 2 keeps its own magnets through both picks · ' + JSON.stringify(n));
+  // the build's stoppers None: drawers 1 and 2 lose theirs; All: they come back, drawer 3 keeps its own None
+  await buildPick('The build’s stoppers', 'None');
+  await until(() => { const s = window.__GEN2_STORE__.state, rs = new Set(s.removedStoppers); return s.stoppers === 'none' && ['1:0', '1:1', '2:0', '2:1'].every((k) => rs.has(k)); }, null, 'the build’s stoppers None did not reach the followers');
+  await buildPick('The build’s stoppers', 'All');
+  await until(() => { const s = window.__GEN2_STORE__.state, rs = new Set(s.removedStoppers); return s.stoppers === 'all' && ['1:0', '2:1'].every((k) => !rs.has(k)) && rs.has('3:0') && rs.has('3:1'); }, null, 'drawer 3 did not keep its own stoppers');
+  // the card: drawer 1 picks Magnets - its own, OWN beside Closure; None, the build's, makes it follow again
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await page.waitForSelector('#ws-insp:not([hidden]) [aria-label="This drawer’s closure"]', { timeout: 30_000 });
+  assert.equal(await page.locator('#ws-insp .grp').textContent(), 'Follows the build unless changed');
+  assert.equal(await page.locator('#ws-insp .owntag').count(), 0, 'a following drawer wears no OWN');
+  await page.locator('#ws-insp [aria-label="This drawer’s closure"] button', { hasText: 'Magnets' }).click();
+  await until(() => { const p = window.__GEN2_STORE__.state.placed.find((q) => q.id === 1); return p.closure === 'magnet' && (p.own || []).includes('closure') && document.querySelector('#ws-insp .owntag'); }, null, 'the card’s Magnets did not make the closure its own');
+  await page.locator('#ws-insp [aria-label="This drawer’s closure"] button', { hasText: 'None' }).click();
+  await until(() => { const p = window.__GEN2_STORE__.state.placed.find((q) => q.id === 1); return !p.closure && !p.own && !document.querySelector('#ws-insp .owntag'); }, null, 'picking the build’s None did not make drawer 1 follow again');
+  // drawer 2's OWN opens "Use the build's closure (None)": it follows, and Closures is no longer Mixed
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(2));
+  await page.waitForSelector('#ws-insp:not([hidden]) .owntag', { timeout: 30_000 });
+  await page.locator('#ws-insp .owntag').click();
+  const use = page.locator('#ws-insp .ownpop:not([hidden]) button');
+  assert.equal(await use.textContent(), 'Use the build’s closure (None)');
+  await use.click();
+  await until(() => { const p = window.__GEN2_STORE__.state.placed.find((q) => q.id === 2); return !p.closure && !p.own; }, null, 'Use the build’s closure did not make drawer 2 follow');
+  // Apply to all units under Stoppers: drawer 3 takes the build's All and follows; no Mixed left
+  await page.locator('#ws-lib section', { hasText: 'Stoppers' }).locator('.applyall .linkish').last().click();
+  await until(() => { const s = window.__GEN2_STORE__.state; return s.removedStoppers.length === 0 && s.placed.every((p) => !p.own) && !document.querySelector('#ws-lib .h2 .mixed'); }, null, 'Apply to all units did not end Mixed');
+  // a drawer added later follows the build (Magnets now); an own setting equal to the build's stays its own through a reload
+  await buildPick('The build’s closure', 'Magnets');
+  await until(() => window.__GEN2_STORE__.state.placed.every((p) => p.closure === 'magnet'), null, 'Magnets for all');
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.gridW = 8; s.placed.push({ id: s.nextId++, x: 6, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }); }, 'edit'));
+  n = await now();
+  assert.deepEqual(n.u[4], ['magnet', 'on', ''], 'a new drawer follows the build’s Magnets · ' + JSON.stringify(n));
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { const p = s.placed.find((q) => q.id === 3); p.own = ['closure']; }, 'edit'));
+  const saved = await page.evaluate(() => window.__GEN2_STORE__.serialize());
+  assert.deepEqual([saved.closure, saved.stoppers, saved.placed.find((p) => p.id === 3).own], ['magnet', 'all', ['closure']], 'the record carries the build’s values and the own list');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  ({ ctx, page, errors } = await open('build', { query: hash(saved) }));
+  await page.waitForFunction(() => window.__GEN2_STORE__?.state.buildId === 'e2eownsettings1', null, { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.closure = 'none'; }, 'edit'));
+  n = await now();
+  assert.deepEqual([n.u[1][0], n.u[3]], ['none', ['magnet', 'on', 'closure']], 'after a reload, a build-wide None leaves drawer 3’s own magnets · ' + JSON.stringify(n));
+  // every drawer on its own Magnets while the build says None is Mixed, with Apply to all units counting the owners; the same
+  // partial stoppers on every drawer are Mixed too (Sol 01a26734)
+  await page.keyboard.press('Escape');
+  await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click({ timeout: 30_000 });
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { for (const p of s.placed) { p.closure = 'magnet'; p.own = ['closure', 'stoppers']; } s.removedStoppers = s.placed.map((p) => `${p.id}:0`); }, 'edit'));
+  await until(() => document.querySelectorAll('#ws-lib .h2 .mixed').length === 2, null, 'every drawer with its own Magnets, and the same partial stoppers, did not read Mixed');
+  assert.deepEqual(await page.locator('#ws-lib .applyall').allTextContents(), ['4 drawers have a closure of their own. Apply to all units', '4 drawers have stoppers of their own. Apply to all units'], 'Apply to all units counts the drawers that own the setting');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE UNIT CARD (the layout handoff's item 2, Joey 2026-12-10). At 1280 x 655 the card got 446 px and Move, Duplicate and
    Remove sat below its fold. Now they are a footer pinned to the card's bottom; the Name row is "Add a name" under the title
    (a named unit's title opens the field); Width and Height sit side by side; the header is one line. */
@@ -13435,7 +13520,7 @@ test('the unit card: Move, Duplicate and Remove pinned in view at 1280 x 655 for
   // a click that leaves an untouched field lands on what it was aimed at, in one click (Terra 01a262e9)
   await page.locator('#ws-insp h3 .titlebtn').click();
   await page.waitForFunction(() => document.activeElement?.matches('#ws-insp input.namefield'), null, { timeout: 15_000 });
-  await page.locator('#ws-insp .row', { hasText: 'Closure' }).locator('button', { hasText: 'None' }).click();
+  await page.locator('#ws-insp .row', { hasText: 'Closure' }).locator('.track button', { hasText: 'None' }).click();   // the segment, not OWN's "Use the build's closure (None)"
   await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).closure === undefined, null, { timeout: 15_000 }).catch(() => assert.fail('the click that left the name field did not land on Closure None'));
   await page.locator('#ws-insp h3 .titlebtn').click();
   await page.waitForFunction(() => document.activeElement?.matches('#ws-insp input.namefield'), null, { timeout: 15_000 });

@@ -8094,3 +8094,15 @@ Joey: "what's the point of naming a drawer in the build menu? it no longer seems
 - Nothing is placed by the offer: the Labels count and the faceplate change only when the label is placed. A labelled drawer shows its label's words, never the name; an unnamed drawer's field stays empty.
 - The untouched offer counts as nothing typed: it filters no waiting label out of the suggestions, and Ctrl+Z there is the planner's Undo (Terra 01a26706).
 - The name and the label stay separate records (the 2026-11-06 decision): renaming a drawer later changes no label.
+
+## 2026-12-11 - units keep their own closure and stoppers
+
+Joey, answering the layout handoff (item 2's blocked part): "units keep their own setting ... A build-wide pick then changes only units still following the build, MIXED stays, and add an "Apply to all units" action beside MIXED for people who want the old behavior." Built after the four handoff items, as he asked.
+
+- The record gains the build's own `closure` ("none" or "magnet") and `stoppers` ("all" or "none"), and a drawer's `own` list (["closure"], ["stoppers"] or both) names what it set on its card. The units still carry the effective values (unit.closure, removedStoppers), so the generator, the Parts list and the old planner read nothing new.
+- After every commit the store gives the build's values to every drawer that does not own the setting (js/rules/schema.js followBuild). A drawer added, converted, resized or duplicated by any edit follows too; this replaces the 2026-11-10 "a new drawer takes the closure every drawer shares" rule, and a new drawer now takes the build's closure in a mixed build as well.
+- Build style lights the build's own choice; a pick there changes only the followers. Mixed shows when drawers differ, with "N drawers have ... of their own. Apply to all units" under the buttons: every drawer takes the build's choice and follows it again.
+- The unit card groups Closure and Stoppers under "Follows the build unless changed" (the handoff's drawing). A pick on the card is the drawer's own, unless it is the build's value, which makes the drawer follow again. An own setting wears OWN, which opens "Use the build's closure (None)".
+- An own setting stays its own when the build later changes to the same value: the person chose it for that drawer, and a later build-wide change must not move it.
+- An older record (no `closure`/`stoppers`) takes the value most of its drawers have (None and All on a tie), and every drawer that differs is marked as its own, so loading changes no drawer.
+- Duplicate copies a drawer's own stoppers pair by pair; a unit retyped to a shelf or cabinet drops its `own` list.

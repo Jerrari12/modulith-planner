@@ -11,7 +11,7 @@
    Persistence here is the share-link form only (`#build=`, the viewer's own boot path and the planner's share link);
    the build store with Recent builds, files and IndexedDB is the plan's phase-0 leftover, not this module. */
 import { layoutRules } from '../rules/layout.js';
-import { BUILD_FIELDS, sanitizeBuild, serializeBuild, buildTooNew, newBuildId, cleanLook } from '../rules/schema.js';
+import { BUILD_FIELDS, sanitizeBuild, serializeBuild, buildTooNew, newBuildId, cleanLook, followBuild } from '../rules/schema.js';
 
 const HISTORY_MAX = 50, COALESCE_MS = 350;
 
@@ -27,6 +27,7 @@ export function createStore(GEN2, opts = {}) {
     gridW: 6, gridH: 4, placed: [], selected: { w: 1, h: 1 }, selectedUnit: null, nextId: 1,
     wallStagger: false, removedStoppers: [], backCover: false, feet: 'tpu', topCover: 'standard', buildPlate: 'powder', plateParts: {},
     labelStyle: null, buildId: newBuildId(), labelList: null, labelAssign: null, labelPalette: null, look: null, railMaxW: null, stripSeed: null,
+    closure: 'none', stoppers: 'all',   // the build's own (2026-12-11): the drawers that do not own theirs follow them
   };
   const rules = () => layoutRules(state, GEN2, { tabletop });
   const subs = new Set();
@@ -34,7 +35,7 @@ export function createStore(GEN2, opts = {}) {
   let lastRefusedNewer = false;
 
   const notify = (why) => { for (const fn of subs) { try { fn(state, why); } catch (e) { console.error(e); } } };
-  function normalize() { const R = rules(); R.enforceMountLength(); R.syncTabletopGrid(); if (state.selectedUnit != null && !state.placed.some((u) => u.id === state.selectedUnit)) state.selectedUnit = null; }
+  function normalize() { const R = rules(); R.enforceMountLength(); R.syncTabletopGrid(); followBuild(state); if (state.selectedUnit != null && !state.placed.some((u) => u.id === state.selectedUnit)) state.selectedUnit = null; }
 
   /* the only entry for data this session did not create: a kit record, a share link, a file, a history entry */
   function load(data, why = 'load') {

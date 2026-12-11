@@ -116,7 +116,9 @@ test('the ported layout rules and schema match the planner on kits, random build
       if (!keepId) { delete a.buildId; delete b.buildId; }
       // the planner's own fields, which the old planner never writes (schema.js BUILD_FIELDS says which): sanitize
       // gives them their default here, the old planner's state has none, and parity is about the shared fields
-      for (const k of ['sideCovers', 'plateParts', 'labelPalette', 'look', 'railMaxW', 'stripSeed', 'topCover']) { delete a[k]; delete b[k]; }
+      for (const k of ['sideCovers', 'plateParts', 'labelPalette', 'look', 'railMaxW', 'stripSeed', 'topCover', 'closure', 'stoppers']) { delete a[k]; delete b[k]; }
+      // and a drawer's own settings (2026-12-11): the build's closure and stoppers above say what the rest follow
+      for (const u of [...(a.placed || []), ...(b.placed || [])]) delete u.own;
       same(label + ' ' + name + ' kept', a, b);
     }
   }

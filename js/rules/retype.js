@@ -91,7 +91,7 @@ export function planRetype(build, Rs, id, to) {
 /* the fields a unit of type `to` cannot carry, removed (the sanitiser would drop them on the next load anyway; here the
    page, the parts list and the model agree at once) */
 function shedFor(p, to) {
-  if (!isDrawerFill(to)) { delete p.closure; delete p.variant; delete p.insert; delete p.partsLayout; }
+  if (!isDrawerFill(to)) { delete p.closure; delete p.own; delete p.variant; delete p.insert; delete p.partsLayout; }
   // a chip drawer stays a chip drawer from Classic to Decor and back (both exist); any other body is Decor's own
   else if (to === 'classic' && p.variant !== 'chips') { delete p.variant; delete p.partsLayout; }
   // ...but the Open Bin drawer is Classic's own (2026-12-04: there is no Decor one), so it goes on the way to Decor

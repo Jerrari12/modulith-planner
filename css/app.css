@@ -199,6 +199,9 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-lib .why { margin: -4px 0 8px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 #ws-lib .cost { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }   /* plain words: amber is the planner's warning colour, and a purchase is not one */
 #ws-lib .cost b { color: var(--ink); }
+/* Mixed's way back (2026-12-11): every drawer takes the build's choice */
+#ws-lib .applyall { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+#ws-lib .applyall .linkish { padding: 2px 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 #ws-lib .worn { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 #ws-lib .worn b { color: var(--ink); }
 #ws-lib .seg.soonseg { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; line-height: 1.1; }
@@ -315,6 +318,17 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-insp .row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
 #ws-insp .row b { font-weight: 600; }
 #ws-insp .row b span { font-weight: 400; color: var(--ink-2); }
+/* FOLLOWS THE BUILD UNLESS CHANGED (2026-12-11): the group's label (the size labels' style), and OWN beside a setting the
+   drawer chose itself, a button that opens "Use the build's ..." */
+#ws-insp .grp { margin: 4px 0 -2px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+#ws-insp .rlab { display: inline-flex; align-items: center; gap: 8px; }
+#ws-insp .own { position: relative; display: inline-flex; }
+#ws-insp .owntag { min-height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--orange); background: transparent; color: var(--orange-edge); font: inherit; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+[data-mode="dark"] #ws-insp .owntag { color: var(--orange); }
+#ws-insp .owntag:hover, #ws-insp .owntag[aria-expanded="true"] { background: color-mix(in srgb, var(--orange) 14%, transparent); }
+#ws-insp .ownpop { position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; padding: 6px; border-radius: 12px; background: var(--menu-bg); border: 1px solid var(--hair); box-shadow: var(--glass-shadow); }
+#ws-insp .ownpop[hidden] { display: none; }
+#ws-insp .ownpop .key { white-space: nowrap; }
 #ws-insp .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-ctl); }
 #ws-insp .actions button { height: 44px; padding: 0; border-radius: 12px; font-size: 12px; font-weight: 600; }
 #ws-insp .actions .danger { color: var(--danger); }
