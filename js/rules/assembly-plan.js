@@ -385,7 +385,7 @@ export function foldSteps(manifest, plan) {
       while (j < steps.length && foldable(plan.steps[j]) && plan.steps[j].repeatGroup === p.repeatGroup) j++;
       if (j - i >= 2) { out.push(rowStep(steps.slice(i, j), caseRows.indexOf(p.row) + 1, plan.steps.slice(i, j))); i = j - 1; continue; }
     }
-    if ((p.stage === 'drawers' || p.stage === 'fronts') && p.beats.length >= 2 && p.beats.every((b) => b.carrier)) { out.push(...sizeSteps(steps[i], p, plan)); continue; }
+    if ((p.stage === 'drawers' || p.stage === 'fronts') && p.beats.length >= 2 && p.beats.every((b) => b.carrier)) { out.push(...sizeSteps(steps[i], p, plan, manifest)); continue; }
     out.push({ ...steps[i], checks: p.beats });
   }
   return out;
@@ -403,17 +403,52 @@ function rowStep(run, rowNo, planRun) {
   };
 }
 const sizeOf = (node) => { const m = /(\d)W(?:-(\d+)H)?/.exec(node || ''); if (!m) return ''; const h = m[2] ? (m[2].length > 1 && m[2].startsWith('0') ? '0.' + m[2].slice(1) : m[2].length > 1 && m[2].endsWith('5') ? m[2].slice(0, -1) + '.5' : m[2]) : null; return h ? `${m[1]}W-${h}H` : `${m[1]}W`; };
-function sizeSteps(step, p, plan) {
+function sizeSteps(step, p, plan, manifest) {
   const isDrawers = p.stage === 'drawers';
+  const exists = new Set((manifest.instances || []).map((x) => x.id));
+  // a drawer's display-only props (the K-cups standing in its insert) are in no plan beat: they ride with their drawer
+  const idsOf = (b) => new Set([...b.parts, ...(manifest.instances || []).filter((x) => x.prop && x.rides === b.carrier).map((x) => x.id)]);
+  /* A LATER DRAWER DOES WHAT THE FIRST DOES, FASTER (Joey, 2026-12-11: "the magnet clip, instead of attaching to the drawer it
+     is just floating inside the case at the back and the drawer just slided back into it"). The generator demonstrates the
+     magnet clip on the first drawer only - pulled out, clip and magnet on, pushed home - and fades the others' clips in where
+     they end up, which was fine while every drawer landed at once and is wrong one drawer at a time. Each later drawer's beat
+     replays the first one's phases with its own parts (the generator names a drawer's parts by its index: drw, dc, dm, ins,
+     kc), entries at half time; a part the replay does not cover keeps its own phases. */
+  const idx = (id) => { const m = /^drw(\d+)$/.exec(id || ''); return m ? m[1] : null; };
+  const replay = (demo, from, to) => {
+    if (from == null || to == null) return [];
+    const map = (id) => id.replace(new RegExp(`^(drw|dc|dm|ins)${from}$`), `$1${to}`).replace(new RegExp(`^kc${from}_`), `kc${to}_`);
+    const out = [];
+    for (const ph of demo) {
+      const q = {}; let has = false, named = false;
+      for (const [k, v] of Object.entries(ph)) {
+        const isIds = Array.isArray(v) && v.length && (typeof v[0] === 'string' || (v[0] && typeof v[0] === 'object' && 'id' in v[0]));
+        if (!isIds) { if (k !== 'camera') q[k] = v; continue; }
+        named = true;
+        const kept = v.map((x) => (typeof x === 'string' ? map(x) : { ...x, id: map(x.id) })).filter((x) => exists.has(typeof x === 'string' ? x : x.id));
+        if (kept.length) { q[k] = kept; has = true; }
+      }
+      if (named && has) { if (q.enter) q.pace = (q.pace || 1) * 0.5; out.push(q); }
+    }
+    return out;
+  };
   const unit = isDrawers ? 'drawer' : 'faceplate';
   const keyOf = (b) => { const face = b.parts.map((id) => plan.parts.get(id)).find((q) => q.type === 'Faceplate'); return isDrawers ? plan.parts.get(b.carrier).node : (face ? face.node : plan.parts.get(b.carrier).node); };
   const groups = new Map();
   for (const b of p.beats) { const k = keyOf(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
   const first = p.beats[0];
   const many = groups.size > 1;
+  const demo = phasesFor(step.phases || [], idsOf(first), true);
+  const phasesOf = (b) => {
+    if (b === first || !isDrawers) return phasesFor(step.phases || [], idsOf(b), b === first);
+    const again = replay(demo, idx(first.carrier), idx(b.carrier));
+    const covered = new Set(again.flatMap((ph) => Object.values(ph).filter(Array.isArray).flat().map((x) => (typeof x === 'string' ? x : x && x.id))));
+    const rest = [...idsOf(b)].filter((id) => !covered.has(id));
+    return again.concat(rest.length ? phasesFor(step.phases || [], new Set(rest), false) : []);
+  };
   return [...groups.entries()].map(([key, beats], g) => {
     const list = beats.map((b, k) => ({ label: `${unit[0].toUpperCase() + unit.slice(1)} ${k + 1} of ${beats.length}`, note: null, camera: step.camera,
-      phases: phasesFor(step.phases || [], new Set(b.parts), b === first), checks: [b] }));
+      phases: phasesOf(b), checks: [b] }));
     const size = sizeOf(key);
     return {
       title: many ? `${step.title} · ${size}` : step.title,

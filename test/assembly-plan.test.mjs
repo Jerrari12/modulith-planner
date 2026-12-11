@@ -226,7 +226,12 @@ test('folding: drawers and faceplates split by size, a beat per drawer, the firs
   const drawers = f.filter((s) => s.fold && s.fold.unit === 'drawer');
   assert.deepEqual(drawers.map((s) => [s.fold.size, s.beats.length]), [['2W-1H', 7], ['1W-1H', 2]]);
   assert.equal(drawers[0].beats[1].label, 'Drawer 2 of 7');
-  assert.ok(drawers[0].beats[0].phases.length > drawers[0].beats[1].phases.length, 'the first drawer is shown in full');
+  // a later drawer does what the first does, faster (Joey: its magnet clip floated at the back of the case and the drawer slid
+  // into it): pulled out, its clip onto it (not into the case), pushed home
+  const b2 = drawers[0].beats[1], drw2 = b2.checks[0].carrier, clip = 'dc' + drw2.slice(3);
+  assert.ok(b2.phases.some((ph) => (ph.move || []).some((x) => x.id === drw2)), 'the second drawer is pulled out and pushed home');
+  assert.ok(b2.phases.filter((ph) => ph.enter).every((ph) => ph.pace === 0.5), 'at half time');
+  if (m.instances.some((x) => x.id === clip)) assert.ok(b2.phases.some((ph) => (ph.enter || []).some((e) => e.id === clip && e.at)), 'its magnet clip goes onto the drawer');
   const fronts = f.filter((s) => s.fold && s.fold.unit === 'faceplate');
   assert.deepEqual(fronts.map((s) => s.beats.length), [7, 2]);
 });

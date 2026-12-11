@@ -6039,8 +6039,9 @@ function hlHulls(mesh, light) {
     scene.add(h); hlObjs.push(h);
   }
 }
-/* the subtle glow (dark stage): one soft radial halo behind the part, facing the camera and following it as it moves - it
-   shows only around the part's edge, never through it */
+/* the subtle glow (dark stage): a soft oval ring around the part's outline on screen. It is not depth-tested - set behind
+   a part on the floor, a halo went under the floor and was cut along it (Joey, 2026-12-11) - and it is clear in the middle,
+   so it lights the edge without tinting the part */
 let hlHaloTex = null;
 function hlHalo(inst, hex) {
   const lb = partLocalBox.get(inst.cfg.id);
@@ -6048,21 +6049,29 @@ function hlHalo(inst, hex) {
   if (!hlHaloTex) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(0.45, 'rgba(255,255,255,0.32)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    grad.addColorStop(0, 'rgba(255,255,255,0)'); grad.addColorStop(0.6, 'rgba(255,255,255,0)'); grad.addColorStop(0.72, 'rgba(255,255,255,0.34)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     hlHaloTex = new THREE.CanvasTexture(c); hlHaloTex.colorSpace = THREE.SRGBColorSpace;
   }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: hlHaloTex, color: hex, transparent: true, opacity: 0.5, depthWrite: false }));
-  const center = lb.getCenter(new THREE.Vector3()), radius = lb.getSize(new THREE.Vector3()).length() / 2;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: hlHaloTex, color: hex, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
   halo.matrixAutoUpdate = false; halo.frustumCulled = false; halo.renderOrder = 0; halo.raycast = () => {};
   halo.userData.hlExtra = true;
-  const w = new THREE.Vector3(), back = new THREE.Vector3();
+  const box = new THREE.Box3(), p = new THREE.Vector3(), c = new THREE.Vector3(), camDir = new THREE.Vector3();
   halo.onBeforeRender = (r, sc, cam) => {
     if (!inst.group.visible) { halo.matrixWorld.makeScale(0, 0, 0); return; }
-    w.copy(center).applyMatrix4(inst.group.matrixWorld);
-    back.copy(w).sub(cam.position).normalize().multiplyScalar(radius);   // set behind the part, so the part hides its middle
-    const sz = radius * 2.6;
-    halo.matrixWorld.makeScale(sz, sz, sz).setPosition(w.add(back));
+    inst.group.updateMatrixWorld();
+    box.copy(lb).translate(p.setFromMatrixPosition(inst.group.matrixWorld));
+    // the part's outline on screen (normalized device units), and the ring sized to frame it
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) { p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    box.getCenter(c);
+    const d = cam.getWorldDirection(camDir).dot(p.copy(c).sub(cam.position));   // depth of the part's middle along the view
+    const t = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * d;
+    const sx = (x1 - x0) / 2 * t * cam.aspect * 2 * 1.6, sy = (y1 - y0) / 2 * t * 2 * 1.6;
+    // centred on the outline as it is ON SCREEN, at the part's depth (the 3D middle sits off it for a deep part seen at an angle: Terra 01a2675a)
+    const z = c.clone().project(cam).z;
+    p.set((x0 + x1) / 2, (y0 + y1) / 2, z).unproject(cam);
+    halo.matrixWorld.makeScale(Math.max(1, sx), Math.max(1, sy), 1).setPosition(p);
   };
   scene.add(halo); hlObjs.push(halo);
 }
