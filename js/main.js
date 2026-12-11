@@ -95,6 +95,14 @@ let curAction = null;   // the current step's or beat's action box (world mm), f
    Part colors (instruction colours) keeps every part its own colour, with the outline. Nothing here touches the material
    registries: the faded and tinted materials are clones, the outline and glow are meshes of their own in the scene. */
 const HIGHLIGHT = new URLSearchParams(location.search).get('highlight') === '1';
+/* THE OPENING (stage 6, 2026-12-11; behind ?opening=1): the overview page is the finished build in the visitor's colours, and
+   one slider (the workspace's) pulls it apart into its stages and back - each stage one block, so nothing drifts from its
+   case; no explode plays by itself. Tabletop: the cases stay as the anchor (Joey), the base drops, the doors and drawers come
+   forward and the fronts further, the top lifts - each by its block's own size plus a fixed gap, so blocks on one axis stack
+   and never overlap. Wall and under-table keep the per-unit explode on the slider until Joey confirms their directions. */
+const OPENING = new URLSearchParams(location.search).get('opening') === '1';
+let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
+let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
 let hlObjs = [];      // anything that can run at boot (applyStageTheme) reads it. hlObjs: the outline/glow hulls and seat boxes in the scene
 const hlTints = new Map();   // the faded / highlight clones, keyed by source material, its colour and the tint
@@ -5800,6 +5808,77 @@ function buildExploded() {
     if (!e || inst.styleHidden || inst.cfg.prop) continue;
     explodedBox.union(boxOf.get(inst.cfg.id).clone().translate(e.clone().sub(basePos(inst, false))));
   }
+  buildOpening(boxOf);
+}
+/* the opening's stage blocks (OPENING, tabletop): a part's block is its plan stage, except that hardware fitted INTO the case
+   (a cabinet's hinge and latch bodies, no carrier) rides with the cases (Joey: "small hardware rides with the part it is
+   installed into") */
+const OPENING_GAP = 60;   // mm between a block and the one it leaves
+function buildOpening(boxOf) {
+  opening = null;
+  if (!OPENING || !assembly || !manifest || manifest.mount !== 'tabletop') return;
+  const plan = assembly.plan, blocks = new Map();
+  for (const inst of instances.values()) {
+    const p = plan.parts.get(inst.cfg.id), b = boxOf.get(inst.cfg.id);
+    if (!p || !b || b.isEmpty()) continue;
+    const stage = p.stage === 'cabinets' && !p.carrier ? 'cases' : p.stage;
+    if (!blocks.has(stage)) blocks.set(stage, { stage, ids: [], box: new THREE.Box3() });
+    const k = blocks.get(stage); k.ids.push(inst.cfg.id); k.box.union(b);
+  }
+  const cases = blocks.get('cases');
+  if (!cases) return;
+  const cb = cases.box;
+  for (const k of blocks.values()) k.offset = new THREE.Vector3();
+  const fwd = (k, from) => k.offset.set(0, 0, Math.max(0, from - k.box.min.z) + OPENING_GAP);   // out the front, clear of `from`
+  if (blocks.get('base')) { const k = blocks.get('base'); k.offset.set(0, -(Math.max(0, k.box.max.y - cb.min.y) + OPENING_GAP), 0); }
+  if (blocks.get('top')) { const k = blocks.get('top'); k.offset.set(0, Math.max(0, cb.max.y - k.box.min.y) + OPENING_GAP, 0); }
+  if (blocks.get('cabinets')) fwd(blocks.get('cabinets'), cb.max.z);
+  if (blocks.get('drawers')) fwd(blocks.get('drawers'), cb.max.z);
+  if (blocks.get('fronts')) {   // the fronts stack on the drawers' move: clear of the drawers where they end up
+    const d = blocks.get('drawers'), front = d ? d.box.max.z + d.offset.z : cb.max.z;
+    fwd(blocks.get('fronts'), front);
+  }
+  /* the base stays on the floor (moved down it went through it and out of sight): everything above it rises by the same
+     amount instead, so the cases are still where the rest moves from */
+  const base = blocks.get('base');
+  if (base && base.offset.y < 0) { const lift = -base.offset.y; for (const k of blocks.values()) if (k !== base) k.offset.y += lift; base.offset.y = 0; }
+  const byId = new Map();
+  for (const k of blocks.values()) for (const id of k.ids) byId.set(id, k.offset);
+  opening = { blocks: [...blocks.values()], byId };
+}
+/* the opening at slider position t: the finished build, every block moved t of its way (tabletop), or each part t of the way
+   to its per-unit exploded place (wall, under-table) */
+function setOpening(t) {
+  openingT = Math.max(0, Math.min(1, t));
+  for (const inst of instances.values()) {
+    inst.group.visible = !inst.styleHidden; inst.staged = false;
+    const home = basePos(inst, false);
+    if (opening) { const o = opening.byId.get(inst.cfg.id); if (o) home.addScaledVector(o, openingT); }
+    else { const e = exploded.get(inst.cfg.id); if (e) home.lerp(e, openingT); }
+    inst.group.position.copy(home);
+  }
+  invalidateFrame(); markShadowDirty();
+}
+/* the box of the opening fully apart, for its camera: it never leaves the frame as the slider opens */
+function openingBox() {
+  const box = new THREE.Box3();
+  for (const inst of instances.values()) {
+    const lb = partLocalBox.get(inst.cfg.id);
+    if (!lb || inst.styleHidden || inst.cfg.prop) continue;
+    const at = basePos(inst, false);
+    if (opening) { const o = opening.byId.get(inst.cfg.id); if (o) at.add(o); } else { const e = exploded.get(inst.cfg.id); if (e) at.copy(e); }
+    box.union(lb.clone().translate(at));
+  }
+  return box;
+}
+function playOpening(step, animate) {
+  killTweens();
+  if (HIGHLIGHT) hlClear();
+  applyState(manifest.steps.length - 1);   // the finished build, its materials as the palette has them
+  setOpening(0);
+  const box = openingBox();
+  const preset = { ...step.camera, r: undefined, fit: undefined, fitBox: box.isEmpty() ? explodedBox : box, target: (box.isEmpty() ? explodedBox : box).getCenter(new THREE.Vector3()).toArray() };
+  tweenCamera(preset, animate ? 1400 : undefined);
 }
 /* the overview's camera: the step's angle, aimed at the exploded spread's middle and fitted to it at the live aspect
    (camPos fitBox; a resize re-fits it). It used to keep a fixed distance (r at most 2200 mm) at a fixed target, so a big
@@ -6094,6 +6173,7 @@ const stepCam = (preset, phases, token, st) => (FRAME ? frameAction(preset, phas
 async function playStep(i) {
   const my = ++animToken;
   const step = manifest.steps[i];
+  if (step.checklist && OPENING) { playOpening(step, true); return; }   // the opening: the finished build; the slider is the visitor's
   if (step.checklist) { playExploded(); tweenCamera(overviewCam(step.camera), 1400); return; }
   // a folded step plays one beat: from the state before it, with its own camera and phases
   const bt = step.beats ? step.beats[Math.min(beat, step.beats.length - 1)] : null;
@@ -7520,8 +7600,9 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
   if (animate) playStep(stepIdx);
   else {
     animToken++;
-    if (step.checklist) applyExploded(); else applyState(stepIdx);
-    if (step.checklist) { curAction = null; tweenCamera(overviewCam(step.camera)); }
+    if (step.checklist && OPENING) playOpening(step, false);
+    else if (step.checklist) applyExploded(); else applyState(stepIdx);
+    if (step.checklist && !OPENING) { curAction = null; tweenCamera(overviewCam(step.camera)); }
     else if (FRAME) { const bs = beatsOf(stepIdx); stepCam(bs ? (bs[bs.length - 1].camera || step.camera) : step.camera, bs ? bs[bs.length - 1].phases : step.phases, animToken, bs ? beatState(stepIdx, bs.length - 1) : stepIdx > 0 ? afterState[stepIdx - 1] : NO_STATE); }   // framed on the step's (last beat's) action, measured from the state it starts in
     else tweenCamera(step.camera);
     if (HIGHLIGHT && !step.checklist) { const bs = beatsOf(stepIdx); hlApply(hlActiveOf(bs ? bs[bs.length - 1].phases : step.phases), null); }
@@ -12806,8 +12887,8 @@ async function onPlannerMessage(d) {
 // live outside this.
 async function mountManifest(m) {
   assembly = null;
-  if (FOLD && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
-    try { const plan = assemblyPlan(m, build); m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
+  if ((FOLD || OPENING) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+    try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   manifest = m;
   beat = 0;
@@ -13784,6 +13865,36 @@ for (const m of ['toDataURL', 'toBlob']) {
     // where on it the current step or beat happens, as fractions of the image
     get framed() { return FRAME; },
     get highlighted() { return HIGHLIGHT; },   // stage 5 (?highlight=1): Assemble opens on My colors, the hybrid look
+    // stage 6 (?opening=1): the opening's slider and its stage labels
+    get opening() { return OPENING; },
+    get openingT() { return openingT; },
+    setOpening(t) { if (OPENING && manifest && manifest.steps[cur - 1]?.checklist) setOpening(t); },
+    openingInfo() {
+      if (!OPENING || !assembly) return null;
+      const plan = assembly.plan, NAMES = { base: manifest.mount === 'under-table' ? 'Rails' : manifest.mount === 'wall' ? 'Brackets' : 'Base', cases: 'Cases', cabinets: 'Cabinets', drawers: 'Drawers', fronts: 'Fronts', top: 'Top' };
+      const stageOfStep = (s, i) => { const cs = s.checks || (!FOLD && plan.steps[i] ? plan.steps[i].beats : null) || []; const n = {}; for (const b of cs) n[b.stage] = (n[b.stage] || 0) + b.parts.length; const e = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return e ? e[0] : (!FOLD && plan.steps[i] ? plan.steps[i].stage : null); };
+      const list = [];
+      manifest.steps.forEach((s, i) => { if (s.checklist) return; const st = stageOfStep(s, i); if (!st) return; let e = list.find((x) => x.stage === st); if (!e) list.push(e = { stage: st, name: NAMES[st] || st, steps: 0, firstPage: i + 1 }); e.steps++; });
+      const tools = [...plan.parts.values()].some((p) => p.type === 'Screw' && p.shared) ? 'a drill and a screwdriver' : [...plan.parts.values()].some((p) => p.type === 'Screw') ? 'a screwdriver' : 'no tools';
+      const parts = (manifest.parts || []).filter((p) => !p.purchased).reduce((n, p) => n + (p.qty || 0), 0);
+      return { stages: list, tools, parts, tabletop: !!opening };
+    },
+    /* where each stage block sits on screen now (CSS px in the page), for its label */
+    openingLabels() {
+      if (!OPENING || !manifest || !manifest.steps[cur - 1]?.checklist) return [];
+      const r = canvas.getBoundingClientRect(), out = [];
+      const blocks = opening ? opening.blocks : [];
+      const toPx = (v) => { const q = v.clone().project(camera); return { x: r.left + (q.x + 1) / 2 * r.width, y: r.top + (1 - q.y) / 2 * r.height, z: q.z }; };
+      for (const k of blocks) {
+        const b = k.box.clone().translate(k.offset.clone().multiplyScalar(openingT));
+        const c = toPx(b.getCenter(new THREE.Vector3()));
+        if (c.z > 1) continue;
+        let l = Infinity, t = Infinity, rr = -Infinity, bb = -Infinity;   // the block's box on screen
+        for (let i = 0; i < 8; i++) { const p = toPx(new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)); l = Math.min(l, p.x); rr = Math.max(rr, p.x); t = Math.min(t, p.y); bb = Math.max(bb, p.y); }
+        out.push({ stage: k.stage, x: c.x, y: c.y, box: { l, t, r: rr, b: bb } });
+      }
+      return out;
+    },
     async assemblyThumb(width = 240, height = 170) {
       const card = await lookCard({}, { width, height });
       if (!card) return null;

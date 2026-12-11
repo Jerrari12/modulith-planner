@@ -15,6 +15,7 @@ import { toolbar } from '../ui/toolbar.js';
 import { attachHint } from '../ui/hint.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
+import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
    `?done=room` the end of the instructions puts the finished build on a desk in a lit room. ON FOR EVERYONE since Joey's
@@ -278,6 +279,98 @@ export function mountAssemble(stage, ctx) {
     else { renderList(); renderPlayer(); safe(); }
   }
 
+  /* ---------------- the opening (stage 6, ?opening=1) ----------------
+     The overview page is the finished build; the player's slider pulls it apart into its stages (the stage moves the blocks),
+     each block labelled with its number, name and step count - the contents list, and a click goes to that stage's first step.
+     The card says what the build is in one line, names the first job on its one button, and says what can be built today. */
+  const info = stage.opening ? stage.openingInfo() : null;
+  const labels = info ? el('div', { id: 'ws-blocks', 'aria-label': 'The build\u2019s stages' }) : null;
+  if (labels) root.appendChild(labels);
+  let labelRaf = 0;
+  /* the labels sit in two columns beside the build - each on the side of the build its block is on, spread so no two
+     overlap - with a leader line to its block (at their middles the blocks' centres all fell on the build's middle) */
+  const lines = labels ? document.createElementNS('http://www.w3.org/2000/svg', 'svg') : null;
+  if (lines) { lines.setAttribute('class', 'leaders'); labels.appendChild(lines); }
+  const placeLabels = () => {
+    labelRaf = 0;
+    if (!labels) return;
+    const on = stage.cur === pageOf.overview && !done && !phoneLayout();
+    labels.hidden = !on;
+    if (!on) return;
+    const list = stage.openingLabels(), chips = [...labels.querySelectorAll('.block')];
+    if (!list.length) { chips.forEach((c) => { c.hidden = true; }); lines.replaceChildren(); return; }
+    const L = Math.min(...list.map((l) => l.box.l)), R = Math.max(...list.map((l) => l.box.r)), mid = (L + R) / 2;
+    const safeL = 300 + 16, safeR = innerWidth - 16, safeT = 120, safeB = innerHeight - (player.offsetHeight + 40);
+    const sides = { left: [], right: [] };
+    for (const l of list) sides[l.x < mid ? 'left' : 'right'].push(l);
+    const svg = [];
+    for (const [side, ls] of Object.entries(sides)) {
+      ls.sort((p, q) => p.y - q.y);
+      let y = safeT;
+      for (const l of ls) {
+        const chip = chips.find((c) => c.dataset.stage === l.stage);
+        if (!chip) continue;
+        chip.hidden = false;
+        const w = chip.offsetWidth, h = chip.offsetHeight;
+        const cy = Math.min(safeB - h / 2, Math.max(y + h / 2, l.y));
+        y = cy + h / 2 + 8;
+        const x = side === 'left' ? Math.max(safeL, L - 24 - w) : Math.min(safeR - w, R + 24);
+        chip.style.left = `${Math.round(x)}px`; chip.style.top = `${Math.round(cy - h / 2)}px`;
+        const ax = side === 'left' ? Math.max(l.box.l + 10, Math.min(l.x, l.box.l + 40)) : Math.min(l.box.r - 10, Math.max(l.x, l.box.r - 40));
+        svg.push(`<line x1="${side === 'left' ? x + w : x}" y1="${cy}" x2="${ax}" y2="${l.y}"/><circle cx="${ax}" cy="${l.y}" r="3"/>`);
+      }
+    }
+    for (const c of chips) if (!list.some((l) => l.stage === c.dataset.stage)) c.hidden = true;
+    lines.innerHTML = svg.join('');
+  };
+  const queueLabels = () => { if (labels && !labelRaf) labelRaf = requestAnimationFrame(placeLabels); };
+  const phoneLayout = () => !!phoneShell;
+  let phoneShell = null;   // set once the phone chrome exists (below): on a phone the stages are chips in the card instead
+  if (labels) {
+    info.stages.forEach((st, k) => labels.appendChild(el('button.block', { 'data-stage': st.stage, title: `Go to ${st.name.toLowerCase()}`, onclick: () => stage.goTo(st.firstPage) },
+      [el('span.n', { text: String(k + 1) }), el('b', { text: st.name }), el('small', { text: `${st.steps} step${st.steps > 1 ? 's' : ''}` })])));
+    stage.controls.addEventListener('change', queueLabels);
+    signal.addEventListener('abort', () => { stage.controls.removeEventListener('change', queueLabels); if (labelRaf) cancelAnimationFrame(labelRaf); });
+    addEventListener('resize', queueLabels, { signal });
+    // the camera's glide to the opening moves the blocks on screen without a controls event on every frame: follow it a moment
+    const follow = (n) => { placeLabels(); if (n > 0) requestAnimationFrame(() => follow(n - 1)); };
+    stage.followLabels = () => follow(110);
+  }
+  /* the tools, from the Parts list's hardware rows (the model draws no tabletop-kit screws, so it alone said "no tools") */
+  const bomOf = () => { const G = typeof GEN2 !== 'undefined' ? GEN2 : null; const build = ctx.store && typeof ctx.store.serialize === 'function' ? ctx.store.serialize() : stage.build; try { return bomRows(computeBom(build, G) || [], null); } catch { return []; } };   // eslint-disable-line no-undef
+  let toolsCache = null;
+  const toolsLine = () => {
+    if (toolsCache) return toolsCache;
+    const t = [];
+    for (const r of bomOf().filter((x) => x.hardware)) {
+      if (/wood/i.test(r.name)) { if (!t.includes('a drill')) t.push('a drill'); if (!t.includes('a screwdriver')) t.push('a screwdriver'); }
+      else if (/socket head|button head/i.test(r.name)) { if (!t.includes('a hex key')) t.push('a hex key'); }
+      else if (/screw/i.test(r.name) && !t.includes('a screwdriver')) t.push('a screwdriver');
+    }
+    toolsCache = !t.length ? 'no tools' : t.length === 1 ? t[0] : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`;
+    return toolsCache;
+  };
+  /* what can be built today, from the Parts list's "Track my build" (its own rows, by section: the rows carry no part model) */
+  const STAGE_OF_SECTION = (r) => (r.section === 'Table Top Kit' ? (/Cover/i.test(r.name) ? 'top' : 'base')
+    : /Wall|Under.?Table|Rail|Bracket/i.test(r.section) ? 'base'
+    : r.section === 'Cases & Extenders' || r.section === 'Hardware' ? 'cases'
+    : r.section === 'Drawers' ? 'drawers'
+    : r.section === 'Faceplates & Handles' ? 'fronts'
+    : r.section === 'Shelves & Cabinets' ? (/Shelf (Insert|Lip)/i.test(r.name) ? 'cases' : 'cabinets') : null);
+  const readiness = () => {
+    const kit = ctx.kitId || stage.manifest?.id || stage.build?.buildId || 'build';
+    let rec = null; try { rec = JSON.parse(localStorage.getItem(`gen2-parts-progress:${kit}`) || 'null'); } catch { rec = null; }
+    if (!rec || !rec.tracking) return { text: 'Track printed parts to see what you can build today.', link: 'Track them in Parts' };
+    const rows = bomOf();
+    const key = (r) => `${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}`;
+    const have = (r) => { const q = (rec.rows || {})[key(r)]; return Math.min(r.qty, q ? (q.had || 0) + (q.made || 0) : 0); };
+    const total = rows.reduce((n, r) => n + r.qty, 0), got = rows.reduce((n, r) => n + have(r), 0);
+    let ready = 0;
+    for (const st of info.stages) { const rs = rows.filter((r) => STAGE_OF_SECTION(r) === st.stage); if (rs.every((r) => have(r) >= r.qty)) ready++; else break; }
+    const what = ready === info.stages.length ? 'Everything is in hand.' : ready === 0 ? `Print the ${info.stages[0].name.toLowerCase()} first.` : `You can build stage${ready > 1 ? `s 1 to ${ready}` : ' 1'} today.`;
+    return { text: `${got} of ${total} parts in hand. ${what}`, link: ready === info.stages.length ? null : 'Print next' };
+  };
+
   /* ---------------- the step player ---------------- */
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
@@ -314,7 +407,9 @@ export function mountAssemble(stage, ctx) {
     const status = checks && (cs === 'done' || cs === 'flagged') ? el('span.check.' + cs, {}, cs === 'done'
       ? ['\u2713 Checked off', el('button.markall', { text: 'Undo', title: 'Take this check-off back', onclick: () => { changeProg((r) => takeBack(asm.plan, r, checks)); renderList(); renderPlayer(); } })]
       : ['Check again: your build changed here', el('button.markall', { text: 'Still fine', title: 'It is still right as built: clear the mark', onclick: () => { changeProg((r) => stillFine(asm.plan, r, checks)); renderList(); renderPlayer(); } })]) : null;
-    const text = bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
+    const isOpening = !!info && !isDone && cur === pageOf.overview;
+    const firstJob = isOpening && info.stages.length ? info.stages[0] : null;
+    const text = isOpening ? `${info.stages.length} stage${info.stages.length > 1 ? 's' : ''} \u00b7 ${info.parts} parts \u00b7 ${toolsLine()}` : bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
     player.replaceChildren(
       el('div.row1', {}, [
         el('span.num', { text: num }),
@@ -327,7 +422,8 @@ export function mountAssemble(stage, ctx) {
             if (prog) { const rest = steps[cur - 1].beats.filter((b) => stateOf(b.checks) !== 'done').flatMap((b) => b.checks || []); changeProg((r) => checkOff(asm.plan, r, rest, Date.now())); renderList(); }
             stage.markAllDone();
           } }) : null,
-        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', { text })]),
+        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', { text }),
+        isOpening ? (() => { const rd = readiness(); return el('div.ready', {}, [el('span', { text: rd.text }), rd.link ? el('button.markall', { text: rd.link, onclick: () => ctx.switchTo('parts') }) : null]); })() : null]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),
           el('button.seg' + (mine ? '.on' : ''), { text: 'My colors', 'aria-pressed': String(mine), onclick: () => setColors(true) }),
@@ -341,12 +437,21 @@ export function mountAssemble(stage, ctx) {
         el('button.key.sq', { 'aria-label': 'Replay step', title: 'Replay this step', disabled: isDone || onCover, onclick: () => stage.replay() }, [icon('arrow-counter-clockwise')]),
         // at the end, the Next slot is the way into the final scene (behind the flag); without it, "Finished", as before
         // inside a folded step "Next case →" / "Next drawer →"; the word goes on a phone, where the beat line already says it
-        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : doneNext()) },   // a folded last step plays its beats before Done; with check-offs, Next checks off first
-          isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : checks && cs !== 'done' ? ['Done', el('span.unit', { text: ', next' }), more ? el('span.unit', { text: ` ${bi.unit || 'part'}` }) : null, ' →']
+        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : firstJob ? stage.goTo(firstJob.firstPage) : doneNext()) },   // a folded last step plays its beats before Done; with check-offs, Next checks off first; the opening's names the first job
+          firstJob ? ['Start', el('span.unit', { text: ` with the ${firstJob.name.toLowerCase()}` }), ' \u2192'] : isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : checks && cs !== 'done' ? ['Done', el('span.unit', { text: ', next' }), more ? el('span.unit', { text: ` ${bi.unit || 'part'}` }) : null, ' →']
             : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
     );
     placeThumb();
+    // the opening's slider: Together - Apart, driven by the visitor (no explode plays by itself)
+    if (isOpening) {
+      const range = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round((stage.openingT || 0) * 100)), 'aria-label': 'Pull the build apart into its stages' });
+      range.addEventListener('input', () => { stage.setOpening(+range.value / 100); queueLabels(); });
+      player.insertBefore(el('div.opening', {}, [el('span', { text: 'Together' }), range, el('span', { text: 'Apart' })]), player.querySelector('.row2'));
+      // on a phone the stages are a row of chips here (no room for labels beside the build): the contents list, a tap to each
+      if (phoneLayout()) player.insertBefore(el('div.stagechips', {}, info.stages.map((st, k) => el('button.key', { onclick: () => stage.goTo(st.firstPage) }, [el('b', { text: `${k + 1}` }), ` ${st.name} \u00b7 ${st.steps}`]))), player.querySelector('.row2'));
+    }
+    queueLabels();
     // one banner when an edit touched built steps (or took checked parts away), until dismissed for this visit
     if (prog && !prog.dismissed && (flagged.length || prog.removed)) {
       const words = [flagged.length ? `${flagged.length} built step${flagged.length > 1 ? 's need' : ' needs'} another look` : null,
@@ -367,6 +472,7 @@ export function mountAssemble(stage, ctx) {
 
   /* ---------------- stage ---------------- */
   const phone = isPhone() ? phoneChrome(root, { ...ctx, active: 'assemble', soon }, { panels: [{ el: list, title: stepTitle, open: false }], dock: () => player.offsetHeight }) : null;
+  phoneShell = phone;
   const BAR = 0.07;   // the scene's bars, a fraction of the height: the same figure as css/app.css's html.cinema (7vh)
   const safeArea = () => {
     if (inScene) { const bar = Math.round(innerHeight * BAR); stage.setSafeArea({ left: 8, right: 8, top: bar + 8, bottom: bar + 8 }); return; }   // the shots are fitted between the bars; the strip sits inside the lower one
@@ -377,7 +483,7 @@ export function mountAssemble(stage, ctx) {
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
-  setColors(!!stage.highlighted);   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
+  setColors(!!stage.highlighted || !!stage.opening);   // the opening is the visitor's own build, in their colours   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
   // the stage on (Joey, 2026-10-20: Assemble opened "at the end" when reached from Build)
@@ -390,7 +496,7 @@ export function mountAssemble(stage, ctx) {
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
+    onPage(i) { if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {

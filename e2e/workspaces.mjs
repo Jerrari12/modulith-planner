@@ -3043,6 +3043,47 @@ test('Assemble with ?highlight=1: the active part is outlined, its seat box goes
   await ctx.close();
 });
 
+/* THE OPENING (stage 6 of the Assemble redesign, 2026-12-11, behind ?opening=1): the overview is the finished build with one
+   line of facts, a Together - Apart slider and one button naming the first job. On a tabletop the slider moves stage blocks -
+   the drawers forward, the base staying on the floor - each block labelled beside the build; an under-table build keeps the
+   per-unit explode on the slider, with no labels yet. */
+test('Assemble with ?opening=1: the finished build, a slider that pulls its stages apart, labels, and "Start with the base"', async () => {
+  const rec = (mount) => ({ mount, length: mount === 'tabletop' ? 185 : 240, printer: mount === 'tabletop' ? 'xl' : 'coreone', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eopening-' + mount,
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) });
+  const b64 = (r) => Buffer.from(JSON.stringify(r), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&opening=1#build=${b64(rec('tabletop'))}` });
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1));
+  await page.waitForFunction(() => document.querySelector('#ws-player .opening input'), null, { timeout: 30_000 }).catch(() => assert.fail('no slider on the opening'));
+  assert.match(await text(page, '#ws-player .text'), /^\d+ stages · \d+ parts · /, 'one line of facts');
+  assert.match(await text(page, '#ws-player .next'), /^Start with the base →$/);
+  const where = () => page.evaluate(() => { const S = window.__GEN2_VIEWER__; const pos = (id) => S.instances.get(id).group.position.toArray(); const drw = [...S.instances.keys()].find((id) => /^drw/.test(id)); const frl = [...S.instances.keys()].find((id) => /^frl/.test(id)); return { drw: pos(drw), frl: pos(frl), home: { drw: S.instances.get(drw).cfg.pos, frl: S.instances.get(frl).cfg.pos } }; });
+  const together = await where();
+  assert.deepEqual(together.drw.map(Math.round), together.home.drw.map(Math.round), 'together: the drawer is home');
+  await page.evaluate(() => { const r = document.querySelector('#ws-player .opening input'); r.value = '100'; r.dispatchEvent(new Event('input')); });
+  await settle(page, 300);
+  const apart = await where();
+  assert.ok(apart.drw[2] > together.drw[2] + 100, `apart: the drawers come forward (${Math.round(together.drw[2])} -> ${Math.round(apart.drw[2])})`);
+  assert.equal(Math.round(apart.frl[1]), Math.round(together.frl[1]), 'the base stays on the floor');
+  const stages = await page.evaluate(() => window.__GEN2_VIEWER__.openingInfo().stages.length);
+  await page.waitForFunction((n) => [...document.querySelectorAll('#ws-blocks .block')].filter((b) => !b.hidden).length === n, stages, { timeout: 10_000 }).catch(() => assert.fail('not one label per stage'));
+  await btn(page, 'Start with the base', '#ws-player').click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === 2, null, { timeout: 30_000 }).catch(() => assert.fail('Start did not open step 1'));
+  assert.ok(await page.evaluate(() => document.getElementById('ws-blocks').hidden), 'the labels leave with the opening');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // under a table: the slider runs the per-unit explode, with no stage labels yet
+  const ut = await open('assemble', { query: `&opening=1#build=${b64(rec('under-table'))}` });
+  await ut.page.evaluate(() => window.__GEN2_VIEWER__.goTo(1));
+  await ut.page.waitForFunction(() => document.querySelector('#ws-player .opening input'), null, { timeout: 30_000 });
+  assert.match(await text(ut.page, '#ws-player .next'), /^Start with the rails →$/);
+  const moved = await ut.page.evaluate(() => { const S = window.__GEN2_VIEWER__, id = [...S.instances.keys()].find((k) => /^drw/.test(k)); const a = S.instances.get(id).group.position.z; const r = document.querySelector('#ws-player .opening input'); r.value = '100'; r.dispatchEvent(new Event('input')); return S.instances.get(id).group.position.z - a; });
+  assert.ok(moved > 50, `the slider pulls the under-table build apart (${Math.round(moved)} mm)`);
+  assert.equal(await ut.page.locator('#ws-blocks .block:not([hidden])').count(), 0, 'no stage labels under a table yet');
+  assert.deepEqual(clean(ut.errors), []);
+  await ut.ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

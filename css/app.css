@@ -441,6 +441,24 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-thumb { position: absolute; right: 20px; bottom: 22px; width: 160px; padding: 6px; border-radius: 14px; box-sizing: content-box; pointer-events: none; }
 #ws-thumb[hidden] { display: none; }
 #ws-thumb .pic { position: relative; }
+/* the opening (?opening=1): the slider row, the readiness line, and the stage labels over the model */
+#ws-player .opening { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+#ws-player .opening input { flex: 1; accent-color: var(--orange); }
+#ws-player .ready { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+#ws-player .ready span { flex: 1; }
+#ws-player .ready .markall { flex: none; white-space: nowrap; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#ws-blocks { position: absolute; inset: 0; pointer-events: none; }
+#ws-blocks[hidden] { display: none; }
+#ws-blocks .block { position: fixed; display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; padding: 6px 10px 6px 6px; border: 1px solid var(--edge, rgba(255,255,255,.14)); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; pointer-events: auto; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+#ws-blocks .block[hidden] { display: none; }
+#ws-blocks .block .n { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 99px; background: var(--orange); color: var(--on-orange); font-family: var(--font-mono); font-size: 12px; font-weight: 700; }
+#ws-blocks .block b { font-size: 13px; }
+#ws-blocks .block small { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+#ws-blocks .leaders { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
+#ws-blocks .leaders line { stroke: var(--ink-2); stroke-width: 1; opacity: .7; }
+#ws-blocks .leaders circle { fill: var(--orange); }
+#ws-player .stagechips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+#ws-player .stagechips .key { flex: none; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; white-space: nowrap; }
 #ws-thumb img { display: block; width: 100%; height: auto; }
 #ws-thumb .dot { position: absolute; width: 12px; height: 12px; border-radius: 99px; background: var(--orange); box-shadow: 0 0 0 2px #fff, 0 0 10px var(--orange); transform: translate(-50%, -50%); }
 /* the player's keys never wrap ("Next drawer →" on a long build broke "← Back" and "Slow-mo" onto two lines): the pips give
