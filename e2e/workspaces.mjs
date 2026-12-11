@@ -11073,12 +11073,12 @@ test('the Quality pill on a phone: in view on the row, every name inside it, no 
   const row = (page) => page.evaluate(() => {
     const t = document.querySelector('#ws-tools'), q = t.querySelector('.quality'), tr = t.getBoundingClientRect(), qr = q.getBoundingClientRect(), name = q.querySelector('span > span:last-child');
     const kids = [...t.children].filter((c) => c.checkVisibility()), now = name.textContent;
-    const fits = ['Very High', 'High', 'Balanced', 'Fast'].map((n) => { name.textContent = n; const r = name.getBoundingClientRect(), b = q.getBoundingClientRect(); return { n, inside: r.left >= b.left && r.right <= b.right, width: Math.round(b.width), left: Math.round(b.left) }; });
+    const fits = ['X-High', 'High', 'Medium', 'Low'].map((n) => { name.textContent = n; const r = name.getBoundingClientRect(), b = q.getBoundingClientRect(); return { n, inside: r.left >= b.left && r.right <= b.right, width: Math.round(b.width), left: Math.round(b.left) }; });
     name.textContent = now;
     return { shown: q.checkVisibility(), inView: qr.left >= tr.left && qr.right <= tr.right + 0.5, word: getComputedStyle(q.querySelector('.word')).display, text: name.textContent, aria: q.getAttribute('aria-label'), h: Math.round(qr.height), fits,
       widths: kids.map((c) => Math.round(c.getBoundingClientRect().width)), gaps: kids.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().left - kids[i].getBoundingClientRect().right)), client: t.clientWidth, scroll: t.scrollWidth };
   });
-  const FAST = { word: 'none', text: 'Fast', aria: 'Quality: Fast' };
+  const FAST = { word: 'none', text: 'Low', aria: 'Quality: Low' };
   for (const viewport of [{ width: 360, height: 675 }, { width: 780, height: 260 }]) {
     for (const ws of ['colors', 'build']) {
       const { ctx, page, errors } = await open(ws, { phone: true, viewport, visitor: ws === 'colors' });
@@ -11105,14 +11105,41 @@ test('the Quality pill on a phone: in view on the row, every name inside it, no 
   const read = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { tier: v.quality, text: document.querySelector('#ws-tools .quality span > span:last-child').textContent, saved: localStorage.getItem('gen2-quality:set') === '1' ? localStorage.getItem('gen2-quality') : null, thrifty: v.perf.thrifty, shed: v.perf.shed }; });
   // a step the stage takes by itself: the pill follows at once, nothing else on the page having asked it to
   await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.perf.thrifty = true; v.perf.shed = true; localStorage.removeItem('gen2-quality'); localStorage.removeItem('gen2-quality:set'); v.setQuality('balanced'); });
-  assert.deepEqual(await read(), { tier: 'balanced', text: 'Balanced', saved: null, thrifty: true, shed: true }, 'an automatic step moves the pill and clears nothing');
+  assert.deepEqual(await read(), { tier: 'balanced', text: 'Medium', saved: null, thrifty: true, shed: true }, 'an automatic step moves the pill and clears nothing');
   await settle(page, 800);
   await page.locator('#ws-tools .quality').scrollIntoViewIfNeeded();
   await page.locator('#ws-tools .quality').tap();
   await page.waitForFunction(() => window.__GEN2_VIEWER__.quality === 'fast', null, { timeout: 30_000 }).catch(() => assert.fail('a tap did not pick the next tier'));
-  assert.deepEqual(await read(), { tier: 'fast', text: 'Fast', saved: 'fast', thrifty: false, shed: false }, 'a tap is the visitor\'s pick, saved, and the ratio judged afresh');
+  assert.deepEqual(await read(), { tier: 'fast', text: 'Low', saved: 'fast', thrifty: false, shed: false }, 'a tap is the visitor\'s pick, saved, and the ratio judged afresh');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
+});
+
+/* THE QUALITY BUTTON ON A DESKTOP (Joey 2026-12-11: "i don't know which quality i'm in"): from 1024 to 1279 it was the gauge
+   alone, and at 1280-1365 "Quality · Very High" took 151 px and wrapped the tools row. Now the tier's short name sits
+   under the gauge at every width, as on the phone, with room at its sides (at 50 px the text sat on the edges), the
+   button the same width whichever tier comes next, and the row one line again at 1280 */
+test('the Quality button on a desktop: the tier name under the gauge at every width, clear of the edges, the same width for every tier, and the row one line at 1280', async () => {
+  for (const width of [1024, 1200, 1280, 1440]) {
+    const { ctx, page, errors } = await open('build');   // a desktop page opens at 1280: this case sets its own width
+    await page.waitForSelector('#ws-tools .quality', { timeout: 60_000 });
+    await page.setViewportSize({ width, height: 800 });
+    await settle(page, 800);
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise(requestAnimationFrame)));
+    const m = await page.evaluate(() => {
+      const t = document.querySelector('#ws-tools'), q = t.querySelector('.quality'), name = q.querySelector('span > span:last-child'), now = name.textContent;
+      const fits = ['X-High', 'High', 'Medium', 'Low'].map((n) => { name.textContent = n; const r = name.getBoundingClientRect(), b = q.getBoundingClientRect(); return { n, side: Math.floor(Math.min(r.left - b.left, b.right - r.right)), width: Math.round(b.width) }; });
+      name.textContent = now;
+      const kids = [...t.children].filter((c) => c.checkVisibility());
+      return { shown: name.checkVisibility(), text: now, word: getComputedStyle(q.querySelector('.word')).display, aria: q.getAttribute('aria-label'), fits, rows: new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top))).size };
+    });
+    const j = `${width}: ${JSON.stringify(m)}`;
+    assert.ok(m.shown && m.text === 'Low' && m.word === 'none' && m.aria === 'Quality: Low', `the tier's name shows under the gauge (${j})`);
+    assert.ok(m.fits.every((f) => f.side >= 6 && f.width === m.fits[0].width), `every name clear of the edges by 6 px, the button one width for all (${j})`);
+    if (width >= 1200) assert.equal(m.rows, 1, `the tools row is one line (${j})`);
+    assert.deepEqual(clean(errors), [], j);
+    await ctx.close();
+  }
 });
 
 test('the Parts badge and the size line follow an undo made from Labels: the badge at once, the dock once the stage has rebuilt', async () => {

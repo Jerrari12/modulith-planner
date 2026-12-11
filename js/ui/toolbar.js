@@ -10,7 +10,9 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 
-const Q_NAME = { veryhigh: 'Very High', high: 'High', balanced: 'Balanced', fast: 'Fast' };
+/* the tiers' visible names, one short scale (Joey 2026-12-11: under the gauge "Very High" filled the button, and Balanced
+   and Fast did not read as steps of one ladder); the keys and the stored values stay veryhigh/high/balanced/fast */
+const Q_NAME = { veryhigh: 'X-High', high: 'High', balanced: 'Medium', fast: 'Low' };
 
 export function toolbar(stage, { measure = false, explode = null, view = null, history = null, eraser = null, camTitle = null, reset = null, backdrop = null, flex = null }) {
   const tools = el('div', { id: 'ws-tools', role: 'toolbar', 'aria-label': 'View' });

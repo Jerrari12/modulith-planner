@@ -328,7 +328,13 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
    3D/2D switch and Explode where they work (Build; Assemble), so on a phone's bar it has the room they left */
 #ws-tools .backdrop button { font-family: inherit; font-size: 12px; padding: 0 12px; }
 #ws-tools .measure.on { color: var(--measure); }
-#ws-tools .quality { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 12px; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* the tier's name under the gauge at every width, as on the phone (Joey 2026-12-11: at 1024-1279 the button was the gauge
+   alone and the tier could not be read; at 1280-1365 "Quality · Very High" took 151 px and wrapped the row). 60 px wide
+   whichever tier comes next, so a click leaves the button where it is (the longest name, Medium, keeps 10 px each side; at 50
+   "Very High" sat on the edges, Joey 2026-12-11, and the tiers got shorter names, toolbar.js Q_NAME); the word Quality
+   stays in its title and label */
+#ws-tools .quality { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 44px; padding: 0; border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: 600; white-space: nowrap; }
+#ws-tools .quality .word { display: none; }
 /* the phone row's one 3D/2D button and its "..." menu (toolbar.js, the layout handoff's item 4): the desktop keeps the
    two-button switch and has no menu; a tool moved into the menu (.ovf) leaves the row */
 #ws-tools .view-toggle { display: none; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 12px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
@@ -1722,7 +1728,6 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
    panels start below it; the chips go icon-only. From 1024 up only: this block comes after the phone's, so without the
    floor its rules won ties there (the phone check, 2026-10-17: its 14 px Dock gap pushed Get parts list out of the Dock) */
 @media (min-width: 1024px) and (max-width: 1279px) {
-  #ws-tools .quality span { display: none; }
   #ws-top .printer span, #ws-top .share span { display: none; }
   #ws-top .chip-btn.printer, #ws-top .chip-btn.share { padding: 0 12px; }
   #ws-switch > .chip-btn > span { max-width: 240px; }   /* the tabs have their own row: the bar has room */

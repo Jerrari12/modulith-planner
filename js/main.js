@@ -406,7 +406,9 @@ const wallTint = (theme) => (WALL_TINT && theme !== 'light' ? { wall: WALL_TINT,
    about 20 degrees and the underside read as one dull tone; at (250, -700, 600) it reads as a lit surface. ?wl=x,y,z (mm)
    tries another for either */
 const LIGHT_PARAM = (() => { try { const v = (new URLSearchParams(location.search).get('wl') || '').split(',').map(Number); if (v.length === 3 && v.every(Number.isFinite)) return new THREE.Vector3(v[0], v[1], v[2]); } catch { /* none */ } return null; })();
-const MOUNT_LIGHT = { wall: new THREE.Vector3(200, 650, 900), 'under-table': new THREE.Vector3(250, -700, 600) };
+/* both from the LEFT (Joey 2026-12-11): the default camera looks from the right, so a light on the right threw the shadow
+   behind the build and it showed only after an orbit; from the left it falls where that view sees it */
+const MOUNT_LIGHT = { wall: new THREE.Vector3(-200, 650, 900), 'under-table': new THREE.Vector3(-250, -700, 600) };
 /* the paint (Joey on the first try, 2026-12-10: "looks better but oddly spotty"): the first picture put a 20 mm mottle at up to
    8 % over a per-texel speckle, and on a wall seen from a metre and a half that reads as blotches. Now: a broad unevenness
    (cells of about 300 mm, at most 2.5 %), the way a rolled wall is never quite even, and the paint's own fine grain only in the
@@ -2962,7 +2964,7 @@ const btnQuality = document.getElementById('btn-quality');
 /* The docked (embed) viewer hides #topbar, which took the quality pill with it - so a planner user could not reach Very High
    without popping the studio out (Joey 2026-09-18). In embed the pill moves onto the stage, top-right, above the Parts pill. */
 if (IS_EMBED && btnQuality) document.getElementById('stage-wrap')?.appendChild(btnQuality);
-const QUALITY_LABEL = { veryhigh: 'Very High', high: 'High', balanced: 'Balanced', fast: 'Fast' };
+const QUALITY_LABEL = { veryhigh: 'X-High', high: 'High', balanced: 'Medium', fast: 'Low' };   // the names the toolbar shows (toolbar.js Q_NAME)
 function labelQualityBtn() {
   if (!btnQuality) return;
   btnQuality.textContent = QUALITY_LABEL[quality];
