@@ -243,6 +243,73 @@ function dressRoom(group, bounce) {
   });
   const deskTop = group.getObjectByName('desk_top');
   if (deskTop) for (const m of [].concat(deskTop.material)) if (m.isMeshBasicMaterial && m.map) addSheen(m);
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || !/^wall_/.test(o.name)) return;
+    const s = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+    const axes = s.z <= s.x && s.z <= s.y ? 'xy' : s.x <= s.y ? 'zy' : null;   // the wall's plane: the two long sides of its box
+    if (axes) for (const m of [].concat(o.material)) if (m.isMeshBasicMaterial) addWallPaint(m, axes);
+  });
+}
+/* THE WALLS' PAINT (Joey 2026-12-11, after the Wall Mount stage's computed paint: "this would also look nice on the wall in
+   the colors tab"). The same paint as the stage's wall (main.js, THE PAINT, COMPUTED): a height drawn from the wall's own
+   plane in world mm, octaves faded as they near a pixel, soft peel and a fine stipple, mottling under 3 %. The room is
+   baked and unlit, so the relief is shaded by a light of its own, from the window's side and above (uRoomLight, in the
+   wall's plane, with how square-on it is), as a Lambert slope: brighter where the paint tilts toward it. ?rg= tries
+   another grain (mm), ?rk= another depth, ?roompaint=off the plain bake */
+const ROOM_PAINT = (() => {
+  let q; try { q = new URLSearchParams(location.search); } catch { q = new URLSearchParams(); }
+  // the knobs held to a sane range (Terra 01a265ec): a tiny grain would underflow the slope's step, a huge one overflow
+  const num = (k, d, lo, hi) => { const v = parseFloat(q.get(k)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  return { on: q.get('roompaint') !== 'off', grain: num('rg', 2.5, 0.5, 50), k: num('rk', 0.55, 0, 3) };
+})();
+function addWallPaint(m, axes) {
+  // once per shader: a material that came through here before, with nothing replacing its shader since, keeps the one it has
+  if (!ROOM_PAINT.on || (m.userData.roomPaint && m.userData.roomPaint === m.onBeforeCompile)) return;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.uniforms.uRoomGrain = { value: ROOM_PAINT.grain };
+    sh.uniforms.uRoomK = { value: ROOM_PAINT.k };
+    // the light in the wall's plane (from the window's side and above) and its square-on share; the back wall's x runs
+    // along the room, the side wall's z out of it
+    sh.uniforms.uRoomLight = { value: axes === 'xy' ? new THREE.Vector3(-0.55, 0.45, 0.7) : new THREE.Vector3(0.45, 0.45, 0.77) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoomW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoomW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRoomW;
+        uniform float uRoomGrain; uniform float uRoomK; uniform vec3 uRoomLight;
+        // an INTEGER hash of the lattice cell: a float hash (fract(p * 456.21)) runs out of precision thousands of mm from the
+        // origin and drew a blocky maze on the room's walls (2026-12-11); integer cells are exact at any distance
+        float rHash(ivec2 c) { uvec2 x = uvec2(c); uint n = x.x * 1597334677u ^ x.y * 3812015801u; n = (n ^ (n >> 16u)) * 0x45d9f3bu; n ^= n >> 16u; return float(n) * (1.0 / 4294967295.0); }
+        float rNoise(vec2 p) { vec2 fl = floor(p), f = p - fl, u = f * f * (3.0 - 2.0 * f); ivec2 i = ivec2(fl);
+          return mix(mix(rHash(i), rHash(i + ivec2(1, 0)), u.x), mix(rHash(i + ivec2(0, 1)), rHash(i + ivec2(1, 1)), u.x), u.y); }
+        float rAA(float s, float fw) { return smoothstep(1.0 * fw, 2.5 * fw, s); }
+        float roomPaintH(vec2 p, float fw) {
+          float g = uRoomGrain, h = 0.0, s = g * 8.0; mat2 R = mat2(0.8, -0.6, 0.6, 0.8); vec2 q = p;
+          for (int i = 0; i < 3; i++) { h += 0.08 * s * rAA(s, fw) * rNoise(q / s); q = R * q; s *= 0.5; }
+          float peel = 0.09 * (g * 3.0) * rAA(g * 3.0, fw) * rNoise(p / (g * 3.0) + 5.3);
+          // a plain stipple, turned off the noise's square grid: the ridged one the stage's wall uses drew a maze of right-angled
+          // squiggles here, where no real light falls to break them up (the room is baked)
+          float stip = 0.12 * g * rAA(g * 1.2, fw) * rNoise(R * p / (g * 1.2) + 3.1) + 0.07 * g * rAA(g * 2.0, fw) * rNoise(R * R * p / (g * 2.0) + 7.7);
+          return 0.33 * h + peel + stip;
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec2 rp = ${axes === 'xy' ? 'vRoomW.xy' : 'vRoomW.zy'}; float rfw = max(length(fwidth(rp)), 1e-4), g = uRoomGrain, e = g * 0.25;
+          float h0 = roomPaintH(rp, rfw), hx = roomPaintH(rp + vec2(e, 0.0), rfw), hy = roomPaintH(rp + vec2(0.0, e), rfw);
+          vec2 slope = vec2(hx - h0, hy - h0) / e * uRoomK;
+          vec3 n = normalize(vec3(-slope, 1.0));
+          float shade = max(dot(n, normalize(uRoomLight)), 0.0) / normalize(uRoomLight).z;   // 1 on a flat wall
+          float mottle = 1.0 + 0.05 * (0.6 * rNoise(rp / (g * 260.0)) + 0.4 * rNoise(rp / (g * 70.0) + 2.0) - 0.5);
+          diffuseColor.rgb *= shade * mottle;
+        }`);
+  };
+  m.userData.roomPaint = m.onBeforeCompile;
+  m.customProgramCacheKey = () => prevKey.call(m) + '|room-paint-' + axes;
+  m.needsUpdate = true;
 }
 /* the room's small materials, one maker each for the same reason */
 const catcherMaterial = (opacity) => new THREE.ShadowMaterial({ opacity, depthWrite: false });

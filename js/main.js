@@ -462,9 +462,11 @@ if (PAINT_PROC) {
       .replace('#include <common>', `#include <common>
         varying vec3 vPaintW;
         uniform float uGrain; uniform float uPaintK; uniform float uMottle;
-        float qHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float qNoise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-          return mix(mix(qHash(i), qHash(i + vec2(1.0, 0.0)), u.x), mix(qHash(i + vec2(0.0, 1.0)), qHash(i + vec2(1.0, 1.0)), u.x), u.y); }
+        // an INTEGER hash of the lattice cell: a float hash (fract(p * 456.21)) runs out of precision thousands of mm from the
+        // origin and drew a blocky maze on the room's walls (2026-12-11); integer cells are exact at any distance
+        float qHash(ivec2 c) { uvec2 x = uvec2(c); uint n = x.x * 1597334677u ^ x.y * 3812015801u; n = (n ^ (n >> 16u)) * 0x45d9f3bu; n ^= n >> 16u; return float(n) * (1.0 / 4294967295.0); }
+        float qNoise(vec2 p) { vec2 fl = floor(p), f = p - fl, u = f * f * (3.0 - 2.0 * f); ivec2 i = ivec2(fl);
+          return mix(mix(qHash(i), qHash(i + ivec2(1, 0)), u.x), mix(qHash(i + ivec2(0, 1)), qHash(i + ivec2(1, 1)), u.x), u.y); }
         // a feature s mm across, faded out as it nears a pixel (fw: mm per pixel here)
         float qAA(float s, float fw) { return smoothstep(1.0 * fw, 2.5 * fw, s); }
         float qRidge(vec2 p) { return 1.0 - abs(2.0 * qNoise(p) - 1.0); }

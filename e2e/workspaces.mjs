@@ -4436,6 +4436,29 @@ test('Colors: a region\'s row picked lights the spool it prints in, in the room;
 /* A SILK SPOOL (spool.js; Joey 2026-10-28, of a Silk Gold spool: "it looks mostly flat like a yellow"): a region picked in a
    silk filament puts its spool's coil in the parts' silk (part-material.js SILK_APPROX, the anisotropy across the strands,
    the silk studio the printed silk parts reflect), and a plain pick puts the plain coil back. */
+/* THE ROOM WALLS' PAINT (Joey 2026-12-11: the stage wall's computed paint "would also look nice on the wall in the colors
+   tab"): every wall of the room wears it, its program compiled and linked (a broken paint shader logged nothing, it just drew
+   no wall), and ?roompaint=off leaves the plain bake */
+test('Colors: the room walls wear the computed paint, their programs link, and ?roompaint=off leaves the plain bake', async () => {
+  for (const off of [false, true]) {
+    const { ctx, page, errors } = await open('colors', { query: '&done=room' + (off ? '&roompaint=off' : '') });
+    const room = page.locator('#ws-tools .backdrop button:has-text("Room")');
+    if (await room.count() && (await room.getAttribute('aria-pressed')) !== 'true') await room.click();
+    await page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.scene.getObjectByName('done-room'), null, { timeout: 90_000 }).catch(() => assert.fail('no room within 90 s'));
+    await settle(page, 1500);
+    const walls = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, gl = v.renderer.getContext(), out = [];
+      v.scene.getObjectByName('done-room').traverse((o) => { if (!o.isMesh || !/^wall_/.test(o.name)) return; const m = [].concat(o.material)[0], pr = v.renderer.properties.get(m).currentProgram;
+        out.push({ name: o.name, paint: /room-paint/.test(m.customProgramCacheKey()), linked: pr ? gl.getProgramParameter(pr.program, gl.LINK_STATUS) : 'never drawn' }); });
+      return out; });
+    const j = JSON.stringify(walls);
+    assert.ok(walls.length >= 2, 'the room has its walls · ' + j);
+    assert.ok(walls.every((w) => w.paint === !off), (off ? 'no wall painted with ?roompaint=off · ' : 'every wall wears the paint · ') + j);
+    assert.ok(walls.some((w) => w.linked === true) && walls.every((w) => w.linked !== false), 'the walls drawn link · ' + j);
+    assert.deepEqual(clean(errors), [], off ? 'roompaint=off' : 'painted');
+    await ctx.close();
+  }
+});
+
 test('Colors: a silk pick puts its spool\'s coil in silk, in the room; a plain pick puts the plain coil back', async () => {
   const { ctx, page, errors } = await open('colors', { query: '&done=room&spools=plan' });
   const room = page.locator('#ws-tools .backdrop button:has-text("Room")');

@@ -8075,3 +8075,13 @@ Joey asked to try the Parts flow session's procedural texture approach on the wa
 - The bump is 55 % of the first try. `?paint=canvas` shows the canvas paint it replaced; `?pk=`, `?pm=`, `?pg=` scale the bump, the mottling and the grain. The under-table slab keeps its canvas paint (a box has more faces than the wall's one plane).
 - Cost: three height evaluations a pixel, over the wall only (wall builds). Not yet measured on a phone.
 - The lit e2e case checks the wall wears it and that its compiled program links: a broken paint shader logged no error the page errors caught, it just drew no wall (shown by a deliberately broken shader, which the case now fails).
+
+## 2026-12-11 · The room's walls (Colors tab, the Done scene) wear the computed paint
+
+Joey, after the Wall Mount stage got its computed paint: "this would also look nice on the wall in the colors tab", then "after pushing to main lets start that here".
+
+- Every `wall_*` mesh of the room gets the same paint height as the stage's wall (js/scenes/done.js addWallPaint, chained onto the walls' bounce shader), in the wall's own plane (the back wall's x, y; the window wall's z, y, picked from each mesh's thinnest side).
+- The room is baked and unlit, so the relief is shaded by a light of its own, from the window's side and above, as a Lambert slope; the colour mottling is the stage's. Grain 2.5 mm, depth 0.55. `?roompaint=off` shows the plain bake; `?rg=`, `?rk=` try another grain and depth.
+- The room's stipple is plain noise turned off the noise's square grid: the stage wall's ridged stipple drew a maze of right-angled squiggles here, where no real light falls to break it up (tried at grain 2.5, 4 and 6; the maze grew with the grain).
+- Both paints now hash their noise cells as integers: the float hash ran out of precision thousands of mm from the origin.
+- An e2e case checks every room wall wears the paint and links, and that `?roompaint=off` leaves them plain; a deliberately broken room shader fails it.
