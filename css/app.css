@@ -2386,6 +2386,13 @@ html.ws-flow-top #ws-tools > * { display: none; }
 #ws-flow .pf3-leaders line { stroke: var(--ink-3); stroke-width: 1; }
 #ws-flow .pf3-leaders circle { fill: var(--ink-3); }
 #ws-flow .pf3-labels { position: absolute; inset: 0; pointer-events: none; }
+/* THE FIRST LOAD (flow-3d.js): while the view's GPU programs compile in the background, a quiet pill in the clear area says
+   the flow is coming; it fades as the build plays in */
+#ws-flow .pf3-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; background: var(--menu-bg); border: 1px solid var(--hair); box-shadow: 0 2px 8px rgba(0,0,0,.10); font-size: 13px; color: var(--ink-2); pointer-events: none; z-index: 2; transition: opacity .3s ease; }
+#ws-flow .pf3-loading.gone { opacity: 0; }
+#ws-flow .pf3-loading .ring { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink-3); border-top-color: var(--orange); animation: pf3-spin .8s linear infinite; }
+@keyframes pf3-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #ws-flow .pf3-loading .ring { animation: none; } }
 #ws-flow .pf3-pill { position: absolute; left: 0; top: 0; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 3px 8px; border-radius: 7px; background: var(--menu-bg); border: 1px solid var(--hair); box-shadow: 0 2px 8px rgba(0,0,0,.10); white-space: nowrap; font-size: 12px; line-height: 1.2; color: var(--ink); }
 #ws-flow .pf3-pill b { font-weight: 600; }
 #ws-flow .pf3-pill small { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-2); }

@@ -1074,7 +1074,13 @@ export function mountParts(stage, ctx) {
   // the flow's modules arrive after the first draw: the 3D pane mounts then (desktop), the Flow list redraws (phone)
   if (flowReady) flowReady.then(() => {
     if (signal.aborted) return;
-    if (!phone) { flowView = mountFlow(); flowView.update(); safe(); startFlowTips(); }
+    if (!phone) {
+      flowView = mountFlow(); flowView.update(); safe();
+      /* the tips wait for the 3D flow to finish coming in (Joey, 2026-12-11: "maybe the tool tips appear after the load,
+         otherwise i try to click them but they are frozen until loaded"); a window too small for it starts them at once */
+      if (flowView.mode === 'flow3d' && flowView.ready) flowView.ready.then(() => { if (!signal.aborted) startFlowTips(); });
+      else startFlowTips();
+    }
     else if (st.view === 'flow') renderPanel();
   }).catch((e) => {   // a phone on Flow says so rather than waiting for ever (Terra 01a25715)
     console.warn('[parts] the filament flow did not load', e); flowFailed = true;

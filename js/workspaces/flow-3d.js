@@ -108,11 +108,19 @@ function studio(renderer) {
 
 /* the 3D view in `host`. opts: { stage, spoolUrl, onPick(partIndex, rect), onEmpty() }. draw(input): { flow, nodeOf(part),
    labelOf(fl), D(hex), dark, gramsText } */
-export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null, onSpool = null, onHardware = null } = {}) {
+export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null, onEmpty = null, onView = null, onSpool = null, onHardware = null, onReady = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  /* PCF, not PCFSoft (2026-12-11): three r185 has deprecated PCFSoftShadowMap and swaps it for PCF at the first shadow render -
+     after THE FIRST LOAD's background compile, which would compile every program for the soft type, so the first frame
+     compiled all of them again (28 programs where 15 are used, measured). The picture is the same: it was drawn with PCF */
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.localClippingEnabled = true;   // THE FIRST LOAD: the streams flow out by a clipping plane each
+  /* every stream always carries one clipping plane - this one, out of reach, when it is not flowing in - so a stream's GPU
+     program is the same in every build: without it the first load's streams (clipped) and a filter's redraw (not) needed a
+     program each */
+  const FAR_PLANE = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e9);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -127,6 +135,23 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   track.className = 'pf3-scroll'; track.hidden = true;
   const thumb = document.createElement('div'); thumb.className = 'thumb'; track.appendChild(thumb);
   host.append(canvas, leaders, overlay, track);
+  /* THE FIRST LOAD (Joey, 2026-12-11: "there's a delay often when loading this page right? should we have a way to hint that
+     it's loading? ... can the scene be loaded part by part, like one filament at a time and then once loaded the stream from
+     the spool to the parts flows out and the parts apear at the end?" and "maybe the tool tips appear after the load, otherwise
+     i try to click them but they are frozen until loaded"). MEASURED (headless Chrome on an RTX A5000 laptop, D3D11): the
+     first frame held the page for 3.6 s, every millisecond of it the GPU programs compiling on the page's one thread. So:
+     (1) each build's programs compile in the background first (compileInBackground, over the parallel-compile extension),
+     the page answering clicks meanwhile, while this hint says it is coming; (2) the first build then plays in - each spool,
+     its streams flowing out to the parts, the parts at their ends, the labels last (REVEAL); (3) onReady fires after, and
+     the Parts tab starts its tips then. A visitor who asks for reduced motion gets the finished picture at once */
+  const loading = document.createElement('div');
+  loading.className = 'pf3-loading'; loading.setAttribute('role', 'status');
+  loading.innerHTML = '<span class="ring" aria-hidden="true"></span><span>Laying out your filament\u2026</span>';
+  host.appendChild(loading);
+  const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let hold = true, anim = null, readyFired = false, gone = false;   // held from the start: an empty first frame drew a stray mat
+  let buildGen = 0;   // the newest draw(next): a callback scheduled for an older one does nothing (Sol 01a26617)
+  const fireReady = () => { if (readyFired) return; readyFired = true; if (onReady) try { onReady(); } catch (e) { console.warn('[flow] onReady', e); } };
 
   const scene = new THREE.Scene();
   scene.environment = studio(renderer);
@@ -155,7 +180,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   let input = null, plan = null, parts = [], owned = [], spoolGroups = [], spoolGeo = null;
   const partDone = (pi) => !!(input && input.done && input.flow.parts[pi] && input.done[pi] >= input.flow.parts[pi].qty);   // every piece of a part in hand (Track my build)
   let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
-  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
+  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, renderer, get ready() { return readyFired; }, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
 
   function clear() {
     for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); o.dispose(); } }
@@ -293,7 +318,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         const i = st.first + lv, ghost = i >= t.spools;
         let o;
         if (spoolGeo) {
-          o = makeSpool(spoolGeo, D(fl.hex)); o.scale.setScalar(SPOOL_K); spoolGroups.push(o);
+          o = makeSpool(spoolGeo, D(fl.hex)); o.scale.setScalar(SPOOL_K); spoolGroups.push(o); o.userData.fil = t.id;
           if (ghost) o.traverse((c) => { if (c.isMesh && c.material && c.material.colorWrite !== false) { c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.25; c.material.depthWrite = false; c.castShadow = false; owned.push(c.material); } });
         } else {
           o = new THREE.Mesh(new THREE.CylinderGeometry(100, 100, 60, 48), material(D(fl.hex), ghost ? { transparent: true, opacity: 0.25 } : {}));
@@ -832,13 +857,108 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   /* ---------- drawing, on demand ---------- */
   let queued = false;
   function draw() {
+    if (hold || anim || gone) return;   // THE FIRST LOAD: held while the programs compile; the play-in draws its own frames
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus) applyFocus(); });
+    requestAnimationFrame(() => {
+      queued = false;
+      if (hold || anim || gone) return;   // a frame queued before a rebuild took the hold draws nothing (Sol 01a26617); the release draws
+      placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus) applyFocus();
+    });
   }
+  /* REVEAL (THE FIRST LOAD): spools in the towers' order pop up one after another; each filament's streams then flow out
+     from its spool towards the parts - a clipping plane per filament, sweeping along x, on copies of the stream materials
+     made for it (left in place after at +infinity, the one-plane program FAR_PLANE keeps for every build); each part and
+     tray item pops up as its stream reaches it; the labels come in last. Every step is scaled to fit the whole in about 1.6 s */
+  let playState = null;
+  const easeBack = (t) => { const c = 1.5; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+  function stagePlay() {
+    const order = plan.towers.map((t) => t.id), idx = new Map(order.map((id, i) => [id, i])), N = Math.max(1, order.length);
+    const STEP = Math.min(110, 700 / N), SPOOL_T = 280, FLOW_T = 620, POP_T = 260;
+    const items = [], planes = new Map(), span = new Map();
+    const filOf = (o) => (o.userData.hair ? o.userData.hair.id : o.userData.band && o.userData.band.ids ? o.userData.band.ids[0] : null);
+    const startOf = (id) => (idx.get(id) ?? 0) * STEP + SPOOL_T * 0.55;
+    // the streams: each filament's extent along x, and a clipping plane for it on its own copy of each stream's material
+    const box = new THREE.Box3();
+    world.traverse((o) => {
+      if (!o.material || Array.isArray(o.material) || !(o.userData.band || o.userData.hair)) return;
+      const id = filOf(o); if (id == null) return;
+      box.setFromObject(o); if (box.isEmpty()) return;
+      const sp = span.get(id) || { x0: Infinity, x1: -Infinity };
+      sp.x0 = Math.min(sp.x0, box.min.x); sp.x1 = Math.max(sp.x1, box.max.x); span.set(id, sp);
+      let pl = planes.get(id);
+      if (!pl) { pl = new THREE.Plane(new THREE.Vector3(-1, 0, 0), -1e9); planes.set(id, pl); }
+      o.material = o.material.clone(); owned.push(o.material); o.material.clippingPlanes = [pl];
+    });
+    for (const [id, pl] of planes) { const sp = span.get(id); pl.constant = sp.x0 - 1; items.push({ t0: startOf(id), dur: FLOW_T, set: (k) => { pl.constant = sp.x0 - 1 + (sp.x1 - sp.x0 + 2) * k; }, ease: (t) => t * t * (3 - 2 * t), end: () => { pl.constant = 1e9; } }); }
+    // a thing that pops up from its base: scaled about the middle of its foot
+    const pop = (o, t0) => {
+      const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return;
+      const base = new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2), p0 = o.position.clone(), s0 = o.scale.clone();
+      const set = (k) => { const f = Math.max(1e-4, k); o.scale.copy(s0).multiplyScalar(f); o.position.copy(base).addScaledVector(p0.clone().sub(base), f); };
+      set(0); items.push({ t0, dur: POP_T, set, ease: easeBack, end: () => { o.scale.copy(s0); o.position.copy(p0); } });
+    };
+    for (const g of spoolGroups) pop(g, (idx.get(g.userData.fil) ?? 0) * STEP);
+    for (const p of parts) {
+      const ids = (input.flow.parts[p.part] && input.flow.parts[p.part].ids) || [], id = ids.find((x) => span.has(x));
+      const sp = id != null ? span.get(id) : null;
+      const k = sp ? Math.min(1, Math.max(0, (p.box.min.x - sp.x0) / Math.max(1, sp.x1 - sp.x0))) : 1;
+      pop(p.obj, (id != null ? startOf(id) : N * STEP + SPOOL_T) + FLOW_T * k - POP_T * 0.4);
+    }
+    const last = items.reduce((m, it) => Math.max(m, it.t0 + it.dur), 0);
+    tray.forEach((t, i) => pop(t.obj, last * 0.55 + i * 45));
+    overlay.style.opacity = '0'; leaders.style.opacity = '0';   // the labels and leaders come in at the end
+    playState = { items, end: items.reduce((m, it) => Math.max(m, it.t0 + it.dur), 0) };
+  }
+  const showLabels = () => { overlay.style.opacity = ''; leaders.style.opacity = ''; };
+  function runPlay(gen) {
+    const st = playState; playState = null;
+    if (!st) { loading.classList.add('gone'); showLabels(); draw(); fireReady(); return; }
+    let live = true, t0 = null;
+    const finish = () => {
+      for (const it of st.items) it.end();
+      anim = null;
+      overlay.style.transition = leaders.style.transition = 'opacity .35s ease';
+      overlay.style.opacity = ''; leaders.style.opacity = '';
+      draw(); setTimeout(() => { overlay.style.transition = leaders.style.transition = ''; if (gen === buildGen && !gone) fireReady(); }, 360);
+    };
+    anim = { stop: () => { if (!live) return; live = false; for (const it of st.items) it.end(); anim = null; overlay.style.opacity = ''; leaders.style.opacity = ''; } };
+    /* the first frame sends every shape to the GPU (about 0.4 s, measured): drawn while the hint still shows, everything at
+       its start, so the play's clock starts on the next one and nothing jumps */
+    let warm = true;
+    const frame = (now) => {
+      if (!live) return;
+      if (warm) { warm = false; placeCamera(); renderer.render(scene, camera); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
+      if (t0 == null) t0 = now;
+      const t = now - t0;
+      for (const it of st.items) { const k = Math.min(1, Math.max(0, (t - it.t0) / it.dur)); it.set(it.ease(k)); }
+      placeCamera(); renderer.render(scene, camera);
+      if (t < st.end + 30) requestAnimationFrame(frame); else { live = false; finish(); }
+    };
+    requestAnimationFrame(frame);
+  }
+  /* the background compile (THE FIRST LOAD): three's compileAsync, made safe. Its poll read each material's program, and
+     threw - leaving its promise for ever pending - when a material had gone mid-compile (a rebuild or a closed tab disposed it:
+     "Cannot read properties of undefined (reading 'isReady')", the e2e suite). Here a material with no program left counts as
+     done, and the wait ends when the build it was for is no longer the one wanted (still) */
+  function compileInBackground(still) {
+    let mats;
+    try { mats = renderer.compile(scene, camera); } catch { return Promise.resolve(); }   // compiled at the first frame instead
+    if (!mats || !mats.size || !renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!still()) { resolve(); return; }
+        for (const m of mats) { const pr = renderer.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
+        if (!mats.size) resolve(); else setTimeout(check, 16);
+      };
+      check();
+    });
+  }
+  function placeLoading() { const a = clearArea(); loading.style.left = `${a.cx}px`; loading.style.top = `${a.cy}px`; }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
+    placeLoading();
     renderer.setSize(w, h, false);
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     draw();
@@ -967,9 +1087,19 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // a redraw starts unspotlit: the build may have changed under a picked part or spool (Sol 01a25304)
       focus = null; pinned = null; popEl.hidden = true;
       input = next;
+      const gen = ++buildGen, current = () => gen === buildGen && !gone;
+      /* a new build mid play-in: the old scene goes, so does its play - running (anim) or only staged while its programs
+         compiled (playState), which had hidden the labels (Sol 01a26617: a redraw then, the fonts' arrival for one, left them hidden) */
+      if (anim) anim.stop();
+      playState = null; showLabels();
+      hold = true;   // THE FIRST LOAD: nothing draws until this build's programs are compiled
       resize();
-      await build();
-      if (input !== next) return;
+      try { await build(); } catch (e) {
+        // a build that fails still lets the tab go on: no hint left spinning, what there is drawn, the tips not kept waiting
+        if (current()) { hold = false; loading.classList.add('gone'); draw(); fireReady(); }
+        throw e;
+      }
+      if (!current() || input !== next) return;
       applyFocus();
       /* `refit` (parts-flow.js): the filter changed, so this is another plan: framed afresh, by frame()'s own rule (the whole
          plan when it reads at MAX_MM_PX, else its start, scrolling). Any other redraw keeps the visitor's view */
@@ -981,6 +1111,19 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
         if (onView) onView({ capped: view.fitH > capH + 1e-6 });
         clampView(); draw();
       }
+      /* THE FIRST LOAD: this build's programs compile in the background while the page stays live; the first build then
+         plays in, any other is drawn at once */
+      const play = first && !REDUCED && !readyFired;
+      world.traverse((o) => {   // the streams' one clipping plane (FAR_PLANE)
+        if ((o.userData.band || o.userData.hair) && o.material && !Array.isArray(o.material) && !(o.material.clippingPlanes && o.material.clippingPlanes.length)) o.material.clippingPlanes = [FAR_PLANE];
+      });
+      if (play) stagePlay();
+      placeCamera();
+      await compileInBackground(() => current() && input === next);
+      if (!current() || input !== next) return;
+      hold = false;
+      if (play) runPlay(gen);
+      else { loading.classList.add('gone'); showLabels(); draw(); requestAnimationFrame(() => requestAnimationFrame(() => { if (current()) fireReady(); })); }
     },
     frame, resize, frameBay,
     /* the clear area's insets (px from the host's edges). The view keeps its scale and its target, which moves with the clear
@@ -989,10 +1132,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const n = { left: Math.max(0, next.left || 0), top: Math.max(0, next.top || 0), right: Math.max(0, next.right || 0), bottom: Math.max(0, next.bottom || 0) };
       if (n.left === insets.left && n.top === insets.top && n.right === insets.right && n.bottom === insets.bottom) return;
       insets = n;
+      placeLoading();
       Object.assign(track.style, { top: `${n.top + 8}px`, bottom: `${n.bottom + 8}px`, right: `${n.right + 4}px` });
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
-    destroy() { clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    destroy() { gone = true; if (anim) anim.stop(); playState = null; loading.remove(); clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }

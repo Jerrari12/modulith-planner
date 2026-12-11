@@ -124,7 +124,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      imports the Parts tab need three.js, seven test files among them (they failed under node), and every visitor pay for it */
   let flow3d = null, flow3dLoading = null;
   let capped = false;   // the 3D plan is too big to read whole (flow-3d.js frame): Fit all shows
-  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onHardware: (i, r, shown) => openHardwareCard(i, r, shown), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; } }); return flow3d; }));
+  let readyNow = () => {};
+  const ready = new Promise((res) => { readyNow = res; });   // the 3D view has drawn its first build and played it in (flow-3d.js THE FIRST LOAD)
+  const ensure3d = () => flow3dLoading || (flow3dLoading = import('./flow-3d.js').then((m) => { if (gone) return null; /* torn down while it loaded (Sol 01a252f4) */ flow3d = m.createFlow3D(host3d, { stage, onPick: (i, r, shown) => { openCardAt(i, r, shown); if (flow3d) flow3d.focus({ part: i }); }, onEmpty: closeCard, onSpool: (id) => pickSpool(id), onHardware: (i, r, shown) => openHardwareCard(i, r, shown), onView: (st) => { capped = st.capped; const fit = pane.querySelector('.pf3-fit'); if (fit) fit.hidden = !capped; }, onReady: () => readyNow() }); return flow3d; }));
   /* THE FILTER'S PANEL (Joey, 2026-12-08, of the chip rows in the bar: "the filter menu eats up so much of our vertical
      realestate, maybe we can only make it appear after clicking a small button, or as a menu on the right side of the screen,
      otherwise it shrinks down the size and detail of the diagram"). The bar keeps one line and a small Filter button; the
@@ -351,6 +353,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!gone && fits) update(); });
   return {
     update: () => update(), refilter: () => update(),
+    /* the 3D view has drawn its first build and played it in (THE FIRST LOAD, flow-3d.js): the tab's tips wait for it */
+    ready,
     closeFilter: () => { if (filterOpen) setFilterOpen(false); },
     layout: () => { const was = fits; layout(); if (fits && !was) update(); },   // the 3D view resizes itself in layout()
     get mode() { return fits ? 'flow3d' : null; },

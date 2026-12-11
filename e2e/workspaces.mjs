@@ -12216,7 +12216,8 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
 
   const on = await open('parts');
   await on.page.waitForSelector('#ws-parts .prow', { state: 'attached', timeout: 30_000 });
-  await on.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+  // the labels come in at the end of the first load's play-in (flow-3d.js THE FIRST LOAD): wait for the view to be ready
+  await on.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0 && window.__GEN2_FLOW3D__.ready, null, { timeout: 90_000 })
     .catch(() => assert.fail('the 3D flow drew no parts'));
   const flow = await on.page.evaluate(() => {
     const F = window.__GEN2_FLOW3D__, pane = document.getElementById('ws-flow'), r = pane.getBoundingClientRect();
