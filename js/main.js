@@ -3288,7 +3288,7 @@ function resize() {
     // re-fit a whole-build shot to the new aspect (skip during the cinema, which
     // drives the camera itself, and during drawer/faceplate focus, which park
     // the camera on the part)
-    if ((curCamPreset?.fit || curCamPreset?.coverBox) && !cinema.on && !sceneHold.on && !tweens.size && !camOverride && !dFocus.carrier && !fpFocus.id) {
+    if ((curCamPreset?.fit || curCamPreset?.coverBox || curCamPreset?.fitBox) && !cinema.on && !sceneHold.on && !tweens.size && !camOverride && !dFocus.carrier && !fpFocus.id) {
       const { pos, target } = camPos(curCamPreset);
       camera.position.copy(pos); controls.target.copy(target); controls.update();
     }
@@ -5655,31 +5655,83 @@ function applyState(i) { // instant snap to "after step i" (i = -1 for nothing)
 }
 
 // ---------- exploded parts preview (checklist step) ----------
-// Engine-computed from final positions — no manifest data, works for any kit
-// or generated build: radial spread from the assembly center, per-type pushes
-// for parts that hide inside others, drawer attachments explode with their drawer.
+// Engine-computed from final positions — no manifest data, works for any kit or generated build.
+/* BLOCKS, NOT A RADIAL SPREAD (2026-12-11, a user's report: "the initial frame has things a bit misaligned in the
+   'exploded view'"). It used to scale EVERY part's position away from the build's mean (x1.35 / x1.75 / x1.35), so
+   anything that did not ride a drawer drifted from its case by its own distance from the middle: rails over the cases
+   with their screws scattered above them, hinges floating, feet loose on the floor. Now:
+   - a UNIT (unitOf) is one block: its case and everything owned by it keep their places relative to each other, and
+     the blocks part by a share of their offset from the middle (SPREAD), so neighbours open up evenly;
+   - the parts no unit owns (rails, brackets, footrails, feet, covers, their screws) are joined into blocks by touch
+     (a screw through a rail, a foot in its slot, an upper cover on its lower one) and move as one, set off from the
+     units above, below or behind them by GAP;
+   - inside a block, the per-type pushes below pull a part out of its case along the way it goes in (a drawer and a
+     door forward, a side cover outward); riders keep their place on their carrier, plus their own push. */
 const exploded = new Map();
+const explodedBox = new THREE.Box3();   // the exploded spread's extents: the overview camera fits it (overviewCam)
 function buildExploded() {
   exploded.clear();
-  const center = new THREE.Vector3();
-  for (const inst of instances.values()) center.add(basePos(inst, false));
-  center.divideScalar(instances.size);
-  const SCALE = new THREE.Vector3(1.35, 1.75, 1.35);
+  explodedBox.makeEmpty();
+  const V = THREE.Vector3;
+  const SPREAD = new V(0.3, 0.45, 0);   // of a block's offset from the middle: x parts the columns, y the rows (QuickLocks sit between them)
+  const GAP = 70;                       // mm between the units and a shared block above, below or behind them
   const PUSH = {
-    QuickLock: [0, 55, 0], Stopper: [0, 55, 0], MagnetClip: [0, 0, -70], Magnet: [0, 0, -100],
-    CabinetHinge: [0, 55, 0], CabinetLatch: [0, 55, 0],   // as when they were QuickLock rows (generate.js PALETTE_PARENT)
+    QuickLock: [0, 22, 0], Stopper: [0, 22, 0], MagnetClip: [0, 0, -70], Magnet: [0, 0, -100],
+    CabinetHinge: [0, 30, 0], CabinetLatch: [0, 30, 0],   // as when they were QuickLock rows (generate.js PALETTE_PARENT)
     Foot: [0, -25, 0], FootAdhesive: [0, -25, 0], Drawer: [0, 0, 170], CoverU: [0, 45, 0], FootrailU: [0, 25, 0],
+    Faceplate: [0, 0, 120],   // a cabinet door (its BOM type is Faceplate; a drawer's faceplate rides the drawer instead)
+    // the radial spread used to part these from their own case; inside a unit block only a push does
+    CaseExtender: [0, 45, 0], ShelfInsert: [0, 0, 110],
   };
   const RIDER_PUSH = { Faceplate: [0, 0, 70], Handle: [0, 0, 115] };
+  const RIDER_PUSH_ON_DOOR = { Handle: [0, 0, 40] };
   /* a side cover pushes out along its OWN outward normal, so the push needs the side's sign, unlike the fixed vectors
      above: the GLB faces -X as authored (the left-wall pose) and a right cover is the same part turned 180 about Y */
   const SIDE_PUSH = 60;
+  // every part's box where it finally sits: computeBounds (just before this, in mountManifest) put each group home
+  const boxOf = new Map();
+  for (const inst of instances.values()) {
+    inst.group.position.copy(basePos(inst, false)); inst.group.updateMatrixWorld(true);
+    boxOf.set(inst.cfg.id, new THREE.Box3().setFromObject(inst.group));
+  }
+  // the unit blocks, and the box of all of them (the core) and its middle
+  const unitBox = new Map(), loose = [];
+  for (const inst of instances.values()) {
+    if (inst.cfg.rides) continue;
+    const u = unitOf(inst);
+    if (u == null) { loose.push(inst); continue; }
+    if (!unitBox.has(u)) unitBox.set(u, new THREE.Box3());
+    unitBox.get(u).union(boxOf.get(inst.cfg.id));
+  }
+  const core = new THREE.Box3();
+  for (const b of unitBox.values()) core.union(b);
+  if (core.isEmpty()) for (const inst of loose) core.union(boxOf.get(inst.cfg.id));   // a kit with no units: one middle for all
+  const mid = core.getCenter(new V());
+  const spreadOf = (b) => b.getCenter(new V()).sub(mid).multiply(SPREAD);
+  const shift = new Map();   // part id -> its block's move
+  for (const inst of instances.values()) { const u = unitOf(inst); if (!inst.cfg.rides && u != null) shift.set(inst.cfg.id, spreadOf(unitBox.get(u))); }
+  /* the loose parts, joined by touch: boxes shrunk 0.5 mm first, so rails or covers that only butt edge to edge stay
+     separate blocks (each follows the units under it) while a screw through a plate or a foot in its slot joins it */
+  const parent = loose.map((_, i) => i);
+  const root = (i) => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const shrunk = loose.map((inst) => boxOf.get(inst.cfg.id).clone().expandByScalar(-0.5));
+  for (let i = 0; i < loose.length; i++) for (let j = i + 1; j < loose.length; j++) if (shrunk[i].intersectsBox(shrunk[j])) parent[root(i)] = root(j);
+  const blocks = new Map();
+  loose.forEach((inst, i) => { const r = root(i); if (!blocks.has(r)) blocks.set(r, { parts: [], box: new THREE.Box3() }); blocks.get(r).parts.push(inst); blocks.get(r).box.union(boxOf.get(inst.cfg.id)); });
+  const topLift = (core.max.y - mid.y) * SPREAD.y, bottomDrop = (core.min.y - mid.y) * SPREAD.y;
+  for (const { parts, box } of blocks.values()) {
+    const c = box.getCenter(new V()), s = spreadOf(box);
+    if (c.y > core.max.y - 1) s.y = topLift + GAP;            // over the units: rails under a table, top covers
+    else if (c.y < core.min.y + 1) s.y = bottomDrop - GAP;    // under them: footrails and feet
+    else if (c.z < core.min.z + 1) s.z = -GAP;                // behind them: wall brackets
+    for (const inst of parts) shift.set(inst.cfg.id, s);
+  }
   const eFor = inst => {
-    const e = basePos(inst, false).sub(center).multiply(SCALE).add(center);
+    const e = basePos(inst, false).add(shift.get(inst.cfg.id) || new V());
     const type = typeByNode[inst.cfg.node];
     const push = PUSH[type];
-    if (push) e.add(new THREE.Vector3(...push));
-    if (type === 'SideCover') e.add(new THREE.Vector3(-SIDE_PUSH, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(inst.cfg.yaw || 0)));
+    if (push) e.add(new V(...push));
+    if (type === 'SideCover') e.add(new V(-SIDE_PUSH, 0, 0).applyAxisAngle(new V(0, 1, 0), THREE.MathUtils.degToRad(inst.cfg.yaw || 0)));
     return e;
   };
   for (const inst of instances.values()) if (!inst.cfg.rides) exploded.set(inst.cfg.id, eFor(inst));
@@ -5687,14 +5739,26 @@ function buildExploded() {
     const carrier = instances.get(inst.cfg.rides);
     const rel = basePos(inst, false).sub(basePos(carrier, false));
     const e = (exploded.get(carrier.cfg.id) || eFor(carrier)).clone().add(rel);
-    const push = RIDER_PUSH[typeByNode[inst.cfg.node]];
+    // a handle's push clears the faceplate pushed ahead of it on a drawer; a knob rides its door, which has none ahead of it
+    const onDrawer = typeByNode[carrier.cfg.node] === 'Drawer';
+    const push = (onDrawer ? RIDER_PUSH : RIDER_PUSH_ON_DOOR)[typeByNode[inst.cfg.node]];
     if (push) e.add(new THREE.Vector3(...push));
     exploded.set(inst.cfg.id, e);
   }
   let minY = Infinity;
   for (const v of exploded.values()) minY = Math.min(minY, v.y);
   if (minY < 6) for (const v of exploded.values()) v.y += 6 - minY;
+  for (const inst of instances.values()) {
+    const e = exploded.get(inst.cfg.id);
+    if (!e || inst.styleHidden || inst.cfg.prop) continue;
+    explodedBox.union(boxOf.get(inst.cfg.id).clone().translate(e.clone().sub(basePos(inst, false))));
+  }
 }
+/* the overview's camera: the step's angle, aimed at the exploded spread's middle and fitted to it at the live aspect
+   (camPos fitBox; a resize re-fits it). It used to keep a fixed distance (r at most 2200 mm) at a fixed target, so a big
+   build ran off the frame. */
+const overviewCam = (preset) => (explodedBox.isEmpty() ? preset
+  : { ...preset, r: undefined, fit: undefined, fitBox: explodedBox, target: explodedBox.getCenter(new THREE.Vector3()).toArray() });
 function applyExploded() {
   killTweens();
   for (const inst of instances.values()) {
@@ -5792,7 +5856,7 @@ let animToken = 0;
 async function playStep(i) {
   const my = ++animToken;
   const step = manifest.steps[i];
-  if (step.checklist) { playExploded(); tweenCamera(step.camera, 1400); return; }
+  if (step.checklist) { playExploded(); tweenCamera(overviewCam(step.camera), 1400); return; }
   applyState(i - 1);
   tweenCamera(step.camera);
   const vanished = new Set(); // ids hidden by a `vanish` phase, restored by `appear`
@@ -6135,12 +6199,12 @@ async function playStep(i) {
 const FIT_FILL = 0.84;
 const _fitProbe = new THREE.PerspectiveCamera(40, 1.6, 1, 1e5);
 const _fitV = new THREE.Vector3();
-function fitProjected(r, t, p, target, fov) {
+function fitProjected(r, t, p, target, fov, box = assembledBox) {
   const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1;
   const fw = Math.max(0.1, (W - safeArea.left - safeArea.right) / W), fh = Math.max(0.1, (H - safeArea.top - safeArea.bottom) / H);
   const dir = new THREE.Vector3(Math.sin(p) * Math.sin(t), Math.cos(p), Math.sin(p) * Math.cos(t));
   _fitProbe.fov = fov; _fitProbe.aspect = camera.aspect || 1.6; _fitProbe.updateProjectionMatrix();
-  const b = assembledBox, floor = r * 0.25;   // never closer than a quarter of the sphere fit
+  const b = box, floor = r * 0.25;   // never closer than a quarter of the sphere fit
   for (let k = 0; k < 3; k++) {
     _fitProbe.position.copy(dir).multiplyScalar(r).add(target); _fitProbe.lookAt(target); _fitProbe.updateMatrixWorld();
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -6166,10 +6230,13 @@ function camPos(preset) {
   // `coverBox` frames the cover's OFF-CENTRE composition: a plain `fit` would
   // re-centre the build and throw the box-art layout away, so fit the stated
   // half-extents at the live aspect and never come closer than the tuned r.
+  // `fitBox` frames a stated box (the exploded overview, overviewCam) the way `fit` frames the assembled one
   let r = preset.coverBox ? coverDistance(preset.coverBox, preset.fov || 40, preset.r)
     : preset.fitR ? fitDistanceFor(preset.fitR, preset.fov || 40)
+    : preset.fitBox ? fitDistanceFor(preset.fitBox.getSize(new THREE.Vector3()).length() / 2, preset.fov || 40)
     : preset.fit ? fitDistance(preset.fit, preset.fov || 40) : preset.r;
   if (safeArea && preset.fit && !assembledBox.isEmpty()) r = fitProjected(r, t, p, target, preset.fov || 40);
+  else if (safeArea && preset.fitBox) r = fitProjected(r, t, p, target, preset.fov || 40, preset.fitBox);
   const pos = new THREE.Vector3(
     r * Math.sin(p) * Math.sin(t),
     r * Math.cos(p),
@@ -7206,7 +7273,7 @@ function goTo(i, { animate = true } = {}) {
   else {
     animToken++;
     if (step.checklist) applyExploded(); else applyState(stepIdx);
-    tweenCamera(step.camera);
+    tweenCamera(step.checklist ? overviewCam(step.camera) : step.camera);
   }
 }
 
