@@ -8085,3 +8085,12 @@ Joey, after the Wall Mount stage got its computed paint: "this would also look n
 - The room's stipple is plain noise turned off the noise's square grid: the stage wall's ridged stipple drew a maze of right-angled squiggles here, where no real light falls to break it up (tried at grain 2.5, 4 and 6; the maze grew with the grain).
 - Both paints now hash their noise cells as integers: the float hash ran out of precision thousands of mm from the origin.
 - An e2e case checks every room wall wears the paint and links, and that `?roompaint=off` leaves them plain; a deliberately broken room shader fails it.
+
+## 2026-12-11 - a drawer's Build name is offered as its label's words in Labels
+
+Joey: "what's the point of naming a drawer in the build menu? it no longer seems to translate to the label tab? Should it?" Of the two ways offered (fill the Labels box with the name, or place the name as a label automatically) he chose the first.
+
+- An unlabelled drawer with a name opens in Labels with the name in the words field, all selected (js/workspaces/labels.js renderQuick): Enter or Place puts it on the faceplate, typing replaces it, a click lets it be edited in part.
+- Nothing is placed by the offer: the Labels count and the faceplate change only when the label is placed. A labelled drawer shows its label's words, never the name; an unnamed drawer's field stays empty.
+- The untouched offer counts as nothing typed: it filters no waiting label out of the suggestions, and Ctrl+Z there is the planner's Undo (Terra 01a26706).
+- The name and the label stay separate records (the 2026-11-06 decision): renaming a drawer later changes no label.

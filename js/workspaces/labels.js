@@ -755,8 +755,13 @@ export function mountLabels(stage, ctx) {
       return box;
     }
     const cur = l ? R.labelWords(l) : '';
-    const typed = st.draft && st.draft.unitId === u.id ? st.draft.text : cur;
-    const inp = el('input.words.qwords', { type: 'text', maxlength: '40', value: typed, placeholder: l ? 'What’s in this drawer?' : 'e.g. M3 screws, batteries, tape', autocomplete: 'off', spellcheck: 'false', 'aria-label': `What’s in ${name}`, 'data-focus': 'quick' });
+    /* an empty drawer named in Build (its name menu) offers that name as the label's words: in the field, selected, so Enter
+       places it and typing replaces it; nothing is on the faceplate until it is placed (Joey 2026-12-11, option A) */
+    const pre = !l && typeof u.name === 'string' ? L.cleanText(u.name, L.MIRROR_MAX) : '';
+    const drafting = () => !!(st.draft && st.draft.unitId === u.id);
+    const typed = drafting() ? st.draft.text : (cur || pre);
+    const offered = () => !!pre && !drafting() && inp.value === pre;   // the name as offered, untouched (Terra 01a26706)
+    const inp = el('input.words.qwords', { type: 'text', maxlength: '40', value: typed, placeholder: l ? 'What’s in this drawer?' : 'e.g. M3 screws, batteries, tape', autocomplete: 'off', spellcheck: 'false', 'aria-label': `What’s in ${name}`, 'data-focus': 'quick', ...(pre && !drafting() && typed === pre ? { 'data-prefill': '' } : {}) });
     const hintLine = el('p.qhint');
     const sugg = el('div.qsugg', { role: 'group', 'aria-label': 'Labels waiting for a drawer' });
     const iconLine = () => {
@@ -766,10 +771,12 @@ export function mountLabels(stage, ctx) {
       return t ? (p ? `Icon: ${iconName(p).toLowerCase()} (guessed from the words)` : 'No icon matched; More adds one') : (l ? detail(l) : 'The icon is guessed from the words.');
     };
     const fillSugg = () => {
-      const t = inp.value.trim().toLowerCase();
+      const t = offered() ? '' : inp.value.trim().toLowerCase();   // the offered name filters nothing: only typing does
       const pool = readyLabels.filter((x) => !t || R.labelWords(x).toLowerCase().includes(t)).slice(0, 4);
       sugg.replaceChildren(...(pool.length ? [el('span.dim', { text: l ? 'Or use:' : 'Waiting:' })] : []), ...pool.map((x) => el('button.chip-s', { title: `Put ${quote(x)} on ${name}`, onclick: () => { const was = !assignOf()[u.id]; dropDraft(); chooseLabel(x.id); if (was && assignOf()[u.id] === x.id) advanceFrom(u.id); } }, [shown(R.labelShort(x)) || 'Icon only'])));
     };
+    // every way the field gets the keyboard (the drawer selected, a re-render's focus restore) finds the offered name selected
+    if (pre) inp.addEventListener('focus', () => { if (offered()) { try { inp.select(); } catch { /* jsdom */ } } });
     inp.addEventListener('input', () => { st.draft = { unitId: u.id, text: inp.value }; mirrorTyping(u.id, inp.value); hintLine.textContent = iconLine(); fillSugg(); });
     inp.addEventListener('keydown', (ev) => {
       if (ev.isComposing || ev.keyCode === 229) return;   // an input method's Enter confirms its candidate, never the label (Sol 01a20bde)
@@ -777,7 +784,7 @@ export function mountLabels(stage, ctx) {
       // the planner's Undo from the editor only while nothing uncommitted is in the field (the committed words, no draft):
       // words being typed keep the browser's own text undo, whatever re-render made this field (Sol 01a20bde)
       const k = ev.key.toLowerCase();
-      if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y') && !st.draft && inp.value === cur) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) store.redo(); else store.undo(); }
+      if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y') && !st.draft && (inp.value === cur || offered())) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) store.redo(); else store.undo(); }
     });
     box.appendChild(el('label.frow.qrow', {}, [el('span.sr', { text: `What’s in ${name}` }), inp]));
     hintLine.textContent = iconLine();
@@ -1458,7 +1465,7 @@ export function mountLabels(stage, ctx) {
       // the words are the whole of it (not on the phone: the keyboard would cover the model)
       if (changed && owner != null && L && R.faceCarriesLabels(S()) && st.view !== 'plate' && !st.edit) st.step = 'drawers';
       renderAll();
-      if (!phone && owner != null && stepNow() === 'drawers' && !st.edit) { const q = panel.querySelector('input.qwords'); if (q && document.activeElement !== q) { try { q.focus({ preventScroll: true }); const v = q.value.length; q.setSelectionRange(v, v); } catch { /* jsdom */ } } }
+      if (!phone && owner != null && stepNow() === 'drawers' && !st.edit) { const q = panel.querySelector('input.qwords'); if (q && document.activeElement !== q) { try { q.focus({ preventScroll: true }); if (q.hasAttribute('data-prefill')) q.select(); else { const v = q.value.length; q.setSelectionRange(v, v); } } catch { /* jsdom */ } } }
       if (phone && owner != null && !st.pick) phone.open(panel);
     },
     unmount() {

@@ -13442,6 +13442,60 @@ test('the unit card: Move, Duplicate and Remove pinned in view at 1280 x 655 for
   await ctx.close();
 });
 
+/* A NAME BECOMES THE LABEL'S FIRST WORDS (Joey 2026-12-11, option A): a drawer named in Build opens in Labels with its name in
+   the words field, selected, so Enter places it and typing replaces it. Nothing is on the faceplate until it is placed, the
+   offered name filters no waiting label out, and an unnamed drawer's field stays empty. */
+test('Labels: a drawer named in Build offers its name as the words, selected; Enter places it, typing replaces it', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 6, gridH: 2, nextId: 4, labelStyle: null, buildId: 'e2enameprefill1', sideCovers: true, plateParts: {},
+    placed: [{ id: 1, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0, name: 'Stuff' }, { id: 2, x: 2, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 },
+      { id: 3, x: 4, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0, name: 'Tape' }],
+    labelList: { format: 'modulith-labels', version: 1, labels: [{ text: 'Batteries', id: 'e2enameprefill01' }] }, labelAssign: {} };
+  const { ctx, page, errors } = await open('labels', { query: `&done=off#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}` });
+  await page.waitForSelector('#ws-labels .spine', { timeout: 30_000 });
+  const field = () => page.evaluate(() => { const q = document.querySelector('#ws-labels input.qwords'), a = document.activeElement;
+    return { unit: document.querySelector('#ws-labels .dcell.sel')?.getAttribute('data-unit'), value: q?.value, focused: a === q, sel: q ? [q.selectionStart, q.selectionEnd] : null,
+      chips: [...document.querySelectorAll('#ws-labels .qsugg .chip-s')].map((b) => b.textContent.trim()), assign: { ...(window.__GEN2_STORE__.state.labelAssign || {}) } }; });
+  const pick = async (id) => {
+    await page.evaluate((u) => window.__GEN2_VIEWER__.selectUnit(u), id);
+    await page.waitForFunction((u) => document.querySelector('#ws-labels .dcell.sel')?.getAttribute('data-unit') === String(u) && document.activeElement?.matches('#ws-labels input.qwords'), id, { timeout: 15_000 })
+      .catch(async () => assert.fail(`drawer ${id} did not open for typing (${JSON.stringify(await field())})`));
+  };
+  await pick(1);
+  let f = await field();
+  assert.deepEqual([f.value, f.focused, f.sel], ['Stuff', true, [0, 5]], 'the named drawer offers its name, focused and all selected · ' + JSON.stringify(f));
+  assert.deepEqual(f.assign, {}, 'nothing is placed by offering the name');
+  assert.ok(f.chips.some((c) => /^batteries$/i.test(c)), 'the offered name filters no waiting label out · ' + JSON.stringify(f.chips));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => { const s = window.__GEN2_STORE__.state, lid = (s.labelAssign || {})[1]; return !!lid && s.labelList.labels.find((x) => x.id === lid)?.text === 'Stuff'; }, null, { timeout: 15_000 })
+    .catch(async () => assert.fail('Enter did not place "Stuff" on drawer 1 · ' + JSON.stringify(await field())));
+  await pick(2);
+  f = await field();
+  assert.equal(f.value, '', 'an unnamed empty drawer opens with an empty field · ' + JSON.stringify(f));
+  await pick(3);
+  f = await field();
+  assert.deepEqual([f.value, f.sel], ['Tape', [0, 4]], 'the next named drawer offers its own name · ' + JSON.stringify(f));
+  // the untouched offer is nothing typed: Ctrl+Z there is the planner's Undo (it takes "Stuff" back off drawer 1) (Terra 01a26706)
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => !(window.__GEN2_STORE__.state.labelAssign || {})[1], null, { timeout: 15_000 })
+    .catch(async () => assert.fail('Ctrl+Z in the untouched offer did not undo the placement · ' + JSON.stringify(await field())));
+  await pick(3);
+  f = await field();
+  assert.deepEqual([f.value, f.sel], ['Tape', [0, 4]], 'after the undo drawer 3 still offers its name, selected · ' + JSON.stringify(f));
+  await page.keyboard.type('Glue');
+  f = await field();
+  assert.equal(f.value, 'Glue', 'typing replaces the offered name · ' + JSON.stringify(f));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => { const s = window.__GEN2_STORE__.state, lid = (s.labelAssign || {})[3]; return !!lid && s.labelList.labels.find((x) => x.id === lid)?.text === 'Glue'; }, null, { timeout: 15_000 })
+    .catch(async () => assert.fail('Enter did not place "Glue" on drawer 3 · ' + JSON.stringify(await field())));
+  // a labelled named drawer shows its label's words, not the name
+  await pick(3);
+  assert.equal((await field()).value, 'Glue', 'a labelled drawer shows its label, never the name');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE PHONE TOOL ROW (the layout handoff's item 4, Joey 2026-12-10). At 360 px Build's row was 407 px of buttons in 340 px of
    room: it scrolled sideways, Remove units cut in half and Quality off the screen. Now it never scrolls: 3D | 2D is one
    button, and what does not fit goes into "..." by Joey's order (Measure and Redo first; Remove, Undo, Reset view and
