@@ -172,6 +172,8 @@ jobs:
           sed -i "s|'../rules/replace.js'|'../rules/replace.js?v=$V'|" js/workspaces/build.js   # replace units by placing one (2026-12-03)
           sed -i "s|'../rules/resize.js'|'../rules/resize.js?v=$V'|" js/workspaces/build.js   # Width +/- in the middle of a build, ?widthpush=1 (2026-12-11)
           sed -i "s|'./settle.js'|'./settle.js?v=$V'|; s|'./stand.js'|'./stand.js?v=$V'|" js/rules/resize.js   # its own imports
+          sed -i "s|'../rules/flex-fix.js'|'../rules/flex-fix.js?v=$V'|" js/workspaces/build.js   # the flex caution's fix (2026-12-11)
+          sed -i "s|'./settle.js'|'./settle.js?v=$V'|; s|'./stand.js'|'./stand.js?v=$V'|; s|'./flex.js'|'./flex.js?v=$V'|" js/rules/flex-fix.js   # its own imports
           sed -i "s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/state/builds.js
           sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|; s|'./topbar.js'|'./topbar.js?v=$V'|" js/ui/phone.js
           sed -i "s|'../ui/phone.js'|'../ui/phone.js?v=$V'|" js/workspaces/build.js js/workspaces/colors.js js/workspaces/parts.js js/workspaces/assemble.js js/workspaces/labels.js

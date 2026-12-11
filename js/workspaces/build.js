@@ -39,6 +39,7 @@ import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js
 import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
+import { planFlexFix, applyFlexFix } from '../rules/flex-fix.js';   // the flex caution's one-click fix (2026-12-11)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
 import { planWidth, applyWidth, BIG } from '../rules/resize.js';   // Width +/- in the middle of a build (2026-12-11)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
@@ -438,8 +439,14 @@ export function mountBuild(stage, ctx) {
     const t = clone(s1); const Rt = layoutRules(t, G, { tabletop: TT });
     if (sel) Rt.syncTabletopGrid();
     growTo(t, g.k, g.span); const p = t.placed.find((q) => q.id === u.id); p.x = x + g.k; p.y = y;
+    // the units the drop is put AGAINST on its mount side (hanging: the ones it hangs under; tabletop: the ones it stands on)
+    const hanging = t.mount !== 'tabletop';
+    const over = (q) => q.id !== u.id && q.x < p.x + p.w && p.x < q.x + q.w;
+    const against = t.placed.filter((q) => over(q) && (hanging ? q.y + q.hh === y : q.y === y + u.hh));
     settle(t, Rt);
-    return { g, gh, rests: p.y === y, y: p.y };
+    // `keeps`: the settle moved things, but the unit still sits against those same units (2026-12-11)
+    const keeps = against.length > 0 && against.every((q) => (hanging ? p.y === q.y + q.hh : p.y + p.hh === q.y));
+    return { g, gh, rests: p.y === y, keeps, y: p.y };
   }
   /* the moving unit's own headroom (tabletop: room above the build for ITS height), as moveSpots and moveTo's exact
      path use: sel for the trial, delta = the extra half-rows that frame adds on top */
@@ -455,11 +462,16 @@ export function mountBuild(stage, ctx) {
     const t0 = clone(s); t0.selected = sel; layoutRules(t0, G, { tabletop: TT }).syncTabletopGrid();   // headroom for the unit's own height
     const rows = t0.gridH * 2; const u0 = t0.placed.find((p) => p.id === u.id);
     const delta = rows - s.gridH * 2;   // the trial grid's extra headroom shifts every y (tabletop); spots are reported in the LIVE grid's y
-    // past either edge too, within the mount's cap (the redesign: a drag may take a unit beyond the build)
-    for (let y = 0; y <= rows - u.hh; y++) for (let x = -u.w; x <= t0.gridW; x++) {
+    // past either edge too, within the mount's cap (the redesign: a drag may take a unit beyond the build); a hanging build
+    // also just below its bottom row (the grid grows down, as for a placement there)
+    const lastRow = s.mount === 'tabletop' ? rows - u.hh : rows;
+    for (let y = 0; y <= lastRow; y++) for (let x = -u.w; x <= t0.gridW; x++) {
       if (x === u0.x && y === u0.y) continue;
-      // the shared check; the 3D view draws only the spots where the unit rests (it cannot show a drop from above)
-      const c = moveCheck(u, x, y, sel); if (c.g && c.rests) out.push({ x, y: y - delta });
+      // the shared check. The 3D view draws the spots where the unit rests (it cannot show a drop from above), and since
+      // 2026-12-11 (Joey: an under-table 4W could not be dragged below the two 0.5H drawers hanging under it) the ones where
+      // the settle moves things but the unit stays against the units it was put under (or on): it goes below them, they
+      // close up toward the mount into the place it left
+      const c = moveCheck(u, x, y, sel); if (c.g && (c.rests || c.keeps)) out.push({ x, y: y - delta });
     }
     if (spotCache.size > 40) spotCache.clear(); spotCache.set(key, out); return out;
   }
@@ -591,6 +603,37 @@ export function mountBuild(stage, ctx) {
   function fillGaps() {
     const r = edit((s, Rs) => standUp(s, Rs), 'fix', { gravity: false });
     say(`✓ ${n(r.added, 'empty slot')} filled with 1W cases · Undo takes them out.`);
+  }
+  /* THE FLEX CAUTION'S FIX (js/rules/flex-fix.js; Joey 2026-12-11, an under-table 4W with two 0.5H drawers under it:
+     "reposition the narrower drawers above and wider below"): the worst flexing case that can move past the units on its
+     loaded side, offered as the caution's button. Pressed, the generator has the last word, then it is one edit (the
+     settle closes the narrow ones up toward the mount) and one Undo. */
+  // the live record's plans are cached as the spots are (issues() runs several times a render, the inspector once per case)
+  const flexPlan = (s, id) => {
+    const live = s === S(), key = live ? cacheKey('flexfix ' + id) : null;
+    if (live && spotCache.has(key)) return spotCache.get(key);
+    const r = planFlexFix(s, (t) => layoutRules(t, G, { tabletop: TT }), id);
+    if (live) { if (spotCache.size > 40) spotCache.clear(); spotCache.set(key, r); }
+    return r;
+  };
+  function flexFixAction(s) {
+    const order = { severe: 0, likely: 1, slight: 2 };
+    for (const f of flexRisks(s).slice().sort((a, b) => order[a.level] - order[b.level])) {
+      if (!flexPlan(s, f.id).ok) continue;
+      const u = s.placed.find((q) => q.id === f.id);
+      return { id: f.id, label: s.mount === 'tabletop' ? `Put the ${u.w}W on top` : `Put the ${u.w}W below them`, run: () => flexFix(f.id) };
+    }
+    return null;
+  }
+  function flexFix(id) {
+    const s0 = S(); const plan = flexPlan(s0, id);
+    if (!plan.ok || !tryShow(serializeBuild(plan.t)).manifest) { say('That can’t be rearranged here any more · the layout changed.'); return; }
+    const u = s0.placed.find((q) => q.id === id), size = `${u.w}W·${u.hh / 2}H`, k = plan.past.length;
+    edit((s, Rs) => applyFlexFix(s, plan, Rs), 'fix');
+    say(s0.mount === 'tabletop'
+      ? `✓ The ${size} is on top of the ${n(k, 'unit')} that rested on it now · it no longer bows under them · one Undo puts it back.`
+      : `✓ The ${size} hangs below the ${n(k, 'unit')} that hung from it now · it no longer bows under them · one Undo puts it back.`);
+    st.pulse = plan.moved;
   }
   function fixWallTops() {
     const r = edit((s, Rs) => Rs.fixWallTops(), 'fix', { gravity: false });
@@ -835,7 +878,7 @@ export function mountBuild(stage, ctx) {
       const worst = severe ? 'severe' : likely ? 'likely' : 'slight';
       const parts = [severe ? `${n(severe, 'wide case')} will bow under load` : '', likely ? `${n(likely, 'wide case')} likely to bow under heavy load` : '', slight ? `${n(slight, 'case')} may flex slightly` : ''].filter(Boolean);
       const title = parts.join(', ') + (severe || likely ? '.' : ' under heavy load.');
-      if (st.flexOn) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst), fix: { label: 'Hide marks', run: () => setFlex(false) } });
+      if (st.flexOn) out.push({ kind: 'flex', sev: 'caution', ids: flex.map((f) => f.id), marks: flex, worst, worstCount: count(worst), title, text: flexAdvice(s, worst), fix: { label: 'Hide marks', run: () => setFlex(false) }, alt: flexFixAction(s) });
       else out.push({ kind: 'flex-off', sev: 'caution', ids: [], worst, worstCount: count(worst), title, text: 'Heavy contents could bend a case here. Show where, and what helps.', fix: { label: 'Show where', run: () => setFlex(true) } });
     }
     /* GLASS CHOSEN, COVERS USED (2026-12-08): a caution, as the flex one is - the layout is valid, and the card says which
@@ -1369,7 +1412,9 @@ export function mountBuild(stage, ctx) {
       ]),
     );
     // the issue card's warning for this unit, repeated here (the brief)
-    for (const i of issues()) if (i.kind !== 'glass' && i.ids.includes(unit.id)) box.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
+    for (const i of issues()) if (i.kind !== 'glass' && i.ids.includes(unit.id)) box.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text,
+      // the flex fix for this case, where there is one (2026-12-11)
+      ...(i.kind === 'flex' ? (() => { const p = flexPlan(S(), unit.id); if (!p.ok) return []; return [el('button.key.sm.strong.wfix', { text: S().mount === 'tabletop' ? `Put this ${unit.w}W on top` : `Put this ${unit.w}W below them`, onclick: () => flexFix(unit.id) })]; })() : [])]));
     const Rs = R();
     {
       // the Type row: all four units on every unit (2026-12-03). One this unit cannot become is greyed, never hidden, and
@@ -1628,6 +1673,7 @@ export function mountBuild(stage, ctx) {
       el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? 'Layout valid · worth knowing' : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
       ...list.map((i) => el('div.issue.' + i.sev, {}, [el('div.itext', {}, [el('b', { text: i.title + ' ' }), i.text]), el('div.iact', {}, [
         i.ids.length ? el('button.key.sm', { text: 'Show me', onclick: () => { const id = i.ids[showIdx++ % i.ids.length]; select(id); } }) : null,
+        i.alt ? el('button.key.sm.strong', { text: i.alt.label, title: 'Rearrange it: the narrower units nearer the mount, the wider one past them · one Undo puts it back', onclick: i.alt.run }) : null,
         i.fix ? fixBtn(i) : null,
       ])])),
     );

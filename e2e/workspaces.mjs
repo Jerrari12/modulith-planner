@@ -13297,6 +13297,50 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
   await b.ctx.close();
 });
 
+/* THE WIDE DRAWER BELOW THE NARROW ONES (Joey 2026-12-11, an under-table build: a 4W hanging from the table with two 2W-0.5H
+   drawers hanging under it, the 4W marked "will bow under load"). He could not drag the 4W below them in 3D - the drop is
+   free, but the settle then lifts the two 0.5H to the table and the 4W up under them, and the 3D view offered only spots
+   where a unit stays where it is put. It offers this one now (the unit stays under the units it was put under), and the
+   flex caution has a one-click fix that does the same (js/rules/flex-fix.js). */
+test('Build, under-table: the 4W can be dragged below the two 0.5H drawers in 3D, and the flex caution puts it there in one click; one Undo each', async () => {
+  const u = (id, x, y, w, hh) => ({ id, x, y, w, hh, fill: 'decor', shelves: 0 });
+  const rec = { mount: 'under-table', length: 240, gridW: 4, gridH: 2, nextId: 4, buildId: 'e2edragbelow1', placed: [u(1, 0, 0, 4, 2), u(2, 0, 2, 2, 1), u(3, 2, 2, 2, 1)] };
+  const lay = (page) => page.evaluate(() => window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.y, p.w, p.hh]).sort((a, b) => a[0] - b[0]));
+  const start = [[1, 0, 0, 4, 2], [2, 0, 2, 2, 1], [3, 2, 2, 2, 1]], swapped = [[1, 0, 1, 4, 2], [2, 0, 0, 2, 1], [3, 2, 0, 2, 1]];
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(rec) });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await settle(page, 2500);   // the camera frames the build
+  // 1. the 3D drag: pick the 4W up; a target just below the two 0.5H drawers (y 3, past the grid's bottom row) is offered
+  const at = await page.evaluate(() => window.__GEN2_VIEWER__.unitScreen(1));
+  await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 12, at.y, { steps: 3 });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().some((m) => m.x === 0 && m.y === 3), null, { timeout: 30_000 })
+    .catch(async () => assert.fail('no target below the 0.5H drawers: ' + JSON.stringify(await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().map((m) => [m.x, m.y])))));
+  const t = await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().find((m) => m.x === 0 && m.y === 3));
+  await page.mouse.move(t.sx, t.sy, { steps: 8 }); await page.mouse.up();
+  await page.waitForFunction((want) => JSON.stringify(window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.y, p.w, p.hh]).sort((a, b) => a[0] - b[0])) === want, JSON.stringify(swapped), { timeout: 30_000 })
+    .catch(async () => assert.fail('after the drop: ' + JSON.stringify(await lay(page))));
+  assert.equal(await page.locator('#ws-tools .icon-btn.flex .flex-badge:not([hidden])').count(), 0, 'nothing flexes any more: the load check has no badge');
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction((want) => JSON.stringify(window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.y, p.w, p.hh]).sort((a, b) => a[0] - b[0])) === want, JSON.stringify(start), { timeout: 30_000 })
+    .catch(async () => assert.fail('one Undo: ' + JSON.stringify(await lay(page))));
+  // 2. the flex caution's fix: the load check on, the card offers "Put the 4W below them"; one click, one Undo
+  await settle(page, 1500);
+  await page.locator('#ws-tools .icon-btn.flex').click();
+  const fix = page.locator('#ws-issues button', { hasText: /^Put the 4W below them$/ });
+  await fix.waitFor({ timeout: 30_000 }).catch(() => assert.fail('the flex caution offers no fix'));
+  await fix.click();
+  await page.waitForFunction((want) => JSON.stringify(window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.y, p.w, p.hh]).sort((a, b) => a[0] - b[0])) === want, JSON.stringify(swapped), { timeout: 30_000 })
+    .catch(async () => assert.fail('after the fix: ' + JSON.stringify(await lay(page))));
+  assert.match(await text(page, '#ws-toast'), /^✓ The 4W·1H hangs below the 2 units that hung from it now · it no longer bows under them · one Undo puts it back\.$/);
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction((want) => JSON.stringify(window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.y, p.w, p.hh]).sort((a, b) => a[0] - b[0])) === want, JSON.stringify(start), { timeout: 30_000 })
+    .catch(async () => assert.fail('one Undo after the fix: ' + JSON.stringify(await lay(page))));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11; Astra's recommendation, thread 01a26341, the default since Joey
    chose it with both refinements: "yes to the recommendations, both a and b"): Width
    + takes a sound side first (right, then left), widens with a warning where every side it has room on would leave a problem,
