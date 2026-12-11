@@ -679,7 +679,9 @@ const FRAME = ({ placements, stale, camera, mount }) => {
     const g = inst.group;
     g.visible = !!p.visible;
     if (p.pos) g.position.set(p.pos[0], p.pos[1], p.pos[2]);
-    g.rotation.x = p.rotX || 0;
+    /* add to the instance's OWN pitch (cfg.rot[0], degrees; buildInstances sets it once): the under-table screws carry
+       rot [90,0,0] to stand tip-up, and overwriting it laid them along the depth axis, tips to the back (Joey, 2026-12-11) */
+    g.rotation.x = (inst.cfg.rot?.[0] || 0) * Math.PI / 180 + (p.rotX || 0);
     if (p.childY != null) { const ch = g.children[0]; if (!ch) throw new Error('no inner child on ' + p.id); ch.position.y = p.childY; }
     /* opacity (the engine's ghost / solid / fade): the meshes take a transparent clone of their material while it is below
        1 and get their own back at 1; a ghosted mesh is flagged the way the engine flags one, so the AO pass leaves it
