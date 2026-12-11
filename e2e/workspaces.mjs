@@ -3017,6 +3017,32 @@ test('Assemble with ?frame=1: a case beat is framed closer than without, and the
   await framed.ctx.close();
 });
 
+/* HYBRID COLOURS AND THE HIGHLIGHT (stage 5 of the Assemble redesign, 2026-12-11, behind ?highlight=1): Assemble opens on My
+   colors; during a beat the part being placed carries an outline (and a glow on the dark stage) and its seat a dashed box, which
+   goes once it has landed (a seat left at a staging spot was Joey's "ghosting" outline); the overview has none of it; Part
+   colors keeps the outline. */
+test('Assemble with ?highlight=1: the active part is outlined, its seat box goes once it lands, the overview is clean, and Part colors keeps the outline', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2ehighlight1',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&fold=1&highlight=1#build=${b64}` });
+  assert.equal(await page.locator('#ws-player .colors .seg.on').textContent(), 'My colors', 'opens on My colors');
+  const extras = () => page.evaluate(() => { const c = window.__GEN2_VIEWER__.scene.children; return { hulls: c.filter((o) => o.userData.hlExtra && !o.userData.hlSeat).length, seats: c.filter((o) => o.userData.hlSeat).length }; });
+  const rowPage = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => /^Row 1 /.test(s.title)) + 1);
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), rowPage);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.scene.children.some((o) => o.userData.hlSeat), null, { timeout: 15_000 }).catch(() => assert.fail('no seat box while the case comes in'));
+  assert.ok((await extras()).hulls > 0, 'the case being placed is outlined');
+  await page.waitForFunction(() => !window.__GEN2_VIEWER__.scene.children.some((o) => o.userData.hlSeat), null, { timeout: 30_000 }).catch(() => assert.fail('the seat box stayed after the case landed'));
+  assert.ok((await extras()).hulls > 0, 'still outlined once landed, until Next');
+  await page.locator('#ws-player .colors .seg', { hasText: 'Part colors' }).click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.scene.children.some((o) => o.userData.hlExtra), null, { timeout: 15_000 }).catch(() => assert.fail('Part colors lost the outline'));
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1));
+  await page.waitForFunction(() => !window.__GEN2_VIEWER__.scene.children.some((o) => o.userData.hlExtra), null, { timeout: 15_000 }).catch(() => assert.fail('the overview kept highlight meshes'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

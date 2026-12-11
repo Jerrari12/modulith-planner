@@ -377,7 +377,7 @@ export function mountAssemble(stage, ctx) {
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
-  setColors(false);
+  setColors(!!stage.highlighted);   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
   // the stage on (Joey, 2026-10-20: Assemble opened "at the end" when reached from Build)

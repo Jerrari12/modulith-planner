@@ -87,6 +87,17 @@ let assembly = null;   // { plan } of the mounted build when FOLD (rules/assembl
    the rest go. Animation start points are left out (Astra 01a2668f: they would drag the framing back out). */
 const FRAME = new URLSearchParams(location.search).get('frame') === '1';
 let curAction = null;   // the current step's or beat's action box (world mm), for the Assemble thumbnail's mark
+/* HYBRID COLOURS AND THE HIGHLIGHT (stage 5, 2026-12-11; behind ?highlight=1): with My colors on (Assemble's default under
+   the flag), the parts already built show in the visitor's own colours, faded back, and only the part being placed is in the
+   highlight colour - the only one at full strength, outlined and moving; "never colour alone". A crisp outline on top, a
+   soft glow behind (Night Grid); on the light Day Grid a dark outline and no glow, which washed out there. A build whose part
+   is close to orange gets the highlight in cyan. Where an entering part lands is drawn as a dashed box until it has landed.
+   Part colors (instruction colours) keeps every part its own colour, with the outline. Nothing here touches the material
+   registries: the faded and tinted materials are clones, the outline and glow are meshes of their own in the scene. */
+const HIGHLIGHT = new URLSearchParams(location.search).get('highlight') === '1';
+let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
+let hlObjs = [];      // anything that can run at boot (applyStageTheme) reads it. hlObjs: the outline/glow hulls and seat boxes in the scene
+const hlTints = new Map();   // the faded / highlight clones, keyed by source material, its colour and the tint
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -5889,6 +5900,150 @@ const MOVE_EASE = {
 const QL_DIP = 3;   // mm a pressed QuickLock tab travels (ground truth: the 2026-08-24 spring video)
 let animToken = 0;
 
+const HL_ORANGE = 0xff6a13, HL_CYAN = 0x22d3ee;
+function hlClear() { for (const o of hlObjs) { if (o.parent) o.parent.remove(o); if (o.userData.hlOwnGeo) o.geometry.dispose(); if (o.material) o.material.dispose(); } hlObjs = []; }   // the hulls share their part's geometry: only their own materials go
+/* what a beat brings in (entering or fading parts); a step that only moves parts already in (a hang, a settle) highlights those */
+function hlActiveOf(phases) {
+  const s = new Set();
+  for (const ph of phases || []) { for (const e of ph.enter || []) s.add(e.id); for (const f of ph.fade || []) s.add(f.id); }
+  if (!s.size) for (const ph of phases || []) {
+    for (const m of ph.move || []) s.add(typeof m === 'string' ? m : m.id);
+    for (const k of ['settle', 'land']) if (ph[k]) for (const inst of instances.values()) if (inst.cfg.stage === ph[k]) s.add(inst.cfg.id);
+  }
+  return s;
+}
+function hlTinted(base, color, mix) {
+  const key = base.uuid + '|' + base.color.getHexString() + '|' + color.getHexString() + '|' + mix;
+  let m = hlTints.get(key);
+  if (!m) {
+    if (hlTints.size > 600) { for (const x of hlTints.values()) x.dispose(); hlTints.clear(); }
+    m = cloneMaterial(base);
+    if (mix >= 1) m.color.copy(color); else m.color.lerp(color, mix);
+    if (mix < 1 && 'envMapIntensity' in m) m.envMapIntensity = (base.envMapIntensity ?? 1) * (1 - mix * 0.6);   // faded back: less sheen too
+    hlTints.set(key, m);
+  }
+  return m;
+}
+const hlNearOrange = (c) => { const h = {}; c.getHSL(h); return h.s > 0.45 && h.l > 0.22 && h.l < 0.82 && h.h > 0.02 && h.h < 0.13; };
+/* an outline that keeps a constant width on screen: each vertex pushed out along its (position-averaged) normal by `px`
+   device pixels, back faces only, so only the rim around the part shows */
+function hlSmoothNormals(g) {
+  if (g.attributes.smoothNormal) return;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position, nrm = g.attributes.normal, n = pos.count, acc = new Map(), out = new Float32Array(n * 3);
+  const keyOf = (i) => `${Math.round(pos.getX(i) * 1e3)},${Math.round(pos.getY(i) * 1e3)},${Math.round(pos.getZ(i) * 1e3)}`;
+  for (let i = 0; i < n; i++) { const k = keyOf(i); const a = acc.get(k) || [0, 0, 0]; a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i); acc.set(k, a); }
+  for (let i = 0; i < n; i++) { const a = acc.get(keyOf(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; out[i * 3] = a[0] / l; out[i * 3 + 1] = a[1] / l; out[i * 3 + 2] = a[2] / l; }
+  g.setAttribute('smoothNormal', new THREE.BufferAttribute(out, 3));
+}
+function hlHullMat(px, color, opacity, additive) {
+  const res = renderer.getDrawingBufferSize(new THREE.Vector2());
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uPx: { value: px * renderer.getPixelRatio() }, uRes: { value: res }, uOpacity: { value: opacity } },
+    vertexShader: 'attribute vec3 smoothNormal; uniform float uPx; uniform vec2 uRes;\nvoid main() { vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * smoothNormal); vec2 d = (projectionMatrix * vec4(n, 0.0)).xy; float l = length(d); if (l > 1e-5) clip.xy += d / l * uPx * 2.0 / uRes * clip.w; gl_Position = clip; }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uOpacity;\nvoid main() { gl_FragColor = vec4(uColor, uOpacity);\n#include <colorspace_fragment>\n}',
+    side: THREE.BackSide, transparent: opacity < 1, depthWrite: opacity >= 1, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+function hlHulls(mesh, light) {
+  hlSmoothNormals(mesh.geometry);
+  /* the outline only: a glow built the same way wrapped every surface of an open case, its inside walls included, and
+     stacked into what Joey called fire ("i was thinking more of a subtle glow") - the glow is hlHalo's now */
+  const layers = light ? [[1.8, 0x1d1e20, 1, false]] : [[1.6, 0xffffff, 1, false]];
+  for (const [px, col, op, add] of layers) {
+    const h = new THREE.Mesh(mesh.geometry, hlHullMat(px, col, op, add));
+    h.matrixAutoUpdate = false; h.frustumCulled = false; h.castShadow = false; h.receiveShadow = false; h.renderOrder = add ? 1 : 2;
+    h.raycast = () => {};   // never picked: a tap goes to the part
+    h.userData.hlExtra = true;
+    // it follows its part as the part moves (a hull outside the part's group: the step player's material sweeps never reach it)
+    h.onBeforeRender = (r) => { let v = true; for (let p = mesh; p; p = p.parent) if (!p.visible) { v = false; break; } if (v) h.matrixWorld.copy(mesh.matrixWorld); else h.matrixWorld.makeScale(0, 0, 0); r.getDrawingBufferSize(h.material.uniforms.uRes.value); };   // the width in pixels holds across a resize
+    scene.add(h); hlObjs.push(h);
+  }
+}
+/* the subtle glow (dark stage): one soft radial halo behind the part, facing the camera and following it as it moves - it
+   shows only around the part's edge, never through it */
+let hlHaloTex = null;
+function hlHalo(inst, hex) {
+  const lb = partLocalBox.get(inst.cfg.id);
+  if (!lb) return;
+  if (!hlHaloTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(0.45, 'rgba(255,255,255,0.32)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    hlHaloTex = new THREE.CanvasTexture(c); hlHaloTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: hlHaloTex, color: hex, transparent: true, opacity: 0.5, depthWrite: false }));
+  const center = lb.getCenter(new THREE.Vector3()), radius = lb.getSize(new THREE.Vector3()).length() / 2;
+  halo.matrixAutoUpdate = false; halo.frustumCulled = false; halo.renderOrder = 0; halo.raycast = () => {};
+  halo.userData.hlExtra = true;
+  const w = new THREE.Vector3(), back = new THREE.Vector3();
+  halo.onBeforeRender = (r, sc, cam) => {
+    if (!inst.group.visible) { halo.matrixWorld.makeScale(0, 0, 0); return; }
+    w.copy(center).applyMatrix4(inst.group.matrixWorld);
+    back.copy(w).sub(cam.position).normalize().multiplyScalar(radius);   // set behind the part, so the part hides its middle
+    const sz = radius * 2.6;
+    halo.matrixWorld.makeScale(sz, sz, sz).setPosition(w.add(back));
+  };
+  scene.add(halo); hlObjs.push(halo);
+}
+/* the seat: a dashed box where an entering part lands, from the state the beat starts in */
+function hlSeats(phases, st, light) {
+  const settled = new Set(st && st.settled ? st.settled : []);
+  // a group this beat settles goes home in it: its parts' seat is home, not the staging spot they come in at (a tabletop case
+  // enters 170 mm behind its row and settles forward - a seat at the staging spot was a box left behind: Joey, 2026-12-11)
+  for (const ph of phases || []) for (const k of ['settle', 'land']) if (ph[k]) settled.add(ph[k]);
+  for (const ph of phases || []) for (const e of ph.enter || []) {
+    const inst = instances.get(e.id), lb = partLocalBox.get(e.id);
+    if (!inst || !lb || inst.styleHidden || inst.cfg.prop) continue;
+    // the place it goes, not the stop on the way: many steps land a part beside its seat (`at`: a case in front of it, a side
+    // cover above it) and slide it home after - a box at the stop was left behind as the part moved on (Joey, 2026-12-11)
+    const at = basePos(inst, !!inst.cfg.stage && !settled.has(inst.cfg.stage));
+    const b = lb.clone().translate(at), size = b.getSize(new THREE.Vector3());
+    if (size.length() < 1) continue;
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)), new THREE.LineDashedMaterial({ color: light ? 0x1d1e20 : 0xffffff, dashSize: 4, gapSize: 3, transparent: true, opacity: 0.85, depthTest: false }));
+    box.computeLineDistances(); box.position.copy(b.getCenter(new THREE.Vector3())); box.renderOrder = 3; box.raycast = () => {};
+    box.userData.hlExtra = true; box.userData.hlOwnGeo = true; box.userData.hlSeat = true;
+    scene.add(box); hlObjs.push(box);
+  }
+}
+/* the look for a beat: `active` the parts being placed; `seats` the beat's phases (and its starting state) while they fly in */
+function hlApply(active, seats) {
+  hlClear();
+  hl = { active, seats };
+  if (!HIGHLIGHT || !manifest) return;
+  const light = stageTheme === 'light', hybrid = !!useCustom;
+  const bg = new THREE.Color(light ? 0xeceef2 : 0x15172b);
+  /* cyan when the BUILD is close to orange (the design's rule; Sol 01a2673d): the part being placed, or a fifth or more of the
+     parts on show, in an orange - an orange highlight would sink into it */
+  let near = 0, shown = 0, activeNear = false;
+  for (const inst of instances.values()) {
+    if (inst.styleHidden || inst.cfg.prop) continue;
+    const isNear = hlNearOrange(materialFor(inst, false, '').color);
+    if (active.has(inst.cfg.id) && isNear) activeNear = true;
+    if (inst.group.visible) { shown++; if (isNear) near++; }
+  }
+  const hex = activeNear || (shown && near / shown >= 0.2) ? HL_CYAN : HL_ORANGE;
+  const hc = new THREE.Color(hex);
+  for (const inst of instances.values()) {
+    const on = active.has(inst.cfg.id);
+    if (inst.styleHidden || (!on && !inst.group.visible)) continue;   // an entering part is still hidden here: its phase shows it, tinted, and its hulls follow
+    inst.group.traverse((o) => {
+      if (!o.isMesh || o.userData.hlExtra) return;
+      const base = materialFor(inst, false, o.userData.zone);
+      // the active part keeps its own shading, tinted most of the way to the highlight (a flat fill read as neon)
+      if (hybrid) o.material = on ? hlTinted(base, hc, 0.72) : hlTinted(base, bg, 0.55);
+      else o.material = base;   // Part colors: every part its own colour; the outline marks the active one
+      if (on) hlHulls(o, light);
+    });
+    if (on && !light) hlHalo(inst, hex);
+  }
+  if (seats) hlSeats(seats.phases, seats.st, light);
+  invalidateFrame(); markShadowDirty();
+}
+function hlLanded() { for (const o of hlObjs.filter((x) => x.userData.hlSeat)) { o.parent && o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } hlObjs = hlObjs.filter((x) => !x.userData.hlSeat); if (hl) hlApply(hl.active, null); }   // landed: the seats go for good   // a fade phase's clones are gone by now: tint again
+function hlReapply() { if (HIGHLIGHT && hl && manifest && instances.size) hlApply(hl.active, hl.seats); }   // a colour or theme switch mid-flight keeps the seats (Sol 01a2673d)
+
 /* where a step's (or beat's) phases put their parts: where each entering or fading part lands (not where it starts), and
    both ends of a staged group's settle or a move - from `st`, the state the step starts in ({ settled }: which staged
    groups are already home), so nothing has to be snapped to measure it */
@@ -5903,7 +6058,7 @@ function actionOf(phases, st) {
     home.union(lb.clone().translate(basePos(inst, false)));   // where it ends up in the finished build: the thumbnail's dot
   };
   for (const ph of phases || []) {
-    for (const e of ph.enter || []) { const inst = instances.get(e.id); if (!inst) continue; const to = basePos(inst, staged(inst)); if (e.at) to.add(new THREE.Vector3(...e.at)); add(e.id, to); }
+    for (const e of ph.enter || []) { const inst = instances.get(e.id); if (!inst) continue; const to = basePos(inst, staged(inst)); add(e.id, to); if (e.at) add(e.id, to.clone().add(new THREE.Vector3(...e.at))); }   // its seat, and the stop beside it it slides home from
     for (const f of ph.fade || []) { const inst = instances.get(f.id); if (inst) add(f.id, basePos(inst, staged(inst))); }
     for (const m of ph.move || []) { const id = typeof m === 'string' ? m : m.id, inst = instances.get(id); if (inst) add(id, basePos(inst, staged(inst))); }
     // a settle moves a group from where it really sits (the bench) to its place: both ends are the action, not an animation offset
@@ -5943,8 +6098,10 @@ async function playStep(i) {
   // a folded step plays one beat: from the state before it, with its own camera and phases
   const bt = step.beats ? step.beats[Math.min(beat, step.beats.length - 1)] : null;
   const before = bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i > 0 ? afterState[i - 1] : NO_STATE;
+  if (HIGHLIGHT) hlClear();   // before the snap's material sweep
   applyState(before);
   stepCam((bt && bt.camera) || step.camera, bt ? bt.phases : step.phases, my, before);
+  if (HIGHLIGHT) { const ph = bt ? bt.phases : step.phases; hlApply(hlActiveOf(ph), { phases: ph, st: before }); }
   const vanished = new Set(); // ids hidden by a `vanish` phase, restored by `appear`
   const swingRigs = new Map(); // a door held open by `swing ... to` until a later phase of this step swings it back
   for (const ph of (bt ? bt.phases : step.phases) || []) {
@@ -6267,6 +6424,7 @@ async function playStep(i) {
       }
     }
     await Promise.all(jobs);
+    if (HIGHLIGHT && hl && my === animToken && ph.fade && ph.fade.length) hlApply(hl.active, hl.seats);   // a fade's onDone put materialFor back: tint again now, not at the beat's end (Sol 01a2673d)
     // land: a staged group's own move phases already carried it to final — mark
     // it un-staged (and snap exactly home) so prev/jump matches. No tween.
     if (ph.land) for (const inst of instances.values()) {
@@ -6275,6 +6433,7 @@ async function playStep(i) {
       inst.group.position.copy(basePos(inst, false));
     }
   }
+  if (HIGHLIGHT && my === animToken) hlLanded();
 }
 
 // ---------- camera ----------
@@ -7260,6 +7419,7 @@ $('bom-csv').onclick = downloadCsv;
 function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: play that beat of a folded step (Assemble's "next up")
   setSelected(null); // a highlighted part may hide or move between steps
   curAction = null;  // FRAME: the new page's step (if any) sets its own; the cover, the overview and the outro have none
+  if (HIGHLIGHT) { hlClear(); hl = null; }   // HIGHLIGHT: a step page puts its own look back below (or playStep does)
   setPaused(false);  // paging is an implicit resume — a frozen new step reads as broken
   setMeasure(false); // parts move between steps — a measurement would go stale
   fpEnv.target = 1;  // a step-scripted `room: 0` (faceplate cinematic) must not outlive its page
@@ -7364,6 +7524,7 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
     if (step.checklist) { curAction = null; tweenCamera(overviewCam(step.camera)); }
     else if (FRAME) { const bs = beatsOf(stepIdx); stepCam(bs ? (bs[bs.length - 1].camera || step.camera) : step.camera, bs ? bs[bs.length - 1].phases : step.phases, animToken, bs ? beatState(stepIdx, bs.length - 1) : stepIdx > 0 ? afterState[stepIdx - 1] : NO_STATE); }   // framed on the step's (last beat's) action, measured from the state it starts in
     else tweenCamera(step.camera);
+    if (HIGHLIGHT && !step.checklist) { const bs = beatsOf(stepIdx); hlApply(hlActiveOf(bs ? bs[bs.length - 1].phases : step.phases), null); }
   }
 }
 
@@ -7378,8 +7539,10 @@ function prevBeatOrPage() {
   const bs = beatsOf(cur - 1);
   if (bs && beat > 0) {
     animToken++;
+    if (HIGHLIGHT) hlClear();
     applyState(beatState(cur - 1, beat));   // after beat k-1 is before beat k
     beat--;
+    if (HIGHLIGHT) hlApply(hlActiveOf(bs[beat].phases), null);
     if (FRAME) stepCam(bs[beat].camera || manifest.steps[cur - 1].camera, bs[beat].phases, animToken, beatState(cur - 1, beat));
     else tweenCamera(bs[beat].camera || manifest.steps[cur - 1].camera);
     if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur);
@@ -9219,6 +9382,7 @@ function applyPalette() {
     $('identify-swatch').style.background = activeHex(primaryKey(inst.cfg.node));
     renderZoneChips(inst); // keep the Body/Grip dots tracking the live palette
   }
+  hlReapply();   // HIGHLIGHT: the faded and highlight clones were cut from the old colours
   invalidateFrame();   // every part material just changed colour
 }
 function updateColorToggle() {
@@ -13612,13 +13776,14 @@ for (const m of ['toDataURL', 'toBlob']) {
     next() { nextBeatOrPage(); }, prev() { prevBeatOrPage(); }, replay() { $('btn-replay').click(); },
     // a folded step's beat (FOLD): where the page is, and the way to finish the step at once
     beatInfo: () => { const bs = beatsOf(cur - 1); return bs ? { k: beat, n: bs.length, label: bs[beat].label, note: bs[beat].note, unit: manifest.steps[cur - 1].fold?.unit || null } : null; },
-    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; applyState(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
+    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; if (HIGHLIGHT) hlClear(); applyState(cur - 1); if (HIGHLIGHT) hlApply(hlActiveOf(bs[beat].phases), null); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
     get folded() { return FOLD; },
     // stage 3 (?checks=1): the mounted build's assembly plan, for the workspace's saved check-offs; null without the flag
     get assembly() { return CHECKS ? assembly : null; },
     // stage 4 (?frame=1): the corner thumbnail - the finished build drawn once (the look cards' renderer, Part colors), and
     // where on it the current step or beat happens, as fractions of the image
     get framed() { return FRAME; },
+    get highlighted() { return HIGHLIGHT; },   // stage 5 (?highlight=1): Assemble opens on My colors, the hybrid look
     async assemblyThumb(width = 240, height = 170) {
       const card = await lookCard({}, { width, height });
       if (!card) return null;
