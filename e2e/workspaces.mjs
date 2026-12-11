@@ -6534,7 +6534,7 @@ test('the build menu: actions first, five recent builds told apart by their time
   let m = await menu();
   assert.ok(!m.order.includes('Recent builds') && m.all === null, 'with no saved builds the heading and All builds are hidden · ' + JSON.stringify(m.order));
   await page.click('#ws-switch .chip-btn');   // closes it (an Escape only closes from inside the menu)
-  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 }).catch(() => assert.fail('a click on the name button did not close the empty menu'));
   // seventeen saved builds
   await seed(17);
   await page.click('#ws-switch .chip-btn');
@@ -6562,13 +6562,16 @@ test('the build menu: actions first, five recent builds told apart by their time
   // the very build it focuses, not just somewhere inside: the clicked All builds would pass that (Terra 01a2661e)
   await page.waitForFunction(() => { const t = document.querySelectorAll('#ws-switch .recents .open')[5]; return !!t && document.activeElement === t; }, null, { timeout: 15_000 }).catch(() => assert.fail('All builds did not move the focus to the first build it added'));
   await page.keyboard.press('Escape');
-  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 }).catch(() => assert.fail('Escape from All builds did not close the menu'));
   await page.focus('#ws-switch .chip-btn');
   await page.keyboard.press('ArrowDown');
-  await page.waitForSelector('#ws-switch .menu:not([hidden]) .recents', { timeout: 15_000 });
+  // the keyboard opening moves the focus in once its async list is drawn: an Escape before that lands on the button, which
+  // does not close the menu (node0, 2026-12-11: the close below timed out once, passed on the retry)
+  await page.waitForFunction(() => { const x = document.querySelector('#ws-switch .menu'); return x && !x.hidden && x.querySelector('.recents') && x.contains(document.activeElement); }, null, { timeout: 15_000 })
+    .catch(() => assert.fail('ArrowDown did not open the menu with the focus inside'));
   assert.equal(await page.locator('#ws-switch .recents .item.recent').count(), 5, 'the next opening starts at five recents again');
   await page.keyboard.press('Escape');
-  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
+  await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 }).catch(() => assert.fail('Escape after the keyboard opening did not close the menu'));
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => { const x = document.querySelector('#ws-switch .menu'); return x && !x.hidden && x.contains(document.activeElement); }, null, { timeout: 15_000 });
   const walk = [];
