@@ -1,0 +1,362 @@
+/* THE ASSEMBLY PLAN AND ITS SAVED PROGRESS (stage 1 of the Assemble redesign, 2026-12-11). Data and rules only: nothing
+   imports this yet, and nothing on screen changes. Later stages fold the steps (a row of cases as one step, drawers by
+   size), save check-offs and flag what an edit touched; this module is the contract they share.
+
+   Joey's decisions it implements (the design session's answers, 2026-12-11):
+   - "One tap finishes one beat (one case, one drawer). The step is done after its last beat. Save every beat, so a
+     refresh mid-row resumes there. Checking is not locked to sequence."
+   - "Affected means: a checked step whose own parts changed, plus any checked step physically supported by it (stacked
+     above on tabletop, hanging below on wall and under-table). Adding to the open end of a build affects nothing. Compare
+     against the build as it was at the last check-off, and only when the user comes back to Assemble. Never uncheck
+     silently."
+   - "Progress names a part by its place in the build (stage, what it is, where it sits), not by unit."
+   - A unit that moves when the build settles after an edit counts as changed (Joey, same day).
+
+   WHAT A SAVED MARK NAMES. A part's node (its model, which carries its size and style) plus its final position in mm, in
+   a frame registered against the last check-off - never an instance id (index-based: `drw${i}` shifts when a unit is
+   added) and never a step number (folding renumbers steps). Units are compared by place too (reconcile): a unit is
+   unchanged where an identical unit stood at the same column and the same distance from the mount. Columns are
+   registered by the shift that lines up the most units, because the generator centres x and adding a column anywhere
+   moves every x; height is not, because it has a physical anchor, the mount - a tabletop's rows count up from the floor,
+   a hanging build's down from its rail or bracket (settle.js) - so a unit that settled to a place where nothing identical
+   stood is changed, however many moved with it (Sol 01a266d2: registering height too would have read a whole stack
+   dropping onto a removed case as no change at all).
+
+   WHAT IS SAVED, per build: localStorage `gen2-assemble-progress:<buildId>` = the record checkBeat and reconcile return:
+     { v: 1,
+       frame:  { units: { <unitId>: [x, m, w, hh, fill, caseNode, cx, cy, cz] }, shared: [[node, x, y, z], ...] },
+       done:   [[node, x, y, z, unitId|null, t, tag, flagged, stage, open], ...] }
+   `frame` is the build as it was at the last check-off (every unit, done or not, and every shared mount part); `done`
+   holds a mark per part per beat kind (`tag`: 'place' where the part comes in, 'hang' / 'settle' / 'move' for a step
+   that only moves parts already in), with the ms time of the check-off and a persistent "check again" flag (Sol
+   01a266d2: a flag is cleared only by "still fine" or by redoing the beat, never by recomputing). `open` = 1 is a part
+   the user has seen and not done yet: "still fine" on a beat that gained a part (a back cover behind a checked
+   faceplate) records it that way, so the beat reads "partly done" and the flag does not come back (Sol 01a266df). */
+
+export const PROGRESS_VERSION = 1;
+export const progressKey = (buildId) => `gen2-assemble-progress:${buildId}`;
+
+const TOL = 1.0;   // mm: a mark matches a part of the same node this close to its registered place
+const BASE = new Set(['FootrailL', 'FootrailU', 'Foot', 'FootAdhesive', 'Rail', 'Bracket']);   // shared parts the units stand or hang on
+const TOP = new Set(['CoverL', 'CoverU', 'CoverGlass', 'GlassTop']);                          // shared parts that rest on the units
+const CABINET = new Set(['CabinetHinge', 'CabinetLatch', 'HingePin']);
+const FRONTS = new Set(['Faceplate', 'Accent', 'Label', 'Handle', 'BackCover']);
+const MOVES = ['settle', 'land', 'move'];
+const ANCHORS = new Set(['Case', 'CaseExtender', 'Drawer']);   // a step's main part (with a cabinet door and the shared parts)
+const JOINTS = new Set(['Stopper', 'QuickLock']);               // hardware between units: it comes and goes with a neighbour
+const HANG_MOUNTS = new Set(['wall', 'under-table']);
+const r1 = (v) => Math.round(v * 10) / 10;
+
+/* ---------- the plan: parts, units, support, steps and beats, from a manifest and its build record ---------- */
+export function assemblyPlan(manifest, record) {
+  const typeByNode = Object.fromEntries((manifest.parts || []).map((p) => [p.node, p.type]));
+  const insts = (manifest.instances || []).filter((i) => !i.prop);
+  const byId = new Map(insts.map((i) => [i.id, i]));
+  const typeOf = (i) => i.type || typeByNode[i.node] || null;
+  const mount = record.mount || manifest.mount || 'tabletop';
+  const hangs = HANG_MOUNTS.has(mount);
+  const pitch = (manifest.pitch && manifest.pitch.x) || 0, pitchY = (manifest.pitch && manifest.pitch.y) || 56;
+  const gb = (record.gridH || 0) * 2;
+
+  // units, and which index each case id carries (main.js caseOwnerMap: cases sort by row from the bottom, then column)
+  // m: the unit's edge nearest the mount, in half-rows from it (a tabletop's floor at the grid's bottom, a hanging
+  // build's rail or bracket at its top; settle.js pulls every unit there)
+  const placed = (record.placed || []).map((u) => ({ id: u.id, x: u.x, y: u.y, w: u.w, hh: u.hh, fill: u.fill || null, rowIdx: gb - (u.y + u.hh), m: hangs ? u.y : gb - (u.y + u.hh) }));
+  const minCol = placed.length ? Math.min(...placed.map((u) => u.x)) : 0;
+  const caseOwner = new Map([...placed].sort((a, b) => a.rowIdx - b.rowIdx || (a.x - minCol) - (b.x - minCol)).map((u, k) => [k, u.id]));
+  const unitOf = (i, hops = 0) => {
+    if (!i || hops > 4) return null;
+    if (i.owner != null) return i.owner;
+    if (i.rides) return unitOf(byId.get(i.rides), hops + 1);
+    if (typeof i.stopperKey === 'string') { const n = +i.stopperKey.split(':')[0]; if (Number.isFinite(n)) return n; }
+    const m = /^case(\d+)$/.exec(i.id) || /^ql(\d+)[LR]$/.exec(i.id);
+    if (m) { const id = caseOwner.get(+m[1]); return id == null ? null : id; }
+    return null;
+  };
+  // a drawer or a cabinet door, with the parts riding it, is one beat (Sol 01a266d2: never grouped by unit, or two
+  // drawers in one case would check off together)
+  const isDoor = (i) => typeOf(i) === 'Faceplate' && !i.rides;
+  const carrierOf = (i, hops = 0) => {
+    if (!i || hops > 4) return null;
+    if (typeOf(i) === 'Drawer' || isDoor(i)) return i.id;
+    return i.rides ? carrierOf(byId.get(i.rides), hops + 1) : null;
+  };
+
+  const units = new Map(placed.map((u) => [u.id, { ...u, caseId: null, caseNode: null, casePos: null }]));
+  for (const i of insts) if (typeOf(i) === 'Case') { const u = units.get(unitOf(i)); if (u && !u.caseId) Object.assign(u, { caseId: i.id, caseNode: i.node, casePos: i.pos }); }
+
+  const parts = new Map();
+  for (const i of insts) {
+    const unit = unitOf(i), t = typeOf(i), carrier = carrierOf(i);
+    let stage;
+    if (unit == null) stage = TOP.has(t) ? 'top' : 'base';
+    else if (carrier) stage = typeOf(byId.get(carrier)) === 'Drawer' ? (FRONTS.has(t) ? 'fronts' : 'drawers') : 'cabinets';
+    else if (CABINET.has(t) || ((t === 'Magnet' || t === 'Screw') && units.get(unit)?.fill === 'cabinet')) stage = 'cabinets';
+    else stage = 'cases';
+    parts.set(i.id, { id: i.id, node: i.node, pos: i.pos, type: t, unit, carrier, stage, shared: unit == null, mountPart: unit == null && (BASE.has(t) || (t === 'Screw' && !i.rides)) });
+  }
+
+  const support = supportGraph([...units.values()]);
+  const steps = stepsOf(manifest, parts, units, support, hangs, record);
+  return { mount, hangs, pitch, pitchY, parts, units, support, steps, typeOf };
+}
+
+/* who holds up whom: a tabletop unit stands on the units right under it, a hanging unit hangs from the units right above
+   it - in both, B rests on A when B's mount-side edge is A's far edge (m counted from the mount) and their columns
+   overlap. Returns Map<unitId, Set<unitId it holds up>>. */
+export function supportGraph(units) {
+  const holds = new Map(units.map((u) => [u.id, new Set()]));
+  for (const a of units) for (const b of units) if (a !== b && a.x < b.x + b.w && b.x < a.x + a.w && b.m === a.m + a.hh) holds.get(a.id).add(b.id);
+  return holds;
+}
+
+function stepsOf(manifest, parts, units, support, hangs, record) {
+  const seen = new Map();   // part id -> how many beats it has been in, per tag kind
+  const heldUp = new Set(); for (const s of support.values()) for (const id of s) heldUp.add(id);
+  const firsts = { case: false, stacked: false, mixed: false, extender: false, stagger: false };
+  const sameRowNeighbourDiffers = (u) => [...units.values()].some((v) => v !== u && v.hh !== u.hh && v.m === u.m && (v.x + v.w === u.x || u.x + u.w === v.x));
+  return (manifest.steps || []).map((step, index) => {
+    const entering = [], moving = [];
+    let kind = null;
+    for (const ph of step.phases || []) {
+      for (const e of ph.enter || []) if (parts.has(e.id) && !entering.includes(e.id)) entering.push(e.id);
+      for (const e of ph.fade || []) if (parts.has(e.id) && !entering.includes(e.id)) entering.push(e.id);
+      for (const k of MOVES) {
+        if (!ph[k]) continue;
+        kind = kind || (k === 'move' ? (hangs ? 'hang' : 'move') : k);
+        const ids = typeof ph[k] === 'string' ? (manifest.instances || []).filter((i) => i.stage === ph[k]).map((i) => i.id) : ph[k].map((m) => (typeof m === 'string' ? m : m.id));
+        for (const id of ids) if (parts.has(id) && !moving.includes(id)) moving.push(id);
+      }
+    }
+    const ids = entering.length ? entering : moving;
+    const base = entering.length ? 'place' : (kind || 'move');
+    // beats: a drawer with what rides it; otherwise a unit (a door and its hardware are its unit's); the shared parts
+    let beats = new Map();
+    for (const id of ids) {
+      const p = parts.get(id);
+      const n = seen.get(id + base) || 0; seen.set(id + base, n + 1);
+      const tag = n ? base + (n + 1) : base;
+      const drawer = p.carrier && parts.get(p.carrier).type === 'Drawer';
+      const key = drawer ? 'c:' + p.carrier : p.unit != null ? 'u:' + p.unit : 's:' + p.stage;
+      if (!beats.has(key)) beats.set(key, { key: `${index}:${key}`, unit: p.unit, carrier: drawer ? p.carrier : null, parts: [], tags: {}, anchor: null });
+      const b = beats.get(key);
+      b.parts.push(id); b.tags[id] = tag;
+      if (!b.anchor && (ANCHORS.has(p.type) || p.shared || (p.type === 'Faceplate' && !p.carrier))) b.anchor = p;
+    }
+    /* small parts that come in beside a step's one main part join its beat: a case's stoppers are keyed to the case
+       under it but go in as the case above lands, and the stoppers under the lower covers go in with the covers */
+    const anchored = [...beats.values()].filter((b) => b.anchor);
+    if (anchored.length === 1) for (const [k, b] of beats) if (!b.anchor) {
+      for (const id of b.parts) { anchored[0].parts.push(id); anchored[0].tags[id] = b.tags[id]; }
+      beats.delete(k);
+    }
+    const tally = {};
+    for (const b of beats.values()) {
+      if (b.anchor) b.stage = b.anchor.stage;
+      else { const n = {}; for (const id of b.parts) n[parts.get(id).stage] = (n[parts.get(id).stage] || 0) + 1; b.stage = Object.entries(n).sort((x, y) => y[1] - x[1])[0][0]; }
+      delete b.anchor;
+      tally[b.stage] = (tally[b.stage] || 0) + b.parts.length;
+      if (b.stage === 'drawers' && b.carrier) b.repeatGroup = 'drawers:' + parts.get(b.carrier).node;
+      // a new kind of move gets its own full step: the first case, the first case on another unit, the first place two
+      // heights meet, and the first case that takes an extender or a staggered wall top
+      const u = units.get(b.unit);
+      if (b.stage === 'cases' && u && base === 'place') {
+        const marks = [];
+        if (!firsts.case) marks.push('first-case');
+        if (!firsts.stacked && heldUp.has(u.id)) marks.push('first-stacked');
+        if (!firsts.mixed && sameRowNeighbourDiffers(u)) marks.push('first-mixed-heights');
+        if (!firsts.extender && b.parts.some((id) => parts.get(id).type === 'CaseExtender')) marks.push('first-extender');
+        if (!firsts.stagger && record.wallStagger && hangs && record.mount === 'wall' && !heldUp.has(u.id)) marks.push('first-staggered-top');
+        for (const m of marks) firsts[{ 'first-case': 'case', 'first-stacked': 'stacked', 'first-mixed-heights': 'mixed', 'first-extender': 'extender', 'first-staggered-top': 'stagger' }[m]] = true;
+        if (marks.length) b.newMove = marks;
+      }
+    }
+    const stage = Object.keys(tally).length ? Object.entries(tally).sort((x, y) => y[1] - x[1])[0][0] : null;
+    const rows = [...beats.values()].map((b) => units.get(b.unit)).filter(Boolean).map((u) => u.m);
+    const row = rows.length ? Math.min(...rows) : null;
+    const list = [...beats.values()];
+    return { index, title: step.title, checklist: !!step.checklist, stage, row, kind: base,
+      repeatGroup: stage === 'cases' && row != null ? `cases:row${row}` : null,
+      newMove: list.some((b) => b.newMove), beats: list };
+  });
+}
+
+/* ---------- progress ---------- */
+export function emptyProgress() { return { v: PROGRESS_VERSION, frame: { units: {}, shared: [] }, done: [] }; }
+
+function frameOf(plan) {
+  const units = {};
+  for (const u of plan.units.values()) units[u.id] = [u.x, u.m, u.w, u.hh, u.fill, u.caseNode, ...(u.casePos || [0, 0, 0])];
+  const shared = [...plan.parts.values()].filter((p) => p.mountPart).map((p) => [p.node, ...p.pos]);
+  return { units, shared };
+}
+
+/* a beat's parts checked off together at time t: a mark per part, with the beat's stage; a redo of a flagged beat clears
+   its flag (the record must already be reconciled to this plan, as the UI does on arriving at Assemble) */
+export function checkBeat(plan, record, beat, t) {
+  const rec = record && record.v === PROGRESS_VERSION ? record : emptyProgress();
+  const keep = rec.done.filter((e) => !beat.parts.some((id) => sameMark(plan, e, id, beat.tags[id])));
+  const add = beat.parts.map((id) => { const p = plan.parts.get(id); return [p.node, ...p.pos, p.unit, t, beat.tags[id], 0, beat.stage, 0]; });
+  return { v: PROGRESS_VERSION, frame: frameOf(plan), done: [...keep, ...add] };
+}
+export function uncheckBeat(plan, record, beat) {
+  return { ...record, done: record.done.filter((e) => !beat.parts.some((id) => sameMark(plan, e, id, beat.tags[id]))) };
+}
+/* "still fine": the beat's flags cleared and its marks kept; a part it gained is recorded as seen, not done */
+export function clearFlag(plan, record, beat) {
+  const done = record.done.map((e) => (beat.parts.some((id) => sameMark(plan, e, id, beat.tags[id])) ? [...e.slice(0, 7), 0, e[8], e[9] || 0] : e));
+  for (const id of beat.parts) if (!done.some((e) => sameMark(plan, e, id, beat.tags[id]))) { const p = plan.parts.get(id); done.push([p.node, ...p.pos, p.unit, 0, beat.tags[id], 0, beat.stage, 1]); }
+  return { ...record, done };
+}
+function sameMark(plan, e, id, tag) {
+  const p = plan.parts.get(id);
+  return e[0] === p.node && e[6] === tag && Math.abs(e[1] - p.pos[0]) < TOL && Math.abs(e[2] - p.pos[1]) < TOL && Math.abs(e[3] - p.pos[2]) < TOL;
+}
+
+/* THE COMPARISON, run when the user comes back to Assemble. Returns the record re-expressed in the current build (flags
+   kept), each beat's state, the count of marks whose part is gone with nothing in its place to flag, and the units the
+   edit touched.
+
+   UNITS ARE COMPARED BY PLACE, not by id ("progress names a part by its place in the build, not by unit"): a unit is
+   unchanged when an identical unit (size, fill, case model) stood at the same place - its column, registered by the
+   shift that lines up the most units, and its distance from the mount. So two identical units swapped are no change,
+   and a stack of identical cases that dropped onto a removed one reads as one case fewer, which it physically is; a
+   unit that moved to a place where nothing identical stood is changed (Sol 01a266d2). */
+export function reconcile(plan, record) {
+  const rec = record && record.v === PROGRESS_VERSION ? record : emptyProgress();
+  const then = rec.frame && rec.frame.units ? rec.frame.units : {};
+  const thenUnits = Object.entries(then).map(([id, a]) => ({ id: +id, x: a[0], m: a[1], w: a[2], hh: a[3], fill: a[4], caseNode: a[5], casePos: a.slice(6, 9) }));
+  const nowUnits = [...plan.units.values()];
+  const sig = (u, dx) => [u.x - dx, u.m, u.w, u.hh, u.fill, u.caseNode].join('|');
+  const thenBySig = new Map(thenUnits.map((u) => [sig(u, 0), u]));
+
+  // the column shift that lines up the most identical units (the generator centres x; columns have no physical anchor)
+  const cands = [...new Set([0, ...thenUnits.filter((u) => plan.units.has(u.id)).map((u) => plan.units.get(u.id).x - u.x)])].sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+  // (a tie, as among identical units, goes to the shift that keeps the most units at their own ids, then the smallest)
+  let tx = 0, best = [-1, -1];
+  for (const c of cands) {
+    const hits = nowUnits.filter((u) => thenBySig.has(sig(u, c)));
+    const n = [hits.length, hits.filter((u) => thenBySig.get(sig(u, c)).id === u.id).length];
+    if (n[0] > best[0] || (n[0] === best[0] && n[1] > best[1])) { best = n; tx = c; }
+  }
+  const nowBySig = new Map(nowUnits.map((u) => [sig(u, tx), u]));
+
+  const seeds = new Set(), moved = new Set();
+  for (const u of nowUnits) if (!thenBySig.has(sig(u, tx))) { seeds.add(u.id); if (then[u.id]) moved.add(u.id); }
+  // a unit gone from its place unsettles what it held up there
+  const thenHolds = supportGraph(thenUnits);
+  for (const u of thenUnits) if (!nowBySig.has(sig(u, 0))) for (const id of thenHolds.get(u.id) || []) {
+    const dep = thenUnits.find((v) => v.id === id), cur = dep && nowBySig.get(sig(dep, 0));
+    if (cur) seeds.add(cur.id);
+  }
+
+  // the mm shift of the units that stayed (the column shift in mm, the 10 mm footrail lift and the like)
+  const T = modeVec(nowUnits.filter((u) => u.casePos && thenBySig.has(sig(u, tx))).map((u) => u.casePos.map((v, k) => r1(v - thenBySig.get(sig(u, tx)).casePos[k]))));
+
+  // a mount part that is gone or changed unsettles the units standing or hanging on it, across its width
+  const shared = [...plan.parts.values()].filter((p) => p.shared);
+  const near = (node, pos) => shared.some((p) => p.node === node && Math.abs(p.pos[0] - pos[0]) < TOL && Math.abs(p.pos[1] - pos[1]) < TOL && Math.abs(p.pos[2] - pos[2]) < TOL);
+  const heldUp = new Set(); for (const s of plan.support.values()) for (const id of s) heldUp.add(id);
+  const mountRow = nowUnits.filter((u) => !heldUp.has(u.id));
+  for (const [node, ...pos] of (rec.frame && rec.frame.shared) || []) {
+    const at = pos.map((v, k) => v + T[k]);
+    if (near(node, at)) continue;
+    const half = halfWidth(node, plan.pitch);
+    for (const u of mountRow) if (u.casePos && Math.abs(u.casePos[0] - at[0]) < half + (u.w * plan.pitch) / 2) seeds.add(u.id);
+  }
+  const affected = closure(seeds, plan.support);
+
+  // the marks: matched to today's parts, or rebound to the beat now in their place, or gone
+  const beatOf = new Map(); for (const s of plan.steps) for (const b of s.beats) for (const id of b.parts) beatOf.set(id + '|' + b.tags[id], b);
+  const all = [...plan.parts.values()];
+  const claimed = new Set(), out = [], orphans = [];
+  for (const e of rec.done) {
+    const [node, x, y, z, unit, t, tag, flagged, stage, open] = e;
+    const at = [x + T[0], y + T[1], z + T[2]];
+    const hit = all.filter((p) => p.node === node && !claimed.has(p.id + '|' + tag) && beatOf.has(p.id + '|' + tag)
+      && Math.abs(p.pos[0] - at[0]) < TOL && Math.abs(p.pos[1] - at[1]) < TOL && Math.abs(p.pos[2] - at[2]) < TOL)
+      .sort((a, b) => (a.unit === unit ? 0 : 1) - (b.unit === unit ? 0 : 1))[0];
+    if (!hit) { orphans.push({ e, at }); continue; }
+    claimed.add(hit.id + '|' + tag);
+    const flag = flagged || (hit.unit != null && affected.has(hit.unit)) || (hit.stage === 'top' && restsOnAffected(plan, hit, affected)) ? 1 : 0;
+    out.push([hit.node, ...hit.pos, hit.unit, t, tag, open ? 0 : flag, stage, open ? 1 : 0]);
+  }
+  /* an orphan's beat is the one now in its place (Sol 01a266d2: never left to vanish or to flag forever): a shared
+     part's, the shared beat of its stage and kind; a unit's part's, the beat of that stage and kind of the unit whose
+     place covers it now (its old unit first: a side cover that came off as a neighbour went in flags its own case).
+     That beat comes back flagged; with nothing in the place, the mark is counted as removed. */
+  const PY = plan.pitchY / 2;   // mm per half-row
+  // inside the unit's span; its own old unit also takes what sits just outside it (a side cover)
+  const covers = (u, at, own) => u.casePos && Math.abs(at[0] - u.casePos[0]) <= (u.w * plan.pitch) / 2 + (own ? 40 : 0) && at[1] >= u.casePos[1] - 5 && at[1] < u.casePos[1] + u.hh * PY - 5;
+  const beats = plan.steps.flatMap((s) => s.beats);
+  let removed = 0;
+  const rebound = new Set();
+  for (const { e, at } of orphans) {
+    const [, , , , unit, t, tag, , stage, open] = e;
+    if (open) continue;   // a part seen but not done that is gone: nothing was built there
+    const kind = tag.replace(/\d+$/, '');
+    const ofKind = (b) => b.stage === stage && Object.values(b.tags).some((g) => g.replace(/\d+$/, '') === kind);
+    let beat = null;
+    if (unit == null) beat = beats.find((b) => b.unit == null && ofKind(b));
+    else {
+      const owners = nowUnits.filter((u) => covers(u, at, u.id === unit)).sort((a, b) => (a.id === unit ? -1 : b.id === unit ? 1 : Math.abs(a.casePos[0] - at[0]) - Math.abs(b.casePos[0] - at[0])));
+      // the unit's beat of that stage nearest the mark's place (two drawers in one case are two beats; Sol 01a266df)
+      const dist = (b) => Math.min(...b.parts.map((id) => { const q = plan.parts.get(id).pos; return Math.hypot(q[0] - at[0], q[1] - at[1], q[2] - at[2]); }));
+      for (const u of owners) { beat = beats.filter((b) => b.unit === u.id && ofKind(b)).sort((a, b) => dist(a) - dist(b))[0] || null; if (beat) break; }
+    }
+    if (!beat) { removed++; continue; }
+    if (rebound.has(beat.key)) continue;
+    rebound.add(beat.key);
+    for (const id of beat.parts) {
+      const tg = beat.tags[id];
+      if (claimed.has(id + '|' + tg)) { const m = out.find((o) => sameMark(plan, o, id, tg)); if (m && !m[9]) m[7] = 1; continue; }
+      const p = plan.parts.get(id);
+      claimed.add(id + '|' + tg);
+      out.push([p.node, ...p.pos, p.unit, t, tg, 1, beat.stage, 0]);
+    }
+  }
+  /* a checked beat that gained a part changed too (Sol 01a266df: a back cover added behind a checked faceplate): beats are
+     checked whole, so a beat whose own parts are marked and that now has unmarked ones comes back flagged. Two kinds of
+     gain stay "partly done" instead: a new unit's beat that only holds parts already in place under it (the stoppers of
+     the case it lands on), and joint hardware that arrives with a new neighbour (the stoppers a case hung below brings
+     into the case above it) - new work at the open end, not rework */
+  for (const b of beats) {
+    const marks = b.parts.map((id) => out.find((o) => sameMark(plan, o, id, b.tags[id])));
+    if (marks.every(Boolean) || !marks.some(Boolean)) continue;   // every part known (done, or seen and still to do): nothing new
+    const own = b.parts.some((id, k) => marks[k] && !marks[k][9] && plan.parts.get(id).unit === b.unit);
+    const gainedOnlyJoints = b.parts.every((id, k) => marks[k] || JOINTS.has(plan.parts.get(id).type));
+    if (own && !gainedOnlyJoints) for (const m of marks) if (m && !m[9]) m[7] = 1;
+  }
+  const next = { v: PROGRESS_VERSION, frame: frameOf(plan), done: out };
+  return { record: next, beats: beatStates(plan, next), removed, affectedUnits: affected, movedUnits: moved };
+}
+
+/* each beat's state from a reconciled record: 'done', 'flagged' (done, check again), 'partial' or 'open' */
+export function beatStates(plan, record) {
+  const states = new Map();
+  for (const s of plan.steps) for (const b of s.beats) {
+    const marks = b.parts.map((id) => record.done.find((e) => sameMark(plan, e, id, b.tags[id])));
+    const n = marks.filter((m) => m && !m[9]).length;   // a part seen but not done does not count as done
+    // a flag wins: a changed beat that also gained a part is "check again", not "partly done"
+    states.set(b.key, marks.some((m) => m && m[7]) ? 'flagged' : n === 0 ? 'open' : n < b.parts.length ? 'partial' : 'done');
+  }
+  return states;
+}
+
+/* ---------- helpers ---------- */
+function modeVec(list) {
+  if (!list.length) return [0, 0, 0];
+  const n = new Map(); for (const v of list) { const k = v.join(','); n.set(k, (n.get(k) || 0) + 1); }
+  const mag = (k) => k.split(',').reduce((s, v) => s + Math.abs(+v), 0);
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || mag(a[0]) - mag(b[0]))[0][0].split(',').map(Number);
+}
+function closure(seeds, holds) {
+  const out = new Set(seeds), todo = [...seeds];
+  while (todo.length) for (const id of holds.get(todo.pop()) || []) if (!out.has(id)) { out.add(id); todo.push(id); }
+  return out;
+}
+function halfWidth(node, pitch) { const m = /-(\d)W\b/.exec(node); return m ? (+m[1] * pitch) / 2 : pitch / 2; }
+function restsOnAffected(plan, part, affected) {
+  const half = halfWidth(part.node, plan.pitch);
+  return [...affected].some((id) => { const u = plan.units.get(id); return u && u.casePos && Math.abs(u.casePos[0] - part.pos[0]) < half + (u.w * plan.pitch) / 2 && !(plan.support.get(id) || new Set()).size; });
+}

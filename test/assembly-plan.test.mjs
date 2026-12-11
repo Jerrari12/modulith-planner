@@ -1,0 +1,206 @@
+/* THE ASSEMBLY PLAN AND ITS SAVED PROGRESS (stage 1 of the Assemble redesign, 2026-12-11): js/rules/assembly-plan.js.
+   Real manifests from the generator, every beat checked off, then an edit, then what the comparison flags. Joey's rules
+   (the design session's answers): adding at the open end affects nothing; a checked step whose own parts changed, or that
+   rests on one that did, comes back "check again"; a unit that moved when the build settled counts as changed; flags
+   stay until cleared; one beat per case and per drawer. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const { generateManifest } = await import(new URL('../js/generate.js', import.meta.url).href);
+const P = await import(new URL('../js/rules/assembly-plan.js', import.meta.url).href);
+
+const record = (o = {}) => ({ mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', handleStyle: 'deco', doorStyle: 'essential',
+  wallStagger: false, backCover: false, feet: 'tpu', removedStoppers: [], sideCovers: true, gridW: 6, gridH: 2, nextId: 20, placed: [], ...o });
+const unit = (id, x, y, w = 2, hh = 2, fill = 'decor') => ({ id, x, y, w, hh, fill, shelves: 0 });
+const planOf = (rec) => P.assemblyPlan(generateManifest(rec).manifest, rec);
+const allBeats = (plan) => plan.steps.flatMap((s) => s.beats);
+const checkAll = (plan, t = 1000) => allBeats(plan).reduce((r, b) => P.checkBeat(plan, r, b, t), P.emptyProgress());
+const flaggedUnits = (plan, res) => [...new Set(allBeats(plan).filter((b) => res.beats.get(b.key) === 'flagged').map((b) => b.unit))].sort();
+const states = (res) => [...res.beats.values()].reduce((n, s) => ({ ...n, [s]: (n[s] || 0) + 1 }), {});
+
+// a 2x2 tabletop of 2W-1H drawers: units 1, 2 on the top row (y 0), 3, 4 on the bottom row (y 2)
+const square = () => [unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2), unit(4, 2, 2)];
+
+test('the plan: stages, one beat per case and per drawer, rows from the mount, and the new kinds of move', () => {
+  const plan = planOf(record({ placed: square() }));
+  const cases = plan.steps.filter((s) => s.stage === 'cases');
+  assert.ok(cases.length >= 4, `a case step per unit (${plan.steps.map((s) => s.stage).join(' ')})`);
+  for (const s of cases) assert.equal(s.beats.filter((b) => b.unit != null).length, 1, `${s.title}: one unit's beat`);
+  const drawers = plan.steps.find((s) => s.stage === 'drawers');
+  assert.equal(drawers.beats.length, 4, 'one beat per drawer');
+  assert.ok(drawers.beats.every((b) => b.carrier && b.repeatGroup === 'drawers:' + plan.parts.get(b.carrier).node), 'drawer beats carry their size group');
+  const fronts = plan.steps.find((s) => s.stage === 'fronts');
+  assert.equal(fronts.beats.length, 4, 'one beat per faceplate, with its accent and label');
+  assert.ok(plan.steps.some((s) => s.stage === 'base'), 'the footrails and feet are a base stage');
+  assert.ok(plan.steps.some((s) => s.stage === 'top'), 'the covers are a top stage');
+  // rows count from the floor on a tabletop: the bottom row is 0
+  assert.equal(plan.units.get(3).m, 0); assert.equal(plan.units.get(1).m, 2);
+  assert.deepEqual([...plan.support.get(3)], [1], 'the bottom-left case holds up the one above it');
+  const marks = cases.flatMap((s) => s.beats).flatMap((b) => b.newMove || []);
+  assert.ok(marks.includes('first-case') && marks.includes('first-stacked'), `new kinds of move: ${marks}`);
+});
+
+test('nothing changed: every checked beat stays done, nothing flagged, nothing removed', () => {
+  const rec = record({ placed: square() }), plan = planOf(rec);
+  const res = P.reconcile(plan, checkAll(plan));
+  assert.deepEqual(states(res), { done: allBeats(plan).length });
+  assert.equal(res.removed, 0);
+});
+
+test('a refresh mid-row resumes there: a checked beat is done and the rest open; unchecking takes it back', () => {
+  const rec = record({ placed: square() }), plan = planOf(rec);
+  const drawers = plan.steps.find((s) => s.stage === 'drawers');
+  let r = P.checkBeat(plan, P.emptyProgress(), drawers.beats[0], 5);
+  const res = P.reconcile(plan, JSON.parse(JSON.stringify(r)));   // as it comes back out of localStorage
+  assert.equal(res.beats.get(drawers.beats[0].key), 'done');
+  assert.equal(res.beats.get(drawers.beats[1].key), 'open');
+  r = P.uncheckBeat(plan, res.record, drawers.beats[0]);
+  assert.equal(P.beatStates(plan, r).get(drawers.beats[0].key), 'open');
+});
+
+test('adding at the open end affects nothing but what physically comes off: a column either side, a case on top', () => {
+  const base = record({ placed: square() }), plan0 = planOf(base), done = checkAll(plan0);
+  const of = (plan, res, pick) => allBeats(plan).filter(pick).map((b) => res.beats.get(b.key));
+  const old = (b) => [1, 2, 3, 4].includes(b.unit);
+  // right: two more units at x 4. The lower footrails are staggered by half a case, so the 1W end piece under unit 4
+  // becomes a 2W bridge to the new column (generate.js), and units 2 and 4 lose their right side covers: unit 4 has to
+  // come up off the rail, with unit 2 on it - both "check again". The far column stays done.
+  const planR = planOf(record({ placed: [...square(), unit(5, 4, 0), unit(6, 4, 2)] })), resR = P.reconcile(planR, done);
+  assert.ok(of(planR, resR, (b) => [1, 3].includes(b.unit)).every((s) => s === 'done'), `right: the far column stays done (${flaggedUnits(planR, resR)})`);
+  assert.deepEqual(of(planR, resR, (b) => [2, 4].includes(b.unit) && b.stage === 'cases'), ['flagged', 'flagged'], 'right: the two cases by the new column');
+  // left: the old units move to x 2 and 4 in the store, and every generated x shifts; units 1 and 3 lose their left covers
+  const planL = planOf(record({ placed: [unit(5, 0, 0), unit(6, 0, 2), ...square().map((u) => ({ ...u, x: u.x + 2 }))] })), resL = P.reconcile(planL, done);
+  assert.deepEqual([...resL.movedUnits], [], 'no unit counts as moved');
+  assert.ok(of(planL, resL, (b) => [2, 4].includes(b.unit)).every((s) => s === 'done'), `left: the far column stays done (${flaggedUnits(planL, resL)})`);
+  // on top: a 2W case over the left column; the covers over it change (the top stage), nothing under it is affected
+  const planU = planOf(record({ gridH: 3, placed: [...square().map((u) => ({ ...u, y: u.y + 2 })), unit(5, 0, 0)] })), resU = P.reconcile(planU, done);
+  assert.deepEqual([...resU.movedUnits], [], 'a taller grid moves nothing on a tabletop');
+  assert.ok(of(planU, resU, (b) => old(b) && b.stage !== 'top').every((s) => s === 'done'), `on top: the old units' beats stay done (${flaggedUnits(planU, resU)})`);
+});
+
+test('a unit that moved where nothing identical stood counts as changed, with what it holds up (Sol 01a266d2: the stack that dropped)', () => {
+  // a 1H, a 1.5H and a 1H stacked, only the cases checked; removing the bottom one drops the two above it to places
+  // where nothing of their size stood
+  const stack = record({ gridW: 2, gridH: 4, placed: [unit(1, 0, 1), unit(2, 0, 3, 2, 3), unit(3, 0, 6)] });
+  const plan0 = planOf(stack);
+  const done = allBeats(plan0).filter((b) => b.stage === 'cases').reduce((r, b) => P.checkBeat(plan0, r, b, 1), P.emptyProgress());
+  const plan1 = planOf(record({ gridW: 2, gridH: 4, placed: [unit(1, 0, 3), unit(2, 0, 5, 2, 3)] }));   // settled: both dropped
+  const res = P.reconcile(plan1, done);
+  assert.deepEqual([...res.movedUnits].sort(), [1, 2]);
+  assert.deepEqual(flaggedUnits(plan1, res).filter((u) => u != null), [1, 2], 'both survivors come back "check again" (and the cover on them)');
+});
+
+test('a stack of identical cases that dropped onto a removed one is one case fewer, which it physically is', () => {
+  const plan0 = planOf(record({ gridW: 2, gridH: 3, placed: [unit(1, 0, 0), unit(2, 0, 2), unit(3, 0, 4)] }));
+  const done = allBeats(plan0).filter((b) => b.stage === 'cases').reduce((r, b) => P.checkBeat(plan0, r, b, 1), P.emptyProgress());
+  const plan1 = planOf(record({ gridW: 2, gridH: 3, placed: [unit(1, 0, 2), unit(2, 0, 4)] }));
+  const res = P.reconcile(plan1, done);
+  assert.deepEqual(flaggedUnits(plan1, res), [], 'nothing to check again');
+  assert.ok(res.removed > 0, 'the top case\'s marks are counted as removed');
+});
+
+test('a changed unit flags its own beats and everything resting on it, and nothing beside it', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  // the bottom-left unit becomes a shelf of the same size
+  const plan1 = planOf(record({ placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2, 2, 2, 'shelf'), unit(4, 2, 2)] }));
+  const res = P.reconcile(plan1, done);
+  const f = flaggedUnits(plan1, res);
+  assert.ok(f.includes(3) && f.includes(1), `the changed unit and the one on it: ${f}`);
+  assert.ok(!f.includes(2) && !f.includes(4), `not the other column: ${f}`);
+});
+
+test('under a table, a case added below affects nothing; a changed top case flags what hangs from it', () => {
+  const ut = (placed, gridH = 2) => record({ mount: 'under-table', length: 240, printer: 'coreone', gridH, placed });
+  const plan0 = planOf(ut([unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2)])), done = checkAll(plan0);
+  assert.equal(plan0.units.get(1).m, 0, 'rows count down from the rail');
+  const below = planOf(ut([unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2), unit(4, 0, 4)], 3));
+  const resB = P.reconcile(below, done);
+  assert.deepEqual(flaggedUnits(below, resB).filter((u) => u != null), [], 'nothing flagged');
+  const changed = planOf(ut([unit(1, 0, 0, 2, 3), unit(2, 2, 0), unit(3, 0, 3)], 3));   // the top-left case grows to 1.5H; 3 hangs lower
+  const resC = P.reconcile(changed, done);
+  const f = flaggedUnits(changed, resC);
+  assert.ok(f.includes(1) && f.includes(3) && !f.includes(2), `the grown case and what hangs from it: ${f}`);
+});
+
+test('two identical units swapped are the same build: nothing flagged', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  const plan1 = planOf(record({ placed: [unit(2, 0, 0), unit(1, 2, 0), unit(3, 0, 2), unit(4, 2, 2)] }));
+  const res = P.reconcile(plan1, done);
+  assert.deepEqual(states(res), { done: allBeats(plan1).length });
+});
+
+test('a flag stays until it is cleared, and clearing one beat clears only that beat (Sol 01a266d2)', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  const plan1 = planOf(record({ placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2, 2, 2, 'shelf'), unit(4, 2, 2)] }));
+  const res1 = P.reconcile(plan1, done);
+  // coming back again with no further edit: the flags are still there
+  const res2 = P.reconcile(plan1, JSON.parse(JSON.stringify(res1.record)));
+  assert.deepEqual(flaggedUnits(plan1, res2), flaggedUnits(plan1, res1));
+  const upper = allBeats(plan1).find((b) => b.unit === 1 && res2.beats.get(b.key) === 'flagged');
+  const cleared = P.clearFlag(plan1, res2.record, upper);
+  const st = P.beatStates(plan1, cleared);
+  assert.equal(st.get(upper.key), 'done', '"still fine" clears it');
+  assert.ok(allBeats(plan1).some((b) => b.unit === 3 && st.get(b.key) === 'flagged'), 'the changed unit stays flagged');
+});
+
+test('a mark whose unit is gone is counted as removed, never left dangling', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  const plan1 = planOf(record({ placed: [unit(1, 0, 0), unit(3, 0, 2), unit(4, 2, 2)] }));   // the top-right unit removed
+  const res = P.reconcile(plan1, done);
+  assert.ok(res.removed > 0, 'its marks are counted');
+  assert.ok(!res.record.done.some((e) => e[4] === 2), 'and not kept');
+  assert.deepEqual(flaggedUnits(plan1, res).filter((u) => [1, 3, 4].includes(u)), [], 'the units around it are untouched');
+});
+
+test('the saved record survives JSON and names parts by model and place, never by instance id', () => {
+  const plan = planOf(record({ placed: square() })), rec = checkAll(plan);
+  const back = JSON.parse(JSON.stringify(rec));
+  assert.equal(back.v, P.PROGRESS_VERSION);
+  assert.ok(back.done.every((e) => typeof e[0] === 'string' && e.slice(1, 4).every(Number.isFinite) && typeof e[6] === 'string'));
+  assert.ok(!JSON.stringify(back).includes('"drw'), 'no instance ids');
+  assert.equal(P.progressKey('abc'), 'gen2-assemble-progress:abc');
+});
+
+test('every build kind: each part is in a beat, each beat has a stage, and checking all off then coming back reads all done', () => {
+  const STAGES = new Set(['base', 'cases', 'cabinets', 'drawers', 'fronts', 'top']);
+  const builds = {
+    'tabletop, mixed': record({ gridW: 6, gridH: 3, placed: [unit(1, 0, 0, 2, 2), unit(2, 2, 0, 1, 2, 'cabinet'), unit(3, 0, 2, 2, 4, 'shelf'), unit(4, 2, 2, 1, 4, 'cabinet'), unit(5, 3, 2, 2, 4)] }),
+    'tabletop, one case, adhesive feet': record({ feet: 'adhesive', gridW: 2, gridH: 1, placed: [unit(1, 0, 0)] }),
+    'wall': record({ mount: 'wall', gridW: 4, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0, 2, 2, 'cabinet'), unit(3, 0, 2), unit(4, 2, 2)] }),
+    'wall, staggered': record({ mount: 'wall', wallStagger: true, gridW: 4, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 0, 2), unit(4, 2, 2)] }),
+    'under-table': record({ mount: 'under-table', length: 240, printer: 'coreone', gridW: 5, gridH: 2, placed: [unit(1, 0, 0, 2, 3), unit(2, 2, 0, 1, 2, 'cabinet'), unit(3, 3, 0, 2, 2, 'cabinet')] }),
+  };
+  for (const [name, rec] of Object.entries(builds)) {
+    const plan = planOf(rec);
+    const inBeats = new Set(allBeats(plan).flatMap((b) => b.parts));
+    const missing = [...plan.parts.keys()].filter((id) => !inBeats.has(id));
+    assert.deepEqual(missing, [], `${name}: parts in no beat`);
+    for (const b of allBeats(plan)) assert.ok(STAGES.has(b.stage), `${name}: ${b.key} has stage ${b.stage}`);
+    for (const s of plan.steps) assert.ok(s.checklist ? !s.beats.length : s.beats.length > 0, `${name}: step ${s.index} "${s.title}" has ${s.beats.length} beats`);
+    const res = P.reconcile(plan, JSON.parse(JSON.stringify(checkAll(plan))));
+    assert.deepEqual(states(res), { done: allBeats(plan).length }, `${name}: all done after a round trip`);
+  }
+});
+
+test('a checked beat that gains a part comes back flagged, not "partly done" (Sol 01a266df: a back cover behind a checked faceplate)', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  const plan1 = planOf(record({ placed: square(), backCover: true }));
+  const res = P.reconcile(plan1, done);
+  const fronts = allBeats(plan1).filter((b) => b.stage === 'fronts');
+  assert.ok(fronts.length && fronts.every((b) => b.parts.some((id) => plan1.parts.get(id).type === 'BackCover')), 'each faceplate beat now has a back cover');
+  assert.deepEqual([...new Set(fronts.map((b) => res.beats.get(b.key)))], ['flagged']);
+  assert.ok(allBeats(plan1).filter((b) => b.stage === 'drawers' || b.stage === 'cases').every((b) => res.beats.get(b.key) === 'done'), 'the cases and drawers stay done');
+});
+
+test('"still fine" on a beat that gained a part keeps it partly done, and the flag does not come back (Sol 01a266df)', () => {
+  const plan0 = planOf(record({ placed: square() })), done = checkAll(plan0);
+  const plan1 = planOf(record({ placed: square(), backCover: true }));
+  const res1 = P.reconcile(plan1, done);
+  const front = allBeats(plan1).find((b) => b.stage === 'fronts');
+  const ok = P.clearFlag(plan1, res1.record, front);
+  assert.equal(P.beatStates(plan1, ok).get(front.key), 'partial', 'the back cover is still to do');
+  const res2 = P.reconcile(plan1, JSON.parse(JSON.stringify(ok)));
+  assert.equal(res2.beats.get(front.key), 'partial', 'coming back again: still partly done, not flagged');
+  const redone = P.checkBeat(plan1, res2.record, front, 9);
+  assert.equal(P.beatStates(plan1, redone).get(front.key), 'done', 'checking it off finishes it');
+});
