@@ -8018,3 +8018,7 @@ From the layout handoff's item 2. At 1280 x 655 the "This unit only" card got 44
 ## 2026-12-10 · An empty wall build greys its 0.5H sizes
 
 Joey, trying the preview: on Wall Mount the 0.5H sizes are at the top of the list, likely the first thing picked, and picking one showed no "+" anywhere. A wall's top row is 1H or taller (the wall-mount holes; layout.js wallTopHalfHeight), and an empty build's first unit is its top row. So while a wall build is empty the 0.5H sizes are greyed with the reason (the title on hover; a tap says it), and they come back once a taller unit is up, to go under it. Review: Terra thread 01a26311 (no finding; its question, whether placed holds previews, is no: the record holds committed units only).
+
+## 2026-12-10 · Width + grows a unit at the build's edge
+
+Joey, trying the preview: "i seem to be able to make like this cabinet more narrow, but not wider". On live too: the grid hugs the build after every edit, so the unit card's Width + found no column to grow into at the build's edge and said "No room" every time after the first; Width − worked. resize() uses the move calculation now (fitAt / growTo): the grid widens within the mount's cap, a neighbour in the way still refuses it with the reason, past the cap it says the mount's width, and on a hanging build a taller unit takes the rows below (tallFor). Review: Terra thread 01a26323 (its two checks hold: fitAt tests at x + k; a tabletop height change is the same canPlace call as before, and the e2e covers it).

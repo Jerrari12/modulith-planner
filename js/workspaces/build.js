@@ -637,8 +637,16 @@ export function mountBuild(stage, ctx) {
     if (!Rs.sizeExists(w, h, u.fill)) { say(`${w}W·${h}H ${G.fills.find((f) => f.id === u.fill)?.label || u.fill} isn’t in the ${S().length} lineup.`); return; }
     if (!Rs.fillFits(w, u.fill)) { say(Rs.fitProblem(w, u.fill) || 'That size won’t print on the selected printer.'); return; }
     const hh = h * 2; const y = S().mount === 'tabletop' ? u.y + u.hh - hh : u.y;
-    if (!Rs.canPlace(u.x, y, w, hh, u.id)) { say('No room for that size here · move it, or make room first.'); return; }
-    edit((s) => { const p = s.placed.find((q) => q.id === id); if (pd) pd.resized(p, w, hh); p.w = w; p.hh = hh; p.y = y; s.removedStoppers = s.removedStoppers.filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
+    /* WIDER PAST THE BUILD'S EDGE (Joey, 2026-12-10: "i seem to be able to make this cabinet more narrow, but not wider"). The
+       grid hugs the build after every edit, so a unit at its edge had no column to grow into and Width + was refused, while
+       Width − worked. It is the move calculation's now (fitAt / growTo): the grid widens within the mount's cap, and a
+       hanging build (wall, under the table) takes the rows a taller unit needs below it (tallFor), as a move does */
+    const s0 = S(), gh = tallFor(y, hh, s0, Rs);
+    if (gh === null) { say(`The build is already as tall as this mount allows (${Rs.capH()}H).`); return; }
+    const t = clone(s0); t.gridH = Math.max(t.gridH, gh);
+    const g = fitAt(u.x, y, w, hh, u.id, t);
+    if (!g) { say(grownFor(u.x, w, t, Rs, u.id) ? 'No room for that size here · move it, or make room first.' : `The build is already as wide as this mount allows (${Rs.capW()}W).`); return; }
+    edit((s) => { s.gridH = Math.max(s.gridH, gh); growTo(s, g.k, g.span); const p = s.placed.find((q) => q.id === id); if (pd) pd.resized(p, w, hh); p.w = w; p.hh = hh; p.y = y; s.removedStoppers = s.removedStoppers.filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
   }
   function setUnitOption(id, fn) { edit((s) => { const p = s.placed.find((q) => q.id === id); if (p) fn(p, s); }, 'option', { gravity: false }); }
   /* the unit's own name (schema.js unitName; Joey, 2026-11-06: a drawer someone laid out deserves more than "unit 3"): one

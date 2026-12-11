@@ -13166,6 +13166,58 @@ test('the phone: the build menu and every tab\'s main button stay on the screen 
   }
 });
 
+/* WIDTH + AT THE BUILD'S EDGE (Joey, 2026-12-10: "i seem to be able to make this cabinet more narrow, but not wider"). The
+   grid hugs the build after every edit, so the unit card's Width + found no column to grow into and was refused, every
+   time after the first; Width - worked. It widens the grid now as a move does, within the mount's cap; a neighbour in the
+   way still refuses it with the reason, and on a wall a taller unit takes the rows it needs below. */
+test('the unit card: Width + grows a unit at the build\'s edge (wall and tabletop), a neighbour still refuses it, Height + on a wall grows down', async () => {
+  const press = async (page, label) => { await page.locator(`#ws-insp button[aria-label="${label}"]`).click(); await settle(page, 600); };
+  const unit = (page, id) => page.evaluate((id) => { const s = window.__GEN2_STORE__.state, u = s.placed.find((p) => p.id === id); return { w: u.w, hh: u.hh, gridW: s.gridW, gridH: s.gridH }; }, id);
+  for (const mount of ['wall', 'tabletop']) {
+    const rec = { mount, length: 240, gridW: 2, gridH: 2, nextId: 2, buildId: 'e2ewidth' + mount.slice(0, 4), placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }] };
+    const { ctx, page, errors } = await open('build', { query: hashOfRec(rec) });
+    await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+    await page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
+    for (const [label, w] of [['Width larger', 3], ['Width larger', 4], ['Width smaller', 3], ['Width larger', 4]]) {
+      await press(page, label);
+      const u = await unit(page, 1);
+      assert.equal(u.w, w, `${mount}: ${label} -> ${w}W · ${JSON.stringify(u)}`);
+    }
+    assert.deepEqual(clean(errors), [], mount);
+    await ctx.close();
+  }
+  // a neighbour on the right: Width + is refused, and says why
+  const rec2 = { mount: 'wall', length: 240, gridW: 3, gridH: 2, nextId: 3, buildId: 'e2ewidthnb01', placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }] };
+  const b = await open('build', { query: hashOfRec(rec2) });
+  await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
+  await press(b.page, 'Width larger');
+  assert.equal((await unit(b.page, 1)).w, 2, 'a neighbour in the way: the unit stays 2W');
+  assert.match(await text(b.page, '#ws-toast'), /No room for that size here/, 'and the toast says why');
+  // a wall drawer on the bottom row grows down a row with Height + (the rows below are taken as a move takes them)
+  const rec3 = { mount: 'wall', length: 240, gridW: 2, gridH: 1, nextId: 2, buildId: 'e2eheightwall', placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off${hashOfRec(rec3)}`, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(b.page);
+  await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Height larger"]', { timeout: 60_000 });
+  const h0 = await unit(b.page, 1);
+  await press(b.page, 'Height larger');
+  const h1 = await unit(b.page, 1);
+  assert.ok(h1.hh > h0.hh, `Height + on a wall's bottom row grows · ${JSON.stringify([h0, h1])}`);
+  // and a tabletop drawer grows upward with Height +, as before
+  const rec4 = { mount: 'tabletop', length: 240, gridW: 2, gridH: 1, nextId: 2, buildId: 'e2eheighttt01', placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off${hashOfRec(rec4)}`, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(b.page);
+  await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Height larger"]', { timeout: 60_000 });
+  const t0 = await unit(b.page, 1);
+  await press(b.page, 'Height larger');
+  const t1 = await unit(b.page, 1);
+  assert.ok(t1.hh > t0.hh, `Height + on a tabletop grows · ${JSON.stringify([t0, t1])}`);
+  assert.deepEqual(clean(b.errors), []);
+  await b.ctx.close();
+});
+
 /* AN EMPTY WALL BUILD GREYS ITS 0.5H SIZES (Joey, 2026-12-10). A wall's top row is 1H or taller, and an empty build's first
    unit is its top row, so a 0.5H picked first had no "+" anywhere. Greyed with the reason (its title, and a tap says it)
    until a taller unit is up; then they come back and go under it. */
