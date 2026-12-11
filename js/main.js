@@ -385,6 +385,44 @@ wall.position.set(0, 600, -95);
 wall.visible = false;
 scene.add(wall);
 scene.add(grid);
+/* THE LIT WALL (Joey, 2026-12-10; a PROTOTYPE behind ?wall=lit). A wall build read as a box in a void: the wall plane is a
+   flat navy-grey on Night Grid, tuned to sit just above the room (STAGE_THEMES), and shadows are off for wall builds in both
+   themes (shadowsWanted: "the studio's wall and slab backdrops catch none"), so only ambient occlusion said it hung on a
+   wall - "even on very high there's no shadow cast below it". He asked for a slight texture and for the light to act "like a
+   ceiling light and somewhere in front of the wall". With the flag: the key light sits at WALL_LIGHT from the build's
+   centre (above, in front, a little right; it was a fixed point level with a hanging build, which would cast sideways),
+   the parts cast and the wall catches (Balanced and up), and the wall wears a faint coat of paint. ?wl=x,y,z (mm from the
+   build's centre) tries another light. */
+const WALL_LIT = (() => { try { return new URLSearchParams(location.search).get('wall') === 'lit'; } catch { return false; } })();
+/* the wall's colour on the dark stages, a TUNING KNOB of the prototype (?wc=RRGGBB; Joey on the first look: the Night Grid
+   wall "feels kind of like lavender purple"). The room behind the wall follows it, a third as bright */
+const WALL_TINT = (() => { if (!WALL_LIT) return null; try { const v = new URLSearchParams(location.search).get('wc'); return v && /^[0-9a-f]{6}$/i.test(v) ? new THREE.Color('#' + v) : null; } catch { return null; } })();
+const wallTint = (theme) => (WALL_TINT && theme !== 'light' ? { wall: WALL_TINT, bg: WALL_TINT.clone().multiplyScalar(0.32) } : null);
+const WALL_LIGHT = (() => {
+  try { const v = (new URLSearchParams(location.search).get('wl') || '').split(',').map(Number); if (v.length === 3 && v.every(Number.isFinite)) return new THREE.Vector3(v[0], v[1], v[2]); } catch { /* the default */ }
+  return new THREE.Vector3(200, 650, 900);
+})();
+/* the paint (Joey on the first try, 2026-12-10: "looks better but oddly spotty"): the first picture put a 20 mm mottle at up to
+   8 % over a per-texel speckle, and on a wall seen from a metre and a half that reads as blotches. Now: a broad unevenness
+   (cells of about 300 mm, at most 2.5 %), the way a rolled wall is never quite even, and the paint's own fine grain only in the
+   bump map, low, where it catches the key light as a sheen rather than as spots */
+const wallPaint = (() => {
+  if (!WALL_LIT || typeof document === 'undefined') return null;
+  const n = 256, K = 4, mk = () => { const cv = document.createElement('canvas'); cv.width = cv.height = n; return cv; };
+  const noise = (k) => { const lat = Float32Array.from({ length: k * k }, () => Math.random()), sm = (a) => a * a * (3 - 2 * a), L = (i, j) => lat[((j % k) * k) + (i % k)];
+    return (x, y) => { const gx = (x / n) * k, gy = (y / n) * k, i = Math.floor(gx), j = Math.floor(gy), fx = sm(gx - i), fy = sm(gy - j);
+      return (L(i, j) * (1 - fx) + L(i + 1, j) * fx) * (1 - fy) + (L(i, j + 1) * (1 - fx) + L(i + 1, j + 1) * fx) * fy; }; };
+  const paint = (cv, f) => { const g = cv.getContext('2d'), img = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const k = Math.round(f(x, y)), o = (y * n + x) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = k; img.data[o + 3] = 255; }
+    g.putImageData(img, 0, 0); return cv; };
+  const broad = noise(K), fine = noise(64);
+  const colour = paint(mk(), (x, y) => 249 + 6 * broad(x, y));                       // 249-255: at most 2.5 % darker
+  const grain = paint(mk(), (x, y) => 128 + 40 * fine(x, y) + 24 * (Math.random() - 0.5));   // the grain, for the bump only
+  const map = new THREE.CanvasTexture(colour); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
+  const bump = new THREE.CanvasTexture(grain); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.colorSpace = THREE.NoColorSpace; bump.anisotropy = 4;
+  wall.material.map = map; wall.material.bumpMap = bump; wall.material.bumpScale = 0.15; wall.material.needsUpdate = true;
+  return { map, bump, tile: 1200, grainTile: 150 };   // the broad picture covers 1.2 m of wall, the grain's 150 mm
+})();
 
 // mounting-surface slab for under-table builds: the horizontal twin of the wall
 // backdrop — the rails screw UP into it and the build hangs below. Sized to the
@@ -559,9 +597,9 @@ function applyStageTheme(name) {
   // background. Applied here (not at module eval): `party` clones the boot
   // Color at init, and this runs first inside mountManifest, safely after that.
   if (IS_PART) scene.background = null;
-  else if (!sceneHold.on) scene.background.set(wallish ? t.bgWall : t.bg);   // a held scene (the Done room) owns the background
+  else if (!sceneHold.on) scene.background.set(wallish ? (wallTint(stageTheme)?.bg || t.bgWall) : t.bg);   // a held scene (the Done room) owns the background
   table.material.color.set(t.table);
-  wall.material.color.set(t.wall);
+  wall.material.color.set(wallTint(stageTheme)?.wall || t.wall);
   surface.material.color.set(t.surface);
   if (t.grid === null) { grid.material.vertexColors = true; grid.material.color.set(0xffffff); }
   else { grid.material.vertexColors = false; grid.material.color.set(t.grid); }
@@ -857,10 +895,27 @@ function shadowsWanted() {
   // part-preview floats the part on a transparent stage — no floor, no catcher
   // a held scene (the Done room) is lit by its own sun, whatever the stage theme, and catches a hanging build's shadow
   // on its own wall and desk (2026-10-25); the studio's wall and slab backdrops catch none
-  return QUALITY[quality].shadow && (stageTheme === 'light' || sceneHold.on) && !cinema.on && (sceneHold.on || (!isWallBuild && !isUnderTableBuild)) && !IS_PART;
+  // THE LIT WALL (?wall=lit, above): a wall build casts onto its wall in both themes
+  const wallLit = WALL_LIT && isWallBuild && !sceneHold.on;
+  return QUALITY[quality].shadow && (stageTheme === 'light' || sceneHold.on || wallLit) && !cinema.on && (sceneHold.on || wallLit || (!isWallBuild && !isUnderTableBuild)) && !IS_PART;
+}
+/* the lit wall's key light: at WALL_LIGHT from the build's centre, re-homed for Very High's light samples (setSunHome), on
+   every tier, so Fast lights the parts from the same side as the tiers that draw the shadow */
+function aimWallLight() {
+  let c;
+  // before the build exists (a call while the module is still evaluating, when isWallBuild and assembledBox are not declared
+  // yet and even typeof throws): nothing to aim at
+  try { if (!isWallBuild || sceneHold.on || cinema.on || assembledBox.isEmpty()) return; c = assembledBox.getCenter(new THREE.Vector3()); } catch { return; }
+  const at = c.clone().add(WALL_LIGHT);
+  if (at.distanceToSquared(sun.position) < 1e-6 && c.distanceToSquared(sun.target.position) < 1e-6) return;   // where it is: Very High's samples go on (Terra 01a26357)
+  sun.position.copy(at); sun.target.position.copy(c);
+  if (!sun.target.parent) scene.add(sun.target);
+  sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+  try { setSunHome(); } catch { /* the accumulator is not built yet: ensureAcc copies the sun when it is */ }
 }
 function applyShadowQuality() {
   const on = shadowsWanted();
+  if (WALL_LIT) aimWallLight();
   if (renderer.shadowMap.enabled === on && !on) return;
   renderer.shadowMap.enabled = on;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -868,6 +923,7 @@ function applyShadowQuality() {
   sun.castShadow = on;
   for (const inst of instances.values()) setPartShadows(inst.group, on);
   table.receiveShadow = on;
+  wall.receiveShadow = on && WALL_LIT && isWallBuild;
   if (on) fitShadowCamera();
   // shadowMap.enabled is in the program cache key and three does NOT auto-detect
   // the flip — every material must recompile or nothing changes on screen.
@@ -920,8 +976,17 @@ function fitShadowCamera() {
      deliver: no number of light samples makes a shadow edge finer than one
      shadow-map texel plus the PCF tap. Very High spends the memory. */
   let sm = QUALITY[quality].accum ? 2048 : 1024;
-  if (shadowExtra.length) {   // casters beyond the build (THE SHADOW BEYOND THE BUILD, below)
-    const f = shadowFit([assembledBox, ...shadowExtra], sun.position, c, QUALITY[quality].accum ? ACC_SUN_HALF_DEG : 0);
+  /* the lit wall (?wall=lit): the shadow lands on the wall BELOW and beside the build, out of the square round it, so the
+     wall's patch where it falls goes in as an extra box (on the plane fitWall puts 2 mm behind the case backs): as deep as
+     the build stands off the wall, carried along the light */
+  const extra = shadowExtra.slice();
+  if (WALL_LIT && isWallBuild && !sceneHold.on) {
+    const toLight = sun.position.clone().sub(c).normalize(), depth = assembledBox.max.z - assembledBox.min.z, zW = assembledBox.min.z - 2;
+    const run = toLight.z > 0.05 ? depth / toLight.z : depth * 4, drop = run * Math.max(0, toLight.y), side = run * Math.abs(toLight.x);
+    extra.push(new THREE.Box3(new THREE.Vector3(assembledBox.min.x - side - 40, assembledBox.min.y - drop - 40, zW - 1), new THREE.Vector3(assembledBox.max.x + side + 40, assembledBox.max.y + 40, zW + 1)));
+  }
+  if (extra.length) {   // casters beyond the build (THE SHADOW BEYOND THE BUILD, below), and the lit wall's patch
+    const f = shadowFit([assembledBox, ...extra], sun.position, c, QUALITY[quality].accum ? ACC_SUN_HALF_DEG : 0);
     cam.left = f.x0; cam.right = f.x1; cam.bottom = f.y0; cam.top = f.y1; cam.far = Math.max(3000, f.far);
     cam.near = Math.min(1, f.near);   // a stack tall enough toward the sun reaches past the light (Sol 01a17823): an orthographic near may be negative
     const texel = (2 * r) / sm, cap = Math.min(2 * sm, renderer.capabilities.maxTextureSize || 4096);
@@ -3473,7 +3538,7 @@ if (isWallBuild) {
   table.visible = false;
   grid.visible = false;
   wall.visible = true;
-  scene.background = new THREE.Color(STAGE_THEMES[stageTheme].bgWall); // slightly deeper than the wall, for depth
+  scene.background = (wallTint(stageTheme)?.bg || new THREE.Color(STAGE_THEMES[stageTheme].bgWall)).clone(); // slightly deeper than the wall, for depth
   controls.maxPolarAngle = Math.PI * 0.85;      // allow a 3/4 view from below (watch rows hang up under the row above)
 }
 // under-table builds hang below a surface slab — no floor table/grid (they'd
@@ -5333,6 +5398,7 @@ function fitWall() {
   wall.geometry.dispose();
   wall.geometry = new THREE.PlaneGeometry(w, h);
   wall.position.set(ctr.x, ctr.y - R, box.min.z - 2); // just behind the case backs / bracket
+  if (wallPaint) { wallPaint.map.repeat.set(w / wallPaint.tile, h / wallPaint.tile); wallPaint.bump.repeat.set(w / wallPaint.grainTile, h / wallPaint.grainTile); }   // the lit wall's paint, the same grain on any size of wall
 }
 
 // size the surface slab to the assembled build + margin, its underside resting
