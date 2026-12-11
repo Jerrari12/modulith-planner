@@ -2984,6 +2984,39 @@ test('Assemble with ?checks=1: Done, next saves the check-off, a reload resumes 
   await ctx.close();
 });
 
+/* FRAMING THE ACTION (stage 4 of the Assemble redesign, 2026-12-11, behind ?frame=1): a row's case beat is shot closer than the
+   whole-build camera shoots it without the flag (never further out than the step's own camera), and a corner thumbnail of the
+   whole build carries a dot where the step happens, inside the picture; on the overview there is no one place, so it hides. */
+test('Assemble with ?frame=1: a case beat is framed closer than without, and the corner thumbnail marks it and hides on the overview', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eframe1',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const distAtRow = async (flags) => {
+    const { ctx, page, errors } = await open('assemble', { query: `${flags}#build=${b64}` });
+    const rowPage = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => /^Row 1 /.test(s.title)) + 1);
+    assert.ok(rowPage > 1, 'a row step');
+    await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), rowPage);
+    // the camera has landed when its distance stops changing
+    let d = -1, prev = -2;
+    for (let k = 0; k < 40 && Math.abs(d - prev) > 0.5; k++) { prev = d; await settle(page, 150); d = await page.evaluate(() => { const S = window.__GEN2_VIEWER__; return S.camera.position.distanceTo(S.controls.target); }); }
+    return { ctx, page, errors, d };
+  };
+  const plain = await distAtRow('&fold=1');
+  await plain.ctx.close();
+  const framed = await distAtRow('&fold=1&frame=1');
+  assert.ok(framed.d < plain.d * 0.9, `framed closer: ${Math.round(framed.d)} mm against ${Math.round(plain.d)} mm`);
+  const page = framed.page;
+  await page.waitForFunction(() => { const t = document.getElementById('ws-thumb'); return t && !t.hidden && t.querySelector('img').naturalWidth > 0; }, null, { timeout: 30_000 })
+    .catch(() => assert.fail('the corner thumbnail never showed'));
+  const dot = await page.evaluate(() => { const im = document.querySelector('#ws-thumb img').getBoundingClientRect(), d = document.querySelector('#ws-thumb .dot').getBoundingClientRect(); const cx = d.left + d.width / 2, cy = d.top + d.height / 2; return { inside: cx >= im.left && cx <= im.right && cy >= im.top && cy <= im.bottom }; });
+  assert.ok(dot.inside, 'the dot sits on the picture');
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1));
+  await page.waitForFunction(() => document.getElementById('ws-thumb').hidden, null, { timeout: 15_000 }).catch(() => assert.fail('the thumbnail stayed on the overview'));
+  assert.deepEqual(clean(framed.errors), []);
+  await framed.ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

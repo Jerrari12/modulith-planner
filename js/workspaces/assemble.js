@@ -282,6 +282,21 @@ export function mountAssemble(stage, ctx) {
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
   trackHeight(player);
+  /* THE CORNER THUMBNAIL (stage 4 of the redesign, behind ?frame=1): with the camera on the action, the whole build drawn
+     once in a corner and a dot where this step or beat happens ("a small thumbnail of the whole build in the corner marks
+     where the action is"); hidden where there is no one place (the overview, Done) */
+  const thumb = stage.framed ? el('div.glass', { id: 'ws-thumb', role: 'img', 'aria-label': 'Where this step is on the whole build', hidden: true }, [el('div.pic', {}, [el('img', { alt: '' }), el('span.dot')])]) : null;
+  let thumbApi = null;
+  const placeThumb = () => {
+    if (!thumb) return;
+    const m = thumbApi && !done ? thumbApi.mark() : null;
+    thumb.hidden = !m;
+    if (m) { const d = thumb.querySelector('.dot'); d.style.left = `${(m[0] * 100).toFixed(1)}%`; d.style.top = `${(m[1] * 100).toFixed(1)}%`; }
+  };
+  if (thumb) {
+    root.appendChild(thumb);
+    stage.assemblyThumb().then((t) => { if (!t || signal.aborted) return; thumbApi = t; thumb.querySelector('img').src = t.url; placeThumb(); }).catch(() => {});
+  }
   function renderPlayer() {
     const cur = stage.cur;
     const isDone = done, onCover = cur === 0;
@@ -331,6 +346,7 @@ export function mountAssemble(stage, ctx) {
             : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
     );
+    placeThumb();
     // one banner when an edit touched built steps (or took checked parts away), until dismissed for this visit
     if (prog && !prog.dismissed && (flagged.length || prog.removed)) {
       const words = [flagged.length ? `${flagged.length} built step${flagged.length > 1 ? 's need' : ' needs'} another look` : null,

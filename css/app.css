@@ -436,6 +436,13 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-steps .step.done .mark { background: var(--ok-bg); color: var(--ok-fg); }
 #ws-steps .step.flagged .mark { background: none; box-shadow: inset 0 0 0 2px var(--orange); color: var(--orange); font-weight: 800; }
 #ws-steps .step.partial .mark { box-shadow: inset 0 0 0 2px var(--ink-3); }
+/* the corner thumbnail (?frame=1): the whole build, a dot where the step happens. 160 px wide so it clears the 640 px player
+   at a 1024 px window (the player ends at 832, the thumbnail starts at 844) */
+#ws-thumb { position: absolute; right: 20px; bottom: 22px; width: 160px; padding: 6px; border-radius: 14px; box-sizing: content-box; pointer-events: none; }
+#ws-thumb[hidden] { display: none; }
+#ws-thumb .pic { position: relative; }
+#ws-thumb img { display: block; width: 100%; height: auto; }
+#ws-thumb .dot { position: absolute; width: 12px; height: 12px; border-radius: 99px; background: var(--orange); box-shadow: 0 0 0 2px #fff, 0 0 10px var(--orange); transform: translate(-50%, -50%); }
 /* the player's keys never wrap ("Next drawer →" on a long build broke "← Back" and "Slow-mo" onto two lines): the pips give
    way instead - each shrinks from 7 px to 3 px (the current one from 18 to 8) before any is clipped, so only a build of
    about 30 pages or more loses pips at the sides (Sol 01a266f8; the pips are marks, not links) */
@@ -1739,6 +1746,7 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
      wider face, it ends in an ellipsis inside its key, never over its neighbour (Terra 01a17e76) */
   #ws-player .row2 .key { height: 38px; padding: 0 4px; flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #ws-player .row2 .next .unit { display: none; }   /* "Next case →" would end in an ellipsis: the beat line says which */
+  #ws-thumb { right: 8px; bottom: auto; top: 64px; width: 104px; padding: 4px; border-radius: 10px; }   /* top right, beside the tool chips */
   #ws-player .row2 .sq { flex: none; width: 40px; }
 }
 

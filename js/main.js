@@ -81,6 +81,12 @@ const IS_EMBED = ENTRY.isEmbed;
 const CHECKS = new URLSearchParams(location.search).get('checks') === '1';   // stage 3: check-offs, saved on the device (implies FOLD)
 const FOLD = CHECKS || new URLSearchParams(location.search).get('fold') === '1';
 let assembly = null;   // { plan } of the mounted build when FOLD (rules/assembly-plan.js): the progress rules' input
+/* FRAMING THE ACTION (stage 4, 2026-12-11; behind ?frame=1): a step's (or a beat's) camera keeps the generator's angle but
+   aims at where its parts land and fits them to about half the view - not the whole build, which left a magnet clip at
+   the back of a case a speck (Joey). The first of several tiny parts gets a close-up, then the view pulls back to where
+   the rest go. Animation start points are left out (Astra 01a2668f: they would drag the framing back out). */
+const FRAME = new URLSearchParams(location.search).get('frame') === '1';
+let curAction = null;   // the current step's or beat's action box (world mm), for the Assemble thumbnail's mark
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -5693,6 +5699,7 @@ const beatsOf = (i) => (manifest && manifest.steps[i] && manifest.steps[i].beats
    - inside a block, the per-type pushes below pull a part out of its case along the way it goes in (a drawer and a
      door forward, a side cover outward); riders keep their place on their carrier, plus their own push. */
 const exploded = new Map();
+const partLocalBox = new Map();   // id -> the part's bounding box about its own origin, filled by buildExploded (FRAME frames with it)
 const explodedBox = new THREE.Box3();   // the exploded spread's extents: the overview camera fits it (overviewCam)
 function buildExploded() {
   exploded.clear();
@@ -5715,9 +5722,13 @@ function buildExploded() {
   const SIDE_PUSH = 60;
   // every part's box where it finally sits: computeBounds (just before this, in mountManifest) put each group home
   const boxOf = new Map();
+  partLocalBox.clear();
   for (const inst of instances.values()) {
-    inst.group.position.copy(basePos(inst, false)); inst.group.updateMatrixWorld(true);
-    boxOf.set(inst.cfg.id, new THREE.Box3().setFromObject(inst.group));
+    const home = basePos(inst, false);
+    inst.group.position.copy(home); inst.group.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(inst.group);
+    boxOf.set(inst.cfg.id, b);
+    if (!b.isEmpty()) partLocalBox.set(inst.cfg.id, b.clone().translate(home.clone().negate()));   // the part's box about its own origin (FRAME)
   }
   // the unit blocks, and the box of all of them (the core) and its middle
   const unitBox = new Map(), loose = [];
@@ -5878,14 +5889,62 @@ const MOVE_EASE = {
 const QL_DIP = 3;   // mm a pressed QuickLock tab travels (ground truth: the 2026-08-24 spring video)
 let animToken = 0;
 
+/* where a step's (or beat's) phases put their parts: where each entering or fading part lands (not where it starts), and
+   both ends of a staged group's settle or a move - from `st`, the state the step starts in ({ settled }: which staged
+   groups are already home), so nothing has to be snapped to measure it */
+function actionOf(phases, st) {
+  const all = new THREE.Box3(), home = new THREE.Box3(), list = [];
+  const settled = new Set(st && st.settled ? st.settled : []);   // grows as a phase settles a group, so a part of it entering later lands home (Sol 01a2671c)
+  const staged = (inst) => !!inst.cfg.stage && !settled.has(inst.cfg.stage);
+  const add = (id, at) => {
+    const inst = instances.get(id), lb = partLocalBox.get(id);
+    if (!inst || !lb || inst.styleHidden || inst.cfg.prop) return;
+    const b = lb.clone().translate(at); all.union(b); list.push({ id, box: b });
+    home.union(lb.clone().translate(basePos(inst, false)));   // where it ends up in the finished build: the thumbnail's dot
+  };
+  for (const ph of phases || []) {
+    for (const e of ph.enter || []) { const inst = instances.get(e.id); if (!inst) continue; const to = basePos(inst, staged(inst)); if (e.at) to.add(new THREE.Vector3(...e.at)); add(e.id, to); }
+    for (const f of ph.fade || []) { const inst = instances.get(f.id); if (inst) add(f.id, basePos(inst, staged(inst))); }
+    for (const m of ph.move || []) { const id = typeof m === 'string' ? m : m.id, inst = instances.get(id); if (inst) add(id, basePos(inst, staged(inst))); }
+    // a settle moves a group from where it really sits (the bench) to its place: both ends are the action, not an animation offset
+    for (const k of ['settle', 'land']) if (ph[k]) { for (const inst of instances.values()) if (inst.cfg.stage === ph[k]) { add(inst.cfg.id, basePos(inst, true)); add(inst.cfg.id, basePos(inst, false)); } settled.add(ph[k]); }
+  }
+  return { all, home, list };
+}
+/* the step's angle aimed at a box, fitted so the box fills about half the free view (its half-extents x1.8 into fitBox,
+   which fills FIT_FILL of it) - or about three quarters (x1.15) for several parts spread along a row (18 feet on their
+   rails read too small at half) - never tighter than minHalf mm a side */
+function frameCam(preset, box, minHalf, spread = false) {
+  const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(spread ? 0.575 : 0.9).max(new THREE.Vector3(minHalf, minHalf, minHalf));
+  return { t: preset.t, p: preset.p, fov: preset.fov, target: c.toArray(), fitBox: new THREE.Box3(c.clone().sub(half), c.clone().add(half)) };
+}
+/* never further out than the step's own camera: the generator's cabinet steps already shoot the hinge and the latch up close */
+const camDist = (preset) => { const { pos, target } = camPos(preset); return pos.distanceTo(target); };
+const closer = (cand, preset) => (camDist(cand) <= camDist(preset) * 1.02 ? cand : preset);
+function frameAction(preset, phases, token, st) {
+  const { all, home, list } = actionOf(phases, st);
+  curAction = home.isEmpty() ? null : home;
+  if (all.isEmpty() || preset.t == null || preset.p == null) { tweenCamera(preset); return; }
+  const V = new THREE.Vector3(), sizes = list.map((x) => x.box.getSize(V).length());
+  const spread = new Set(list.map((x) => x.id)).size >= 3 && all.getSize(V).length() > 2.5 * Math.max(...sizes);
+  const tiny = spread && Math.max(...sizes) < 70;
+  const group = closer(frameCam(preset, all, 90, spread), preset);
+  if (!tiny) { tweenCamera(group); return; }
+  tweenCamera(closer(frameCam(preset, list[0].box, 45), preset));   // the first one up close, then where the rest go
+  setTimeout(() => { if (token === animToken) tweenCamera(group, 900); }, 1500);
+}
+const NO_STATE = { visible: new Set(), settled: new Set() };
+const stepCam = (preset, phases, token, st) => (FRAME ? frameAction(preset, phases, token, st) : tweenCamera(preset));
+
 async function playStep(i) {
   const my = ++animToken;
   const step = manifest.steps[i];
   if (step.checklist) { playExploded(); tweenCamera(overviewCam(step.camera), 1400); return; }
   // a folded step plays one beat: from the state before it, with its own camera and phases
   const bt = step.beats ? step.beats[Math.min(beat, step.beats.length - 1)] : null;
-  applyState(bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i - 1);
-  tweenCamera((bt && bt.camera) || step.camera);
+  const before = bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i > 0 ? afterState[i - 1] : NO_STATE;
+  applyState(before);
+  stepCam((bt && bt.camera) || step.camera, bt ? bt.phases : step.phases, my, before);
   const vanished = new Set(); // ids hidden by a `vanish` phase, restored by `appear`
   const swingRigs = new Map(); // a door held open by `swing ... to` until a later phase of this step swings it back
   for (const ph of (bt ? bt.phases : step.phases) || []) {
@@ -7200,6 +7259,7 @@ $('bom-csv').onclick = downloadCsv;
 
 function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: play that beat of a folded step (Assemble's "next up")
   setSelected(null); // a highlighted part may hide or move between steps
+  curAction = null;  // FRAME: the new page's step (if any) sets its own; the cover, the overview and the outro have none
   setPaused(false);  // paging is an implicit resume — a frozen new step reads as broken
   setMeasure(false); // parts move between steps — a measurement would go stale
   fpEnv.target = 1;  // a step-scripted `room: 0` (faceplate cinematic) must not outlive its page
@@ -7301,7 +7361,9 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
   else {
     animToken++;
     if (step.checklist) applyExploded(); else applyState(stepIdx);
-    tweenCamera(step.checklist ? overviewCam(step.camera) : step.camera);
+    if (step.checklist) { curAction = null; tweenCamera(overviewCam(step.camera)); }
+    else if (FRAME) { const bs = beatsOf(stepIdx); stepCam(bs ? (bs[bs.length - 1].camera || step.camera) : step.camera, bs ? bs[bs.length - 1].phases : step.phases, animToken, bs ? beatState(stepIdx, bs.length - 1) : stepIdx > 0 ? afterState[stepIdx - 1] : NO_STATE); }   // framed on the step's (last beat's) action, measured from the state it starts in
+    else tweenCamera(step.camera);
   }
 }
 
@@ -7318,7 +7380,8 @@ function prevBeatOrPage() {
     animToken++;
     applyState(beatState(cur - 1, beat));   // after beat k-1 is before beat k
     beat--;
-    tweenCamera(bs[beat].camera || manifest.steps[cur - 1].camera);
+    if (FRAME) stepCam(bs[beat].camera || manifest.steps[cur - 1].camera, bs[beat].phases, animToken, beatState(cur - 1, beat));
+    else tweenCamera(bs[beat].camera || manifest.steps[cur - 1].camera);
     if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur);
     return;
   }
@@ -13553,6 +13616,19 @@ for (const m of ['toDataURL', 'toBlob']) {
     get folded() { return FOLD; },
     // stage 3 (?checks=1): the mounted build's assembly plan, for the workspace's saved check-offs; null without the flag
     get assembly() { return CHECKS ? assembly : null; },
+    // stage 4 (?frame=1): the corner thumbnail - the finished build drawn once (the look cards' renderer, Part colors), and
+    // where on it the current step or beat happens, as fractions of the image
+    get framed() { return FRAME; },
+    async assemblyThumb(width = 240, height = 170) {
+      const card = await lookCard({}, { width, height });
+      if (!card) return null;
+      const pose = lookCam.clone();   // the camera the card was drawn from (lookCardDraw set it)
+      const cv = document.createElement('canvas'); cv.width = width; cv.height = height;
+      const g = cv.getContext('2d'), img = g.createImageData(width, height);
+      for (let y = 0; y < height; y++) img.data.set(card.pixels.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);   // the target's rows are bottom-up
+      g.putImageData(img, 0, 0);
+      return { url: cv.toDataURL('image/png'), mark: () => { if (!curAction) return null; const q = curAction.getCenter(new THREE.Vector3()).project(pose); return [(q.x + 1) / 2, (1 - q.y) / 2]; } };
+    },
     skipToEnd() { goTo(PAGES.length - 2, { animate: false }); },
     // the filament palette: the presets, the active colour of a part key, and the saved-palette switch
     applyPreset, PRESETS, activeHex, applyPalette,
