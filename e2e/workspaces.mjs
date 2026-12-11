@@ -2898,6 +2898,50 @@ test('Assemble: Next steps through, Skip reaches the end, Back returns', async (
   await ctx.close();
 });
 
+/* FOLDED STEPS (stage 2 of the Assemble redesign, 2026-12-11, behind ?fold=1): a row of cases is one step with a beat per case,
+   the drawers one step per size with a beat per drawer (js/rules/assembly-plan.js foldSteps). On a 2x4 tabletop of 2W drawers
+   the 8 case steps fold to 2 full ones (the first case, the first stacked) and 2 rows of 3; in a row, Next plays the next case
+   and the player says "Case 2 of 3", Back goes back a case, "Mark all done" finishes the row and Next pages on again. */
+test('Assemble with ?fold=1: a row of cases is one step, Next and Back move a case at a time, and Mark all done finishes it', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2efold1',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&fold=1#build=${b64}` });
+  const steps = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.map((s) => ({ title: s.title, beats: s.beats ? s.beats.length : 0 })));
+  const rows = steps.filter((s) => /^Row \d/.test(s.title));
+  assert.deepEqual(rows.map((s) => [s.title, s.beats]), [['Row 1 · 3 cases', 3], ['Row 2 · 3 cases', 3]], `the case rows fold (${steps.map((s) => s.title).join(' | ')})`);
+  assert.ok(steps.some((s) => s.title === 'Drawers' && s.beats === 8), 'the drawers are one step with a beat each');
+  const rowPage = steps.findIndex((s) => s.title === 'Row 1 · 3 cases') + 1;
+  await page.locator('#ws-steps button.step', { hasText: 'Row 1 · 3 cases' }).click();
+  await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, rowPage, { timeout: 30_000 });
+  const beatLine = () => text(page, '#ws-player .beat .count');
+  assert.equal(await beatLine(), 'Case 1 of 3');
+  assert.match(await text(page, '#ws-player .next'), /^Next case →$/);
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForFunction(() => document.querySelector('#ws-player .beat .count')?.textContent === 'Case 2 of 3', null, { timeout: 15_000 });
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.cur), rowPage, 'Next stayed on the row');
+  await btn(page, 'Back', '#ws-player').click();
+  await page.waitForFunction(() => document.querySelector('#ws-player .beat .count')?.textContent === 'Case 1 of 3', null, { timeout: 15_000 });
+  await btn(page, 'Mark all done', '#ws-player').click();
+  await page.waitForFunction(() => document.querySelector('#ws-player .beat .count')?.textContent === 'Case 3 of 3', null, { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-player .markall').count(), 0, 'nothing left to mark');
+  assert.match(await text(page, '#ws-player .next'), /^Next →$/);
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p + 1, rowPage, { timeout: 30_000 });
+  // the last step is folded too (the faceplates, a beat each): Next plays its beats, and only after the last one is it Done
+  await page.locator('#ws-steps button.step', { hasText: 'Faceplates' }).click();
+  await page.waitForFunction(() => document.querySelector('#ws-player .beat .count')?.textContent === 'Faceplate 1 of 8', null, { timeout: 30_000 });
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForFunction(() => document.querySelector('#ws-player .beat .count')?.textContent === 'Faceplate 2 of 8', null, { timeout: 15_000 });
+  assert.ok(!/End of instructions/.test(await text(page, '#ws-player .title')), 'not Done after the first faceplate');
+  await btn(page, 'Mark all done', '#ws-player').click();
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForFunction(() => /End of instructions/.test(document.querySelector('#ws-player .title')?.textContent || ''), null, { timeout: 20_000 });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

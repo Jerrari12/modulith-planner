@@ -204,3 +204,40 @@ test('"still fine" on a beat that gained a part keeps it partly done, and the fl
   const redone = P.checkBeat(plan1, res2.record, front, 9);
   assert.equal(P.beatStates(plan1, redone).get(front.key), 'done', 'checking it off finishes it');
 });
+
+/* ---------- stage 2: folding ---------- */
+const nine = () => record({ gridW: 8, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 6, 0), unit(5, 0, 2), unit(6, 2, 2), unit(7, 4, 2), unit(8, 6, 2, 1, 2), unit(9, 7, 2, 1, 2)] });
+const idsOf = (phases) => { const out = new Set(); for (const ph of phases) for (const v of Object.values(ph)) if (Array.isArray(v)) for (const x of v) if (typeof x === 'string' || (x && x.id)) out.add(typeof x === 'string' ? x : x.id); return out; };
+
+test('folding: a row of cases becomes one step with a beat per case, after the step that starts a new kind of move', () => {
+  const rec = nine(), m = generateManifest(rec).manifest, plan = P.assemblyPlan(m, rec), f = P.foldSteps(m, plan);
+  assert.ok(f.length < m.steps.length, `${m.steps.length} -> ${f.length}`);
+  const rows = f.filter((s) => s.fold && s.fold.kind === 'row');
+  assert.deepEqual(rows.map((s) => s.beats.length), [4, 3], 'the bottom row after its first case, the top row after its first stacked case');
+  assert.deepEqual(rows.map((s) => s.title), ['Row 1 · 4 cases', 'Row 2 · 3 cases']);
+  assert.ok(rows[0].beats.some((b) => /1W-1H/.test(b.label)), 'each case labelled with its size');
+  // the case that starts a new kind of move is a full step of its own, just before its row
+  const k = f.indexOf(rows[0]);
+  assert.ok(!f[k - 1].beats && /^Case 1 /.test(f[k - 1].title), `before the row: ${f[k - 1].title}`);
+});
+
+test('folding: drawers and faceplates split by size, a beat per drawer, the first drawer keeping the demonstration', () => {
+  const rec = nine(), m = generateManifest(rec).manifest, plan = P.assemblyPlan(m, rec), f = P.foldSteps(m, plan);
+  const drawers = f.filter((s) => s.fold && s.fold.unit === 'drawer');
+  assert.deepEqual(drawers.map((s) => [s.fold.size, s.beats.length]), [['2W-1H', 7], ['1W-1H', 2]]);
+  assert.equal(drawers[0].beats[1].label, 'Drawer 2 of 7');
+  assert.ok(drawers[0].beats[0].phases.length > drawers[0].beats[1].phases.length, 'the first drawer is shown in full');
+  const fronts = f.filter((s) => s.fold && s.fold.unit === 'faceplate');
+  assert.deepEqual(fronts.map((s) => s.beats.length), [7, 2]);
+});
+
+test('folding loses nothing: every part the steps brought in is still brought in, once, and nothing else moves', () => {
+  for (const rec of [nine(), record({ placed: square() }), record({ mount: 'wall', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2), unit(6, 4, 2)] }),
+    record({ mount: 'under-table', length: 240, printer: 'coreone', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2)] })]) {
+    const m = generateManifest(rec).manifest, f = P.foldSteps(m, P.assemblyPlan(m, rec));
+    const before = idsOf(m.steps.flatMap((s) => s.phases || [])), after = idsOf(f.flatMap((s) => s.phases || []));
+    assert.deepEqual([...after].sort(), [...before].sort(), `${rec.mount}: the same parts`);
+    for (const s of f) if (s.beats) assert.deepEqual(idsOf(s.phases), idsOf(s.beats.flatMap((b) => b.phases)), `${s.title}: its phases are its beats'`);
+    assert.equal(f.filter((s) => s.checklist).length, 1, 'the overview stays one page');
+  }
+});

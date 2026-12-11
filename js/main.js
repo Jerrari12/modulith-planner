@@ -11,6 +11,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry } from './entry.js';
+import { assemblyPlan, foldSteps } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
@@ -74,6 +75,10 @@ const BUILD_HASH = ENTRY.buildHash;
 // "Begin the instructions" pill enters the normal page flow. The flag rides
 // location.search, so the mount/length-change self-reload keeps it.
 const IS_EMBED = ENTRY.isEmbed;
+/* FOLDED STEPS (stage 2 of the Assemble redesign, 2026-12-11; behind ?fold=1 until Joey's go): a row of cases is one step
+   with a beat per case, the drawers and faceplates one step per size with a beat each (rules/assembly-plan.js foldSteps).
+   Next plays the next beat, Back steps back a beat, markAllDone() finishes the step. */
+const FOLD = new URLSearchParams(location.search).get('fold') === '1';
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -5639,11 +5644,11 @@ function buildAfterState() {
     afterState.push({ visible: new Set(visible), settled: new Set(settled) });
   });
 }
-function applyState(i) { // instant snap to "after step i" (i = -1 for nothing)
+function applyState(i) { // instant snap to "after step i" (i = -1 for nothing), or to a state object (a beat's: beatState)
   killTweens();
   openDoor = null;   // the child reset below closes any door the planner had swung open
   heldDrawer = null;   // and the drawer goes back to its seat below
-  const st = i < 0 ? { visible: new Set(), settled: new Set() } : afterState[i];
+  const st = typeof i === 'object' ? i : i < 0 ? { visible: new Set(), settled: new Set() } : afterState[i];
   for (const inst of instances.values()) {
     inst.group.visible = st.visible.has(inst.cfg.id) && !inst.styleHidden; // styleHidden: bolt-on handles while an EdgeLabel plate is active
     inst.staged = !!inst.cfg.stage && !st.settled.has(inst.cfg.stage);
@@ -5655,6 +5660,22 @@ function applyState(i) { // instant snap to "after step i" (i = -1 for nothing)
   }
   markShadowDirty();   // a snap at rest (Back, a regenerate, a restored page) moves no camera and starts no tween
 }
+
+/* a folded step's beats (FOLD): the state before beat k of step i - after step i-1, plus beats 0..k-1, by the same rule
+   as buildAfterState */
+let beat = 0;   // the beat the current page is on (0 on a page without beats)
+function beatState(i, k) {
+  const prev = i > 0 ? afterState[i - 1] : { visible: new Set(), settled: new Set() };
+  const visible = new Set(prev.visible), settled = new Set(prev.settled);
+  for (const b of (manifest.steps[i].beats || []).slice(0, k)) for (const ph of b.phases || []) {
+    for (const e of ph.enter || []) visible.add(e.id);
+    for (const f of ph.fade || []) visible.add(f.id);
+    if (ph.settle) settled.add(ph.settle);
+    if (ph.land) settled.add(ph.land);
+  }
+  return { visible, settled };
+}
+const beatsOf = (i) => (manifest && manifest.steps[i] && manifest.steps[i].beats) || null;
 
 // ---------- exploded parts preview (checklist step) ----------
 // Engine-computed from final positions — no manifest data, works for any kit or generated build.
@@ -5859,11 +5880,13 @@ async function playStep(i) {
   const my = ++animToken;
   const step = manifest.steps[i];
   if (step.checklist) { playExploded(); tweenCamera(overviewCam(step.camera), 1400); return; }
-  applyState(i - 1);
-  tweenCamera(step.camera);
+  // a folded step plays one beat: from the state before it, with its own camera and phases
+  const bt = step.beats ? step.beats[Math.min(beat, step.beats.length - 1)] : null;
+  applyState(bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i - 1);
+  tweenCamera((bt && bt.camera) || step.camera);
   const vanished = new Set(); // ids hidden by a `vanish` phase, restored by `appear`
   const swingRigs = new Map(); // a door held open by `swing ... to` until a later phase of this step swings it back
-  for (const ph of step.phases || []) {
+  for (const ph of (bt ? bt.phases : step.phases) || []) {
     if (my !== animToken) return;
     const jobs = [];
     // a phase can retarget the camera mid-step (e.g. zoom in on the pegs, then
@@ -7271,6 +7294,7 @@ function goTo(i, { animate = true } = {}) {
   $('btn-prev').disabled = false;
   $('btn-next').disabled = cur === PAGES.length - 1;
   $('btn-pause').disabled = false;
+  beat = beatsOf(stepIdx) ? (animate ? 0 : beatsOf(stepIdx).length - 1) : 0;
   if (animate) playStep(stepIdx);
   else {
     animToken++;
@@ -7279,13 +7303,32 @@ function goTo(i, { animate = true } = {}) {
   }
 }
 
-$('btn-prev').onclick = () => goTo(cur - 1, { animate: false });
-$('btn-next').onclick = () => goTo(cur + 1);
+/* Next and Back through a folded step's beats first (FOLD): Next plays the next beat, Back shows the state after the
+   previous one; past the first or last beat they page as before */
+function nextBeatOrPage() {
+  const bs = beatsOf(cur - 1);
+  if (bs && beat < bs.length - 1) { beat++; playStep(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); return; }
+  goTo(cur + 1);
+}
+function prevBeatOrPage() {
+  const bs = beatsOf(cur - 1);
+  if (bs && beat > 0) {
+    animToken++;
+    applyState(beatState(cur - 1, beat));   // after beat k-1 is before beat k
+    beat--;
+    tweenCamera(bs[beat].camera || manifest.steps[cur - 1].camera);
+    if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur);
+    return;
+  }
+  goTo(cur - 1, { animate: false });
+}
+$('btn-prev').onclick = () => prevBeatOrPage();
+$('btn-next').onclick = () => nextBeatOrPage();
 // The study tools all report as `tool:<name>`, and — like tool:measure — only
 // when TURNED ON. These are "is this feature worth its maintenance and its
 // space in the controls row" questions, so a session that used slow-motion
 // once counts the same as one that toggled it five times.
-$('btn-replay').onclick = () => { track('tool:replay'); goTo(cur); };
+$('btn-replay').onclick = () => { track('tool:replay'); if (beatsOf(cur - 1)) playStep(cur - 1); else goTo(cur); };   // a folded step replays its beat
 // collapse the step text to its number badge (session-sticky across steps) —
 // reclaims the canvas while recoloring/inspecting on small screens
 $('note-collapse').onclick = () => {
@@ -12533,7 +12576,11 @@ async function onPlannerMessage(d) {
 // lights, table/wall/surface and the tween/camera state are page-lifetime and
 // live outside this.
 async function mountManifest(m) {
+  if (FOLD && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+    try { m = { ...m, steps: foldSteps(m, assemblyPlan(m, build)) }; } catch (e) { console.warn('fold skipped', e); }
+  }
   manifest = m;
+  beat = 0;
   ao.rev++;   // the parts are about to be rebuilt - never accumulate over stale normals
   sceneRev++;   // a new finished build: the look cards re-snapshot, and the Colors workspace's cached cards are stale
   // a label's raised text is its own colour zone (label-text.js), dark like the generator's until a filament is picked
@@ -13496,7 +13543,11 @@ for (const m of ['toDataURL', 'toBlob']) {
     get cur() { return cur; }, get pageCount() { return PAGES.length; },
     get paused() { return paused; }, setPaused, get slowmo() { return slowmo; },
     setSlow(on) { if (slowmo !== !!on) $('btn-slow').click(); },
-    next() { goTo(cur + 1); }, prev() { goTo(cur - 1, { animate: false }); }, replay() { $('btn-replay').click(); },
+    next() { nextBeatOrPage(); }, prev() { prevBeatOrPage(); }, replay() { $('btn-replay').click(); },
+    // a folded step's beat (FOLD): where the page is, and the way to finish the step at once
+    beatInfo: () => { const bs = beatsOf(cur - 1); return bs ? { k: beat, n: bs.length, label: bs[beat].label, note: bs[beat].note, unit: manifest.steps[cur - 1].fold?.unit || null } : null; },
+    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; applyState(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
+    get folded() { return FOLD; },
     skipToEnd() { goTo(PAGES.length - 2, { animate: false }); },
     // the filament palette: the presets, the active colour of a part key, and the saved-palette switch
     applyPreset, PRESETS, activeHex, applyPalette,

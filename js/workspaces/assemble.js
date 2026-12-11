@@ -256,11 +256,18 @@ export function mountAssemble(stage, ctx) {
     const num = isDone ? '■' : cur >= pageOf.first && cur <= pageOf.finished ? String(cur - 1) : 'i';
     const title = isDone ? 'End of instructions' : onCover ? (stage.manifest?.title || 'Your build') : (step?.title || '');
     const canScene = DONE_SCENE === 'room';
-    const text = isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
+    // a folded step's beat (?fold=1, stage 2 of the redesign): "Case 2 of 4", that case's size and note, and the way to finish the step at once
+    const bi = !isDone && !onCover && stage.beatInfo ? stage.beatInfo() : null;
+    const more = !!bi && bi.k < bi.n - 1;
+    const text = bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
     player.replaceChildren(
       el('div.row1', {}, [
         el('span.num', { text: num }),
-        el('div', {}, [el('div.title', { text: title }), el('div.text', { text })]),
+        el('div', {}, [el('div.title', { text: title }), bi ? el('div.beat', {}, [
+          el('span.count', { text: `${bi.unit ? bi.unit[0].toUpperCase() + bi.unit.slice(1) : 'Part'} ${bi.k + 1} of ${bi.n}` }),
+          bi.unit === 'case' ? el('span.beat-size', { text: bi.label.replace(/^.*·\s*/, '') }) : null,
+          more ? el('button.markall', { text: 'Mark all done', title: `Finish this step: every ${bi.unit || 'part'} in place`, onclick: () => stage.markAllDone() }) : null,
+        ]) : null, el('div.text', { text })]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),
           el('button.seg' + (mine ? '.on' : ''), { text: 'My colors', 'aria-pressed': String(mine), onclick: () => setColors(true) }),
@@ -273,7 +280,9 @@ export function mountAssemble(stage, ctx) {
         el('button.key' + (stage.slowmo ? '.on' : ''), { text: 'Slow-mo', 'aria-pressed': String(!!stage.slowmo), title: 'Slow motion · watch each step at study speed', onclick: () => { stage.setSlow(!stage.slowmo); renderPlayer(); } }),
         el('button.key.sq', { 'aria-label': 'Replay step', title: 'Replay this step', disabled: isDone || onCover, onclick: () => stage.replay() }, [icon('arrow-counter-clockwise')]),
         // at the end, the Next slot is the way into the final scene (behind the flag); without it, "Finished", as before
-        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { text: isDone ? (canScene ? 'Watch the final scene' : 'Finished') : 'Next →', disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : cur === pageOf.finished ? finish() : stage.next()) }),
+        // inside a folded step "Next case →" / "Next drawer →"; the word goes on a phone, where the beat line already says it
+        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : cur === pageOf.finished && !more ? finish() : stage.next()) },   // a folded last step plays its beats before Done
+          isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
     );
     if (isDone) {

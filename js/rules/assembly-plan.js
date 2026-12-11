@@ -360,3 +360,82 @@ function restsOnAffected(plan, part, affected) {
   const half = halfWidth(part.node, plan.pitch);
   return [...affected].some((id) => { const u = plan.units.get(id); return u && u.casePos && Math.abs(u.casePos[0] - part.pos[0]) < half + (u.w * plan.pitch) / 2 && !(plan.support.get(id) || new Set()).size; });
 }
+
+/* ---------- folding repeated steps (stage 2, behind ?fold=1) ----------
+   "Today a 20-drawer build adds about 20 near-identical steps" - in the code it is the CASES that repeat (one step per
+   case; the drawers and faceplates are already one step each), so (the design session's answers, 2026-12-11):
+   - cases fold by row: a run of case steps on one row becomes one step, each case a beat the user taps through, in
+     build order, labelled with its size. A new kind of move always gets its own full step (the first case, the first
+     case on another, the first place two heights meet, an extender, a staggered top), so it splits a run;
+   - drawers fold by size: the Drawers step becomes one step per drawer size, each drawer a beat ("Drawer 7 of 12"),
+     the first drawer of the build keeping the full demonstration; faceplates the same, by faceplate size.
+   A folded step keeps every original phase (its `phases` are its beats' phases in order), so the stage's snap to "after
+   step i" is unchanged; `beats` lets the player stop after each one. Returns a new steps array; the manifest's own is
+   not touched. */
+export function foldSteps(manifest, plan) {
+  const steps = manifest.steps || [];
+  const caseRows = [...new Set(plan.steps.filter((p) => p.stage === 'cases' && p.row != null).map((p) => p.row))].sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < steps.length; i++) {
+    const p = plan.steps[i];
+    const foldable = (q) => q && q.stage === 'cases' && q.kind === 'place' && q.repeatGroup && !q.newMove && q.beats.length === 1;
+    if (foldable(p)) {
+      let j = i + 1;
+      while (j < steps.length && foldable(plan.steps[j]) && plan.steps[j].repeatGroup === p.repeatGroup) j++;
+      if (j - i >= 2) { out.push(rowStep(steps.slice(i, j), caseRows.indexOf(p.row) + 1)); i = j - 1; continue; }
+    }
+    if ((p.stage === 'drawers' || p.stage === 'fronts') && p.beats.length >= 2 && p.beats.every((b) => b.carrier)) { out.push(...sizeSteps(steps[i], p, plan)); continue; }
+    out.push(steps[i]);
+  }
+  return out;
+}
+function rowStep(run, rowNo) {
+  return {
+    title: `Row ${rowNo} · ${run.length} cases`,
+    note: run[0].note || null,
+    camera: run[0].camera,
+    phases: run.flatMap((s) => s.phases || []),
+    fold: { kind: 'row', unit: 'case', row: rowNo },
+    beats: run.map((s) => ({ label: s.title, note: s.note || null, camera: s.camera, phases: s.phases || [] })),
+  };
+}
+const sizeOf = (node) => { const m = /(\d)W(?:-(\d+)H)?/.exec(node || ''); if (!m) return ''; const h = m[2] ? (m[2].length > 1 && m[2].startsWith('0') ? '0.' + m[2].slice(1) : m[2].length > 1 && m[2].endsWith('5') ? m[2].slice(0, -1) + '.5' : m[2]) : null; return h ? `${m[1]}W-${h}H` : `${m[1]}W`; };
+function sizeSteps(step, p, plan) {
+  const isDrawers = p.stage === 'drawers';
+  const unit = isDrawers ? 'drawer' : 'faceplate';
+  const keyOf = (b) => { const face = b.parts.map((id) => plan.parts.get(id)).find((q) => q.type === 'Faceplate'); return isDrawers ? plan.parts.get(b.carrier).node : (face ? face.node : plan.parts.get(b.carrier).node); };
+  const groups = new Map();
+  for (const b of p.beats) { const k = keyOf(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+  const first = p.beats[0];
+  const many = groups.size > 1;
+  return [...groups.entries()].map(([key, beats], g) => {
+    const list = beats.map((b, k) => ({ label: `${unit[0].toUpperCase() + unit.slice(1)} ${k + 1} of ${beats.length}`, note: null, camera: step.camera,
+      phases: phasesFor(step.phases || [], new Set(b.parts), b === first) }));
+    const size = sizeOf(key);
+    return {
+      title: many ? `${step.title} · ${size}` : step.title,
+      note: g === 0 ? step.note : null,
+      camera: step.camera,
+      phases: list.flatMap((b) => b.phases),
+      fold: { kind: 'size', unit, size },
+      beats: list,
+    };
+  });
+}
+/* the phases of a step that touch these parts: each id list cut down to them; a phase that names no part (a camera move,
+   a stage settling) goes with the first beat */
+function phasesFor(phases, ids, first) {
+  const out = [];
+  for (const ph of phases) {
+    const q = {}; let has = false, named = false;
+    for (const [k, v] of Object.entries(ph)) {
+      const isIds = Array.isArray(v) && v.length && (typeof v[0] === 'string' || (v[0] && typeof v[0] === 'object' && 'id' in v[0]));
+      if (!isIds) { q[k] = v; continue; }
+      named = true;
+      const kept = v.filter((x) => ids.has(typeof x === 'string' ? x : x.id));
+      if (kept.length) { q[k] = kept; has = true; }
+    }
+    if (has || (!named && first)) out.push(q);
+  }
+  return out;
+}
