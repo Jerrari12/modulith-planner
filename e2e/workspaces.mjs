@@ -13250,7 +13250,9 @@ test('the phone tool row never scrolls: one 3D/2D button, Remove stays, Measure 
   for (const w of [320, 360, 390, 430]) {
     const { ctx, page, errors } = await open('build', { phone: true, viewport: { width: w, height: 720 } });
     await page.waitForSelector('#ws-tools .view-toggle', { timeout: 60_000 });
-    await page.waitForTimeout(300);
+    // the row fits itself on a ResizeObserver: wait for it to settle (a fixed 300 ms failed once of six on the slowed rasteriser)
+    await page.waitForFunction(() => { const t = document.getElementById('ws-tools'); return t.scrollWidth <= t.clientWidth + 1; }, null, { timeout: 10_000 }).catch(() => {});
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const r = await row(page), at = `${w} px: ${JSON.stringify(r)}`;
     assert.ok(r.sw <= r.cw + 1 && r.right <= r.vw, 'the row fits its box and the screen, no sideways scroll · ' + at);
     assert.deepEqual(r.small, [], 'every button on the row is at least 44 x 44 · ' + at);
