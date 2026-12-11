@@ -14,7 +14,8 @@ class El {
   get id() { return this.attrs.id || ''; }
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
-  get classList() { const el = this; return { add: (c) => { if (!el.className.split(' ').includes(c)) el.className = (el.className + ' ' + c).trim(); }, contains: (c) => el.className.split(' ').includes(c) }; }
+  get classList() { const el = this, has = (c) => el.className.split(' ').includes(c), add = (c) => { if (!has(c)) el.className = (el.className + ' ' + c).trim(); }, remove = (c) => { el.className = el.className.split(' ').filter((x) => x && x !== c).join(' '); };
+    return { add, remove, contains: has, toggle: (c, on = !has(c)) => { if (on) add(c); else remove(c); return on; } }; }
   get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) { this.text = String(v); this.children = []; }
   appendChild(c) { if (c.parent) c.remove(); c.parent = this; this.children.push(c); return c; }
@@ -75,8 +76,10 @@ test('a tip goes when its thing is done, and the count leaves the closing tip ou
   const ring = document.getElementById('ws-coach-ring');
   assert.equal(ring.hidden, false, 'a point target gets a ring');
   assert.deepEqual([ring.style.left, ring.style.top, ring.style.width], ['70px', '50px', '60px'], 'centred on the point');
+  assert.equal(ring.classList.contains('soft'), false, 'a tip that asks for something shades the page round its ring');
   flags.c = true; c.sync();
   assert.deepEqual(shown(), { n: null, t: 'last', buttons: ['Got it'] }, 'the closing tip: no count, no Skip');
+  assert.equal(ring.classList.contains('soft'), true, 'the closing tip has a glow for a ring, no shade (Joey 2026-12-10: the page "felt dark")');
   c.sync();
   assert.equal(shown().t, 'last', 'it waits for its button');
   assert.equal(coachSeen(), false, 'not seen until it ends');

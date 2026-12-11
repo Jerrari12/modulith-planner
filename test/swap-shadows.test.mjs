@@ -73,9 +73,9 @@ function qualityScenario(helpers, code) {
   let stage = 'light';
   // sceneHold: the Done room's hold (2026-10-23), a name shadowsWanted reads beside the stage theme; off here
   const env = new Function('THREE', 'QUALITY', 'quality', 'getStage', 'cinema', 'sceneHold', 'isWallBuild', 'isUnderTableBuild', 'IS_PART', 'renderer',
-    'sun', 'instances', 'table', 'fitShadowCamera', 'scene',
+    'sun', 'instances', 'table', 'fitShadowCamera', 'scene', 'WALL_LIT', 'wall', 'surface', 'aimWallLight',   // the lit wall prototype (?wall=lit, 2026-12-10): off here, as without the flag
     `${helpers}\n${code.replace("stageTheme === 'light'", "getStage() === 'light'")}\nreturn { applyShadowQuality };`)(
-    THREE, { high: { shadow: true } }, 'high', () => stage, { on: false }, { on: false }, false, false, false, renderer, sun, instances, table, () => {}, scene);
+    THREE, { high: { shadow: true } }, 'high', () => stage, { on: false }, { on: false }, false, false, false, renderer, sun, instances, table, () => {}, scene, false, {}, {}, () => {});
   env.applyShadowQuality();
   for (const inst of instances.values()) for (const m of meshesOf(inst.group)) if (!m.castShadow || !m.receiveShadow) failures.push(`light stage: ${inst.cfg.node} mesh left unflagged`);
   stage = 'dark';
