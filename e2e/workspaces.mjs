@@ -13277,6 +13277,9 @@ test('the lit mount prototype (?wall=lit): wall and under-table builds boot clea
       const was = await page.evaluate(() => document.documentElement.dataset.mode);
       await page.click('#ws-theme');
       await page.waitForFunction((m) => document.documentElement.dataset.mode !== m, was, { timeout: 15_000 });
+      // the stage takes the theme a moment after the page does (it failed on node0's fast GPU, read before the stage had it)
+      const wantGhost = was !== 'light' ? '1d1e20' : 'a6a7ae';
+      await page.waitForFunction((h) => window.__GEN2_VIEWER__.surface.material.color.getHexString() === h, wantGhost, { timeout: 10_000 }).catch(() => {});
       const ghostHex = await page.evaluate(() => window.__GEN2_VIEWER__.surface.material.color.getHexString());
       await ghost(false);
       await page.waitForFunction(() => { const s = window.__GEN2_VIEWER__.surface; return s.visible && s.material.transparent !== true; }, null, { timeout: 10_000 }).catch(() => assert.fail('back below, the slab did not turn solid again'));
