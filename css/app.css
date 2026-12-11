@@ -1436,6 +1436,10 @@ html[data-ws="labels"] #ws-tools { left: 364px; right: 344px; }
 #ws-setup .card .blurb, #ws-setup .card .use { font-size: 11px; color: var(--ink-2); line-height: 1.35; }
 #ws-setup .card .note { font-size: 11px; font-weight: 600; color: var(--ink-3); }
 #ws-setup .card .stripe { display: block; width: 100%; height: 6px; border-radius: 3px; margin-bottom: 4px; }
+/* the Length step's explanation (2026-12-11): a drawer's side view beside one plain line */
+#ws-setup .lenhelp { display: flex; align-items: center; gap: 14px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--input-bg); border: 1px solid var(--hair); }
+#ws-setup .lenhelp .lendia { flex: none; display: block; color: var(--ink); line-height: 0; }
+#ws-setup .lenhelp p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 #ws-setup .card .lrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
 #ws-setup .card .lname { font-size: 12px; font-weight: 600; }
 #ws-setup .card .badge { font-size: 9px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
@@ -1464,6 +1468,9 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   /* with its photo the words stay one under another, at the card's bottom, and the card is shorter (the sheet scrolls less) */
   #ws-setup .cards.mounts .card.photo { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; min-height: 112px; }
   #ws-setup .cards.mounts .card.photo .ico { display: none; }   /* a short card: the photo says which mount it is, the icon sat on the title */
+  #ws-setup .lenhelp { gap: 10px; padding: 8px 10px; }
+  #ws-setup .lenhelp .lendia svg { width: 96px; height: 40px; }
+  #ws-setup .lenhelp p { font-size: 11px; }
   /* an upright phone's narrow tab: the step's icon above its words (beside them, the words wrapped onto three lines at 360 px) */
   #ws-setup .steps .seg { flex-direction: column; align-items: flex-start; gap: 5px; }
   #ws-setup .steps .seg .sico { width: 24px; height: 24px; border-radius: 7px; }
@@ -1802,6 +1809,7 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
   #ws-setup h2 { font-size: 16px; }
   #ws-setup .x { width: 28px; height: 24px; }
   #ws-setup .steps .seg { flex-direction: row; align-items: baseline; gap: 6px; padding: 6px 10px; }   /* a tab on one line: "Length 185 mm" */
+  #ws-setup .lenhelp .lendia { display: none; }   /* a phone on its side: the words alone, the cards need the height */
   #ws-setup .steps .seg { align-items: center; }   /* the icon small, beside the one-line words */
   #ws-setup .steps .seg .sico { width: 22px; height: 22px; border-radius: 6px; }
   #ws-setup .steps .seg .sico .ph { width: 14px; height: 14px; }

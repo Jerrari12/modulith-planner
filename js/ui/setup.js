@@ -22,6 +22,16 @@ const MOUNT_ICON = { 'under-table': 'desk', tabletop: 'table', wall: 'wall' };
    for each of them?"): the mount chosen so far, a ruler for the length, the printer */
 const STEP_ICON = { mount: (d) => MOUNT_ICON[d.mount] || 'table', length: () => 'ruler', printer: () => 'printer-3d' };
 const MOUNT_IMG = { 'under-table': 'img/mount/mount-under-table.webp', tabletop: 'img/mount/mount-tabletop.webp', wall: 'img/mount/mount-wall.webp' };
+/* the cards' bars are drawn to scale: the longest length fills its card */
+const LONGEST = Math.max(270, ...((G?.lengths || []).map((l) => l.id)));
+/* a case seen from the side: its front on the left, the length running front to back under it (a case, not a drawer: Joey
+   2026-12-11, "users might be building cabinets or shelving") */
+const LENGTH_DIAGRAM = '<svg viewBox="0 0 140 58" width="140" height="58" aria-hidden="true">'
+  + '<rect x="18" y="8" width="104" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/>'
+  + '<rect x="12" y="6" width="9" height="30" rx="2" fill="var(--orange)"/>'
+  + '<path d="M16 46 H124" stroke="var(--orange)" stroke-width="2"/><path d="M16 46 l6 -4 M16 46 l6 4 M124 46 l-6 -4 M124 46 l-6 4" stroke="var(--orange)" stroke-width="2" fill="none" stroke-linecap="round"/>'
+  + '<text x="16" y="57" font-size="8" fill="currentColor" opacity=".75">front</text><text x="124" y="57" font-size="8" fill="currentColor" opacity=".75" text-anchor="end">back</text>'
+  + '<text x="70" y="25" font-size="9" font-weight="700" fill="currentColor" text-anchor="middle">length</text></svg>';
 const LENGTH_NAME = (l) => (l.tagline || '').split(' · ')[0] || '';
 const LENGTH_INSIDE = (l) => ((l.tagline || '').match(/(\d+)mm inside/) || [])[1] || null;
 const LENGTH_USE = (l) => (l.tagline || '').split(' · ').slice(2).join(' · ');
@@ -160,7 +170,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     const had = document.activeElement && box.contains(document.activeElement) ? (document.activeElement.matches('select.printer') ? 'printer' : document.activeElement.closest('.body') ? 'body' : document.activeElement.closest('.namerow') ? 'name' : 'tab') : null;
     box.replaceChildren();
     box.appendChild(el('div.head', {}, [
-      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build settings' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the drawers are. You can change both later.' : fresh ? 'Where it mounts and how long the drawers are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer grays out sizes that won’t fit and sets how long rail sections are.' })]),
+      el('div', {}, [el('h2', { text: fresh ? 'Set up your build' : 'Build settings' }), el('p.sub', { text: first ? 'Two choices to start: where it mounts and how long the cases are. You can change both later.' : fresh ? 'Where it mounts and how long the cases are, then your first unit. The printer is optional.' : 'Mount and length rebuild the scene. The printer grays out sizes that won’t fit and sets how long rail sections are.' })]),
       first ? el('button.key.skip', { text: 'Skip', title: 'Look around the example build first · New build in the build menu brings this back', onclick: skip }) : fresh ? null : el('button.x', { title: 'Close', 'aria-label': 'Close', onclick: close }, [icon('x', { size: 18 })]),
     ]));
     const nameIn = el('input.name', { type: 'text', maxlength: '60', value: draft.name, placeholder: 'Build name · e.g. Garage bench', 'aria-label': 'Build name', autocomplete: 'off' });
@@ -183,12 +193,18 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
       }
       body.appendChild(el('p.tip', { text: m?.planTip || '' }));
     } else if (cur === 'length') {
+      /* WHAT LENGTH MEANS (Joey 2026-12-11: "how are new users supposed to know what to select on this page, like what does
+         length mean to a new user?"): one plain line, and a side view of a case with the length running front to back */
+      body.appendChild(el('div.lenhelp', {}, [
+        el('span.lendia', { html: LENGTH_DIAGRAM }),
+        el('p', { text: 'Length is how long the cases are, from front to back, the same for every unit in the build. Pick it by what you’ll store, and check it fits your shelf, desk or wall.' }),
+      ]));
       body.appendChild(el('div.cards.lengths', { role: 'group', 'aria-label': 'Length' }, (G?.lengths || []).map((l) => {
         const noTab = blocked(l.id), k = maxW(l.id, bed), fits = k >= 1, dis = noTab || !fits;
         const badge = noTab ? 'NO TABLETOP' : !fits ? 'WON’T FIT' : l.id === 185 ? 'RECOMMENDED' : '';
         const lost = fresh ? 0 : strandedAt(s0, l.id).length;
         return el('button.card.len' + (draft.length === l.id ? '.on' : '') + (dis ? '.dis' : ''), { 'aria-pressed': String(draft.length === l.id), 'aria-disabled': dis ? 'true' : null, title: noTab ? l.noTabletop : !fits ? `Even a 1W case won’t fit your bed at ${l.id} mm.` : null, onclick: () => { if (dis) { ctx.say(noTab ? '59 is too shallow for a Tabletop build · use Under-Table or Wall.' : `Even a 1W case won’t fit your bed at ${l.id} mm.`); return; } draft.length = l.id; render(); } }, [
-          el('span.stripe', { style: `background:${l.color}` }), el('div.lrow', {}, [el('b', { text: `${l.label} mm` }), badge ? el('span.badge' + (badge === 'RECOMMENDED' ? '.rec' : '.warn'), { text: badge }) : null]),
+          el('span.stripe', { style: `background:${l.color}; width:${Math.max(18, Math.round(l.id / LONGEST * 100))}%` }), el('div.lrow', {}, [el('b', { text: `${l.label} mm` }), badge ? el('span.badge' + (badge === 'RECOMMENDED' ? '.rec' : '.warn'), { text: badge }) : null]),
           el('span.lname', { text: LENGTH_NAME(l) + (LENGTH_INSIDE(l) ? ` · ${LENGTH_INSIDE(l)} mm inside` : '') }), el('span.use', { text: LENGTH_USE(l) }),
           lost ? el('span.lost', { text: `${lost} of your ${s0.placed.length} units aren’t in this lineup` }) : null,
         ]);
