@@ -40,6 +40,7 @@ import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
 import { replaceCandidates } from '../rules/replace.js';   // replace units by placing one (2026-12-03)
+import { planWidth, applyWidth } from '../rules/resize.js';   // Width +/- in the middle of a build, behind ?widthpush=1 (2026-12-11)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
 
@@ -53,6 +54,9 @@ const CLUB = { edgelabel: 1, classicpro: 1, chevron: 1 };
 const GLASS_SIZES = GLASS_TOP.widths.map((w) => w + 'W').join(' and ');   // "2W and 4W": the widths a glass board exists in
 const UNIT_CAP = 80;   // the viewer's instruction cap (the plan's risk register: a Build warning, not a refusal)
 const VIEWER_UT_LENGTHS = [59, 115, 165, 185, 240, 270];
+/* WIDTH IN THE MIDDLE OF A BUILD (js/rules/resize.js, 2026-12-11): a prototype behind ?widthpush=1 while Joey decides; without
+   the flag Width +/- is exactly as before */
+const WIDTH_PUSH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('widthpush') === '1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 const sigOf = (m) => { const s = JSON.stringify(m); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + s.length; };
@@ -634,6 +638,7 @@ export function mountBuild(stage, ctx) {
     if (w < 1 || w > 4) return;
     if (!Rs.sizeExists(w, h, u.fill)) { say(`${w}W·${h}H ${G.fills.find((f) => f.id === u.fill)?.label || u.fill} isn’t in the ${S().length} lineup.`); return; }
     if (!Rs.fillFits(w, u.fill)) { say(Rs.fitProblem(w, u.fill) || 'That size won’t print on the selected printer.'); return; }
+    if (WIDTH_PUSH && dw && !dh) { resizeWidth(u, w, dw); return; }
     const hh = h * 2; const y = S().mount === 'tabletop' ? u.y + u.hh - hh : u.y;
     /* WIDER PAST THE BUILD'S EDGE (Joey, 2026-12-10: "i seem to be able to make this cabinet more narrow, but not wider"). The
        grid hugs the build after every edit, so a unit at its edge had no column to grow into and Width + was refused, while
@@ -650,6 +655,40 @@ export function mountBuild(stage, ctx) {
     const left = u.x - x;   // columns it grew to the left: its stoppers' column numbers move with it
     edit((s) => { s.gridH = Math.max(s.gridH, gh); growTo(s, g.k, g.span); const p = s.placed.find((q) => q.id === id); if (pd) pd.resized(p, w, hh); p.x = x + g.k; p.w = w; p.hh = hh; p.y = y;
       s.removedStoppers = s.removedStoppers.map((k) => { const [kid, col] = k.split(':').map(Number); return kid === id ? `${kid}:${col + left}` : k; }).filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
+  }
+  /* ?widthpush=1 (js/rules/resize.js says the rule): the planned change is made in ONE edit, which settles and hugs
+     exactly as the plan's trial did, so what was judged is what lands. The toast says what moved and what is wrong, and
+     every unit that changed pulses on both views. One Undo puts it all back. */
+  function resizeWidth(u, w, dw) {
+    const s0 = S(), hanging = s0.mount !== 'tabletop';
+    const reason = (code) => refusalReason(code, { w, hanging }).replace(/\.$/, '');   // a clause between the toast's dots
+    const r = planWidth(s0, (s) => layoutRules(s, G, { tabletop: TT }), u.id, dw, { show: (t) => !!tryShow(serializeBuild(t)).manifest });
+    if (!r.ok) {
+      say(r.why === 'cap' ? `The build is already as wide as this mount allows (${R().capW()}W).`
+        : r.why === 'room' ? `No room for ${w}W here, on either side${r.pushWhy ? ` · moving the units beside it would leave a problem: ${reason(r.pushWhy)}` : ''} · move it, or make room first.`
+          : 'That size can’t be built here.');
+      return;
+    }
+    const glassBefore = glassPlan(s0).ids.has(u.id);
+    const before = new Map(s0.placed.map((p) => [p.id, `${p.w}W·${p.hh / 2}H`]));
+    edit((s) => { const p = s.placed.find((q) => q.id === u.id); if (pd) pd.resized(p, w, p.hh); applyWidth(s, r.plan); }, 'resize');
+    const s1 = S(); const glassNow = glassPlan(s1).ids.has(u.id);
+    const verb = dw > 0 ? 'Widened' : 'Narrowed';
+    const bits = [`${verb} to ${w}W`];
+    if (r.side === 'left') bits.push(dw > 0 ? 'grew to the left' : 'from its left end');
+    if (r.kind === 'push') {
+      const dir = r.plan.pushDir > 0 ? 'right' : 'left';
+      bits.push(`moved ${r.sideways.map((id) => `${before.get(id)} (unit ${s1.placed.findIndex((p) => p.id === id) + 1})`).join(', ')} ${dir} to make room`);
+    }
+    const settled = r.moved.filter((id) => !r.sideways.includes(id));
+    if (settled.length) bits.push(`${n(settled.length, 'unit')} settled`);
+    if (glassNow !== glassBefore) bits.push(glassNow ? 'it takes a glass top now' : `standard covers on it now: glass boards come in ${GLASS_SIZES}`);
+    if (r.kind === 'warn') bits.push(reason(r.code));
+    const moved = r.moved.length > 0;
+    if (r.side === 'left' || moved || r.kind === 'warn' || glassNow !== glassBefore) {
+      say(`${r.kind === 'warn' ? '⚠ ' : '✓ '}${bits.join(' · ')} · ${moved ? 'one Undo puts it all back' : 'Undo puts it back'}.`);
+      st.pulse = [u.id, ...r.moved];
+    }
   }
   function setUnitOption(id, fn) { edit((s) => { const p = s.placed.find((q) => q.id === id); if (p) fn(p, s); }, 'option', { gravity: false }); }
   /* THE BUILD'S OWN CLOSURE AND STOPPERS (2026-12-11): a pick in Build style sets the build's value, and the store gives it to

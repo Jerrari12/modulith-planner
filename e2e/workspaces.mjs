@@ -13296,6 +13296,97 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
   await b.ctx.close();
 });
 
+/* WIDTH IN THE MIDDLE OF A BUILD (?widthpush=1, js/rules/resize.js, 2026-12-11; Astra's recommendation, thread 01a26341): Width
+   + takes a sound side first (right, then left), widens with a warning where every side it has room on would leave a problem,
+   and only when both sides are taken pushes the units in the way one column - the sound direction, fewest units moved.
+   Width - takes the sound end and never pulls neighbors in. One edit: the settle, the stoppers, the stage and one Undo follow.
+   Each record below is a case Astra listed; without the flag the planner does what 8606e9f did, which fails them. */
+test('?widthpush=1: Width +/- in the middle of a build: the sound side, a warning, a push when both sides are taken, one Undo', async () => {
+  const press = async (page, label) => { await page.locator(`#ws-insp button[aria-label="${label}"]`).click(); await settle(page, 800); };
+  // each unit as [id, x, w, half-rows above the mount's surface (tabletop) or below the mount's top (hanging), hh]
+  const lay = (page) => page.evaluate(() => { const s = window.__GEN2_STORE__.state, rows = s.gridH * 2; return s.placed.map((p) => [p.id, p.x, p.w, s.mount === 'tabletop' ? rows - p.y - p.hh : p.y, p.hh]).sort((a, b) => a[0] - b[0]); });
+  const stageLay = (page) => page.evaluate(() => { const s = window.__GEN2_VIEWER__.build, rows = s.gridH * 2; return s.placed.map((p) => [p.id, p.x, p.w, s.mount === 'tabletop' ? rows - p.y - p.hh : p.y, p.hh]).sort((a, b) => a[0] - b[0]); });
+  const go = async (page, rec) => {
+    // (the record's id in the query too: two addresses that differ only after the # are one page, and would not reload)
+    await page.goto(`${base}/index.html?ws=build&debug=1&done=off&more=open&widthpush=1&case=${rec.buildId}${hashOfRec(rec)}`, { waitUntil: 'load', timeout: 90_000 });
+    await waitBoot(page);
+  };
+  const pick = async (page, id) => {
+    await page.evaluate((id) => window.__GEN2_VIEWER__.selectUnit(id), id);
+    await page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
+    await page.evaluate(() => window.__GEN2_STORE__.flush());   // the selection's own commit is not part of the resize's undo step
+  };
+  const u = (id, x, y, w, hh, fill = 'decor') => ({ id, x, y, w, hh, fill, shelves: 0 });
+  const toast = (page) => text(page, '#ws-toast');
+  const first = { mount: 'tabletop', length: 240, gridW: 1, gridH: 1, nextId: 2, buildId: 'e2ewpush0001', placed: [u(1, 0, 0, 1, 2)] };
+  const { ctx, page, errors } = await open('build', { query: '&widthpush=1' + hashOfRec(first) });
+  // 1. growth past the hugged edge: a lone unit widens, right first
+  await pick(page, 1); await press(page, 'Width larger');
+  assert.deepEqual(await lay(page), [[1, 0, 2, 0, 2]], 'a lone 1W grows to 2W at the build\'s edge');
+
+  // 2. a 2W on the table, a 1W on its right end: to the right it would hang over nothing, to the left it sits on the 2W
+  await go(page, { mount: 'tabletop', length: 240, gridW: 2, gridH: 2, nextId: 3, buildId: 'e2ewpush0002', removedStoppers: ['2:0'], placed: [u(1, 0, 2, 2, 2), u(2, 1, 0, 1, 2)] });
+  await pick(page, 2); await press(page, 'Width larger');
+  assert.deepEqual(await lay(page), [[1, 0, 2, 0, 2], [2, 0, 2, 2, 2]], 'it grew to the LEFT, onto the 2W, not over nothing on the right');
+  assert.match(await toast(page), /Widened to 2W · grew to the left/, 'and the toast says so');
+  // 5. a left-end edit keeps the stoppers where they were: the column taken out is now the unit's second
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_STORE__.state.removedStoppers), ['2:1'], 'the removed stopper moved with the growth to the left');
+
+  // 3. both sides taken: a 2H pair under a 2W lid on the left, a 2H case carrying a 1W on the right. Pushing left would leave
+  //    the lid half over a 1H case; pushing right moves the 2H case, and the 1W that sat on it settles onto the widened unit
+  const pushRec = { mount: 'tabletop', length: 240, gridW: 4, gridH: 3, nextId: 7, buildId: 'e2ewpush0003', placed: [u(1, 0, 2, 1, 4), u(2, 1, 2, 1, 4), u(3, 0, 0, 2, 2), u(4, 2, 4, 1, 2), u(5, 3, 2, 1, 4), u(6, 3, 0, 1, 2)] };
+  await go(page, pushRec);
+  const before = await lay(page);
+  await pick(page, 4);
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__, f = v.pulseUnits; window.__pulsed = []; v.pulseUnits = (ids, ...a) => { window.__pulsed.push(...ids); return f.call(v, ids, ...a); }; });
+  await press(page, 'Width larger');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.find((p) => p.id === 4).w === 2, null, { timeout: 60_000 });
+  assert.deepEqual(await lay(page), [[1, 0, 1, 0, 4], [2, 1, 1, 0, 4], [3, 0, 2, 4, 2], [4, 2, 2, 0, 2], [5, 4, 1, 0, 4], [6, 3, 1, 2, 2]],
+    'the 2H case moved one column right, the 1W on it settled onto the widened 2W, the left side stayed');
+  assert.match(await toast(page), /Widened to 2W · moved 1W·2H \(unit 5\) right to make room · 1 unit settled · one Undo puts it all back/, 'the toast names what moved');
+  // 10. the board and the 3D view agree
+  assert.deepEqual(await stageLay(page), await lay(page), 'the stage drew what the store holds');
+  // every unit that changed pulses
+  await page.waitForFunction(() => window.__pulsed.length > 0, null, { timeout: 30_000 });
+  assert.deepEqual((await page.evaluate(() => window.__pulsed)).sort(), [4, 5, 6], 'the widened unit, the pushed one and the settled one pulse');
+  // 9. one Undo restores every unit
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  await page.click('#ws-tools button[aria-label="Undo"]');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 4).w === 1, null, { timeout: 30_000 });
+  assert.deepEqual(await lay(page), before, 'one Undo put every unit back');
+
+  // 11. room only where it would overhang: it widens with a visible warning, and the Dock flags it
+  await go(page, { mount: 'tabletop', length: 240, gridW: 1, gridH: 2, nextId: 3, buildId: 'e2ewpush0011', placed: [u(1, 0, 2, 1, 2), u(2, 0, 0, 1, 2)] });
+  await pick(page, 2); await press(page, 'Width larger');
+  assert.equal((await lay(page)).find((p) => p[0] === 2)[2], 2, 'it widened');
+  assert.match(await toast(page), /^⚠ Widened to 2W · .*(Both ends need a case below|nothing under it).* · Undo puts it back\.$/, 'and the toast warns what is wrong');
+
+  // 4. Width - keeps the gap: no neighbor moves in
+  await go(page, { mount: 'tabletop', length: 240, gridW: 3, gridH: 1, nextId: 3, buildId: 'e2ewpush0004', placed: [u(1, 0, 0, 2, 2), u(2, 2, 0, 1, 2)] });
+  await pick(page, 1); await press(page, 'Width smaller');
+  assert.deepEqual(await lay(page), [[1, 0, 1, 0, 2], [2, 2, 1, 0, 2]], 'narrowed from its right end; the neighbor stayed where it was');
+
+  // 6. a wall: narrowing a top-row 2W from its right would let the 0.5H under that column settle into the top row (not
+  //    allowed on a wall), so it narrows from its left end and the 0.5H keeps hanging under it
+  await go(page, { mount: 'wall', length: 240, gridW: 2, gridH: 2, nextId: 3, buildId: 'e2ewpush0006', placed: [u(1, 0, 0, 2, 2), u(2, 1, 2, 1, 1)] });
+  await pick(page, 1); await press(page, 'Width smaller');
+  assert.deepEqual(await lay(page), [[1, 0, 1, 0, 2], [2, 0, 1, 2, 1]], 'narrowed from the left; the 0.5H still hangs under it, out of the top row');
+  assert.match(await toast(page), /Narrowed to 1W · from its left end/);
+
+  // 7. the glass top follows the width: a 1W top case keeps the covers, at 2W it takes the glass, and the toast says so
+  await go(page, { mount: 'tabletop', length: 240, gridW: 1, gridH: 1, nextId: 2, buildId: 'e2ewpush0007', topCover: 'glass', placed: [u(1, 0, 0, 1, 2)] });
+  await pick(page, 1); await press(page, 'Width larger');
+  assert.match(await toast(page), /Widened to 2W · it takes a glass top now/);
+
+  // 8. the mount's cap: a wall build asked for 180 mm of space (2W) refuses a third column, pushes included
+  await go(page, { mount: 'wall', length: 240, gridW: 2, gridH: 1, nextId: 3, buildId: 'e2ewpush0008', spaceW: 180, placed: [u(1, 0, 0, 1, 2), u(2, 1, 0, 1, 2)] });
+  await pick(page, 1); await press(page, 'Width larger');
+  assert.deepEqual(await lay(page), [[1, 0, 1, 0, 2], [2, 1, 1, 0, 2]], 'nothing changed');
+  assert.match(await toast(page), /already as wide as this mount allows \(2W\)/);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* AN EMPTY WALL BUILD GREYS ITS 0.5H SIZES (Joey, 2026-12-10). A wall's top row is 1H or taller, and an empty build's first
    unit is its top row, so a 0.5H picked first had no "+" anywhere. Greyed with the reason (its title, and a tap says it)
    until a taller unit is up; then they come back and go under it. */
