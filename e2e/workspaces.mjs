@@ -6557,7 +6557,11 @@ test('the build menu: actions first, five recent builds told apart by their time
   m = await menu();
   assert.ok(m.all === null && m.seen['Feedback & support'] && !m.menuScrolls, 'All builds lists every build in the recents area, Feedback still in view · ' + JSON.stringify(m));
   // the keyboard walks the items in the order they show; Escape closes and the name's button has focus
-  await page.keyboard.press('Escape');   // focus is on the first build All builds added, inside the menu
+  // focus moves to the first build All builds added once its list is drawn; Escape is the menu's own key, so wait for the
+  // focus to be inside it (pressed a moment early, under load on node0, it landed on the page and the menu stayed open)
+  // the very build it focuses, not just somewhere inside: the clicked All builds would pass that (Terra 01a2661e)
+  await page.waitForFunction(() => { const t = document.querySelectorAll('#ws-switch .recents .open')[5]; return !!t && document.activeElement === t; }, null, { timeout: 15_000 }).catch(() => assert.fail('All builds did not move the focus to the first build it added'));
+  await page.keyboard.press('Escape');
   await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 });
   await page.focus('#ws-switch .chip-btn');
   await page.keyboard.press('ArrowDown');
