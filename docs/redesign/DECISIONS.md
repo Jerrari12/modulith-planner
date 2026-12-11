@@ -7970,3 +7970,14 @@ Joey, on a stress test's finding that a 2H cabinet's parts list asked for 1H cov
 - **Why the test missed it:** `test/side-covers.test.mjs`'s random builds held only drawers and shelves (written when the 3D refused cabinets). They now include cabinets, with hand-picked cabinet cases; the test fails on the old rule.
 - **Kept:** the side-cover row's wording. New wording would make every kit's list differ from the old planner and the website's saved kit lists (the parity tests); that is a separate change with the website's lists regenerated.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a25bdf-44b8-7e80-91ac-ad2953e28035`, route routine: no findings.
+
+## 2026-12-10 · The phone tool row never scrolls: one 3D/2D button and a "..." menu
+
+From the layout handoff's item 4 (a design review of the live planner), with Joey's order. At 360 px Build's tool row was 407 px of buttons in 340 px of room: it scrolled sideways with no cue, Remove units cut in half and Quality off the screen.
+
+- **On a phone the row never scrolls.** 3D | 2D is one button that names the view it shows ("Showing 3D. Switch to 2D"). The tools that do not fit go into a "..." menu at the row's end, lowest priority first (js/ui/toolbar.js fit). The row keeps its order; the priority only decides what leaves.
+- **Joey's priority:** 3D/2D, the Load check when it shows, Remove units, Undo, Reset view, Quality; then Measure (and Explode), then Redo. At 360 px Measure and Redo are in the menu and the rest on the row. Remove stays because his users could not find how to remove a placed unit. When the Load check shows, Quality yields to it; on a phone today the Load check is never on the row (the dock's pill carries it), so that rule waits.
+- **Narrower rows move more:** at 320 px Quality goes into the menu too, and on a 667 x 340 phone on its side as well (its row is 313 px).
+- **The menu:** rows act through the real buttons, toggles say On or Off, Quality's row shows its tier and stays open to step through them; Esc and a tap outside close it. Measure is left out of it in 2D, where it does nothing.
+- **The desktop row is unchanged.**
+- Review: Terra thread 01a262b6 (3 of 6 points taken: the menu read the buttons' states before they were set, the invisible 2D Measure could leave an empty menu, Up from the "..." button went to the next-to-last row).

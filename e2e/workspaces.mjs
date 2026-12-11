@@ -1193,7 +1193,7 @@ test('the redesign follow-up: a gap build and an older over-wide build survive s
 test('the redesign follow-up: on a phone a "+" takes a tap near it, and a touch drag moves a unit', async () => {
   const { ctx, page, errors } = await open('build', { phone: true });
   await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 1 }]);
-  await page.locator('#ws-tools button:has-text("2D")').first().tap();
+  await page.locator('#ws-tools .view-toggle').tap();   // the phone's one 3D/2D button (the layout handoff, 2026-12-10)
   const handle = page.locator('#ws-lib .sheet-handle').first(); if (await handle.count()) await handle.tap();
   await page.locator('#ws-lib .size:not(.dis)', { hasText: '1W·1H' }).first().tap();
   const y = await page.evaluate(() => window.__GEN2_STORE__.state.gridH * 2 - 2);
@@ -5899,13 +5899,14 @@ test('the phone on its side: the tabs a rail, the bar and the tools one row, the
     assert.deepEqual(clean(errors), [], ws);
     await ctx.close();
   }
-  // a smaller phone on its side (667 x 340): Build's tools have less room than they need, so the row scrolls; none squeezes
+  // a smaller phone on its side (667 x 340): Build's tools have less room than they need, so what does not fit goes into the
+  // row's "..." menu (the layout handoff, 2026-12-10; it scrolled before); none squeezes
   const { ctx, page, errors } = await open('build', { phone: true, viewport: { width: 667, height: 340 } });
   await page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.manifest && document.querySelector('#ws-tabbar'), null, { timeout: 60_000 });
   await settle(page, 1000);
   const s = await sideLayout(page);
-  assert.ok(await page.evaluate(() => { const t = document.querySelector('#ws-tools'); return t.scrollWidth > t.clientWidth; }), `the control: at 667 px the tools need more than their row (${JSON.stringify(s)})`);
-  assert.ok(s.toolW.every((w) => w >= 44), `at 667 px every tool keeps its 44 px, the row scrolling (${JSON.stringify(s)})`);
+  assert.ok(await page.evaluate(() => { const t = document.querySelector('#ws-tools'), m = t.querySelector('.tools-more'); return !!m && m.checkVisibility() && t.scrollWidth <= t.clientWidth + 1; }), `at 667 px the tools need more than their row: some are in the "..." menu, and the row does not scroll (${JSON.stringify(s)})`);
+  assert.ok(s.toolW.every((w) => w >= 44), `at 667 px every tool keeps its 44 px (${JSON.stringify(s)})`);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -10985,11 +10986,10 @@ test('the Quality pill on a phone: in view on the row, every name inside it, no 
       assert.ok(m.fits.every((f) => f.inside && f.width === m.fits[0].width && f.left === m.fits[0].left), `every name fits, and the button stays where it is whichever comes next (${j})`);
       assert.ok(m.widths.every((w) => w >= 44), `no tool squeezed (${j})`);
       assert.ok(m.gaps.every((g) => g >= 6), `the gaps kept (${j})`);
-      if (ws === 'build' && viewport.width === 360) {
-        assert.ok(m.scroll > m.client, `the control: an upright phone's row cannot hold Build's tools (${j})`);
-        await page.locator('#ws-tools .quality').scrollIntoViewIfNeeded();
-        assert.ok((await row(page)).inView, `the row scrolls to it (${j})`);
-      } else assert.ok(m.inView && m.scroll <= m.client, `in view with nothing to scroll (${j})`);
+      // an upright phone's row cannot hold all of Build's tools: Measure and Redo go into "..." and Quality stays on the row
+      // (the layout handoff, Joey 2026-12-10; the row scrolled to it before)
+      if (ws === 'build' && viewport.width === 360) assert.ok(await page.locator('#ws-tools .tools-more').isVisible(), `Build's row at 360 has its "..." menu (${j})`);
+      assert.ok(m.inView && m.scroll <= m.client, `in view with nothing to scroll (${j})`);
       assert.deepEqual(clean(errors), [], j);
       await ctx.close();
     }
@@ -13059,6 +13059,57 @@ test('the phone: the build menu and every tab\'s main button stay on the screen 
     assert.deepEqual(clean(errors), []);
     await ctx.close();
   }
+});
+
+/* THE PHONE TOOL ROW (the layout handoff's item 4, Joey 2026-12-10). At 360 px Build's row was 407 px of buttons in 340 px of
+   room: it scrolled sideways, Remove units cut in half and Quality off the screen. Now it never scrolls: 3D | 2D is one
+   button, and what does not fit goes into "..." by Joey's order (Measure and Redo first; Remove, Undo, Reset view and
+   Quality stay at 360). The desktop row keeps its two-button switch and has no menu. */
+test('the phone tool row never scrolls: one 3D/2D button, Remove stays, Measure and Redo in a "..." menu - 320 to 430 px, and the desktop row unchanged', async () => {
+  const row = (page) => page.evaluate(() => { const t = document.getElementById('ws-tools'), vis = (n) => n.checkVisibility({ checkVisibilityCSS: true });
+    const on = [...t.querySelectorAll(':scope > button, :scope > .tools-more > button.more, :scope > .view')].filter(vis);
+    const name = (n) => n.getAttribute('aria-label') || n.textContent.trim();
+    return { sw: t.scrollWidth, cw: t.clientWidth, right: Math.max(...on.map((n) => n.getBoundingClientRect().right)), vw: innerWidth,
+      names: on.map(name), small: on.filter((n) => { const r = n.getBoundingClientRect(); return r.width < 44 - 0.5 || r.height < 44 - 0.5; }).map(name) }; });
+  for (const w of [320, 360, 390, 430]) {
+    const { ctx, page, errors } = await open('build', { phone: true, viewport: { width: w, height: 720 } });
+    await page.waitForSelector('#ws-tools .view-toggle', { timeout: 60_000 });
+    await page.waitForTimeout(300);
+    const r = await row(page), at = `${w} px: ${JSON.stringify(r)}`;
+    assert.ok(r.sw <= r.cw + 1 && r.right <= r.vw, 'the row fits its box and the screen, no sideways scroll · ' + at);
+    assert.deepEqual(r.small, [], 'every button on the row is at least 44 x 44 · ' + at);
+    assert.ok(r.names.includes('Remove units') && r.names.includes('Undo') && r.names.some((n) => /^Showing 3D/.test(n)), 'Remove units, Undo and the 3D/2D button are on the row · ' + at);
+    assert.ok(!r.names.includes('3D') && !r.names.includes('2D'), 'not the two-button switch · ' + at);
+    if (w === 360) {
+      assert.ok(r.names.includes('Reset view') && r.names.some((n) => /^Quality/.test(n)) && r.names.includes('More tools'), 'at 360 Reset view, Quality and "..." are on the row too · ' + at);
+      await page.locator('#ws-tools .more').tap();
+      const items = await page.locator('#ws-tools .tools-menu:not([hidden]) .item').allTextContents();
+      assert.ok(items.some((t) => /^Measure/.test(t)) && items.some((t) => /^Redo/.test(t)) && items.length === 2, 'the menu holds Measure and Redo · ' + JSON.stringify(items));
+      assert.equal(await page.locator('#ws-tools .tools-menu .item', { hasText: 'Redo' }).isDisabled(), true, 'Redo is greyed out with nothing to redo, as its button was');
+      await page.locator('#ws-tools .tools-menu .item', { hasText: 'Measure' }).tap();
+      await page.waitForFunction(() => window.__GEN2_VIEWER__.dimsOn === true && document.querySelector('#ws-tools .tools-menu').hidden, null, { timeout: 10_000 }).catch(() => assert.fail('Measure in the menu did not turn the callouts on and close the menu'));
+      await page.locator('#ws-tools .more').tap();
+      assert.equal(await page.locator('#ws-tools .tools-menu .item', { hasText: 'Measure' }).getAttribute('aria-checked'), 'true', 'the menu shows Measure on');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#ws-tools .tools-menu').isHidden(), true, 'Esc closes the menu');
+      await page.locator('#ws-tools .more').tap();
+      await page.mouse.click(w / 2, 400);
+      assert.equal(await page.locator('#ws-tools .tools-menu').isHidden(), true, 'a tap outside closes the menu');
+      await page.locator('#ws-tools .view-toggle').tap();
+      await page.waitForFunction(() => document.documentElement.classList.contains('ws-2d') && /^Showing 2D/.test(document.querySelector('#ws-tools .view-toggle').getAttribute('aria-label')), null, { timeout: 10_000 }).catch(() => assert.fail('the 3D/2D button did not switch to 2D and say so'));
+      const r2 = await row(page);
+      assert.ok(r2.sw <= r2.cw + 1, 'the 2D view keeps the row whole · ' + JSON.stringify(r2));
+    }
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+  const { ctx, page, errors } = await open('build', { viewport: { width: 1280, height: 800 } });
+  await page.waitForSelector('#ws-tools .view button', { timeout: 60_000 });
+  const d = await page.evaluate(() => { const vis = (sel) => { const n = document.querySelector(sel); return !!n && n.checkVisibility({ checkVisibilityCSS: true }); };
+    return { pair: vis('#ws-tools .view'), toggle: vis('#ws-tools .view-toggle'), more: vis('#ws-tools .tools-more'), measure: vis('#ws-tools .measure'), redo: vis('#ws-tools button[aria-label="Redo"]') }; });
+  assert.deepEqual(d, { pair: true, toggle: false, more: false, measure: true, redo: true }, 'the desktop row keeps 3D | 2D, Measure and Redo, and has no "..."');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
 });
 
 /* THE RARE HOTMAKES MUG (Joey, 2026-12-08: "a rare coffee cup that is Hotmakes branded, maybe some random but themed hotmakes

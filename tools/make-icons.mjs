@@ -30,6 +30,7 @@ const ICONS = {
   'gauge': ['regular'], 'arrow-right': ['regular'], 'arrow-counter-clockwise': ['regular'], 'arrow-clockwise': ['regular'],
   'magnifying-glass': ['regular'], 'sliders-horizontal': ['regular'], 'stack': ['regular'],
   'barbell': ['regular', 'fill'],   // the load check (2026-12-07): where heavy contents could flex a case
+  'dots-three': ['regular'], 'arrows-left-right': ['regular'],   // the phone tool row's "..." menu and its one 3D/2D button (2026-12-10)
   // the Labels workspace (phase 5)
   'shopping-cart-simple': ['regular'],   // the Parts list: a row that is bought, not printed (2026-12-09)
   'upload-simple': ['regular'], 'download-simple': ['regular'], 'arrow-square-out': ['regular'], 'pencil-simple': ['regular'], 'hand-pointing': ['regular'], 'text-aa': ['regular'],

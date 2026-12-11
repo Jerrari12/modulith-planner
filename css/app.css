@@ -292,6 +292,19 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-tools .backdrop button { font-family: inherit; font-size: 12px; padding: 0 12px; }
 #ws-tools .measure.on { color: var(--measure); }
 #ws-tools .quality { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 12px; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* the phone row's one 3D/2D button and its "..." menu (toolbar.js, the layout handoff's item 4): the desktop keeps the
+   two-button switch and has no menu; a tool moved into the menu (.ovf) leaves the row */
+#ws-tools .view-toggle { display: none; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 12px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+#ws-tools .view-toggle[disabled] { opacity: .4; cursor: not-allowed; }
+#ws-tools > .ovf { display: none; }
+#ws-tools .tools-more { position: relative; }
+#ws-tools .tools-more[hidden], #ws-tools .tools-menu[hidden] { display: none; }
+#ws-tools .more.on { background: var(--toggle-on); color: var(--ink); }
+#ws-tools .tools-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 220px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; z-index: 9; }
+#ws-tools .tools-menu .item { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: none; border-radius: 9px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+#ws-tools .tools-menu .item:hover, #ws-tools .tools-menu .item:focus-visible { background: var(--track); }
+#ws-tools .tools-menu .item[disabled] { opacity: .45; cursor: not-allowed; }
+#ws-tools .tools-menu .val { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
 #ws-dock { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; padding: 10px 10px 10px 12px; border-radius: 20px; white-space: nowrap; }
 #ws-dock .status { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--ok-bg); color: var(--ok-fg); }
 #ws-dock .status.issue { background: var(--warn-bg); color: var(--warn-fg); }
@@ -1420,8 +1433,10 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-tabbar .tab.on { color: var(--orange); }
   #ws-tabbar .tab .badge { position: absolute; top: 3px; right: 8%; font-size: 9px; padding: 1px 5px; }
   /* the tools row: every workspace's desktop offset (left: 320/344/480/860 px) loses to the phone's full row */
-  #ws-tools, html[data-ws] #ws-tools, html.ws-parts-wide[data-ws="parts"] #ws-tools { top: 64px; left: 10px; right: 10px; gap: 6px; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  #ws-tools > * { flex-shrink: 0; }   /* more tools than room scroll the row, never squeeze */
+  #ws-tools, html[data-ws] #ws-tools, html.ws-parts-wide[data-ws="parts"] #ws-tools { top: 64px; left: 10px; right: 10px; gap: 6px; justify-content: flex-start; flex-wrap: nowrap; overflow: visible; }
+  #ws-tools > * { flex-shrink: 0; }   /* the tools never squeeze: the ones that do not fit go into the "..." menu (toolbar.js fit) */
+  html.ws-phone #ws-tools .view:not(.backdrop) { display: none; }
+  html.ws-phone #ws-tools .view-toggle { display: inline-flex; }
   /* the tier's name under the icon, as the tab bar does: beside Room | Neutral at 360 px the row has 50 px left, and a tap
      must leave the button where it is whichever name comes next (the Showcase on a phone, 2026-11-02) */
   #ws-tools .quality { flex-direction: column; justify-content: center; gap: 2px; width: 50px; padding: 0; font-size: 10px; }
