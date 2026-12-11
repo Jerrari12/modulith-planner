@@ -965,9 +965,9 @@ test('the board redesign: a drag past the build leaves a gap that offers spots, 
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   const leftmost = await page.evaluate(() => window.__GEN2_STORE__.state.placed.slice().sort((a, b) => a.x - b.x)[0].id);
   await page.locator(`#ws-board .b-unit[data-id="${leftmost}"]`).click();
-  await page.waitForSelector('#ws-insp button:has-text("◀ Left")', { timeout: 30_000 });
+  await page.waitForSelector('#ws-insp button[aria-label="Move left"]', { timeout: 30_000 });
   const w0 = (await brief(page)).gridW;
-  await page.locator('#ws-insp button:has-text("◀ Left")').click();
+  await page.locator('#ws-insp button[aria-label="Move left"]').click();
   await page.waitForFunction((w) => window.__GEN2_STORE__.state.gridW === w + 1, w0, { timeout: 30_000 }).catch(() => assert.fail('Move ◀ did not widen the build within 30 s'));
   assert.doesNotMatch(await text(page, '#ws-switch > .chip-btn > span'), /GEN2/, 'the build chip after an edit');
   // at the cap, a move is measured on the build it would make (Sol 01a14656): three 4W fill 12W, and the right one may
@@ -9300,9 +9300,9 @@ test('the phone: Place / Cancel, the issue card and the toast sit above the shee
   await page.locator('#ws-insp .sheet-handle').tap();
   await page.waitForFunction(() => document.querySelector('#ws-insp').classList.contains('open'), null, { timeout: 30_000 });
   const x0 = await page.evaluate((id) => window.__GEN2_STORE__.state.placed.find((p) => p.id === id).x, id);
-  await page.locator('#ws-insp button:has-text("Right ▶")').tap({ timeout: 15_000 });
+  await page.locator('#ws-insp button[aria-label="Move right"]').tap({ timeout: 15_000 });
   await page.waitForFunction(([id, x]) => window.__GEN2_STORE__.state.placed.find((p) => p.id === id)?.x === x + 1, [id, x0], { timeout: 30_000 })
-    .catch(() => assert.fail('Right ▶ did not move the unit within 30 s'));
+    .catch(() => assert.fail('Move right did not move the unit within 30 s'));
   await settle(page, 800);
   assert.equal(await page.evaluate(() => document.querySelector('#ws-insp').classList.contains('open')), true, 'the inspector is still up after a Move');
   // the toast: Remove says so above the sheets and the dock, at a readable width
@@ -13164,6 +13164,77 @@ test('the phone: the build menu and every tab\'s main button stay on the screen 
     assert.deepEqual(clean(errors), []);
     await ctx.close();
   }
+});
+
+/* THE UNIT CARD (the layout handoff's item 2, Joey 2026-12-10). At 1280 x 655 the card got 446 px and Move, Duplicate and
+   Remove sat below its fold. Now they are a footer pinned to the card's bottom; the Name row is "Add a name" under the title
+   (a named unit's title opens the field); Width and Height sit side by side; the header is one line. */
+test('the unit card: Move, Duplicate and Remove pinned in view at 1280 x 655 for a drawer, a shelf and a cabinet; Add a name; one header line; the tab order', async () => {
+  const rec = { mount: 'tabletop', length: 240, gridW: 6, gridH: 4, nextId: 4, buildId: 'e2ecard00001', placed: [
+    { id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 6, w: 2, hh: 2, fill: 'shelf', shelves: 0 }, { id: 3, x: 4, y: 6, w: 2, hh: 2, fill: 'cabinet', shelves: 0 }] };
+  const { ctx, page, errors } = await open('build', { query: hashOfRec(rec) });
+  await page.setViewportSize({ width: 1280, height: 655 });
+  const card = (id) => page.evaluate(() => { const c = document.getElementById('ws-insp'), f = c.querySelector('.ifoot'), R = (n) => n.getBoundingClientRect(), cr = R(c);
+    const seen = (n) => { const r = R(n); return r.width > 0 && r.top >= cr.top - 0.5 && r.bottom <= cr.bottom + 0.5 && r.bottom <= innerHeight + 0.5; };
+    return { head: c.querySelector('.head .h2').textContent, foot: [...f.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label') || b.textContent.trim(), seen(b)]),
+      rows: [...c.querySelectorAll('.ibody .row')].map((r) => r.firstChild.textContent), nameRow: !!c.querySelector('.namerow'), addName: !!c.querySelector('.addname'),
+      sizes: [...c.querySelectorAll('.sizes .size')].map((x) => x.getAttribute('aria-label')), sideBySide: (() => { const z = [...c.querySelectorAll('.sizes .size')].map(R); return z.length === 2 && Math.abs(z[0].top - z[1].top) < 1 && z[1].left > z[0].right; })() }; });
+  for (const [id, fill, extra] of [[1, 'decor', 'Closure'], [2, 'shelf', 'Lip'], [3, 'cabinet', 'Hinge']]) {
+    await page.evaluate((id) => window.__GEN2_VIEWER__.selectUnit(id), id);
+    await page.waitForFunction((id) => window.__GEN2_STORE__.state.selectedUnit === id && document.querySelector('#ws-insp:not([hidden]) .ifoot'), id, { timeout: 30_000 });
+    const m = await card(), at = `${fill}: ${JSON.stringify(m)}`;
+    assert.equal(m.head.replace(/\s+/g, ' ').trim(), `This unit only · ${id} of 3`, 'one header line · ' + at);
+    assert.deepEqual(m.foot.map((f) => f[0]), ['Move left', 'Move right', 'Duplicate', 'Remove'], 'the footer · ' + at);
+    assert.ok(m.foot.every((f) => f[1]), 'Move, Duplicate and Remove are in view without a scroll · ' + at);
+    assert.ok(m.rows.includes(extra), `the ${fill}'s own row is still there · ` + at);
+    assert.ok(!m.nameRow && m.addName, 'no Name row; Add a name under the title · ' + at);
+    assert.ok(m.sideBySide && m.sizes.join() === 'Width,Height', 'Width and Height side by side · ' + at);
+  }
+  // a short card keeps its scroll through an edit: the settings rebuild, the place in them stays
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.selectedUnit === 1 && document.querySelector('#ws-insp:not([hidden]) .ifoot'), null, { timeout: 30_000 });
+  const magnets = page.locator('#ws-insp .row', { hasText: 'Closure' }).locator('button', { hasText: 'Magnets' });
+  await magnets.scrollIntoViewIfNeeded();   // the click would scroll it into view itself: read the place after that
+  const down = await page.evaluate(() => document.querySelector('#ws-insp .ibody').scrollTop);
+  assert.ok(down > 0, 'the control: the settings scroll at 1280 x 655 · ' + down);
+  await magnets.click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).closure === 'magnet', null, { timeout: 15_000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const after = await page.evaluate(() => { const b = document.querySelector('#ws-insp .ibody'); return { top: b.scrollTop, max: b.scrollHeight - b.clientHeight }; });
+  // where it was, or as near as the rebuilt settings allow (an edit can make them shorter)
+  assert.ok(Math.abs(after.top - Math.min(down, after.max)) <= 2, `the settings stay where they were after an edit (${down} -> ${JSON.stringify(after)})`);
+  // the tab order: close, Add a name, the type, width, height, the settings, Move, Duplicate, Remove
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.selectedUnit === 1 && document.querySelector('#ws-insp:not([hidden]) .ifoot'), null, { timeout: 30_000 });
+  const order = await page.evaluate(() => [...document.querySelectorAll('#ws-insp button, #ws-insp input, #ws-insp select')].filter((n) => !n.disabled && n.checkVisibility()).map((n) => n.getAttribute('aria-label') || n.textContent.trim()));
+  const pos = (t) => order.findIndex((x) => x === t || (t instanceof RegExp && t.test(x)));
+  const want = ['Deselect', 'Add a name', 'Decor', 'Width smaller', 'Width larger', 'Height smaller', 'Height larger', 'Magnets', 'Move left', 'Move right', 'Duplicate', 'Remove'];
+  assert.ok(want.every((t) => pos(t) >= 0) && want.every((t, i) => i === 0 || pos(t) > pos(want[i - 1])), 'the tab order · ' + JSON.stringify(order));
+  // Add a name: the field opens focused; Enter saves and the name is the title; the title opens it again; empty clears; Escape cancels
+  await page.locator('#ws-insp .addname').click();
+  await page.waitForFunction(() => document.activeElement && document.activeElement.matches('#ws-insp input.namefield'), null, { timeout: 15_000 }).catch(() => assert.fail('Add a name did not open a focused field'));
+  await page.keyboard.type('Coffee pods');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).name === 'Coffee pods' && document.querySelector('#ws-insp h3 .titlebtn')?.textContent === 'Coffee pods', null, { timeout: 15_000 }).catch(() => assert.fail('Enter did not save the name as the title'));
+  assert.equal(await page.locator('#ws-insp .addname').count(), 0, 'a named unit has no Add a name');
+  await page.locator('#ws-insp h3 .titlebtn').click();
+  await page.waitForFunction(() => document.activeElement?.matches('#ws-insp input.namefield') && document.activeElement.value === 'Coffee pods', null, { timeout: 15_000 }).catch(() => assert.fail('the title did not open the field with the name'));
+  await page.keyboard.type(' and tea');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ws-insp h3 .titlebtn')?.textContent === 'Coffee pods', null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not cancel'));
+  assert.equal(await page.evaluate(() => window.__GEN2_STORE__.state.selectedUnit), 1, 'Escape in the field leaves the unit selected');
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('titlebtn')), true, 'Escape gives the focus to the title');
+  // a click that leaves an untouched field lands on what it was aimed at, in one click (Terra 01a262e9)
+  await page.locator('#ws-insp h3 .titlebtn').click();
+  await page.waitForFunction(() => document.activeElement?.matches('#ws-insp input.namefield'), null, { timeout: 15_000 });
+  await page.locator('#ws-insp .row', { hasText: 'Closure' }).locator('button', { hasText: 'None' }).click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).closure === undefined, null, { timeout: 15_000 }).catch(() => assert.fail('the click that left the name field did not land on Closure None'));
+  await page.locator('#ws-insp h3 .titlebtn').click();
+  await page.waitForFunction(() => document.activeElement?.matches('#ws-insp input.namefield'), null, { timeout: 15_000 });
+  await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.find((p) => p.id === 1).name === undefined && document.querySelector('#ws-insp .addname'), null, { timeout: 15_000 }).catch(() => assert.fail('clearing the name did not bring Add a name back'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
 });
 
 /* THE PHONE TOOL ROW (the layout handoff's item 4, Joey 2026-12-10). At 360 px Build's row was 407 px of buttons in 340 px of

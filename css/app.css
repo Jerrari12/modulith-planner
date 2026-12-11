@@ -254,6 +254,10 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
    when a window is too short for it. A phone's card is a sheet with its own rules (max-width: 1023px). */
 @media (min-width: 1280px) { #ws-insp { max-height: calc(100vh - 90px - 116px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } }
 @media (min-width: 1024px) and (max-width: 1279px) { #ws-insp { max-height: calc(100vh - 134px - 116px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } }
+/* THE PINNED FOOTER (the layout handoff's item 2, 2026-12-10): on a desktop the card's middle (.ibody) is what scrolls, so
+   the header and the footer (Move, Duplicate, Remove) stay in view; the card itself scrolls only where it has no body (the
+   parts drawer's compartment editor). A phone's card is a sheet: its body does not scroll on its own, the footer follows */
+@media (min-width: 1024px) { #ws-insp .ibody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-right: -10px; padding-right: 10px; } }
 #ws-dock .status .caut.note { color: var(--ink-2); }   /* glass chosen, covers used: a fact, in ink */
 #ws .face .soon { position: absolute; top: 4px; left: 5px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); }
 #ws .lnk { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -279,7 +283,27 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 @keyframes insp-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 #ws-insp .head { display: flex; align-items: center; gap: 8px; }
 #ws-insp .head .h2 { margin: 0; flex: 1; }
-#ws-insp .head .idx { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+#ws-insp .head .idx { font: inherit; color: inherit; }   /* one line: "This unit only · 1 of 3" (the layout handoff) */
+#ws-insp .ibody { display: flex; flex-direction: column; gap: 14px; }
+#ws-insp .ident .col > .lnk.addname { margin-top: 4px; font-size: 13px; color: var(--orange); }
+#ws-insp h3 .titlebtn { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: text; border-radius: 4px; }
+#ws-insp h3 .titlebtn:hover { text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+#ws-insp .ident .namefield { width: 100%; box-sizing: border-box; height: 32px; margin-top: 4px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--ink); font-size: 13px; font-family: var(--font-mono); }
+#ws-insp .src .clubtag { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 5px; background: var(--club); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .06em; vertical-align: 1px; }
+[data-mode="dark"] #ws-insp .src .clubtag { color: #0A0824; }
+#ws-insp .sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#ws-insp .size { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+#ws-insp .size .stepper { display: flex; justify-content: space-between; }
+#ws-insp .size .stepper .key { width: 36px; height: 36px; }
+#ws-insp .size .lbl { text-align: left; margin-bottom: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+#ws-insp .peek { height: 40px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+#ws-insp .ifoot { flex: none; display: flex; align-items: center; gap: var(--gap-ctl); padding-top: 12px; border-top: 1px solid var(--hair); }
+#ws-insp .ifoot > .key { height: 44px; padding: 0 14px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+#ws-insp .ifoot > .danger { margin-left: auto; color: var(--danger); }
+#ws-insp .ifoot .move { display: inline-flex; align-items: center; height: 44px; box-sizing: border-box; border-radius: 12px; background: var(--key-bg); border: 1px solid var(--key-border); box-shadow: var(--key-shadow); }
+#ws-insp .ifoot .move button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 42px; padding: 0; border: none; border-radius: 11px; background: transparent; color: var(--ink); cursor: pointer; }
+#ws-insp .ifoot .move button:hover { background: var(--track); }
+#ws-insp .ifoot .move .word { font-size: 12px; font-weight: 600; padding: 0 2px; }
 #ws-insp .head .x { width: 28px; height: 28px; padding: 0; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 #ws-insp .ident { display: flex; align-items: center; gap: 12px; }
 #ws-insp .ident .wellbox { display: flex; align-items: center; justify-content: center; width: 124px; height: 93px; flex: none; border-radius: 12px; overflow: hidden; }

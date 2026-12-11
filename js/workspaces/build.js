@@ -646,19 +646,37 @@ export function mountBuild(stage, ctx) {
      for a parts drawer with parts; a drawer with a faceplate label shows that label's words until a name is typed. */
   let inspRebuilding = false;   // renderInspector is clearing the panel: a blur then is the removal, not the user
   let nameDraft = null;   // { id, value }: a name being typed, kept across a rebuild of the Inspector (a re-render removes a focused input without a blur, so the words would be lost: Sol 01a1b264)
-  function nameRow(unit) {
+  /* THE NAME UNDER THE TITLE (the layout handoff's item 2, Joey 2026-12-10): the Name row is gone. A unit with no name of its
+     own shows "Add a name" under its title; a named unit's title IS its name, and the title is the way to change it. Either
+     opens the same field in its place, focused: Enter or leaving it saves, Escape cancels, an empty field clears the name
+     and "Add a name" comes back. Returns the title and what goes under it, for the picture's column */
+  let naming = null;   // the unit whose name field is open
+  let inspScroll = { unit: null, top: 0 };   // where the unit card's middle was scrolled to (renderInspector)
+  function nameRow(unit, fill) {
     const parts = pd && pd.isParts(unit) ? pd.partsSummary(unit) : '';
     const typed = typeof unit.name === 'string' ? unit.name : '';
     const draft = nameDraft && nameDraft.id === unit.id ? nameDraft.value : null;
-    const inp = el('input', { type: 'text', maxlength: String(UNIT_NAME_MAX), spellcheck: 'false', autocomplete: 'off', value: draft ?? typed, placeholder: typed ? '' : (unitName(unit) || parts || 'e.g. M3 screws'), 'aria-label': 'Name this unit' });
+    const title = unitName(unit) || fill?.label || unit.fill;
+    const open = (e) => { e?.stopPropagation(); naming = unit.id; renderInspector(); };
+    const closedTitle = () => el('h3', {}, [el('button.titlebtn', { type: 'button', title: 'Rename this unit', 'aria-label': `${title} · rename`, onclick: open }, [title])]);
+    const addBtn = () => el('button.lnk.addname', { type: 'button', text: 'Add a name', title: 'Name this unit, e.g. M3 screws', onclick: open });
+    if (naming !== unit.id && draft == null) return typed ? [closedTitle()] : [el('h3', { text: title }), addBtn()];
+    const inp = el('input.namefield', { type: 'text', maxlength: String(UNIT_NAME_MAX), spellcheck: 'false', autocomplete: 'off', value: draft ?? typed, placeholder: typed ? '' : (unitName(unit) || parts || 'e.g. M3 screws'), 'aria-label': 'Name this unit' });
     // a blur from the input being removed (the Inspector rebuilt under it: Chromium fires one) keeps the draft for the next
-    // field and commits nothing mid-render; a blur from leaving the field commits
-    const commit = () => { if (inspRebuilding || !inp.isConnected) { nameDraft = { id: unit.id, value: inp.value }; return; } nameDraft = null; const v = cleanUnitName(inp.value); if (v === typed) return; setUnitOption(unit.id, (p) => { if (v) p.name = v; else delete p.name; }); };
+    // field and commits nothing mid-render; a blur from leaving the field commits and closes it
+    /* nothing to save (Escape, or the same words): the field turns back into the title or "Add a name" IN PLACE, not by a
+       rebuild, so a Tab or a click that left the field lands where it was aimed (a rebuild removed its target: Terra
+       01a262e9); Escape gives the focus to what replaced the field. A new name commits, and the card rebuilds as before */
+    let cancelled = false;
+    const close = (refocus) => { const back = typed ? closedTitle() : addBtn(); inp.replaceWith(back); if (refocus) (back.querySelector('button') || back).focus(); };
+    const commit = () => { if (inspRebuilding || !inp.isConnected) { nameDraft = { id: unit.id, value: inp.value }; return; }
+      nameDraft = null; naming = null;
+      const v = cleanUnitName(inp.value); if (cancelled || v === typed) { close(cancelled); return; } setUnitOption(unit.id, (p) => { if (v) p.name = v; else delete p.name; }); };
     inp.addEventListener('input', () => { nameDraft = { id: unit.id, value: inp.value }; });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { inp.value = typed; nameDraft = null; inp.blur(); } e.stopPropagation(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { cancelled = true; inp.blur(); } e.stopPropagation(); });
     inp.addEventListener('blur', commit);
-    if (draft != null) queueMicrotask(() => { if (inp.isConnected) { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); } });
-    return el('div.row.namerow', {}, ['Name', el('div.pd-part', {}, [inp])]);
+    queueMicrotask(() => { if (inp.isConnected) { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); } });
+    return typed ? [inp] : [el('h3', { text: title }), inp];
   }
   /* a drawer type chosen is a drawer opened, so the choice is seen inside (Joey, 2026-11-06): before the option commits,
      since the rebuild that follows re-opens the drawer it finds in st.peeking */
@@ -1175,6 +1193,9 @@ export function mountBuild(stage, ctx) {
   function renderInspector() {
     if (editing()) { pd.renderInspector(insp); return; }   // "This compartment" (M2)
     const sel = st.sel; const s = S();
+    // the place it was scrolled to, read from the card on screen now (a scroll's event comes a frame late, after a quick click's
+    // rebuild); a card that is not laid out (the stage mid-rebuild) reads 0 and is skipped
+    { const old = insp.querySelector(':scope > .ibody'); if (old && old.dataset.unit === String(inspScroll.unit) && old.getClientRects().length) inspScroll.top = old.scrollTop; }
     inspRebuilding = true; insp.replaceChildren(); inspRebuilding = false;   // a blur the clearing fires on a focused field is not the user leaving it (nameRow)
     const unit = st.selId != null ? s.placed.find((u) => u.id === st.selId) : null;
     if (!sel && !unit) { insp.hidden = true; return; }
@@ -1203,28 +1224,38 @@ export function mountBuild(stage, ctx) {
     const cur = stage.currentFaceplateStyle();
     const kind = unit.fill === 'classic' ? 'classicDrawer' : unit.fill === 'shelf' ? 'shelf' : unit.variant === 'gridfinity' ? 'gridfinity' : (FACEK[cur?.key] || 'edgelabel');
     const wall = G?.interior || { wWall: 17, hWall: 8 };
-    const src = unit.fill === 'decor' ? `${FACE_LABEL[cur?.key] || 'Decor'} faceplate${CLUB[cur?.key] ? ' · ✦ Club' : ''}${pd && pd.isParts(unit) ? ' · parts drawer' : unit.variant === 'gridfinity' ? ' · Gridfinity' : ''}` : unit.fill === 'classic' ? 'Print-in-place handle' : unit.fill === 'cabinet' ? 'Shelf with a door' : 'Open shelf';
+    // a Club faceplate wears the CLUB pill of the faceplate tiles, not "· ✦ Club" (the layout handoff's item 2, 2026-12-10)
+    const srcText = unit.fill === 'decor' ? `${FACE_LABEL[cur?.key] || 'Decor'} faceplate` : unit.fill === 'classic' ? 'Print-in-place handle' : unit.fill === 'cabinet' ? 'Shelf with a door' : 'Open shelf';
+    const srcMore = unit.fill === 'decor' ? `${pd && pd.isParts(unit) ? ' · parts drawer' : unit.variant === 'gridfinity' ? ' · Gridfinity' : ''}` : '';
+    const srcEl = el('div.src', {}, [srcText, unit.fill === 'decor' && CLUB[cur?.key] ? el('span.clubtag', { text: 'CLUB', title: 'A Club design · paid' }) : null, srcMore || null].filter(Boolean));
+    /* THE CARD (the layout handoff's item 2, Joey 2026-12-10): at 1280 x 655 it got 446 px and Move, Duplicate and Remove sat
+       below its fold. Now: one header line ("This unit only · 1 of 3"), the picture with the title and "Add a name" (the
+       Name row is gone), Width and Height side by side, the settings, and the actions in a footer pinned to the card's
+       bottom; on a desktop the part between scrolls when it must. A phone's card is a sheet: the same order, nothing pinned */
+    const box = el('div.ibody');
     insp.append(
-      el('div.head', {}, [el('h2.h2', { text: 'This unit only' }), el('span.idx', { text: `Unit ${idx} of ${s.placed.length}` }), closeBtn]),
-      nameRow(unit),   // the unit's own name (2026-11-06)
+      el('div.head', {}, [el('h2.h2', {}, ['This unit only', el('span.idx', { text: ` · ${idx} of ${s.placed.length}` })]), closeBtn]),
+      box,
+    );
+    box.append(
       el('div.ident', {}, [
         el('div.wellbox.well', {}, [preview(glyphEl(kind, 79, 50, { ...colors, front: frontFor(unit.fill) }), { fill: unit.fill, w: unit.w, hh: unit.hh, variant: unit.variant || null, lip: unit.lip || null, view: 'three', fit: 1.0, size: 512, unitId: unit.id }, 'insp')]),
         el('div.col', {}, [
-          el('h3', { text: unitName(unit) || fill?.label || unit.fill }),
+          ...nameRow(unit, fill),   // the title, and the unit's own name (2026-11-06) behind "Add a name" or the title itself
           el('div.dims', { text: `${unit.w}W·${unit.hh / 2}H · inside ${unit.w * 88 - wall.wWall} × ${Math.round((unit.hh / 2) * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }),
-          el('div.src', { text: src }),
+          srcEl,
         ]),
       ]),
     );
     // the issue card's warning for this unit, repeated here (the brief)
-    for (const i of issues()) if (i.kind !== 'glass' && i.ids.includes(unit.id)) insp.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
+    for (const i of issues()) if (i.kind !== 'glass' && i.ids.includes(unit.id)) box.appendChild(el('div.warnbox', {}, [el('b', { text: i.title + ' ' }), i.text]));
     const Rs = R();
     {
       // the Type row: all four units on every unit (2026-12-03). One this unit cannot become is greyed, never hidden, and
       // stays tappable so a touch screen hears the reason (a disabled button swallows the tap, and a title never shows on
       // touch); one that grows or splits the unit says so on its face - "+0.5H", "2 × 2H" - before the tap, not after
       const TYPES = [['classic', 'Classic'], ['decor', 'Decor'], ['shelf', 'Shelf'], ['cabinet', 'Cabinet']];
-      insp.appendChild(el('div.track.seg4', { role: 'group', 'aria-label': 'Type' }, TYPES.map(([id, text]) => {
+      box.appendChild(el('div.track.seg4', { role: 'group', 'aria-label': 'Type' }, TYPES.map(([id, text]) => {
         const on = unit.fill === id, plan = on ? null : planRetype(s, Rs, unit.id, id);
         const note = !plan || !plan.ok ? null : plan.kind === 'grow' ? `+${(plan.pieces[0].hh - unit.hh) / 2}H`
           : plan.kind === 'split' ? (new Set(plan.pieces.map((q) => q.hh)).size === 1 ? `${plan.pieces.length} × ${plan.pieces[0].hh / 2}H` : plan.pieces.map((q) => `${q.hh / 2}H`).join('+')) : null;
@@ -1234,32 +1265,35 @@ export function mountBuild(stage, ctx) {
         return b;
       })));
     }
-    const stepper = (label, value, onMinus, onPlus) => el('div.row', {}, [label, el('div.stepper', {}, [el('button.key', { text: '−', 'aria-label': `${label} smaller`, onclick: onMinus }), el('b.mono', { text: value }), el('button.key', { text: '+', 'aria-label': `${label} larger`, onclick: onPlus })])]);
-    insp.appendChild(stepper('Width', `${unit.w}W`, () => resize(unit.id, -1, 0), () => resize(unit.id, 1, 0)));
-    insp.appendChild(stepper('Height', `${unit.hh / 2}H`, () => resize(unit.id, 0, -1), () => resize(unit.id, 0, 1)));
+    // Width and Height side by side, each with its label over its stepper (the layout handoff's item 2)
+    const stepper = (label, value, onMinus, onPlus) => el('div.size', { role: 'group', 'aria-label': label }, [el('div.lbl', { text: label, 'aria-hidden': 'true' }), el('div.stepper', {}, [el('button.key', { text: '−', 'aria-label': `${label} smaller`, onclick: onMinus }), el('b.mono', { text: value }), el('button.key', { text: '+', 'aria-label': `${label} larger`, onclick: onPlus })])]);
+    box.appendChild(el('div.sizes', {}, [
+      stepper('Width', `${unit.w}W`, () => resize(unit.id, -1, 0), () => resize(unit.id, 1, 0)),
+      stepper('Height', `${unit.hh / 2}H`, () => resize(unit.id, 0, -1), () => resize(unit.id, 0, 1)),
+    ]));
     /* this case's top (2026-12-08): on a top-row case of a build that can carry glass, or one that still asks for it.
        What it asks for is what the switch shows; where that is glass and it gets covers, the line says why */
     if (unit.y === Math.min(...s.placed.map((q) => q.y))) {
       const plan = glassPlan(s), want = wantsGlass(s, unit), got = plan.ids.has(unit.id);
       if (glassCan(s) || want) {
         const fits = glassCan(s) && GLASS_TOP.widths.includes(unit.w);
-        insp.appendChild(el('div.row.toprow', {}, ['Top', el('div.track.seg2.mini', { role: 'group', 'aria-label': 'Top of this case' }, [
+        box.appendChild(el('div.row.toprow', {}, ['Top', el('div.track.seg2.mini', { role: 'group', 'aria-label': 'Top of this case' }, [
           el('button.seg.sm' + (!want ? '.on' : ''), { text: 'Covers', 'aria-pressed': String(!want), onclick: () => setTopOf(unit.id, 'standard') }),
           el('button.seg.sm' + (want ? '.on' : ''), { text: 'Glass', 'aria-pressed': String(want), disabled: !fits && !want,
             title: fits ? 'A printed frame and a tempered glass cutting board on this case · no stoppers under it' : glassCan(s) ? `Glass boards come in ${GLASS_SIZES} only` : `A glass top is for ${GLASS_TOP.lengths.join(', ')} mm Tabletop builds`,
             onclick: () => setTopOf(unit.id, 'glass') }),
         ])]));
-        if (want && !got) insp.appendChild(el('p.note.used', {}, [el('b', { text: 'Glass chosen · standard covers used. ' }), glassWhy(s, plan, unit)]));
+        if (want && !got) box.appendChild(el('p.note.used', {}, [el('b', { text: 'Glass chosen · standard covers used. ' }), glassWhy(s, plan, unit)]));
       }
     }
     if (unit.fill === 'classic' || unit.fill === 'decor') {
-      insp.appendChild(el('div.row', {}, ['Closure', el('div.track.seg2.mini', { role: 'group' }, [
+      box.appendChild(el('div.row', {}, ['Closure', el('div.track.seg2.mini', { role: 'group' }, [
         el('button.seg.sm' + (unit.closure !== 'magnet' ? '.on' : ''), { text: 'None', onclick: () => setUnitOption(unit.id, (p) => { delete p.closure; }) }),
         el('button.seg.sm' + (unit.closure === 'magnet' ? '.on' : ''), { text: 'Magnets', onclick: () => setUnitOption(unit.id, (p) => { p.closure = 'magnet'; }) }),
       ])]));
       const keys = Array.from({ length: unit.w }, (_, k) => `${unit.id}:${k}`);
       const removedHere = keys.filter((k) => s.removedStoppers.includes(k)).length;
-      insp.appendChild(el('div.row', {}, ['Stoppers', el('div.track.seg2.mini', { role: 'group' }, [
+      box.appendChild(el('div.row', {}, ['Stoppers', el('div.track.seg2.mini', { role: 'group' }, [
         el('button.seg.sm' + (removedHere === 0 ? '.on' : ''), { text: 'All', onclick: () => setUnitOption(unit.id, (p, s2) => { s2.removedStoppers = s2.removedStoppers.filter((k) => !keys.includes(k)); }) }),
         el('button.seg.sm' + (removedHere === keys.length ? '.on' : ''), { text: 'None', onclick: () => setUnitOption(unit.id, (p, s2) => { s2.removedStoppers = [...new Set([...s2.removedStoppers, ...keys])]; }) }),
       ])]));
@@ -1292,7 +1326,7 @@ export function mountBuild(stage, ctx) {
           title: 'Open front above the grip, so small parts sit one reach away',
           onclick: choose((p) => { p.variant = 'openBin'; }) }) : null,
       ].filter(Boolean);
-      if (types.length > 1) insp.appendChild(el('div.row', {}, ['Drawer', el('div.track.mini.seg' + types.length, { role: 'group', 'aria-label': 'Drawer type' }, types)]));
+      if (types.length > 1) box.appendChild(el('div.row', {}, ['Drawer', el('div.track.mini.seg' + types.length, { role: 'group', 'aria-label': 'Drawer type' }, types)]));
       /* the drawer's insert (2026-11-25): a dropdown, because more inserts are planned (Joey). Only on a plain drawer of
          a size an insert exists in; absence IS no insert, so "None" deletes the field. Choosing one opens the drawer. */
       const insOpts = body === 'standard' ? (G.inserts || []).filter((k) => k.lengths.includes(+s.length) && k.widths.includes(unit.w) && k.heights.includes(unit.hh / 2)) : [];
@@ -1306,38 +1340,57 @@ export function mountBuild(stage, ctx) {
           setUnitOption(unit.id, (p) => { if (v) { p.insert = v; delete p.variant; } else delete p.insert; }); } },
           [el('option', { value: '', text: 'None' }), ...insOpts.map((k) => el('option', { value: k.id, text: k.label }))]);
         selEl.value = curIns;
-        insp.appendChild(el('div.row', {}, ['Insert', selEl]));
+        box.appendChild(el('div.row', {}, ['Insert', selEl]));
       }
-      if (parts) insp.appendChild(pd.unitSection(unit));   // the plan thumbnail, the layout code, Edit compartments, the download
+      if (parts) box.appendChild(pd.unitSection(unit));   // the plan thumbnail, the layout code, Edit compartments, the download
     }
     if (unit.fill === 'shelf') {
       const stops = [['none', 'None'], ['front', 'Front']]; if (G.shelfMidLipLengths.includes(+s.length)) stops.push(['both', 'Front + mid']);
       const curLip = stops.some(([id]) => id === (unit.lip || 'none')) ? (unit.lip || 'none') : 'front';
-      insp.appendChild(el('div.row', {}, ['Lip', el('div.track.mini', { role: 'group', style: `grid-template-columns: repeat(${stops.length}, minmax(0, 1fr))` }, stops.map(([id, label]) =>
+      box.appendChild(el('div.row', {}, ['Lip', el('div.track.mini', { role: 'group', style: `grid-template-columns: repeat(${stops.length}, minmax(0, 1fr))` }, stops.map(([id, label]) =>
         el('button.seg.sm' + (curLip === id ? '.on' : ''), { text: label, onclick: () => setUnitOption(unit.id, (p) => { if (id === 'none') delete p.lip; else p.lip = id; }) })))]));
     }
     if (unit.fill === 'cabinet') {
       // the door's hinge side (2026-11-19): absence is left-hinged, so only "right" is ever written
       const hand = unit.hinge === 'right' ? 'right' : 'left';
-      insp.appendChild(el('div.row', {}, ['Hinge', el('div.track.mini', { role: 'group', 'aria-label': 'Door hinge side', style: 'grid-template-columns: repeat(2, minmax(0, 1fr))' }, [
+      box.appendChild(el('div.row', {}, ['Hinge', el('div.track.mini', { role: 'group', 'aria-label': 'Door hinge side', style: 'grid-template-columns: repeat(2, minmax(0, 1fr))' }, [
         el('button.seg.sm' + (hand === 'left' ? '.on' : ''), { text: 'Left', title: 'The door swings open to the left', onclick: () => setUnitOption(unit.id, (p) => { delete p.hinge; }) }),
         el('button.seg.sm' + (hand === 'right' ? '.on' : ''), { text: 'Right', title: 'The door swings open to the right · mirrored door and hardware', onclick: () => setUnitOption(unit.id, (p) => { p.hinge = 'right'; }) }),
       ])]));
       // the door's style is the build's, one for every cabinet (2026-11-23): named here, with the way to it
       const ds = (G?.doorStyles || []).find((d) => d.id === (s.doorStyle || 'essential'));
-      insp.appendChild(el('div.row', {}, ['Door', el('div.doorrow', {}, [el('span', { text: (ds?.label || 'Essential') + (CLUB[ds?.id] ? ' ✦' : '') }),
+      box.appendChild(el('div.row', {}, ['Door', el('div.doorrow', {}, [el('span', { text: (ds?.label || 'Essential') + (CLUB[ds?.id] ? ' ✦' : '') }),
         el('button.lnk', { type: 'button', text: 'Change in Build style', title: 'Every cabinet shares one door style', onclick: () => openStyleAt('doors') })])]));
     }
-    // the alternative to dragging (Astra): one column at a time, past the build's edge too, within the mount's cap
-    insp.appendChild(el('div.row', {}, ['Move', el('div.track.mini', { role: 'group', 'aria-label': 'Move this unit', style: 'grid-template-columns: repeat(2, minmax(0, 1fr))' }, [
-      el('button.seg.sm', { text: '◀ Left', title: 'One column left · ←', onclick: () => { select(unit.id); nudge('left'); } }),
-      el('button.seg.sm', { text: 'Right ▶', title: 'One column right · →', onclick: () => { select(unit.id); nudge('right'); } }),
-    ])]));
-    insp.appendChild(el('div.actions', {}, [
-      el('button.key' + (st.peeking === unit.id ? '.on' : ''), { text: unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer'), title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) }),
+    /* Open drawer (or door) is the last of the settings: the footer holds what acts on the unit, and the handoff's row had no
+       room for a fourth button (about 350 px of them in 289) */
+    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { text: unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer'), title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) }));
+    /* THE FOOTER, pinned: Move (the alternative to dragging, Astra: one column at a time, past the build's edge too, within
+       the mount's cap), Duplicate, and Remove at the far end in the danger color */
+    insp.appendChild(el('div.ifoot', {}, [
+      el('div.move', { role: 'group', 'aria-label': 'Move this unit' }, [
+        el('button', { 'aria-label': 'Move left', title: 'One column left · ←', onclick: () => { select(unit.id); nudge('left'); } }, [icon('arrow-left', { size: 16 })]),
+        el('span.word', { text: 'Move', 'aria-hidden': 'true' }),
+        el('button', { 'aria-label': 'Move right', title: 'One column right · →', onclick: () => { select(unit.id); nudge('right'); } }, [icon('arrow-right', { size: 16 })]),
+      ]),
       el('button.key', { text: 'Duplicate', title: 'A copy on the nearest valid spot', onclick: () => duplicateUnit(unit.id) }),
       el('button.key.danger', { text: 'Remove', title: 'Remove this unit · Delete', onclick: () => removeUnit(unit.id) }),
     ]));
+    /* the card's middle scrolls on a short screen, and every edit rebuilds it: the same unit's card keeps its place. Kept in
+       a variable, not read back from the old card: an edit can render the card once with no unit (the stage re-selecting
+       after a rebuild), which cleared it */
+    /* restored here, and held for two frames: under load Chrome dropped a freshly built card's position back to 0 a frame
+       after it was set (measured in the suite, never alone), and that 0 then read as the visitor's own scroll. Scroll events
+       in those frames are the restore's, not the visitor's; one from a card already replaced reads 0 and is skipped too */
+    let restoring = false;
+    if (inspScroll.unit !== unit.id) inspScroll = { unit: unit.id, top: 0 };
+    else if (inspScroll.top) {
+      const want = inspScroll.top; restoring = true; box.scrollTop = want;
+      requestAnimationFrame(() => { if (box.isConnected && inspScroll.unit === unit.id && Math.abs(box.scrollTop - want) > 1) box.scrollTop = want;
+        requestAnimationFrame(() => { restoring = false; }); });
+    }
+    box.dataset.unit = String(unit.id);
+    box.addEventListener('scroll', () => { if (box.isConnected && !restoring) inspScroll = { unit: unit.id, top: box.scrollTop }; }, { passive: true });
   }
 
   /* the load check on or off (2026-12-07): the toolbar's button, the card's Show where / Hide marks. On opens the card that

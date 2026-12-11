@@ -8001,3 +8001,16 @@ From the layout handoff's item 3, with Joey's corrections. Feedback & support wa
 - **Measured in the widest case** (a long name, Under-Table, Prusa CORE One L, badges 99/99 and 999), as Joey asked before anything was hidden: the right group is 304 px for 296 (the bar's gaps are 10 px, not the 6 the handoff assumed). The space around the tabs takes it: without the big badges the build name keeps its 120 px at 1280-1365; with them it gives 8 px (99.8 to 91.8 at 1280). Nothing passes the edge and nothing else is hidden. At 1366 the name with those badges grows from 0 to 37.7 px, without them from 85.7 to 120.
 - The top-bar-fits case asserts Feedback on the bar at all 18 widths; a new case clicks each half and toggles the theme both ways.
 - Review: Terra thread 01a262d8 (no certain findings; the group's label repeating its buttons' names is kept, the e2e reads it; the length bar's style was checked on screen).
+
+## 2026-12-10 · The unit card: Move, Duplicate and Remove pinned; Add a name; Width and Height side by side
+
+From the layout handoff's item 2. At 1280 x 655 the "This unit only" card got 446 px: Stoppers was cut by its edge, and Move, Duplicate and Remove needed a scroll.
+
+- **The footer:** Move (two arrows around the word), Duplicate, and Remove at the far end in the danger color, pinned to the card's bottom on a desktop; the settings between the header and the footer scroll when they must. A phone's card is a sheet: the same order, nothing pinned (the handoff).
+- **Open drawer / Open door** is the last of the settings now. The handoff did not know about it, and a fourth button does not fit the footer's row (about 350 px of buttons in 289). Joey can move it.
+- **The name:** the Name row is gone. A unit without a name of its own shows "Add a name" under its title; a named unit's title is the way to change it. Either opens the same field in place, focused; Enter or leaving it saves, Escape cancels, an empty field clears the name. With nothing to save the field turns back in place, so a click that left it lands in one click (Terra 01a262e9).
+- **Width and Height** side by side, each labeled. **One header line:** "This unit only · 1 of 3". **The CLUB pill** of the faceplate tiles replaces "· ✦ Club".
+- **The settings keep their scroll through an edit** (every edit rebuilds the card). Under load Chrome reset a freshly built card's position a frame after it was set; the restore holds for two frames and reads the place from the card on screen.
+- **Not built (Joey: a separate change after these four):** units keeping their own Closure and Stoppers against a build-wide pick, the OWN tag, MIXED and "Apply to all units". Closure and Stoppers behave as before.
+- Measured: at 1280 x 655 the footer is in view for a drawer, a shelf and a cabinet; at 1718 the card is 39 px shorter than before for all three.
+- Review: Terra thread 01a262e9 (taken: a field closed with nothing to save rebuilt the card and swallowed the click that left it. Left as before: a changed name still commits on blur and rebuilds the card, as the Name row did; noted for Joey).
