@@ -459,6 +459,26 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-blocks .leaders circle { fill: var(--orange); }
 #ws-player .stagechips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 #ws-player .stagechips .key { flex: none; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; white-space: nowrap; }
+/* need a hand? (?help=1): the link after the step's sentence, and the panel above the player */
+#ws-player .text .help { margin-left: 2px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+#ws-help { position: absolute; left: 50%; bottom: calc(var(--player-h, 160px) + 34px); transform: translateX(-50%); width: 640px; max-width: calc(100% - 40px); max-height: calc(100vh - var(--player-h, 160px) - 160px); overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 5; }
+#ws-help[hidden] { display: none; }
+#ws-help .head { display: flex; align-items: center; }
+#ws-help h3 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 17px; }
+#ws-help .x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 20px; cursor: pointer; }
+#ws-help .x:hover { background: var(--track); }
+#ws-help .lbl { margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--orange); }
+#ws-help p { margin: 0; font-size: 14px; line-height: 1.5; }
+#ws-help .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+#ws-help .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--hair, rgba(255,255,255,.14)); font-size: 13px; }
+#ws-help textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--hair, rgba(255,255,255,.2)); background: var(--track); color: var(--ink); font: inherit; font-size: 14px; resize: vertical; }
+#ws-help .sent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+#ws-help .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 99px; background: var(--track); color: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+#ws-help .chip button { padding: 0 2px; border: 0; background: none; color: var(--ink-2); font-size: 13px; cursor: pointer; }
+#ws-help .hint { margin-top: 6px; font-size: 12px; color: var(--orange); }
+#ws-help .hint[hidden] { display: none; }
+#ws-help .acts { display: flex; gap: 8px; margin-top: 10px; }
+#ws-help .acts .key { height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
 #ws-thumb img { display: block; width: 100%; height: auto; }
 #ws-thumb .dot { position: absolute; width: 12px; height: 12px; border-radius: 99px; background: var(--orange); box-shadow: 0 0 0 2px #fff, 0 0 10px var(--orange); transform: translate(-50%, -50%); }
 /* the player's keys never wrap ("Next drawer →" on a long build broke "← Back" and "Slow-mo" onto two lines): the pips give
@@ -1765,6 +1785,8 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-player .row2 .key { height: 38px; padding: 0 4px; flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #ws-player .row2 .next .unit { display: none; }   /* "Next case →" would end in an ellipsis: the beat line says which */
   #ws-thumb { right: 8px; bottom: auto; top: 64px; width: 104px; padding: 4px; border-radius: 10px; }   /* top right, beside the tool chips */
+  #ws-help { width: auto; inset: 8px; max-width: none; max-height: none; transform: none; z-index: 60; }   /* a phone: a full-screen sheet until it is closed (over the player, the steps sheet and the tab bar, which hid its buttons) */
+  #ws-help .cards { grid-template-columns: 1fr; }
   #ws-player .row2 .sq { flex: none; width: 40px; }
 }
 

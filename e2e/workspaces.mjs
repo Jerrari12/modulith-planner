@@ -3084,6 +3084,46 @@ test('Assemble with ?opening=1: the finished build, a slider that pulls its stag
   await ut.ctx.close();
 });
 
+/* NEED A HAND? (stage 7 of the Assemble redesign, 2026-12-11, behind ?help=1): the card shows the step's first sentence and a
+   "Need a hand?" link; the panel holds the rest, counts its opening per kind of step, and its question carries the step, the
+   kind and the build link - which the visitor can take out - in what Copy message copies; Escape closes it. */
+test('Assemble with ?help=1: one sentence on the card, the panel counted per kind of step, a question with the step and a removable build link', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2ehelp1',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&fold=1&help=1#build=${b64}` });
+  // row 2: its cases' note goes on past one sentence (the stoppers dropped into the row below)
+  const rowPage = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => /^Row 2 /.test(s.title)) + 1);
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), rowPage);
+  await page.waitForSelector('#ws-player .text .help', { timeout: 15_000 });
+  const card = await text(page, '#ws-player .text');
+  assert.ok(!/drawer stoppers/i.test(card), `the card keeps to one sentence: ${card}`);
+  await page.click('#ws-player .text .help');
+  await page.waitForSelector('#ws-help:not([hidden])', { timeout: 10_000 });
+  assert.match(await text(page, '#ws-help p'), /stopper/i, 'the rest of the note is in the panel');
+  assert.match(await text(page, '#ws-help'), /Ask MODULITH/, 'the question goes to MODULITH (Joey 2026-12-11), not a person by name');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog || [])).includes('help:open:cases-row'), 'the opening is counted for its kind of step');
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
+  await page.fill('#ws-help textarea', 'The case stops halfway.');
+  await btn(page, 'Copy message', '#ws-help').click();
+  await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
+  const withLink = await page.evaluate(() => window.__copied);
+  assert.match(withLink, /The case stops halfway\./); assert.match(withLink, /Kind of step: cases-row/); assert.match(withLink, /Build: http/); assert.match(withLink, /Step \d+ of \d+: Row 2/);
+  await page.click('#ws-help .chip button');   // leave the build link out
+  await page.evaluate(() => { window.__copied = null; });
+  await btn(page, 'Copy message', '#ws-help').click();
+  await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
+  assert.doesNotMatch(await page.evaluate(() => window.__copied), /Build:/, 'the build link left out');
+  await page.locator('#ws-help textarea').press('Backslash');   // the field keeps its keys: a backslash there does not hide the workspace
+  assert.ok(await page.locator('#ws').isVisible(), 'a backslash typed in the question left the workspace showing');
+  await page.locator('#ws-help textarea').press('Escape');      // ...but Escape still closes, and the focus goes back to the card's link
+  await page.waitForSelector('#ws-help', { state: 'hidden', timeout: 5_000 }).catch(() => assert.fail('Escape did not close the panel'));
+  assert.ok(await page.evaluate(() => document.activeElement?.matches('#ws-player .text .help')), 'the focus is back on "Need a hand?"');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

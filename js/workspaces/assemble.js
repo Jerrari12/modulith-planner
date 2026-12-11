@@ -24,6 +24,16 @@ import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening
    until a visitor reaches Done and asks for the scene. */
 const DONE_SCENE = new URLSearchParams(location.search).get('done') || 'room';
 
+/* NEED A HAND? (stage 7 of the Assemble redesign, behind ?help=1). Joey writes these per KIND of step (stage.stepKind: base,
+   cases, cases-row, cases-hang, cabinets, drawers, fronts, top, ...) once the counts of panel openings show where people
+   struggle - launched empty on purpose ("launch without them"). A note: { more: 'the longer explanation', right: 'the right
+   way', wrong: 'the usual mistake' } - right and wrong are drawn as two cards, a check and an X, never colour alone. */
+const HELP_NOTES = {};
+const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
+const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
+/* a note's first sentence (the card shows one; the rest is the panel's): a full stop that ends a sentence, not a decimal */
+const firstSentence = (t) => { const m = /^(.+?[.!?])\s+(?=[A-Z(])/.exec(t || ''); return m ? { one: m[1], rest: t.slice(m[0].length).trim() } : { one: t || '', rest: '' }; };
+
 /* the camera button's hover hint (js/ui/hint.js; the clip img/hints/assemble-camera.mp4 from tools/hint-clips.mjs). Joey's own
    question of 2026-10-20 ("how do i get it to snap back to the cinematic camera?") is what the clip answers; it sits under
    the toolbar, since beside the chip it would cover the next ones (2026-10-23) */
@@ -371,6 +381,59 @@ export function mountAssemble(stage, ctx) {
     return { text: `${got} of ${total} parts in hand. ${what}`, link: ready === info.stages.length ? null : 'Print next' };
   };
 
+  /* ---------------- need a hand? (stage 7, ?help=1) ----------------
+     The panel above the player: the rest of the step's note and Joey's note for its kind, then a question to MODULITH (Joey 2026-12-11: "Ask MODULITH", not him by name; the support inbox every tool uses) with the
+     step, the part and the build link already in it (shown, the link removable). It sends nothing itself - a static site
+     cannot: "Send question" opens the mail app, "Copy message" is for webmail. Every opening is counted per kind of step. */
+  const help = stage.helped ? el('div.glass', { id: 'ws-help', role: 'dialog', 'aria-label': 'Need a hand?', hidden: true }) : null;
+  if (help) root.appendChild(help);
+  // closing hands the focus back to the card's link (the panel's own button, or the field, is gone with it)
+  const closeHelp = () => { if (help && !help.hidden) { const had = help.contains(document.activeElement); help.hidden = true; help.replaceChildren(); if (had) player.querySelector('.text .help')?.focus(); } };
+  function openHelp() {
+    if (!help) return;
+    const cur = stage.cur, step = steps[cur - 1];
+    if (!step) return;
+    const k = stage.stepKind ? stage.stepKind(cur - 1) || 'other' : 'other';
+    const bi = stage.beatInfo ? stage.beatInfo() : null;
+    stage.track?.(`help:open:${k}`);
+    const full = (bi && bi.note) || step.note || '';
+    const rest = firstSentence(full).rest, note = HELP_NOTES[k];
+    const where = `Step ${cur - 1} of ${steps.length - 1}: ${step.title}`, part = bi ? bi.label : null;
+    let withBuild = true;
+    const q = el('textarea', { rows: '3', placeholder: 'What is going wrong?', 'aria-label': 'Your question' });
+    // typing is not the workspace's keys (a backslash there would hide the workspace); Escape still closes, as a dialog's does
+    q.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeHelp(); } });
+    const compose = () => {
+      const link = withBuild ? location.href : null;
+      const lines = ['--', 'MODULITH Planner · Assemble', where, part ? `Part: ${part}` : null, `Kind of step: ${k}`,
+        link ? (link.length <= LINK_MAX ? `Build: ${link}` : 'Build: too big for an email link - I will attach the build file.') : null].filter(Boolean);
+      const subject = `[MODULITH Planner] Help · Assemble step ${cur - 1}`, body = `${q.value.trim() || '(your question)'}\n\n${lines.join('\n')}\n`;
+      const mailto = `mailto:${HELP_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      return { subject, body, mailto, tooLong: mailto.length > MAILTO_MAX };
+    };
+    const hint = el('div.hint', { hidden: true });
+    const chip = (t, x) => el('span.chip', {}, [t, x ? el('button', { 'aria-label': 'Leave the build link out', title: 'Leave the build link out', text: '\u00d7', onclick: () => { withBuild = false; chipBuild.remove(); } }) : null]);
+    const chipBuild = chip('Build link', true);
+    help.replaceChildren(
+      el('div.head', {}, [el('h3', { text: 'Need a hand?' }), el('button.x', { 'aria-label': 'Close', text: '\u00d7', onclick: closeHelp })]),
+      el('div.sec', {}, [el('div.lbl', { text: 'More on this step' }),
+        el('p', { text: (note && note.more) || rest || 'Nothing more on this step yet. Ask MODULITH below if something is not clear.' }),
+        note && (note.right || note.wrong) ? el('div.cards', {}, [
+          note.right ? el('div.card.right', {}, [el('b', { text: '\u2713 Right' }), note.right]) : null,
+          note.wrong ? el('div.card.wrong', {}, [el('b', { text: '\u2717 The usual mistake' }), note.wrong]) : null]) : null]),
+      el('div.sec', {}, [el('div.lbl', { text: 'Still stuck? Ask MODULITH' }), q,
+        el('div.sent', {}, [el('span', { text: 'Sent with your question:' }), chip(`Step ${cur - 1}`), part ? chip(part) : null, chipBuild]),
+        hint,
+        el('div.acts', {}, [
+          el('button.key.on', { text: 'Send question', onclick: () => { const m = compose(); stage.track?.(`help:email:${k}`); if (m.tooLong) { hint.hidden = false; hint.textContent = 'That is too long for an email link: use Copy message and paste it into your email.'; location.href = `mailto:${HELP_TO}?subject=${encodeURIComponent(m.subject)}`; } else location.href = m.mailto; } }),
+          el('button.key', { text: 'Copy message', onclick: async () => { const m = compose(); stage.track?.(`help:copy:${k}`); try { await navigator.clipboard.writeText(`To: ${HELP_TO}\nSubject: ${m.subject}\n\n${m.body}`); say('Message copied. Paste it into an email to ' + HELP_TO + '.'); } catch { hint.hidden = false; hint.textContent = `Copy did not work here: write to ${HELP_TO}.`; } } }),
+        ]),
+      ]),
+    );
+    help.hidden = false;
+    q.focus();
+  }
+
   /* ---------------- the step player ---------------- */
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
@@ -408,6 +471,7 @@ export function mountAssemble(stage, ctx) {
       ? ['\u2713 Checked off', el('button.markall', { text: 'Undo', title: 'Take this check-off back', onclick: () => { changeProg((r) => takeBack(asm.plan, r, checks)); renderList(); renderPlayer(); } })]
       : ['Check again: your build changed here', el('button.markall', { text: 'Still fine', title: 'It is still right as built: clear the mark', onclick: () => { changeProg((r) => stillFine(asm.plan, r, checks)); renderList(); renderPlayer(); } })]) : null;
     const isOpening = !!info && !isDone && cur === pageOf.overview;
+    const helpOn = !!stage.helped && !isDone && !onCover && cur >= pageOf.first && cur <= pageOf.finished;   // ?help=1: one sentence here, the rest in the panel
     const firstJob = isOpening && info.stages.length ? info.stages[0] : null;
     const text = isOpening ? `${info.stages.length} stage${info.stages.length > 1 ? 's' : ''} \u00b7 ${info.parts} parts \u00b7 ${toolsLine()}` : bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
     player.replaceChildren(
@@ -422,7 +486,7 @@ export function mountAssemble(stage, ctx) {
             if (prog) { const rest = steps[cur - 1].beats.filter((b) => stateOf(b.checks) !== 'done').flatMap((b) => b.checks || []); changeProg((r) => checkOff(asm.plan, r, rest, Date.now())); renderList(); }
             stage.markAllDone();
           } }) : null,
-        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', { text }),
+        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', {}, helpOn ? [firstSentence(text).one, ' ', el('button.markall.help', { text: 'Need a hand?', onclick: () => openHelp() })] : [text]),
         isOpening ? (() => { const rd = readiness(); return el('div.ready', {}, [el('span', { text: rd.text }), rd.link ? el('button.markall', { text: rd.link, onclick: () => ctx.switchTo('parts') }) : null]); })() : null]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),
@@ -482,7 +546,7 @@ export function mountAssemble(stage, ctx) {
   const safe = () => { safeArea(); if (room && room.handle) room.handle.refit(); };   // the room's camera is fitted to the free region too
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
-  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
   setColors(!!stage.highlighted || !!stage.opening);   // the opening is the visitor's own build, in their colours   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
@@ -496,7 +560,7 @@ export function mountAssemble(stage, ctx) {
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
+    onPage(i) { closeHelp(); if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {

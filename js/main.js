@@ -101,6 +101,10 @@ const HIGHLIGHT = new URLSearchParams(location.search).get('highlight') === '1';
    forward and the fronts further, the top lifts - each by its block's own size plus a fixed gap, so blocks on one axis stack
    and never overlap. Wall and under-table keep the per-unit explode on the slider until Joey confirms their directions. */
 const OPENING = new URLSearchParams(location.search).get('opening') === '1';
+/* NEED A HAND? (stage 7, 2026-12-11; behind ?help=1): the workspace's help panel on every step - the rest of the step's
+   note, the notes Joey writes per KIND of step once the counts show where people struggle, and a question to MODULITH with the
+   step, the part and the build already in it. Every opening is counted per kind of step, sent or not. */
+const HELP = new URLSearchParams(location.search).get('help') === '1';
 let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
 let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
@@ -12896,7 +12900,7 @@ async function onPlannerMessage(d) {
 // live outside this.
 async function mountManifest(m) {
   assembly = null;
-  if ((FOLD || OPENING) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+  if ((FOLD || OPENING || HELP) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
     try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   manifest = m;
@@ -13874,6 +13878,22 @@ for (const m of ['toDataURL', 'toBlob']) {
     // where on it the current step or beat happens, as fractions of the image
     get framed() { return FRAME; },
     get highlighted() { return HIGHLIGHT; },   // stage 5 (?highlight=1): Assemble opens on My colors, the hybrid look
+    // stage 7 (?help=1): the help panel, and the kind of step it is counted and noted by
+    get helped() { return HELP; },
+    /* a step's kind: its main stage (base, cases, cabinets, drawers, fronts, top), "-row" for a folded row of cases, "-hang" or
+       "-settle" for a step that only moves parts already in - about a dozen kinds, the key Joey's notes and the counts use */
+    stepKind(i) {
+      if (!assembly || !manifest) return null;
+      const s = manifest.steps[i]; if (!s || s.checklist) return null;
+      const plan = assembly.plan, cs = s.checks || (!FOLD && plan.steps[i] ? plan.steps[i].beats : []);
+      const n = {}; let tags = [];
+      for (const b of cs || []) { n[b.stage] = (n[b.stage] || 0) + b.parts.length; tags = tags.concat(Object.values(b.tags || {})); }
+      const st = (Object.entries(n).sort((a, b) => b[1] - a[1])[0] || ['other'])[0];
+      if (s.fold && s.fold.kind === 'row') return st + '-row';
+      if (tags.length && tags.every((t) => /^hang/.test(t))) return st + '-hang';
+      if (tags.length && tags.every((t) => /^(settle|land)/.test(t))) return st + '-settle';
+      return st;
+    },
     // stage 6 (?opening=1): the opening's slider and its stage labels
     get opening() { return OPENING; },
     get openingT() { return openingT; },
