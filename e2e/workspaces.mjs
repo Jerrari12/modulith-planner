@@ -13186,14 +13186,27 @@ test('the unit card: Width + grows a unit at the build\'s edge (wall and tableto
     assert.deepEqual(clean(errors), [], mount);
     await ctx.close();
   }
-  // a neighbour on the right: Width + is refused, and says why
-  const rec2 = { mount: 'wall', length: 240, gridW: 3, gridH: 2, nextId: 3, buildId: 'e2ewidthnb01', placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 2, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }] };
+  // a neighbour on the right: Width + grows the unit to the LEFT, past the build's edge (Joey, 2026-12-10)
+  // (drawers, with the stopper under unit 1's right-hand column taken out: growing left, that column becomes its third)
+  const rec2 = { mount: 'wall', length: 240, gridW: 3, gridH: 2, nextId: 3, buildId: 'e2ewidthnb01', removedStoppers: ['1:1'], placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 0, w: 1, hh: 4, fill: 'decor', shelves: 0 }] };
   const b = await open('build', { query: hashOfRec(rec2) });
   await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
   await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
   await press(b.page, 'Width larger');
-  assert.equal((await unit(b.page, 1)).w, 2, 'a neighbour in the way: the unit stays 2W');
-  assert.match(await text(b.page, '#ws-toast'), /No room for that size here/, 'and the toast says why');
+  const lg = await b.page.evaluate(() => window.__GEN2_STORE__.state.placed.map((p) => [p.id, p.x, p.w]).sort((a, c) => a[0] - c[0]));
+  assert.deepEqual(lg, [[1, 0, 3], [2, 3, 1]], "the unit grew to the left: 3W at the build's new left edge, its neighbour where it was beside it · " + JSON.stringify(lg));
+  assert.deepEqual(await b.page.evaluate(() => window.__GEN2_STORE__.state.removedStoppers), ['1:2'], 'the removed stopper stays under the same column: its index inside the unit moved with the growth to the left');
+  await press(b.page, 'Width smaller');
+  assert.deepEqual(await b.page.evaluate(() => window.__GEN2_STORE__.state.removedStoppers), [], 'shrinking from the right takes that column, and its stopper setting, away');
+  // neighbours on both sides: refused, and says why
+  const rec2b = { mount: 'wall', length: 240, gridW: 4, gridH: 2, nextId: 4, buildId: 'e2ewidthnb02', placed: [{ id: 1, x: 1, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 2, x: 3, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }, { id: 3, x: 0, y: 0, w: 1, hh: 4, fill: 'cabinet', shelves: 0 }] };
+  await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off${hashOfRec(rec2b)}`, { waitUntil: 'load', timeout: 90_000 });
+  await waitBoot(b.page);
+  await b.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await b.page.waitForSelector('#ws-insp:not([hidden]) button[aria-label="Width larger"]', { timeout: 60_000 });
+  await press(b.page, 'Width larger');
+  assert.equal((await unit(b.page, 1)).w, 2, 'neighbours on both sides: the unit stays 2W');
+  assert.match(await text(b.page, '#ws-toast'), /No room for that size here, on either side/, 'and the toast says why');
   // a wall drawer on the bottom row grows down a row with Height + (the rows below are taken as a move takes them)
   const rec3 = { mount: 'wall', length: 240, gridW: 2, gridH: 1, nextId: 2, buildId: 'e2eheightwall', placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
   await b.page.goto(`${base}/index.html?ws=build&debug=1&done=off${hashOfRec(rec3)}`, { waitUntil: 'load', timeout: 90_000 });

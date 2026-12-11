@@ -644,9 +644,14 @@ export function mountBuild(stage, ctx) {
     const s0 = S(), gh = tallFor(y, hh, s0, Rs);
     if (gh === null) { say(`The build is already as tall as this mount allows (${Rs.capH()}H).`); return; }
     const t = clone(s0); t.gridH = Math.max(t.gridH, gh);
-    const g = fitAt(u.x, y, w, hh, u.id, t);
-    if (!g) { say(grownFor(u.x, w, t, Rs, u.id) ? 'No room for that size here · move it, or make room first.' : `The build is already as wide as this mount allows (${Rs.capW()}W).`); return; }
-    edit((s) => { s.gridH = Math.max(s.gridH, gh); growTo(s, g.k, g.span); const p = s.placed.find((q) => q.id === id); if (pd) pd.resized(p, w, hh); p.w = w; p.hh = hh; p.y = y; s.removedStoppers = s.removedStoppers.filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
+    /* wider: to the right, as before, or else to the LEFT when the right is taken and the left is free (Joey, 2026-12-10: a
+       drawer at the build's left edge with a cabinet on its right "could just go wider in the opposite direction") */
+    let x = u.x, g = fitAt(x, y, w, hh, u.id, t);
+    if (!g && dw > 0) { x = u.x - dw; g = fitAt(x, y, w, hh, u.id, t); }
+    if (!g) { say(grownFor(u.x, w, t, Rs, u.id) || grownFor(u.x - Math.max(dw, 0), w, t, Rs, u.id) ? 'No room for that size here, on either side · move it, or make room first.' : `The build is already as wide as this mount allows (${Rs.capW()}W).`); return; }
+    const left = u.x - x;   // columns it grew to the left: its stoppers' column numbers move with it
+    edit((s) => { s.gridH = Math.max(s.gridH, gh); growTo(s, g.k, g.span); const p = s.placed.find((q) => q.id === id); if (pd) pd.resized(p, w, hh); p.x = x + g.k; p.w = w; p.hh = hh; p.y = y;
+      s.removedStoppers = s.removedStoppers.map((k) => { const [kid, col] = k.split(':').map(Number); return kid === id ? `${kid}:${col + left}` : k; }).filter((k) => { const [kid, col] = k.split(':').map(Number); return kid !== id || col < w; }); }, 'resize');
   }
   function setUnitOption(id, fn) { edit((s) => { const p = s.placed.find((q) => q.id === id); if (p) fn(p, s); }, 'option', { gravity: false }); }
   /* the unit's own name (schema.js unitName; Joey, 2026-11-06: a drawer someone laid out deserves more than "unit 3"): one
