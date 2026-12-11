@@ -385,7 +385,7 @@ wall.position.set(0, 600, -95);
 wall.visible = false;
 scene.add(wall);
 scene.add(grid);
-/* THE LIT WALL (Joey, 2026-12-10; a PROTOTYPE behind ?wall=lit). A wall build read as a box in a void: the wall plane is a
+/* THE LIT WALL (Joey, 2026-12-10; a prototype behind ?wall=lit until 2026-12-11, now the default: below). A wall build read as a box in a void: the wall plane is a
    flat navy-grey on Night Grid, tuned to sit just above the room (STAGE_THEMES), and shadows are off for wall builds in both
    themes (shadowsWanted: "the studio's wall and slab backdrops catch none"), so only ambient occlusion said it hung on a
    wall - "even on very high there's no shadow cast below it". He asked for a slight texture and for the light to act "like a
@@ -393,7 +393,9 @@ scene.add(grid);
    centre (above, in front, a little right; it was a fixed point level with a hanging build, which would cast sideways),
    the parts cast and the wall catches (Balanced and up), and the wall wears a faint coat of paint. ?wl=x,y,z (mm from the
    build's centre) tries another light. */
-const WALL_LIT = (() => { try { return new URLSearchParams(location.search).get('wall') === 'lit'; } catch { return false; } })();
+/* THE DEFAULT since 2026-12-11 (Joey, after the side-by-side pictures: "make them default"): every wall and under-table
+   build is lit this way; ?wall=off shows the old stage for a comparison (?wall=lit, the prototype's flag, still works) */
+const WALL_LIT = (() => { try { return new URLSearchParams(location.search).get('wall') !== 'off'; } catch { return true; } })();
 /* the wall's colour on the dark stages, a TUNING KNOB of the prototype (?wc=RRGGBB; Joey on the first look: the Night Grid
    wall "feels kind of like lavender purple"). The room behind the wall follows it, a third as bright */
 // Joey's pick from the candidates, 2026-12-10: "light charcoal for sure" (#55565C); the wall and the under-table slab both

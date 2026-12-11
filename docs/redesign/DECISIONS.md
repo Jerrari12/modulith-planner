@@ -8059,3 +8059,10 @@ Joey: "i don't know which quality i'm in, maybe ... a small accent on the button
 - **One short scale: X-High · High · Medium · Low** (were Very High · High · Balanced · Fast), in the toolbar and on the stage's own pill. The keys and stored values (veryhigh/high/balanced/fast) are unchanged, so a saved pick carries over.
 - **The lit wall and under-table key light comes from the left** (-200, 650, 900 and -250, -700, 600 mm from the build's centre). The default camera looks from the right, so a light on the right threw the shadow behind the build.
 - An e2e case checks the desktop button at 1024, 1200, 1280 and 1440 (name shown, 6 px clear of each edge for every tier, one width, one row from 1200); it fails on the old CSS. The phone case reads the new names.
+
+## 2026-12-11 · The lit wall and under-table stage is the default
+
+Joey, after the today-vs-lit pictures (wall: Night and Day; under-table: Night, Day, from below-left, from above): "make them default, that's the new charcoal ones right?" Yes: on the dark stages the wall and the under-table slab are light charcoal #55565C; Day Grid keeps its colours and gains the shadow.
+
+- Every wall and under-table build now has the key light from the left (above for a wall, below for an under-table build), the shadow on the wall or the slab's underside (Medium and up; Low draws no shadow, as before), the paint, the satin 0.5 mm-bevel slab and the ghost table from above.
+- `?wall=off` shows the old stage for a comparison; `?wall=lit` still works. The e2e case now opens with no flag and checks `?wall=off` as well (nothing catches, the slab hides from above).

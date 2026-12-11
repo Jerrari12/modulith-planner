@@ -13282,18 +13282,23 @@ test('Build: an empty wall build greys its 0.5H sizes with the reason, and a tal
   await ctx.close();
 });
 
-/* THE LIT MOUNT PROTOTYPE (?wall=lit, Joey 2026-12-10/11): a wall build casts onto its wall and an under-table build onto its
+/* THE LIT MOUNT (Joey 2026-12-10/11; a prototype behind ?wall=lit, the default since 2026-12-11, ?wall=off the old stage): a wall build casts onto its wall and an under-table build onto its
    slab, and from above the slab is a ghost table. It boots on both mounts without an error (a slab the paint reached before it
    was declared stopped the page once), the surface catches the shadow whenever the tier draws one, and the ghost follows the
-   camera over the slab's underside and back. */
-test('the lit mount prototype (?wall=lit): wall and under-table builds boot cleanly, the wall or slab catches the shadow, and the slab is a ghost from above', async () => {
+   camera over the slab's underside and back. With ?wall=off neither catches and the slab hides from above, as before. */
+test('the lit mount, the default: wall and under-table builds boot cleanly, the wall or slab catches the shadow, and the slab is a ghost from above; ?wall=off is the old stage', async () => {
   for (const mount of ['wall', 'under-table']) {
     const rec = { mount, length: 240, gridW: 2, gridH: 2, nextId: 3, buildId: 'e2elit' + mount.slice(0, 4), placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
-    const { ctx, page, errors } = await open('build', { query: '&wall=lit' + hashOfRec(rec) });
+    const { ctx, page, errors } = await open('build', { query: hashOfRec(rec) });   // no flag: the lit stage is the default
     await page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.wall && window.__GEN2_STORE__ && window.__GEN2_VIEWER__.manifest, null, { timeout: 60_000 });
     await settle(page, 1500);
+    // the suite pins Low, which draws no shadow: step to Medium so the catch is proven, not equal to an off map (Terra 01a265af)
+    await page.evaluate(() => window.__GEN2_VIEWER__.setQuality('balanced'));
+    await page.waitForFunction(() => window.__GEN2_VIEWER__.renderer.shadowMap.enabled, null, { timeout: 15_000 }).catch(() => assert.fail('Medium did not draw shadows'));
+    await settle(page, 800);
     const st = await page.evaluate((mount) => { const v = window.__GEN2_VIEWER__, on = v.renderer.shadowMap.enabled;
       return { on, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow, wallShown: v.wall.visible, slabShown: v.surface.visible, mount }; }, mount);
+    assert.ok(st.on, 'Medium draws shadows · ' + JSON.stringify(st));
     if (mount === 'wall') assert.ok(st.wallShown && st.wallCatches === st.on && !st.slabCatches, 'the wall catches whenever the tier draws a shadow · ' + JSON.stringify(st));
     else {
       assert.ok(st.slabShown && st.slabCatches === st.on && !st.wallCatches, 'the slab catches whenever the tier draws a shadow · ' + JSON.stringify(st));
@@ -13316,6 +13321,18 @@ test('the lit mount prototype (?wall=lit): wall and under-table builds boot clea
     }
     assert.deepEqual(clean(errors), [], mount);
     await ctx.close();
+    // ?wall=off: the stage as it was before, for a comparison
+    const off = await open('build', { query: '&wall=off' + hashOfRec(rec) });
+    await off.page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.wall && window.__GEN2_STORE__ && window.__GEN2_VIEWER__.manifest, null, { timeout: 60_000 });
+    await settle(off.page, 1500);
+    await off.page.evaluate(() => window.__GEN2_VIEWER__.setQuality('balanced'));
+    await settle(off.page, 800);
+    const o = await off.page.evaluate(() => { const v = window.__GEN2_VIEWER__, c = v.buildCenter.clone(); v.controls.target.copy(c); v.camera.position.set(c.x + 260, c.y + 480, c.z + 620); v.controls.update();
+      return { tier: v.quality, wallCatches: v.wall.receiveShadow, slabCatches: v.surface.receiveShadow }; });
+    assert.deepEqual(o, { tier: 'balanced', wallCatches: false, slabCatches: false }, 'with ?wall=off nothing catches, on Medium too · ' + mount);
+    if (mount === 'under-table') await off.page.waitForFunction(() => !window.__GEN2_VIEWER__.surface.visible, null, { timeout: 10_000 }).catch(() => assert.fail('with ?wall=off the slab did not hide from above'));
+    assert.deepEqual(clean(off.errors), [], mount + ' ?wall=off');
+    await off.ctx.close();
   }
 });
 
