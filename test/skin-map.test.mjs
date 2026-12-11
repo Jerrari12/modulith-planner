@@ -120,6 +120,33 @@ test('the switch is a uniform: one program either way, clones share it, and the 
   assert.ok(SM.SKIN_MAP.zToleranceMm[0] >= 0.2 && SM.SKIN_MAP.zToleranceMm[1] <= 0.5);
 });
 
+/* AND COMPILE NOTHING OF IT (2026-12-11): a material made for a tier that draws no map carries the patch without its fragment
+   block - measured about 0.36 s of a part program's compile on the A5000 - and a program key of its own, so a High program and
+   a Very High one are never confused; the vertex half and the declarations stay, so a mesh's attributes are the same */
+test('a material made for a tier that draws no map compiles without the block, and keys its program apart', () => {
+  for (const [lib, Ctor] of [['physical', THREE.MeshPhysicalMaterial], ['standard', THREE.MeshStandardMaterial]]) {
+    const make = (draw) => {
+      const m = new Ctor();
+      applyLayerDetail(m, { layerPitchMm: 0.2, tiltDeg: 22, pixelRatio: 1, printUp: new THREE.Vector3(0, 1, 0) });
+      BF.applyBedFinish(m, { axis: [0, 1, 0], uniforms: BF.createBedFinishUniforms() });
+      return draw === undefined ? SM.applySkinMap(m, { uniforms: SM.createSkinMapUniforms() }) : SM.applySkinMap(m, { uniforms: SM.createSkinMapUniforms(), draw });
+    };
+    const compiled = (m) => { const sh = shaderFor(lib); m.onBeforeCompile(sh, null); return { vs: resolveIncludes(sh.vertexShader), fs: resolveIncludes(sh.fragmentShader) }; };
+    const off = compiled(make(false)), on = compiled(make(true)), dflt = compiled(make());
+    assert.equal(count(off.fs, 'if ( uSMOn > 0.5 && uSMTier > 0.5 ) {'), 0, `${lib}: the block was compiled in for a tier that draws no map`);
+    assert.equal(count(off.fs, 'texelFetch( uSMAtlas'), 0, `${lib}: an atlas read was left in`);
+    assert.equal(count(on.fs, 'if ( uSMOn > 0.5 && uSMTier > 0.5 ) {'), 1, `${lib}: the drawing tier lost its block`);
+    assert.equal(dflt.fs, on.fs, `${lib}: a caller that says nothing gets the block, as before`);
+    for (const needle of ['attribute float aSkinId;', 'vSkinId = aSkinId;']) assert.equal(count(off.vs, needle), 1, `${lib}: ${needle} must stay: one attribute layout`);
+    assert.equal(count(off.fs, 'uniform sampler2D uSMAtlas;'), 1, `${lib}: the declarations stay`);
+    assert.ok(off.fs.includes('ldApplic') && off.fs.includes('gBFContact = smoothstep( 0.82, 0.94'), `${lib}: the rest of the chain went with the block`);
+    assert.match(make(false).customProgramCacheKey(), /\|sm1x$/, `${lib}: a no-map program must key apart`);
+    assert.match(make(true).customProgramCacheKey(), /\|sm1$/, `${lib}: the drawing program keeps its key`);
+    assert.equal(make(false).userData.skinMapDraws, false);
+    assert.equal(make(true).userData.skinMapDraws, true);
+  }
+});
+
 /* ── 3. the frame and the Z decode ─────────────────────────────────────────────────────────── */
 
 test('⚔ the GLSL frame is skinTangents(): the same two vectors from the same axis, on both sides', () => {
@@ -594,7 +621,10 @@ test('main.js patches every finished material, stamps every template, syncs on t
   assert.match(main, /var skinU = createSkinMapUniforms\(\{ on: new URLSearchParams\(location\.search\)\.get\('skinmap'\) !== 'off', tier: !!QUALITY\[quality\]\.accum \}\);/);
   /* the block draws on the tier that accumulates, and every tier change says so: the mount and the stepping both come through applyQuality */
   assert.match(main, /function applyQuality\(name\) \{[\s\S]*?if \(skinU\) skinU\.uSMTier\.value = q\.accum \? 1 : 0;[\s\S]*?\n\}\nfunction setQuality/, 'a tier change does not reach the maps');
-  assert.match(main, /return m\.userData && m\.userData\.bedFinish \? applySkinMap\(m, \{ uniforms: skinU \}\) : m;/);
+  assert.match(main, /return m\.userData && m\.userData\.bedFinish \? applySkinMap\(m, \{ uniforms: skinU, draw: skinDraws\(\) \}\) : m;/);
+  /* a material is built with or without the block by the tier (skinDraws), and a tier change that flips it rebuilds them all */
+  assert.match(main, /const skinDraws = \(\) => !!\(skinU && skinU\.uSMTier\.value > 0\.5\);/, 'the block follows something other than the tier');
+  assert.match(main, /function syncRelief\(\) \{[\s\S]*?const want = reliefWanted\(\), skin = skinU \? skinDraws\(\) : null;[\s\S]*?if \(want === reliefApplied && skin === skinApplied\) return;[\s\S]*?purgePartMaterials\(\{ keepClones: true \}\);/, 'a tier change that turns the maps on or off does not rebuild the materials');
   assert.equal(count(main, 'applySkinMap('), 1, 'the map is applied somewhere the finish check does not cover');
   assert.equal(count(main, 'skinPatched(key, seamPatched(key, seeIntoPatched(key, newPartMaterial(key))))'), 2, 'a material site builds parts without the map');
   assert.match(main, /skinMaps\.adopt\(node, sceneRoot\);\s*\/\/[^\n]*\n\s*return sceneRoot;\n\}/, 'adoptTemplate does not hand every template to the atlas');

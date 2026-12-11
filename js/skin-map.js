@@ -17,6 +17,13 @@
    Nothing here needs the jitter: a map is mipmapped and the first layer fades before two pixels a line. uSMTier is the
    tier's own flag (main.js applyQuality). Fast, Balanced and High draw nothing new, and never fetch a map.
 
+   ⚠ AND COMPILE NOTHING OF IT (2026-12-11, measured: the block was about 0.36 s of a part program's 1 s compile on the
+   A5000, at every tier, behind a uniform branch the compiler still had to build). A material built for a tier that does
+   not draw the maps gets the patch without its fragment block (applySkinMap's `draw`, from uSMTier when the material is
+   made) and a program key of its own ('|sm1x'); main.js syncRelief rebuilds the part materials when a tier change turns
+   the maps on or off, as it does for the relief. The vertex half and the declarations stay: a few lines, and every
+   material keeps one attribute layout.
+
    ⚠ ONE ATLAS, ONE TABLE, ONE ATTRIBUTE. Part materials are shared per TYPE (one material serves every size of a
    faceplate), while a map is per NODE (one size of one family). A per-node material would multiply the registries that
    main.js keeps for highlights, tiles, overrides and looks; so instead the node is a per-vertex attribute (aSkinId, the
@@ -316,7 +323,7 @@ function insert(src, directive, text, what, where) {
  * gBFContact and vPCT1/2; chains, never assigns - bed-finish.js's rule). The block sits just before lights_physical_fragment,
  * after every other patch has written `normal` and before the lights read it, like the cover edge.
  */
-export function applySkinMap(material, { uniforms }) {
+export function applySkinMap(material, { uniforms, draw = true }) {
   if (!material.userData || !material.userData.bedFinish) throw new Error('skin map: the material carries no bed finish to chain onto');
   const prior = Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
   const priorKey = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null;
@@ -327,12 +334,12 @@ export function applySkinMap(material, { uniforms }) {
     shader.vertexShader = insert(shader.vertexShader, '#include <common>', VERT_COMMON, 'vertex common', 'after');
     shader.vertexShader = insert(shader.vertexShader, '#include <begin_vertex>', VERT_MAIN, 'begin_vertex', 'after');
     shader.fragmentShader = insert(shader.fragmentShader, '#include <common>', FRAG_COMMON, 'fragment common', 'after');
-    shader.fragmentShader = insert(shader.fragmentShader, '#include <lights_physical_fragment>', FRAG_MAIN, 'lights_physical_fragment', 'before');
+    if (draw) shader.fragmentShader = insert(shader.fragmentShader, '#include <lights_physical_fragment>', FRAG_MAIN, 'lights_physical_fragment', 'before');
   };
   material.customProgramCacheKey = function () {
-    return (priorKey ? priorKey.call(this) : priorKeyText) + SKIN_MAP_KEY;
+    return (priorKey ? priorKey.call(this) : priorKeyText) + SKIN_MAP_KEY + (draw ? '' : 'x');
   };
-  material.userData = Object.assign({}, material.userData, { skinMap: true });
+  material.userData = Object.assign({}, material.userData, { skinMap: true, skinMapDraws: !!draw });
   return material;
 }
 

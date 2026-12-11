@@ -3879,8 +3879,11 @@ function seamPatched(key, m) {
    Very High (the other tiers never draw them), only for nodes the mounted manifest places, and a map that fails to load
    leaves its part plain. ?skinmap=off draws nothing and fetches nothing, for comparison. */
 var skinU = createSkinMapUniforms({ on: new URLSearchParams(location.search).get('skinmap') !== 'off', tier: !!QUALITY[quality].accum });   // `var`: applyQuality reads it, and its first call comes before this line
+/* `draw`: the block is compiled in only where the tier draws the maps (skin-map.js AND COMPILE NOTHING OF IT); a tier change
+   that turns them on or off rebuilds the part materials (syncRelief) */
+const skinDraws = () => !!(skinU && skinU.uSMTier.value > 0.5);
 function skinPatched(key, m) {
-  return m.userData && m.userData.bedFinish ? applySkinMap(m, { uniforms: skinU }) : m;
+  return m.userData && m.userData.bedFinish ? applySkinMap(m, { uniforms: skinU, draw: skinDraws() }) : m;
 }
 const skinMaps = (() => {
   const SLOTS = SKIN_MAP.slots;
@@ -4479,11 +4482,13 @@ const warmQuiet = () => tweens.size === 0 && !perf.moving && !cinema.on && !scen
  * registry undisposed, a clone is collected like any orphan (three keeps a material's state in a
  * WeakMap); what stays is its programs, the bounded set every flip needs again.
  */
-let reliefApplied = null;
+let reliefApplied = null, skinApplied = null;
 function syncRelief() {
-  const want = reliefWanted();
-  if (want === reliefApplied) { reliefApplied = want; return; }
-  reliefApplied = want;
+  /* the relief, and the skin map's block (skin-map.js AND COMPILE NOTHING OF IT): both are compiled into a part's program,
+     so a tier change that turns either on or off rebuilds the same way */
+  const want = reliefWanted(), skin = skinU ? skinDraws() : null;   // skinU is a `var` the first applyQuality runs before: unknown until then
+  if (want === reliefApplied && skin === skinApplied) return;
+  reliefApplied = want; skinApplied = skin;
   /* Boot: nothing is built yet, and everything built after this reads the flag anyway. */
   if (!instances || !instances.size) return;
   purgePartMaterials({ keepClones: true });
