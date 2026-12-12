@@ -834,9 +834,9 @@ html.ws-2d #ws-tools .measure { visibility: hidden; }
 #ws-parts.wide { width: 820px; }
 html.ws-parts-wide[data-ws="parts"] #ws-tools { left: 860px; }
 #ws-parts .rows.table { gap: 2px; }
-#ws-parts .thead { display: grid; grid-template-columns: 14px 36px minmax(0, 1fr) 64px 118px 118px 90px 120px; gap: 10px; align-items: center; padding: 4px 8px 6px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+#ws-parts .thead { display: grid; grid-template-columns: 14px 36px minmax(0, 1fr) 64px 118px 90px 120px; gap: 10px; align-items: center; padding: 4px 8px 6px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 #ws-parts .thead span:nth-child(n+3) { text-align: center; }
-#ws-parts .prow.trow { display: grid; grid-template-columns: 14px 36px minmax(0, 1fr) 64px 118px 118px 90px 120px; gap: 10px; align-items: center; min-height: 48px; }
+#ws-parts .prow.trow { display: grid; grid-template-columns: 14px 36px minmax(0, 1fr) 64px 118px 90px 120px; gap: 10px; align-items: center; min-height: 48px; }
 #ws-parts .prow.trow .need, #ws-parts .prow.trow .left { text-align: center; font-size: 14px; font-weight: 600; }
 #ws-parts .prow.trow .left.ok { color: var(--success); font-size: 12px; }
 #ws-parts .prow.trow .link { justify-self: end; }
@@ -1816,7 +1816,7 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-parts .sites { flex: 1 1 auto; }
   #ws-parts .sites .seg { padding: 0 2px; min-width: 0; overflow: hidden; }
   #ws-parts .body { padding: 0 0 8px; }
-  #ws-parts .thead, #ws-parts .prow.trow { grid-template-columns: 14px 32px minmax(0, 1fr) 40px 96px 96px 60px; }
+  #ws-parts .thead, #ws-parts .prow.trow { grid-template-columns: 14px 32px minmax(0, 1fr) 40px 96px 60px; }
   #ws-parts .thumb { width: 32px; height: 32px; }
   #ws-parts .progress { padding-left: 0; justify-content: flex-end; }   /* under the name it ran 30 px past a 360 px row; right-aligned like the badge and link */
   /* the name keeps the rest of the first line and the badge and the link go under it, right-aligned: with the render beside
@@ -2076,7 +2076,7 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
   html[data-ws="parts"] #ws-parts .ticks small { font-size: 11px; color: #000; }
   html[data-ws="parts"] #ws-parts .chip.sq, html[data-ws="parts"] #ws-parts .chip.cart { width: 14px !important; height: 14px !important; }
   html[data-ws="parts"] #ws-parts .thead > span:nth-child(2), html[data-ws="parts"] #ws-parts .prow.trow .thumb { display: none !important; }
-  html[data-ws="parts"] #ws-parts .thead, html[data-ws="parts"] #ws-parts .prow.trow { grid-template-columns: 14px minmax(0, 1fr) 64px 118px 118px 90px 120px !important; }
+  html[data-ws="parts"] #ws-parts .thead, html[data-ws="parts"] #ws-parts .prow.trow { grid-template-columns: 14px minmax(0, 1fr) 64px 118px 90px 120px !important; }
   html[data-ws="parts"] #ws-parts .progress { padding-left: 58px; }
 }
 /* the label colours (labels.js renderPalette, the label palette 2026-10-28): collapsed like the settings, the six stripe
@@ -2603,6 +2603,14 @@ html.ws-flow-top #ws-tools > * { display: none; }
 #ws-flow .pf-pop button { align-self: flex-start; margin-top: 2px; }
 #ws-flow .pf-pop a.key, .pfl-detail a.key { display: inline-flex; align-items: center; text-decoration: none; }   /* a card's link to download or buy, a button like its neighbours */
 #ws-flow .pf-pop .disclose { font-size: 11px; }
+/* the counter in a part's card and in a row's details (parts.js cardTrackOf): the list's counter, a step larger to tap */
+.ctrack { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctrack .counter { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--track); }
+.ctrack .counter button { width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px; background: var(--key-bg); color: var(--ink); cursor: pointer; font-size: 15px; line-height: 1; }
+.ctrack .counter button[disabled] { opacity: .35; cursor: not-allowed; }
+.ctrack .counter .mono { min-width: 52px; text-align: center; font-size: 12px; font-weight: 600; }
+.ctrack .counter .lbl { font-size: 10.5px; color: var(--ink-3); padding: 0 6px 0 2px; }
+.ctrack .ok { color: var(--success); font-size: 12px; font-weight: 600; }
 #ws-parts .prow.pf-flash { box-shadow: 0 0 0 2px var(--orange); transition: box-shadow var(--d-hover); }
 /* the tray of what is bought (flow-3d.js THE TRAY): its title, dashed as "bought" was in the list */
 #ws-flow .pf3-pill.tray { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink-2); font-weight: 700; }

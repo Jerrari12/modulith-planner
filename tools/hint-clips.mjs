@@ -304,10 +304,13 @@ const CLIPS = {
     async run(page, d) {
       await d.to('[data-hint="parts-track"]', 800); await sleep(500); await d.click();
       await page.waitForSelector('#ws-parts .counter', { timeout: 15_000 }); await sleep(1400);
+      // the filament list stands above the rows now (2026-11-01): the list is scrolled so its first rows fill the window
+      await page.evaluate(() => { const body = document.querySelector('#ws-parts .body'), row = document.querySelector('#ws-parts .prow'); if (body && row) body.scrollTop += row.getBoundingClientRect().top - 300; });
+      await sleep(400);
       d.cut(ROWS);
       const plus = (row, field) => `#ws-parts .prow >> nth=${row} >> button[aria-label="${field}: one more"]`;
       await d.to(plus(0, 'printed'), 800); await sleep(300); await d.click(); await sleep(800); await d.click(); await sleep(1000);
-      await d.to(plus(1, 'had'), 700); await sleep(300); await d.click(); await sleep(1200);
+      await d.to(plus(1, 'printed'), 700); await sleep(300); await d.click(); await sleep(1200);
       d.cut(WIDE_DOCK);
       await sleep(2000);
     },

@@ -98,7 +98,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 
 /* the pane. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, linkOf = () => null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, linkOf = () => null, trackOf = () => null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
   /* hardwareOf(rows) -> [{ key, name, qty, section, thumb, node }]: the bought rows, for the tray of what is bought.
      spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
      spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
@@ -156,6 +156,11 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      buttons, and under them the one line that discloses it when it earns a commission (colors.js disclosureFor): the list's
      foot, which says it there, is out of view behind the picture. A row with no link (a parts drawer's download, a part not
      released yet) keeps Show in list alone */
+  /* THE CARD STAYS OPEN ACROSS A TICK (the counter, parts.js cardTrackOf): a tick redraws the flow, and any redraw closes the
+     card (update). A tick from the card marks it, and the redraw opens it again on the same row, where it was, with focus back on
+     the button pressed (+ again is one more press away, by mouse or keyboard) */
+  let lastOpen = null, reopen = null;
+  const ticked = (act) => { if (lastOpen) reopen = { ...lastOpen, act }; };
   function cardLink(key) { const l = linkOf(key); return l ? { a: l.el, note: l.disclosure ? el('div.dim.disclose', { text: l.disclosure }) : null } : { a: null, note: null }; }
   /* the card for part i beside a screen rectangle (a 3D part's projected box) */
   function openCardAt(i, tr, shown = null) {   // shown: { factor, dims } for a part the 3D flow draws enlarged
@@ -166,12 +171,14 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const g = current.groups.find((gr) => gr.parts.includes(i));
     const prints = p.ids.map((id) => filament.get(id)).filter(Boolean);
     const link = cardLink(p.key);
+    lastOpen = { kind: 'part', key: p.key, tr, shown };
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': nameOf(p) }, [
       el('h3', { text: nameOf(p) }),
       el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}` }),
       el('div.prints', {}, [prints.length ? 'Prints in ' : 'No filament yet', ...prints.flatMap((fl, k) => [k ? ' + ' : null, el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)])].filter(Boolean)),
       g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
       shown ? el('div.dim', { text: `Shown ${shown.factor.toFixed(1)}× life size to be visible. Actual size ${shown.dims.join(' × ')} mm.` }) : null,
+      trackOf(p.key, { onTick: ticked }),
       el('div.acts', {}, [
         link.a,
         onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
@@ -234,10 +241,12 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const h = hardwareNow[i]; if (!h) return;
     closeCard();
     const link = cardLink(h.key);
+    lastOpen = { kind: 'hw', key: h.key, tr, shown };
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': h.name }, [
       el('h3', { text: h.name }),
       el('div.mono', { text: `×${h.qty} · bought, not printed` }),
       shown ? el('div.dim', { text: `Drawn ${shown}× life size, every screw and nut alike, so their sizes compare.` }) : null,
+      trackOf(h.key, { onTick: ticked }),
       el('div.acts', {}, [link.a, onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(h.key); closeCard(); } }) : null]),
       link.note,
     ].filter(Boolean));
@@ -332,6 +341,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     }
   }
   function update(chromeOnly = false) {
+    const ro = chromeOnly ? null : reopen; if (!chromeOnly) reopen = null;   // a tick from the card (THE CARD STAYS OPEN ACROSS A TICK)
     if (!layout()) return;
     const fig = figures(), { input, whole, flow, match, hardware } = fig;
     const theme = document.documentElement.dataset.mode || 'light';
@@ -352,6 +362,14 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     // without changing the picture (Terra 01a25270)
     closeCard();
     current = flow; hardwareNow = hardware;
+    if (ro && !empty) {   // the card a tick came from, open again on its row (the tick moved nothing: same place, same scale)
+      const i = ro.kind === 'part' ? flow.parts.findIndex((p) => p.key === ro.key) : hardware.findIndex((h) => h.key === ro.key);
+      if (i >= 0) {
+        if (ro.kind === 'part') { openCardAt(i, ro.tr, ro.shown); if (flow3d) flow3d.focus({ part: i }); } else openHardwareCard(i, ro.tr, ro.shown);
+        const b = card && (card.querySelector(`[data-act="${ro.act}"]:not([disabled])`) || card.querySelector('.ctrack [data-act]:not([disabled])'));
+        if (b) b.focus({ preventScroll: true });
+      }
+    }
     if (empty) { layout(); return; }
     layout();   // the row has its chips now: the clear area under it is final before the first frame
     ensure3d().then((v) => { if (!v || current !== flow || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null, hardware, title: titleOf(),

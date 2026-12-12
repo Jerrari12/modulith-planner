@@ -13115,6 +13115,67 @@ test('Parts: the flow\'s first-visit tips - one at a time beside the picture, Ne
 /* A PART IN HAND FADES BACK TO ITS SPOOL (Joey, 2026-12-09, of ticked parts: "it only disables part of the line back to the
    spool, with this harsh break"). With Track my build on, a trunk whose group has some parts in hand is drawn as lanes: the
    parts in hand fade from spool to model in one piece and the rest stay lit; a trunk whose parts are all in hand fades whole. */
+/* ONE COUNT, AND IT IS IN THE CARD (Joey, 2026-12-12: "eliminating 'had' and just having 'printed' because if you 'have' a part isn't
+   that the same as it already being 'printed'?", and "what if we included the track my build buttons to the menu when selecting
+   the part ... a user could simply find the part on the page and check off what they have done"). A stored `had` folds into the
+   printed count; the list has one counter a row; with Track my build on, a part's card carries the counter and All, and stays open
+   across a tick with focus on the button pressed; off, the card has none */
+test('Parts: Track my build keeps one count a row (an old Had folds in), and a part\'s card in the flow ticks it', async () => {
+  // a build of its own id, so the progress seeded below is this build's after the reload (a kit opened bare takes a new id each load)
+  const u = (id, x, y) => ({ id, x, y, w: 1, hh: 1, fill: 'decor', shelves: 0 });
+  const rec = { mount: 'tabletop', length: 185, gridW: 2, gridH: 2, nextId: 5, buildId: 'e2etrackone', placed: [u(1, 0, 0), u(2, 1, 0), u(3, 0, 1), u(4, 1, 1)] };
+  const { ctx, page, errors } = await open('parts', { query: `&done=off#build=${b64rec(rec)}` });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0 && window.__GEN2_FLOW3D__.ready, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts'));
+  // an old record: 2 had and 1 printed of a row needing 3 or more
+  const seeded = await page.evaluate(() => {
+    const id = window.__GEN2_STORE__.state.buildId;
+    if (id !== 'e2etrackone') return null;
+    const row = [...document.querySelectorAll('#ws-parts .prow')].find((r) => !r.querySelector('.chip.cart') && +((r.querySelector('.qty') || {}).textContent || '').replace(/\D/g, '') >= 3);
+    if (!row) return null;
+    localStorage.setItem('gen2-parts-progress:' + id, JSON.stringify({ tracking: true, rows: { [row.dataset.key]: { had: 2, made: 1 } } }));
+    return row.dataset.key;
+  });
+  assert.ok(seeded, 'a printed row needing 3 or more to seed');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0 && window.__GEN2_FLOW3D__.ready, null, { timeout: 90_000 });
+  const list = await page.evaluate((key) => {
+    const row = document.querySelector(`#ws-parts .prow[data-key="${CSS.escape(key)}"]`);
+    return { counters: row ? row.querySelectorAll('.counter').length : -1, value: row ? row.querySelector('.counter .mono').textContent : '',
+      had: document.querySelectorAll('#ws-parts button[aria-label^="had:"], #ws-parts button[aria-label^="Already have:"]').length,
+      say: document.querySelector('#ws-parts .say') ? document.querySelector('#ws-parts .say').textContent : '' };
+  }, seeded);
+  assert.deepEqual([list.counters, list.value, list.had], [1, '3', 0], `one counter a row, the old Had folded into it, no Had anywhere: ${JSON.stringify(list)}`);
+  // a printed part's card: its counter, a tick that keeps the card open with focus on +, then All
+  await page.locator('#ws-flow .pf3-pill.qty:not(.off)').first().click();
+  await page.waitForSelector('#ws-flow .pf-pop .ctrack', { timeout: 15_000 }).catch(() => assert.fail('the part\'s card has no counter with Track my build on'));
+  const read = () => page.evaluate(() => { const c = document.querySelector('#ws-flow .pf-pop'); return c ? { open: true, text: c.querySelector('.ctrack .mono') ? c.querySelector('.ctrack .mono').textContent : '', done: !!c.querySelector('.ctrack .ok'), focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act || '' : '' } : { open: false }; });
+  const c0 = await read(), m = /^(\d+) of (\d+)$/.exec(c0.text);
+  assert.ok(m, `the card counts "n of q": ${JSON.stringify(c0)}`);
+  const [n0, q] = [+m[1], +m[2]];
+  if (n0 < q) {
+    await page.locator('#ws-flow .pf-pop .ctrack button[data-act="more"]').click();
+    await page.waitForFunction((want) => { const t = document.querySelector('#ws-flow .pf-pop .ctrack .mono'); return t && t.textContent === want; }, `${n0 + 1} of ${q}`, { timeout: 15_000 })
+      .catch(() => assert.fail('a + in the card did not count one more, or the card closed'));
+    const c1 = await read();
+    assert.deepEqual([c1.open, c1.focus === 'more' || n0 + 1 === q], [true, true], `the card stays open across the tick, focus on +: ${JSON.stringify(c1)}`);
+  }
+  if (!(await read()).done) {
+    await page.locator('#ws-flow .pf-pop .ctrack button[data-act="all"]').click();
+    await page.waitForFunction(() => !!document.querySelector('#ws-flow .pf-pop .ctrack .ok'), null, { timeout: 15_000 }).catch(() => assert.fail('All did not finish the part in its card'));
+  }
+  assert.equal((await read()).text, `${q} of ${q}`, 'All ticks the rest');
+  // Track my build off: no counter in the card
+  await page.keyboard.press('Escape');
+  await btn(page, 'Track my build', '#ws-parts').click();
+  await settle(page, 400);
+  await page.locator('#ws-flow .pf3-pill.qty:not(.off)').first().click();
+  await page.waitForSelector('#ws-flow .pf-pop', { timeout: 15_000 });
+  assert.equal(await page.locator('#ws-flow .pf-pop .ctrack').count(), 0, 'no counter in the card with Track my build off');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('Parts: the 3D flow fades a part in hand along its share of the trunk back to the spool, not from the fork', async () => {
   const rec = { mount: 'tabletop', length: 240, faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', removedStoppers: [], sideCovers: true,
     gridW: 6, gridH: 4, nextId: 4, buildId: 'e2eflowlanes1',

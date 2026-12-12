@@ -4,10 +4,12 @@
  * download-site switch and Track my build, the exports row; grouped rows with a colour chip, quantity, name,
  * note, badge and link), the Inspector as "This unit · parts", the Dock with a progress bar and "Start assembly".
  *
- * Progress semantics (Astra, 2026-10-13), kept as four separate numbers per row and never conflated with the
- * Assemble player's position: what the plan REQUIRES (qty), what the owner confirms they already HAD, what they
- * have PRINTED or BOUGHT toward this plan, and what REMAINS (required - had - made, never below 0). Stored per
- * build id, not per part name, so a second build never inherits the first build's ticks (the inventory's known bug).
+ * Progress semantics (Astra, 2026-10-13; one count since 2026-12-12), never conflated with the Assemble player's position:
+ * what the plan REQUIRES (qty), what the owner has PRINTED or BOUGHT toward it, and what REMAINS (required - that, never
+ * below 0). Until 2026-12-12 a separate HAD count stood beside printed (Joey: "if you 'have' a part isn't that the same as it
+ * already being 'printed'?"): nothing read the two apart (every reader added them), so a part already on hand is counted as
+ * printed, and a stored `had` is folded into `made` when read (readProgress). Stored per build id, not per part name, so a
+ * second build never inherits the first build's ticks (the inventory's known bug).
  */
 import { el, makeToast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -55,7 +57,7 @@ export function rowLink(links, site) {
 }
 /* the hover hint on Track my build (js/ui/hint.js): a bubble beside the panel with a clip of the counters in use,
    img/hints/parts-track.mp4 from tools/hint-clips.mjs (Joey 2026-10-23). The button's own title is the touch screen's answer. */
-const TRACK_HINT = { title: 'Track my build', text: 'Had and Printed counters on every row and a progress bar in the dock. The counts stay with this build in this browser.', video: 'img/hints/parts-track.mp4' };
+const TRACK_HINT = { title: 'Track my build', text: 'A Printed counter on every row (Bought for hardware) and a progress bar in the dock. The counts stay with this build in this browser.', video: 'img/hints/parts-track.mp4' };
 const STORE_KEY = 'gen2-link-store';   // the planner's own preference key, same ids
 const VIEWER_STORE_KEY = 'gen2-store';   // the viewer's own key (main.js STORE_STORE_KEY), same ids; a listing's ?from= seeds it
 const INSIDE = { 59: 45, 115: 101, 165: 151, 185: 171, 240: 226, 270: 256 };
@@ -527,12 +529,19 @@ export function mountParts(stage, ctx) {
     ].filter(Boolean));
     const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,
       colorsOn: st.filter.colors, onColor: (id) => filterApi.toggle('colors', id),   // a spool chip is the Color filter
-      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); }, linkOf: cardLinkOf }, flState, () => renderPanel());
+      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); }, linkOf: cardLinkOf, trackOf: (key) => cardTrackOf(key) }, flState, () => renderPanel());
     list.prepend(bar);
     return list;
   }
 
-  function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}').rows || {}; } catch { return {}; } }
+  /* ONE COUNT (2026-12-12): a stored `had` (the separate count before) is folded into `made`, so no tick is lost; `had` stays,
+     0, for any reader that still adds the two (assemble.js reads this record) */
+  function readProgress() {
+    let rows = {};
+    try { rows = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}').rows || {}; } catch { return {}; }
+    for (const k of Object.keys(rows)) { const q = rows[k] || {}; rows[k] = { had: 0, made: Math.max(0, (q.had || 0) + (q.made || 0)) }; }
+    return rows;
+  }
   function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify({ tracking: st.tracking, rows: st.progress })); } catch { /* private mode */ } }
   try { const v = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}'); st.tracking = !!v.tracking; } catch {}
   // the build's labels, read from the store each time (the record, not this page's copy at mount)
@@ -700,9 +709,9 @@ export function mountParts(stage, ctx) {
         ]),
         el('span.lbl', { text: 'Progress' }),
         el('div.set', {}, [
-          attachHint(el('button.key.pswitch' + (st.tracking ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(st.tracking), title: 'Adds Had and Printed counters to every row and a progress bar to the dock: what you already had, and what you have printed or bought toward this build',
+          attachHint(el('button.key.pswitch' + (st.tracking ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(st.tracking), title: 'Adds a counter to every row and a progress bar to the dock: how many of each part you have printed or bought (or already had) toward this build',
             onclick: () => { st.tracking = !st.tracking; saveProgress(); renderPanel(); renderDock(); } }, [el('i.knob', { 'aria-hidden': 'true' }), 'Track my build']), TRACK_HINT, panel),
-          el('span.say', { text: st.tracking ? 'Counters on every row: what you had, what you printed.' : 'Tick parts off as you print them.' }),
+          el('span.say', { text: st.tracking ? 'A counter on every row, and on each part in the picture.' : 'Tick parts off as you print them.' }),
         ]),
       ]),
     ].filter(Boolean));
@@ -733,7 +742,7 @@ export function mountParts(stage, ctx) {
     for (const r of shown) {
       if (r.section !== last) {
         last = r.section; body.appendChild(el('h3', { text: r.section })); group = el('div.rows' + (table ? '.table' : '')); body.appendChild(group);
-        if (table) group.appendChild(el('div.thead', {}, [el('span'), el('span'), el('span', { text: 'Part' }), el('span', { text: 'Needed' }), el('span', { text: 'Already have' }), el('span', { text: 'Printed / bought' }), el('span', { text: 'Remaining' }), el('span')]));
+        if (table) group.appendChild(el('div.thead', {}, [el('span'), el('span'), el('span', { text: 'Part' }), el('span', { text: 'Needed' }), el('span', { text: 'Printed / bought' }), el('span', { text: 'Remaining' }), el('span')]));
       }
       group.appendChild(table ? renderTableRow(r) : renderRow(r));
     }
@@ -786,7 +795,7 @@ export function mountParts(stage, ctx) {
           el('span.lbl', { text: label }),
         ]);
       };
-      row.appendChild(el('div.progress', {}, [counter('had', 'had'), counter('made', r.hardware ? 'bought' : 'printed'), el('span.left.mono', { text: left ? `${left} to go` : '✓' })]));
+      row.appendChild(el('div.progress', {}, [counter('made', r.hardware ? 'bought' : 'printed'), el('span.left.mono', { text: left ? `${left} to go` : '✓' })]));
     }
     const link = r.hardware ? (BUY[r.name] || [])[0] : rowLink(r.links, st.site);
     if (r.partsDrawer) row.appendChild(partsDownload(r));
@@ -849,7 +858,7 @@ export function mountParts(stage, ctx) {
       ]);
     };
     const link = r.hardware ? (BUY[r.name] || [])[0] : rowLink(r.links, st.site);
-    row.append(chip, thumbEl(r), mid, el('span.mono.need', { text: String(r.qty) }), counter('had', 'Already have'), counter('made', r.hardware ? 'Bought' : 'Printed'),
+    row.append(chip, thumbEl(r), mid, el('span.mono.need', { text: String(r.qty) }), counter('made', r.hardware ? 'Bought' : 'Printed'),
       el('span.mono.left' + (left ? '' : '.ok'), { text: left ? String(left) : '✓ done' }),
       link ? storeLink(r, link) : r.unreleased ? el('span.link.dim', { text: 'Not released' }) : el('span'));
     return row;
@@ -858,6 +867,29 @@ export function mountParts(stage, ctx) {
     const p = st.progress[rowKey(r)] || { had: 0, made: 0 };
     p[field] = Math.max(0, (p[field] || 0) + d);
     st.progress[rowKey(r)] = p; saveProgress(); renderPanel(); renderDock();
+  }
+  function setMade(r, n) { st.progress[rowKey(r)] = { had: 0, made: Math.max(0, n) }; saveProgress(); renderPanel(); renderDock(); }
+  /* THE COUNTER IN THE CARD (Joey, 2026-12-12: "what if we included the track my build buttons to the menu when selecting the
+     part, that way you don't have to hunt it down in the list? a user could simply find the part on the page and check off what
+     they have done"): with Track my build on, a part's card in the flow (and a row's details in the phone's Flow list) carries
+     the row's counter, "3 of 10", and All, which ticks the rest at once. `onTick(act)` runs before the change (the flow keeps its
+     card open across the redraw a tick makes: parts-flow.js). Off, or a row with no count, there is none */
+  function cardTrackOf(key, { onTick = null } = {}) {
+    if (!st.tracking) return null;
+    const r = rows().find((x) => rowKey(x) === key); if (!r || !(r.qty > 0)) return null;
+    /* the stored count as it is, as the list's counter shows it: above the need (a build made smaller after the ticks) it says so
+       ("7 of 5") and − steps it down one, never to the need at once (Sol 01a26bb4: the extra was dropped) */
+    const p = st.progress[key] || { had: 0, made: 0 }, have = (p.had || 0) + (p.made || 0), word = r.hardware ? 'bought' : 'printed';
+    const go = (act, fn) => () => { if (onTick) onTick(act); fn(); };
+    return el('div.ctrack', {}, [
+      el('div.counter', { title: word }, [
+        el('button', { type: 'button', text: '−', 'aria-label': `${word}: one fewer`, 'data-act': 'less', disabled: have <= 0, onclick: go('less', () => setMade(r, have - 1)) }),
+        el('span.mono', { text: `${have} of ${r.qty}` }),
+        el('button', { type: 'button', text: '+', 'aria-label': `${word}: one more`, 'data-act': 'more', disabled: have >= r.qty, onclick: go('more', () => setMade(r, have + 1)) }),
+        el('span.lbl', { text: word }),
+      ]),
+      have < r.qty ? el('button.key.sm', { type: 'button', text: `All ${r.qty} ${word}`, 'data-act': 'all', onclick: go('all', () => setMade(r, r.qty)) }) : el('span.ok', { text: '✓ done' }),
+    ]);
   }
 
   /* ---------------- exports (the planner's formats) ---------------- */
@@ -1022,6 +1054,7 @@ export function mountParts(stage, ctx) {
     nodeOf: flowNode,
     onLocate: locateRow,
     linkOf: cardLinkOf,   // a card's link to download or buy, the row's own (cardLinkOf)
+    trackOf: cardTrackOf,   // a card's counter, with Track my build on (cardTrackOf)
     // the bought rows, for the tray of what is bought: each as the list names it, with its photo and, where the stage has one, its model
     hardwareOf: (rs) => rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })),
     // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)

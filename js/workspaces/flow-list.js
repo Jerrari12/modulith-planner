@@ -26,7 +26,7 @@ const SHOW = 6;                  // rows a group shows before "N more"
 /* `colorsOn` + `onColor(id)` (2026-12-08, Joey: "make the spool chip the color filter"): the tab's Color filter. With them a
    spool chip is pressed while its filament is picked and a tap toggles it; without them (the tests' older rule) a chip
    spotlights the groups it prints, kept in state.spool */
-export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, linkOf = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
+export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, linkOf = null, trackOf = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
   const chips = chipNames(flow.filaments);
   const fl = new Map(flow.filaments.map((x, i) => [x.id, { ...x, chip: chips[i] }]));
   if (onColor) state.spool = null;   // the filter does the chip's work
@@ -88,6 +88,7 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
           el('div', {}, [p.ids.length ? 'Prints in ' : 'No filament yet', ...p.ids.flatMap((id, k) => [k ? ' + ' : null, el('i.sw', { style: `background:${D(fl.get(id).hex)}` }), labelOf(fl.get(id))])].filter(Boolean)),
           g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
           `×${p.qty} · ${p.unpriced ? 'no estimate yet' : p.qty > 1 ? `${gramsText(p.grams)} for all ${p.qty}` : gramsText(p.grams)}`,
+          trackOf ? trackOf(p.key) : null,   // with Track my build on, the row's counter (parts.js cardTrackOf)
           ...detailLink(p.key),   // the row's download link first, as the desktop's card (parts-flow.js cardLink)
           onShowInList ? el('button.key.sm', { text: 'Show in list', onclick: (e) => { e.stopPropagation(); onShowInList(p.key); } }) : null,
         ].filter(Boolean)));
