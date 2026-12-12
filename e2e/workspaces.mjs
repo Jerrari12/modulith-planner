@@ -3067,9 +3067,12 @@ test('Assemble with ?opening=1: the finished build, a slider that pulls its stag
   assert.equal(Math.round(apart.frl[1]), Math.round(together.frl[1]), 'the base stays on the floor');
   const stages = await page.evaluate(() => window.__GEN2_VIEWER__.openingInfo().stages.length);
   await page.waitForFunction((n) => [...document.querySelectorAll('#ws-blocks .block')].filter((b) => !b.hidden).length === n, stages, { timeout: 10_000 }).catch(() => assert.fail('not one label per stage'));
-  await btn(page, 'Start with the base', '#ws-player').click();
-  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === 2, null, { timeout: 30_000 }).catch(() => assert.fail('Start did not open step 1'));
-  assert.ok(await page.evaluate(() => document.getElementById('ws-blocks').hidden), 'the labels leave with the opening');
+  /* the labels leave WITH the page, before any frame is drawn - they used to wait for the camera's next move, and a busy CI
+     runner looked between the two (deploys fdeaf40 and a3cdd9d, e2e shard 5): clicked and read in one task, after its microtasks */
+  const gone = await page.evaluate(() => { [...document.querySelectorAll('#ws-player button')].find((b) => /Start with the base/.test(b.textContent)).click();
+    return new Promise((r) => queueMicrotask(() => queueMicrotask(() => r({ cur: window.__GEN2_VIEWER__.cur, hidden: document.getElementById('ws-blocks').hidden })))); });
+  assert.equal(gone.cur, 2, 'Start opens step 1');
+  assert.ok(gone.hidden, 'the labels leave with the opening, at once');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
   // under a table: the slider runs the per-unit explode, with no stage labels yet

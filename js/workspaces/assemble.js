@@ -684,7 +684,8 @@ export function mountAssemble(stage, ctx) {
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { closeHelp(); payoff = null; if (i !== pageOf.finished) { if (done) stage.setFinished?.(false); done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
+    onPage(i) { closeHelp(); payoff = null; if (labels && i !== pageOf.overview) labels.hidden = true;   // the opening's labels leave with it at once, not at the camera's next move (a CI race: 'the labels leave with the opening')
+      if (i !== pageOf.finished) { if (done) stage.setFinished?.(false); done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {
