@@ -12869,6 +12869,9 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     return { light: light.length, outlined: light.filter((h) => F.world.children.some((o) => o.isLineSegments && o.userData.hair === h)).length };
   });
   assert.ok(hairOut.light > 0 && hairOut.outlined === hairOut.light, `every light hairline is outlined on the manual's page: ${JSON.stringify(hairOut)}`);
+  /* THE STAGE STANDS BACK while the flow plays in (main.js), and never stays held: by the time the flow says it is ready the play
+     has let it go (a held stage would freeze Build's picture) */
+  assert.equal(await on.page.evaluate(() => window.__GEN2_VIEWER__.backHeld), 0, 'the play let the stage go');
   assert.deepEqual(clean(on.errors), []);
   await on.ctx.close();
 

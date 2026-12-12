@@ -4515,7 +4515,13 @@ function holdPartMeshes() {
 }
 const programsPending = () => (renderer.info.programs || []).filter((p) => !p.isReady()).length;
 /* nothing the visitor would feel a slice of work under: no move or tween, no scene of its own, a tab on screen */
-const warmQuiet = () => tweens.size === 0 && !perf.moving && !cinema.on && !sceneHold.on && !document.hidden && !firstDraw.held;
+/* THE STAGE STANDS BACK (2026-12-12): a workspace drawing its own animation over the stage (the Parts flow's play-in) holds it,
+   so neither the stage's frames nor its background warm-up land in that animation's frames. Measured on a fresh Parts load: with
+   the stage's first draw already done, its loop still drew (woken by the Done room's textures loading) and the warm-up uploaded
+   two 4096 x 4096 textures 0.26-0.3 s into the play, 24-32 ms each, a 100-133 ms stall. A count, released by the holder;
+   a canvas read still forces its frame */
+let backHold = 0;
+const warmQuiet = () => backHold === 0 && tweens.size === 0 && !perf.moving && !cinema.on && !sceneHold.on && !document.hidden && !firstDraw.held;
 
 /**
  * Rebuild the part materials when the relief crosses the tier boundary.
@@ -13778,6 +13784,7 @@ function idleFrame(now) {
 /* the animation loop's entry: renderLoop's body with its depth marked (a canvas read inside a frame must not re-enter) */
 function loopTick(now) { inRenderLoop = true; try { renderLoop(now); } finally { inRenderLoop = false; } }
 function renderLoop(now) {
+  if (backHold > 0 && !idle.force) return;   // THE STAGE STANDS BACK: another workspace's animation is playing over it
   keepBlank();   // the blank slate: whatever joined the hidden scene since the last look is hidden too
   // offscreen part-preview cards stop rendering entirely (only after the ready
   // frame was posted — the site must never wait on a suspended first frame)
@@ -14162,6 +14169,8 @@ for (const m of ['toDataURL', 'toBlob']) {
     setLabelPalette, get labelPalette() { return labelPalette; },
     // the look cards (step 2's probe, now the gallery's renderer; step 3, 2026-10-18) and the scene revision they key on
     lookCard, get sceneRev() { return sceneRev; },
+    // THE STAGE STANDS BACK: hold(true) while a workspace's own animation plays over the stage, hold(false) when it ends (a count)
+    holdBackground(on) { backHold = Math.max(0, backHold + (on ? 1 : -1)); if (!backHold) idle.force = true; }, get backHeld() { return backHold; },
     // the glitter's live numbers (glitter.js), for tuning from the console or a harness; invalidateFrame draws them
     glitter: { arm: GLITTER_ARM, uniforms: glitterU },
     get manifest() { return manifest; } };

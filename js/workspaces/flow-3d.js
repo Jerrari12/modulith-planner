@@ -1892,6 +1892,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   const HAND = { family: "'Architects Daughter', cursive", titleW: 400, dimW: 400, k: 1.05, probe: "400 30px 'Architects Daughter'" };
   if (MANUAL && HAND.probe && document.fonts) document.fonts.load(HAND.probe).catch(() => {});
   let inkTex = null, fullBook = null, inkCv = null, inkBlue = null;
+  let sketchDone = Promise.resolve();   // the facing page's sketch, drawn or given up (blueprintOnto): the play waits for it (THE PLAY WAITS ITS TURN)
   const manualNames = new Map();   // filament id -> where its printed name lies on the page (world mm)   // fullBook: the whole build's page, kept while a filter is on; inkCv, inkBlue: the print's canvas and where its blueprint goes
   function printManual(P, mmpx, spine, page, bay, stats) {
     const tPrint = performance.now();
@@ -2177,12 +2178,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     return kOf;
   }
   function blueprintOnto(cv, at, tex) {
+    sketchDone = Promise.resolve();
     if (!at || !stage || typeof stage.lookCard !== 'function') return;
     const W0 = 960, H0 = 720;
     const printed = printedByKey(), opts = { width: W0, height: H0 }, t0 = performance.now();
     const renders = [cardOf(null, opts)];
     if (printed) renders.push(cardOf({ colors: printed.real }, opts), ...printed.passes.map((cols) => cardOf({ colors: cols }, opts)));   // its true colours, and its types coded
-    Promise.all(renders).then(async ([card, colCard, ...codeCards]) => {
+    sketchDone = Promise.all(renders).then(async ([card, colCard, ...codeCards]) => {
       const idCard = codeCards[0] || null;
       if (HAND.probe && document.fonts) await document.fonts.load(HAND.probe).catch(() => {});   // the hand its dimensions are written in
       if (!card || inkCv !== cv || gone) return;
@@ -2481,7 +2483,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function inkBars(mmpx) {
     const barMat = new THREE.MeshBasicMaterial({ color: 0x141416, side: THREE.DoubleSide }); owned.push(barMat);
     const spools = spoolGroups.map((sg) => { const b = new THREE.Box3().setFromObject(sg); return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2 }; });
-    const boxes = parts.map((p) => p.box), gap = 4 * mmpx, th = 5 * mmpx, BAR_MIN = cnum('inkbar', 18);
+    const boxes = parts.map((p) => p.box), gap = 4 * mmpx, th = 5 * mmpx, BAR_THIN = cnum('inkthin', 6);
     const nearSpool = (q, pad) => spools.some((sp) => Math.hypot(q[0] - sp.x, q[1] - sp.z) < sp.r + pad);
     const nearPart = (q, pad) => boxes.some((b) => q[0] > b.min.x - pad && q[0] < b.max.x + pad && q[1] > b.min.z - pad && q[1] < b.max.z + pad);
     const seen = new Set(), list = [];
@@ -2491,9 +2493,12 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const top = b.pts.slice(0, n), bot = b.pts.slice(n).reverse(), mid = (i) => [(top[i][0] + bot[i][0]) / 2, (top[i][1] + bot[i][1]) / 2];
       const bar = (i, step) => {
         const P = top[i], Q = bot[i], len = Math.hypot(Q[0] - P[0], Q[1] - P[1]); if (!(len > 0)) return;
-        /* a bar at least BAR_MIN px long (Joey, 2026-12-12: "I'm not sure if these small black squares are intended by the
-           spools?"): on a thin ribbon the 2.5 px overhang made an 8 x 5 px block, a square; the brief's sketch keeps a bar */
-        const e = [(Q[0] - P[0]) / len, (Q[1] - P[1]) / len], ext = Math.max(2.5 * mmpx, 0.12 * len, (BAR_MIN * mmpx - len) / 2);
+        /* NONE ON A THIN RIBBON (Joey, 2026-12-12: "I'm not sure if these small black squares are intended by the spools?", then,
+           of bars made at least 18 px long: "those black squares became wider rectangles now and look odd"): on a ribbon under
+           BAR_THIN px the 2.5 px overhang and 5 px thickness made a square, and a longer bar dwarfed its ribbon; a bar marks a
+           ribbon wide enough to carry it */
+        if (len < BAR_THIN * mmpx) return;
+        const e = [(Q[0] - P[0]) / len, (Q[1] - P[1]) / len], ext = Math.max(2.5 * mmpx, 0.12 * len);
         const m0 = mid(i), m1 = mid(Math.max(0, Math.min(n - 1, i + step))), al = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1;
         const a = [((m1[0] - m0[0]) / al) * th, ((m1[1] - m0[1]) / al) * th];
         const p0 = [P[0] - e[0] * ext, P[1] - e[1] * ext], p1 = [Q[0] + e[0] * ext, Q[1] + e[1] * ext];
@@ -2733,13 +2738,17 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
      from its spool towards the parts - a clipping plane per filament, sweeping along x, on copies of the stream materials
      made for it (left in place after at +infinity, so the program the background compile made stays the one in use); each
      part and tray item pops up as its stream reaches it; the contact shadows and the labels come in last. Every step is
-     scaled to fit the whole in about 1.6 s */
+     scaled to fit the whole in about 1.6 s, then all of it by PLAY_K: 1.8 since 2026-12-12, about 2.9 s (Joey: "could we make
+     the animation slower, it feels rushed compared to our earlier version and the rush takes away from the wow factor";
+     ?flowplay= tries another factor) */
+  const PLAY_K = Math.max(0.2, cnum('flowplay', 1.8));
   let playState = null;
+  let unstand = null;   // lets the main stage go (THE STAGE STANDS BACK): set while a play holds it, called by destroy and a superseding build (Terra 01a26b71)
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
   const easeBack = (t) => { const c = 1.5; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
   function stagePlay() {
     const order = plan.towers.map((t) => t.id), idx = new Map(order.map((id, i) => [id, i])), N = Math.max(1, order.length);
-    const STEP = Math.min(110, 700 / N), SPOOL_T = 280, FLOW_T = 620, POP_T = 260;
+    const STEP = Math.min(110, 700 / N) * PLAY_K, SPOOL_T = 280 * PLAY_K, FLOW_T = 620 * PLAY_K, POP_T = 260 * PLAY_K;
     const items = [], planes = new Map(), span = new Map();
     /* SLID IN (Joey, 2026-12-11: "the additional layers of paper, it would be cool to slide those in like sliding paper across
        the surface to land in place"): the cut sheets come first, each pushed in from off its side of the table, turned a
@@ -2747,8 +2756,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
        spools follow as they settle */
     const sheets = [];
     if (CLAY && paperU.uSheetOn.value > 0) sheets.push({ mv: paperU.uSheetMv.value, from: [1, -0.12], turn: 0.16, t0: 0 });
-    if (CLAY && paperU.uTrayOn.value > 0) sheets.push({ mv: paperU.uTrayMv.value, from: [-1, 0.35], turn: -0.22, t0: 140 });
-    const SLIDE_T = 560, lead = sheets.length ? 380 : 0;
+    if (CLAY && paperU.uTrayOn.value > 0) sheets.push({ mv: paperU.uTrayMv.value, from: [-1, 0.35], turn: -0.22, t0: 140 * PLAY_K });
+    const SLIDE_T = 560 * PLAY_K, lead = sheets.length ? 380 * PLAY_K : 0;
     if (sheets.length) {
       const sz = view.box.getSize(new THREE.Vector3()), reach = Math.max(sz.x, sz.z) * 0.75;
       for (const sh of sheets) {
@@ -2786,7 +2795,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       pop(p.obj, (id != null ? startOf(id) : lead + N * STEP + SPOOL_T) + FLOW_T * k - POP_T * 0.4);
     }
     const last = items.reduce((m, it) => Math.max(m, it.t0 + it.dur), 0);
-    tray.forEach((t, i) => pop(t.obj, last * 0.55 + i * 45));
+    tray.forEach((t, i) => pop(t.obj, last * 0.55 + i * 45 * PLAY_K));
     // the contact shadows, and the labels and leaders, come in at the end
     const cs = contact.plane && contact.group.visible ? contact.plane.material : null, csTo = cs ? cs.opacity : 0;
     if (cs) { cs.opacity = 0; items.push({ t0: last * 0.45, dur: last * 0.55, set: (k) => { cs.opacity = csTo * k; }, ease: (t) => t, end: () => { cs.opacity = csTo; } }); }
@@ -2798,18 +2807,25 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const st = playState; playState = null;
     if (!st) { loading.classList.add('gone'); showLabels(); draw(); fireReady(); return; }
     let live = true, t0 = null;
+    /* the main stage stands back while the play runs (main.js THE STAGE STANDS BACK): its own frames and its background warm-up
+       wait, released once whichever way the play ends */
+    let held = false;
+    const standBack = (on) => { if (held === on || !stage || typeof stage.holdBackground !== 'function') return; held = on; stage.holdBackground(on); unstand = on ? () => standBack(false) : null; };
+    standBack(true);
     const finish = () => {
       for (const it of st.items) it.end();
       anim = null;
       overlay.style.transition = leaders.style.transition = 'opacity .35s ease';
       overlay.style.opacity = ''; leaders.style.opacity = '';
-      draw(); setTimeout(() => { overlay.style.transition = leaders.style.transition = ''; if (gen === buildGen && !gone) fireReady(); }, 360);
+      // the stage stands back until the labels are in too: its catch-up (a texture or two, its first frames back) then lands on a still page
+      draw(); setTimeout(() => { standBack(false); overlay.style.transition = leaders.style.transition = ''; if (gen === buildGen && !gone) fireReady(); }, 360);
     };
-    anim = { stop: () => { if (!live) return; live = false; for (const it of st.items) it.end(); anim = null; overlay.style.opacity = ''; leaders.style.opacity = ''; } };
+    anim = { stop: () => { standBack(false); if (!live) return; live = false; for (const it of st.items) it.end(); anim = null; overlay.style.opacity = ''; leaders.style.opacity = ''; } };
     /* the first frame sends every shape to the GPU (about 0.4 s, measured): drawn while the hint still shows, everything at
        its start, so the play's clock starts on the next one and nothing jumps */
     let warm = true;
-    const frame = (now) => {
+    const frame = (now) => { try { step(now); } catch (e) { standBack(false); throw e; } };   // a frame that throws lets the stage go (Terra 01a26b71)
+    const step = (now) => {
       if (!live) return;
       if (warm) { warm = false; placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); renderer.render(scene, camera); rendered(); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
       if (t0 == null) t0 = now;
@@ -2819,6 +2835,30 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (t < st.end + 30) requestAnimationFrame(frame); else { live = false; finish(); }
     };
     requestAnimationFrame(frame);
+  }
+  /* THE PLAY WAITS ITS TURN (Joey, 2026-12-12: "during the loading everything out animation there is a weird pause halfway through
+     and it jumps closer to the finished result, kind of like it's still processing something at that point"). Measured on a
+     fresh load (a trace on the A5000): the flow's own frames took 2-4 ms, but two other jobs landed in the play's first second.
+     The main stage behind the tab was still on its first draw - compiling its programs a slice a frame, then making its render
+     targets and waiting on its last programs (frames of 75 and 185 ms in its own loop) - and the facing page's sketch, whose four
+     renders the stage makes once that first draw is done, then traced (a 136 ms task). The play's clock runs on, so after each
+     stall it jumped ahead. Now the play starts once the sketch is drawn and the stage holds nothing back, has no program left to
+     link and has been calm for three frames; the loading hint stays up meanwhile. At most SETTLE_MS (?flowsettle=), so a stage
+     that never settles cannot hold the flow back */
+  const SETTLE_MS = cnum('flowsettle', 3500);
+  function settleFirst(still) {
+    const until = performance.now() + SETTLE_MS;
+    let sketched = false; sketchDone.then(() => { sketched = true; }, () => { sketched = true; });
+    const quiet = () => !stage || !stage.firstDrawState || typeof stage.programsPending !== 'function' || (!stage.firstDrawState.held && stage.programsPending() === 0);
+    return new Promise((resolve) => {
+      let calm = 0;
+      const check = () => {
+        if (!still() || performance.now() > until) { resolve(); return; }
+        calm = sketched && quiet() ? calm + 1 : 0;
+        if (calm >= 3) resolve(); else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
   }
   /* the background compile (THE FIRST LOAD): three's compileAsync, made safe. Its poll read each material's program, and
      threw - leaving its promise for ever pending - when a material had gone mid-compile (a rebuild or a closed tab disposed it:
@@ -2974,6 +3014,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       /* a new build mid play-in: the old scene goes, so does its play - running (anim) or only staged while its programs
          compiled (playState), which had hidden the labels (Sol 01a26617: a redraw then, the fonts' arrival for one, left them hidden) */
       if (anim) anim.stop();
+      if (unstand) unstand();   // a play that ended but had not yet let the stage go
       playState = null; showLabels();
       hold = true;   // THE FIRST LOAD: nothing draws until this build's programs are compiled
       resize();
@@ -3004,6 +3045,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (play) stagePlay();
       placeCamera();
       await compileInBackground(() => current() && input === next);
+      if (play) await settleFirst(() => current() && input === next);   // THE PLAY WAITS ITS TURN
       if (!current() || input !== next) return;
       hold = false;
       if (play) runPlay(gen);
@@ -3021,6 +3063,6 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
-    destroy() { gone = true; if (anim) anim.stop(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) fade.remove(); clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    destroy() { gone = true; if (anim) anim.stop(); if (unstand) unstand(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) fade.remove(); clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }
