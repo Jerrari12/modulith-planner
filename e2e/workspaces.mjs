@@ -14092,7 +14092,7 @@ test('Build: units keep their own closure and stoppers - a build-wide pick moves
   // the card: drawer 1 picks Magnets - its own, OWN beside Closure; None, the build's, makes it follow again
   await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
   await page.waitForSelector('#ws-insp:not([hidden]) [aria-label="This drawer’s closure"]', { timeout: 30_000 });
-  assert.equal(await page.locator('#ws-insp .grp').textContent(), 'Follows the build unless changed');
+  assert.equal(await page.locator('#ws-insp .grp').first().textContent(), 'Follows the build unless changed');   // the first of the card's groups (2026-12-11: Inside this drawer, Every Decor drawer follow it)
   assert.equal(await page.locator('#ws-insp .owntag').count(), 0, 'a following drawer wears no OWN');
   await page.locator('#ws-insp [aria-label="This drawer’s closure"] button', { hasText: 'Magnets' }).click();
   await until(() => { const p = window.__GEN2_STORE__.state.placed.find((q) => q.id === 1); return p.closure === 'magnet' && (p.own || []).includes('closure') && document.querySelector('#ws-insp .owntag'); }, null, 'the card’s Magnets did not make the closure its own');
