@@ -3236,6 +3236,34 @@ test('Assemble with ?payoff=1: the done card - numbers, Post your make on the st
   }
 });
 
+/* THE INTERIOR RULE KEEPS A FRONTLESS DRAWER (2026-12-11, Joey: "why does it have empty cases in this image?"): the room hides
+   the parts inside an assembled unit behind its faceplate - but a Classic drawer has no faceplate, its body IS the front, and
+   the rule drew those bays empty (the share card too). A unit whose drawer has no faceplate riding it keeps its interior; a
+   Decor drawer's, behind its faceplate, still hides. */
+test('Assemble: in the Done room a Classic drawer (no faceplate) stays drawn, its unit\'s interior kept; a Decor drawer behind its faceplate still hides', { skip: ROOM_SOFT_SKIP }, async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 4, gridH: 2, sideCovers: true, plateParts: {}, nextId: 3, labelStyle: null, buildId: 'e2efrontless',
+    placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'classic', shelves: 0 }, { id: 2, x: 2, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&done=room#build=${b64}` });
+  await btn(page, 'Skip to the finished build', '#ws-steps').click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === window.__GEN2_VIEWER__.pageCount - 2, null, { timeout: 30_000 });
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForFunction(() => /End of instructions/.test(document.querySelector('#ws-player .title')?.textContent || ''), null, { timeout: 20_000 });
+  await btn(page, 'Watch the final scene', '#ws-player').click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.interiorState().on, null, { timeout: 60_000 }).catch(() => assert.fail('the room never turned the interior rule on'));
+  const drawn = (re) => page.evaluate((src) => { const v = window.__GEN2_VIEWER__, re = new RegExp(src); const ids = new Set(v.manifest.instances.filter((i) => re.test(i.node)).map((i) => i.id)); const out = []; for (const o of v.scene.children) if (ids.has(o.userData.instanceId)) o.traverse((x) => { if (x.isMesh) { let ok = true; for (let p = x; p; p = p.parent) if (!p.visible) ok = false; out.push(ok); } }); return out; }, re.source);
+  const classic = await drawn(/ClassicDrawer/), decor = await drawn(/DecorDrawer/);
+  assert.ok(classic.length > 0 && classic.every(Boolean), `the Classic drawer is drawn in the room (${classic})`);
+  assert.ok(decor.length > 0 && decor.every((x) => !x), `the Decor drawer behind its faceplate still hides (${decor})`);
+  const st = await page.evaluate(() => window.__GEN2_VIEWER__.interiorState());
+  const classicUnit = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const d = v.manifest.instances.find((i) => /ClassicDrawer/.test(i.node)); return v.unitOf(d.id); });
+  assert.deepEqual(st.frontless, [classicUnit], 'the Classic drawer\'s unit is the one kept');
+  assert.ok(st.hidden > 0, `the rest still hidden (${st.hidden} hidden, ${st.shown} shown)`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

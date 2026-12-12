@@ -11858,12 +11858,23 @@ const INTERIOR_TYPES = new Set(['Drawer', 'Stopper', 'QuickLock', 'MagnetClip', 
    were QuickLock rows until 2026-11-23, when this rule hid them and the final scene drew Joey's Essential cabinet with no
    hinges; they are 'CabinetHinge' and 'CabinetLatch' now (generate.js PALETTE_PARENT). Their magnets keep the rule. */
 const isInteriorPart = (inst) => INTERIOR_TYPES.has(typeByNode[inst.cfg.node]);
+/* ...and only behind a faceplate. A drawer with none riding it (a Classic drawer, an Open Bin) IS its unit's front: the rule
+   hid it and the room drew those bays empty, the share card too (Joey 2026-12-11, "why does it have empty cases"). Such a unit
+   keeps its whole interior, as a unit with its drawer out does. A faceplate a style hides covers nothing. */
+function frontlessUnits() {
+  const faced = new Set(), out = new Set();
+  for (const inst of instances.values()) if (typeByNode[inst.cfg.node] === 'Faceplate' && inst.cfg.rides && !inst.styleHidden) faced.add(inst.cfg.rides);
+  for (const inst of instances.values()) if (typeByNode[inst.cfg.node] === 'Drawer' && !faced.has(inst.cfg.id)) { const u = unitOf(inst); if (u != null) out.add(u); }
+  return out;
+}
 let interiorHidden = false;
 const interiorShown = new Map();   // unit id -> its re-hide timer (0 while the drawer is out)
 function applyInterior() {
+  const bare = interiorHidden ? frontlessUnits() : null;
   for (const inst of instances.values()) {
     if (!isInteriorPart(inst)) continue;
-    const hide = interiorHidden && !interiorShown.has(unitOf(inst));
+    const u = unitOf(inst);
+    const hide = interiorHidden && !interiorShown.has(u) && !(u != null && bare.has(u));
     inst.group.traverse((o) => {
       if (!o.isMesh) return;
       if (hide) { if (o.visible) { o.visible = false; o.userData.interiorHidden = true; } }
@@ -11891,7 +11902,7 @@ function interiorShow(unitId, open, backMs = 320) {
 function interiorState() {
   let hidden = 0, shown = 0;
   for (const inst of instances.values()) if (isInteriorPart(inst)) inst.group.traverse((o) => { if (o.isMesh) { if (o.visible) shown++; else hidden++; } });
-  return { on: interiorHidden, hidden, shown, units: [...interiorShown.keys()] };
+  return { on: interiorHidden, hidden, shown, units: [...interiorShown.keys()], frontless: interiorHidden ? [...frontlessUnits()] : [] };
 }
 
 // ---------- measure tool ----------
