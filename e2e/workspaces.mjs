@@ -1417,7 +1417,7 @@ test('Parts drawer: the variant swaps the body, the editor merges and undoes, a 
   // editor, Close drawer puts the shell back (counted against the shell seen at the variant swap: a whole drawer is never
   // the shell's count, and the whole one may arrive from the worker a moment after the button - Terra 01a1b8e1)
   await page.waitForFunction((n) => window.__GEN2_VIEWER__.drawerGroupOf(3).getObjectByName('parts-body').geometry.attributes.position.count === n, shellVerts, { timeout: 30_000 });
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction((n) => window.__GEN2_VIEWER__.drawerGroupOf(3).getObjectByName('parts-body').geometry.attributes.position.count > n, shellVerts, { timeout: 60_000 });
   await btn(page, 'Close drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction((n) => window.__GEN2_VIEWER__.drawerGroupOf(3).getObjectByName('parts-body').geometry.attributes.position.count === n, shellVerts, { timeout: 30_000 });
@@ -10044,7 +10044,7 @@ test('Build: Peek inside pulls the drawer out to its stopper (collection − 13.
   const drawer = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const d = v.manifest.instances.find((x) => /DecorDrawer/.test(x.node)); return { id: d.id, owner: v.partInfo(d.id).owner, z0: v.instances.get(d.id).group.position.z, collection: parseInt(v.manifest.collection, 10) || 185 }; });
   await page.evaluate((id) => window.__GEN2_VIEWER__.setSelected(id), drawer.id);
   await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 30_000 });
-  const peek = btn(page, 'Peek inside', '#ws-insp');
+  const peek = btn(page, 'Open drawer', '#ws-insp');
   await peek.click({ timeout: 30_000 });
   const stop = drawer.collection - 13.5;
   await page.waitForFunction(([id, z]) => Math.abs(window.__GEN2_VIEWER__.instances.get(id).group.position.z - z) < 0.05, [drawer.id, drawer.z0 + stop], { timeout: 30_000 })
@@ -10078,7 +10078,7 @@ test('Build: a peeked drawer stays open when its type changes to Gridfinity, and
   const zOf = (owner) => page.evaluate((owner) => { const v = window.__GEN2_VIEWER__; const d = v.manifest.instances.find((x) => { const p = v.partInfo(x.id); return p && p.type === 'Drawer' && p.owner === owner; }); return d ? v.instances.get(d.id).group.position.z : null; }, owner);
   await page.evaluate((id) => window.__GEN2_VIEWER__.setSelected(id), drawer.id);
   await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 30_000 });
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction(([id, z]) => Math.abs(window.__GEN2_VIEWER__.instances.get(id).group.position.z - z) < 0.05, [drawer.id, drawer.z0 + stop], { timeout: 30_000 }).catch(() => assert.fail('the drawer did not open'));
   // the type change rebuilds the stage with a new drawer instance for the same unit
   await btn(page, 'Gridfinity', '#ws-insp').click({ timeout: 30_000 });
@@ -10091,7 +10091,7 @@ test('Build: a peeked drawer stays open when its type changes to Gridfinity, and
   await btn(page, 'Close drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction(([owner, z, stop]) => { const v = window.__GEN2_VIEWER__; const d = v.manifest.instances.find((x) => { const p = v.partInfo(x.id); return p && p.type === 'Drawer' && p.owner === owner; }); return d && Math.abs(v.instances.get(d.id).group.position.z - (z - stop)) < 1; }, [drawer.owner, zOpen, stop], { timeout: 30_000 })
     .catch(async () => assert.fail(`the new drawer was not open by the stopper distance: open z ${zOpen}, now ${await zOf(drawer.owner)} (expected ${zOpen - stop})`));
-  assert.equal(await btn(page, 'Peek inside', '#ws-insp').count(), 1, 'the button says Peek inside again');
+  assert.equal(await btn(page, 'Open drawer', '#ws-insp').count(), 1, 'the button says Peek inside again');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -10114,7 +10114,7 @@ test('Build: an open drawer stays open when nothing or another unit is picked, a
   const pick = (id) => page.evaluate((id) => window.__GEN2_VIEWER__.setSelected(id), id);
   await pick(a.id);
   await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 30_000 });
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await at(a, a.z0 + stop, 'the drawer did not open');
   await pick(null);
   await settle(page, 600);
@@ -10122,14 +10122,14 @@ test('Build: an open drawer stays open when nothing or another unit is picked, a
   await pick(b.id);
   await settle(page, 600);
   await at(a, a.z0 + stop, 'a pick of another unit shut it');
-  assert.equal(await btn(page, 'Peek inside', '#ws-insp').count(), 1, 'the other unit offers to open its own drawer');
+  assert.equal(await btn(page, 'Open drawer', '#ws-insp').count(), 1, 'the other unit offers to open its own drawer');
   await pick(a.id);
   await settle(page, 400);
   assert.equal(await btn(page, 'Close drawer', '#ws-insp').count(), 1, 'back on the open drawer, the button says Close drawer');
   // one open at a time: the other drawer's Open drawer shuts the first
   await pick(b.id);
   await settle(page, 400);
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await at(b, b.z0 + stop, 'the second drawer did not open');
   await at(a, a.z0, 'the first drawer stayed out when the second opened');
   await btn(page, 'Close drawer', '#ws-insp').click({ timeout: 30_000 });
@@ -10894,7 +10894,7 @@ test('Build: Peek inside shows the drawer’s inside W / L / H in the pills, kee
   const cam = () => page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.probe().camera));
   let cam0 = await cam();
   for (let i = 0; i < 40; i++) { await settle(page, 250); const c = await cam(); if (c === cam0) break; cam0 = c; }
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   const stop = drawer.collection - 13.5;
   await page.waitForFunction(([id, z]) => Math.abs(window.__GEN2_VIEWER__.instances.get(id).group.position.z - z) < 0.05, [drawer.id, drawer.z0 + stop], { timeout: 30_000 }).catch(() => assert.fail('the drawer did not open'));
   await settle(page, 600);
@@ -10921,7 +10921,7 @@ test('Build: Peek inside shows the drawer’s inside W / L / H in the pills, kee
   const build1 = await pills();
   assert.ok(build1.w.shown && build1.w.mm === build0.w.mm && build1.l.mm === build0.l.mm && build1.h.mm === build0.h.mm, `the build’s pills are back: ${JSON.stringify(build1)} vs ${JSON.stringify(build0)}`);
   // the ruler during a peek: the build’s pills take over, the drawer stays open
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction((mm) => { const t = (document.getElementById('dim-w').textContent || '').replace(/[^0-9.]+/g, ' ').trim().split(' ')[0]; return Number(t) !== mm; }, build0.w.mm, { timeout: 30_000 }).catch(() => assert.fail('the second peek did not show the inside sizes'));
   // the ruler reads the visitor's own setting during a peek (on), and a click is theirs: off hides every pill, the drawer
   // stays open; on again shows the build's
@@ -10937,7 +10937,7 @@ test('Build: Peek inside shows the drawer’s inside W / L / H in the pills, kee
   await btn(page, 'Close drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.locator('#ws-tools button.measure').click();
   await page.waitForFunction(() => document.getElementById('dim-w').classList.contains('hidden'), null, { timeout: 30_000 });
-  await btn(page, 'Peek inside', '#ws-insp').click({ timeout: 30_000 });
+  await btn(page, 'Open drawer', '#ws-insp').click({ timeout: 30_000 });
   await page.waitForFunction(() => { const e = document.getElementById('dim-w'); return !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none'; }, null, { timeout: 30_000 }).catch(() => assert.fail('a peek with the ruler off showed no inside sizes (live 2026-10-21: the shell CSS hid them)'));
   await settle(page, 600);
   const c2 = await clearOf();
@@ -13924,26 +13924,26 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
   }
 });
 
-/* THE UNIT CARD REVIEW (Joey 2026-12-11, "all four, build it"): Peek inside on the picture (Open drawer read as an edit), More
-   below on the footer's edge while the card scrolls, "Inside this drawer" over Drawer and Insert, and the build's own settings
+/* THE UNIT CARD REVIEW (Joey 2026-12-11, "all four, build it"): More below on the footer's edge while the card scrolls, "Inside this drawer" over Drawer and Insert, and the build's own settings
    under a label with their reach - "Every Decor drawer" › Faceplate, "Every cabinet" › Door - each with Change in Build style */
-test('the unit card: Peek inside on the picture, More below while it scrolls, Inside this drawer, and Every Decor drawer / Every cabinet with the way to Build style', async () => {
+test('the unit card: Open drawer last in its settings, More below while it scrolls, Inside this drawer, and Every Decor drawer / Every cabinet with the way to Build style', async () => {
   const rec = { mount: 'tabletop', length: 240, faceStyle: 'chevron', gridW: 8, gridH: 4, nextId: 5, buildId: 'e2ecardreview1', placed: [
     { id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 6, w: 2, hh: 2, fill: 'classic', shelves: 0 },
     { id: 3, x: 4, y: 6, w: 2, hh: 2, fill: 'shelf', shelves: 0 }, { id: 4, x: 6, y: 4, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }] };
   const { ctx, page, errors } = await open('build', { query: `&done=off#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}` });
   await page.setViewportSize({ width: 1280, height: 655 });
   await page.keyboard.press('Escape');
-  const card = () => page.evaluate(() => { const c = document.getElementById('ws-insp'), b = c.querySelector('.ibody'), chip = c.querySelector('.wellbox .peekchip'), more = c.querySelector('.ifoot .morecue');
-    return { grps: [...b.querySelectorAll(':scope > .grp')].map((g) => g.textContent), chip: chip ? chip.textContent.trim() : null, pressed: chip?.getAttribute('aria-pressed') || null, oldPeek: !!c.querySelector('button.peek'),
+  const card = () => page.evaluate(() => { const c = document.getElementById('ws-insp'), b = c.querySelector('.ibody'), chip = c.querySelector('.ibody > button.peek'), more = c.querySelector('.ifoot .morecue');
+    return { grps: [...b.querySelectorAll(':scope > .grp')].map((g) => g.textContent), chip: chip ? chip.textContent.trim() : null, onPicture: !!c.querySelector('.wellbox button'),
       more: !!more && !more.hidden, fade: b.classList.contains('fade-more'), atEnd: b.scrollHeight - b.clientHeight - b.scrollTop <= 6,
       rows: [...b.querySelectorAll(':scope > .row')].map((r) => r.firstChild?.textContent?.trim()), face: c.querySelector('.doorrow .dname')?.textContent || null }; });
   const pick = async (id) => { await page.evaluate((i) => window.__GEN2_VIEWER__.selectUnit(i), id); await page.waitForFunction((i) => window.__GEN2_STORE__.state.selectedUnit === i && document.querySelector('#ws-insp:not([hidden]) .ifoot'), id, { timeout: 30_000 }); await page.waitForTimeout(300); };
-  // the Decor drawer: the groups in order, Peek inside on the picture, More below while the body scrolls
+  // the Decor drawer: the groups in order, Open drawer the last of the settings (Joey 2026-12-11: "Peek inside" on the
+  // picture was "a weird place for the button"), More below while the body scrolls
   await pick(1);
   let c = await card();
   assert.deepEqual(c.grps, ['Follows the build unless changed', 'Inside this drawer', 'Every Decor drawer'], 'the groups, in order · ' + JSON.stringify(c));
-  assert.deepEqual([c.chip, c.oldPeek], ['Peek inside', false], 'Peek inside on the picture, no full-width button · ' + JSON.stringify(c));
+  assert.deepEqual([c.chip, c.onPicture], ['Open drawer', false], 'Open drawer in the settings, nothing on the picture · ' + JSON.stringify(c));
   assert.equal(c.face, 'ChevronCLUB', 'the faceplate row names the build\'s faceplate and wears CLUB · ' + JSON.stringify(c));
   assert.deepEqual([c.more, c.fade, c.atEnd], [true, true, false], 'at 1280 x 655 the card scrolls and says More below · ' + JSON.stringify(c));
   // pressed from the keyboard: it scrolls to the end, goes, and hands the keyboard to the footer (Sol 01a2681a)
@@ -13952,20 +13952,19 @@ test('the unit card: Peek inside on the picture, More below while it scrolls, In
   await page.waitForFunction(() => { const b = document.querySelector('#ws-insp .ibody'), a = document.activeElement; return b.scrollHeight - b.clientHeight - b.scrollTop <= 6 && document.querySelector('#ws-insp .ifoot .morecue').hidden && !b.classList.contains('fade-more')
     && !!a && !!a.closest('#ws-insp .ifoot') && !a.classList.contains('morecue'); }, null, { timeout: 15_000 })
     .catch(async () => assert.fail('More below did not scroll to the end, go and hand the keyboard on · ' + JSON.stringify(await card()) + ' ' + await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 100))));
-  // Peek inside opens the drawer on the model and says Close drawer; nothing in the build changes
+  // Open drawer opens it on the model and says Close drawer; nothing in the build changes
   const before = JSON.stringify(await page.evaluate(() => window.__GEN2_STORE__.serialize().placed));
-  await page.locator('#ws-insp .peekchip').click();
-  await page.waitForFunction(() => document.querySelector('#ws-insp .peekchip')?.textContent.trim() === 'Close drawer', null, { timeout: 30_000 }).catch(async () => assert.fail('Peek inside did not open the drawer · ' + JSON.stringify(await card())));
-  assert.equal((await card()).pressed, 'true', 'the chip is pressed while open');
+  await page.locator('#ws-insp button.peek').click();
+  await page.waitForFunction(() => document.querySelector('#ws-insp button.peek')?.textContent.trim() === 'Close drawer', null, { timeout: 30_000 }).catch(async () => assert.fail('Open drawer did not open the drawer · ' + JSON.stringify(await card())));
   assert.equal(JSON.stringify(await page.evaluate(() => window.__GEN2_STORE__.serialize().placed)), before, 'peeking changes nothing in the build');
-  await page.locator('#ws-insp .peekchip').click();
-  await page.waitForFunction(() => document.querySelector('#ws-insp .peekchip')?.textContent.trim() === 'Peek inside', null, { timeout: 30_000 });
-  // the right-click menu says it the same way (Joey 2026-12-11: "rename the menu too")
+  await page.locator('#ws-insp button.peek').click();
+  await page.waitForFunction(() => document.querySelector('#ws-insp button.peek')?.textContent.trim() === 'Open drawer', null, { timeout: 30_000 });
+  // the right-click menu says it the same way
   const at = await page.evaluate(() => window.__GEN2_VIEWER__.unitScreen(1));
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.waitForSelector('#ws-menu:not([hidden]) .item', { timeout: 15_000 });
   const items = await page.locator('#ws-menu .item').allTextContents();
-  assert.ok(items.includes('Peek inside') && !items.some((t) => /^Open (drawer|door)$/.test(t)), 'the menu offers Peek inside · ' + JSON.stringify(items));
+  assert.ok(items.includes('Open drawer') && !items.includes('Peek inside'), 'the menu offers Open drawer · ' + JSON.stringify(items));
   await page.keyboard.press('Escape');
   await page.waitForSelector('#ws-menu', { state: 'hidden', timeout: 15_000 }).catch(() => {});
   await pick(1);   // the Escape that closed the menu let the unit go too
@@ -13975,11 +13974,11 @@ test('the unit card: Peek inside on the picture, More below while it scrolls, In
     .catch(() => assert.fail('the Faceplate row\'s link did not open Build style at the faceplates'));
   // the Classic drawer: no faceplate group; the shelf: nothing to peek at; the cabinet: Every cabinet over its Door row
   await pick(2); c = await card();
-  assert.ok(!c.grps.includes('Every Decor drawer') && c.chip === 'Peek inside', 'a Classic drawer has no faceplate group, and peeks · ' + JSON.stringify(c));
+  assert.ok(!c.grps.includes('Every Decor drawer') && c.chip === 'Open drawer', 'a Classic drawer has no faceplate group, and opens · ' + JSON.stringify(c));
   await pick(3); c = await card();
-  assert.equal(c.chip, null, 'a shelf has nothing to peek at · ' + JSON.stringify(c));
+  assert.ok(await page.evaluate(() => document.querySelector('#ws-insp button.peek')?.disabled === true), 'a shelf has nothing to open · ' + JSON.stringify(c));
   await pick(4); c = await card();
-  assert.ok(c.grps.includes('Every cabinet') && c.rows[c.rows.length - 1] === 'Door' && c.chip === 'Peek inside', 'Every cabinet labels the Door row · ' + JSON.stringify(c));
+  assert.ok(c.grps.includes('Every cabinet') && c.rows[c.rows.length - 1] === 'Door' && c.chip === 'Open door', 'Every cabinet labels the Door row, and its door opens · ' + JSON.stringify(c));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

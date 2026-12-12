@@ -1432,13 +1432,7 @@ export function mountBuild(stage, ctx) {
     );
     box.append(
       el('div.ident', {}, [
-        el('div.wellbox.well', {}, [preview(glyphEl(kind, 79, 50, { ...colors, front: frontFor(unit.fill) }), { fill: unit.fill, w: unit.w, hh: unit.hh, variant: unit.variant || null, lip: unit.lip || null, view: 'three', fit: 1.0, size: 512, unitId: unit.id }, 'insp'),
-          /* PEEK INSIDE (the unit card review, Joey 2026-12-11, "all four, build it"): "Open drawer" read as an edit; it only
-             slides the drawer (or swings the door) open on the model. On the picture, named for what it is; a shelf has none */
-          unit.fill === 'shelf' ? null : el('button.peekchip' + (st.peeking === unit.id ? '.on' : ''), { type: 'button', 'aria-pressed': String(st.peeking === unit.id),
-            title: unit.fill === 'cabinet' ? 'Swings the door open on the model to look inside · nothing in the build changes' : 'Slides the drawer open on the model to look inside · nothing in the build changes',
-            onclick: () => togglePeek(unit.id) }, [icon('eye', { size: 14 }), st.peeking === unit.id ? (unit.fill === 'cabinet' ? 'Close door' : 'Close drawer') : 'Peek inside']),
-        ].filter(Boolean)),
+        el('div.wellbox.well', {}, [preview(glyphEl(kind, 79, 50, { ...colors, front: frontFor(unit.fill) }), { fill: unit.fill, w: unit.w, hh: unit.hh, variant: unit.variant || null, lip: unit.lip || null, view: 'three', fit: 1.0, size: 512, unitId: unit.id }, 'insp')]),
         el('div.col', {}, [
           ...nameRow(unit, fill),   // the title, and the unit's own name (2026-11-06) behind "Add a name" or the title itself
           el('div.dims', { text: `${unit.w}W·${unit.hh / 2}H · inside ${unit.w * 88 - wall.wWall} × ${Math.round((unit.hh / 2) * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }),
@@ -1581,6 +1575,11 @@ export function mountBuild(stage, ctx) {
       box.appendChild(el('div.row', {}, ['Door', el('div.doorrow', {}, [el('span', { text: (ds?.label || 'Essential') + (CLUB[ds?.id] ? ' ✦' : '') }),
         el('button.lnk', { type: 'button', text: 'Change in Build style', title: 'Every cabinet shares one door style', onclick: () => openStyleAt('doors') })])]));
     }
+    /* back as "Open drawer" (Joey 2026-12-11, of a "Peek inside" chip on the card's picture: "that's a weird place for the
+       button, and peek inside sounds odd compared to open drawer") */
+    /* Open drawer (or door) is the last of the settings: the footer holds what acts on the unit, and the handoff's row had no
+       room for a fourth button (about 350 px of them in 289) */
+    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { text: unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer'), title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) }));
     /* THE FOOTER, pinned: Move (the alternative to dragging, Astra: one column at a time, past the build's edge too, within
        the mount's cap), Duplicate, and Remove at the far end in the danger color */
     insp.appendChild(el('div.ifoot', {}, [
@@ -1834,8 +1833,7 @@ export function mountBuild(stage, ctx) {
     select(u.id);
     menu.replaceChildren(
       el('div.label', { text: `Unit · ${u.w}W·${u.hh / 2}H ${G.fills.find((f) => f.id === u.fill)?.label || u.fill}` }),
-      // "Peek inside", as on the card's picture (Joey 2026-12-11: the menu too): a look on the model, not an edit
-      el('button.item', { role: 'menuitem', text: st.peeking === u.id ? (u.fill === 'cabinet' ? 'Close door' : 'Close drawer') : 'Peek inside', disabled: u.fill === 'shelf', onclick: () => { closeMenu(); togglePeek(u.id); } }),
+      el('button.item', { role: 'menuitem', text: u.fill === 'cabinet' ? (st.peeking === u.id ? 'Close door' : 'Open door') : (st.peeking === u.id ? 'Close drawer' : 'Open drawer'), disabled: u.fill === 'shelf', onclick: () => { closeMenu(); togglePeek(u.id); } }),
       el('button.item', { role: 'menuitem', text: 'Duplicate', onclick: () => { closeMenu(); duplicateUnit(u.id); } }),
       el('button.item.danger', { role: 'menuitem', text: 'Remove', onclick: () => { closeMenu(); removeUnit(u.id); } }),
     );
