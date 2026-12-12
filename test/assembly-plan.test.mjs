@@ -221,6 +221,26 @@ test('folding: a row of cases becomes one step with a beat per case, after the s
   assert.ok(!f[k - 1].beats && /^Case 1 /.test(f[k - 1].title), `before the row: ${f[k - 1].title}`);
 });
 
+test('folding a wall: the top row\'s covered cases fold too, each a beat with its covers and the stoppers below (Joey 2026-12-11)', () => {
+  const placed = Array.from({ length: 36 }, (_, k) => unit(k + 1, k % 12, Math.floor(k / 12) * 2, 1, 2));
+  const rec = record({ mount: 'wall', gridW: 12, gridH: 6, nextId: 40, placed });
+  const m = generateManifest(rec).manifest, plan = P.assemblyPlan(m, rec), f = P.foldSteps(m, plan);
+  const covered = m.steps.filter((s) => /^Hang the covered top case/.test(s.title)).length;
+  assert.ok(covered >= 10, `the wall's top row hangs its covered cases one step each before the fold (${covered})`);
+  assert.equal(f.filter((s) => /^Hang the covered top case/.test(s.title)).length, 0, 'none left as a full step');
+  const rows = f.filter((s) => s.fold && s.fold.kind === 'row');
+  const top = rows.find((r) => r.beats.some((b) => /^Hang the covered top case/.test(b.label)));
+  assert.ok(top && top.beats.length === covered, `the top row is one step with a beat per covered case (${top && top.beats.length})`);
+  // each of its beats checks off all three: the case, its covers, the stoppers of the case below
+  for (const b of top.beats) assert.ok(b.checks.length === 3 && b.checks.some((c) => c.stage === 'top'), `a beat checks the case, the covers and the stoppers (${b.checks.map((c) => c.stage)})`);
+  // the steps that start a new kind of move stay whole
+  assert.ok(f.some((s) => /^Cover the top case/.test(s.title) && !s.beats) && f.some((s) => /^Hang the top case on the pegs/.test(s.title) && !s.beats));
+  // nothing lost: the folded steps bring in the same parts as before
+  const ids = (list) => list.flatMap((s) => (s.phases || []).flatMap((ph) => (ph.enter || []).map((e) => e.id))).sort();
+  assert.deepEqual(ids(f), ids(m.steps));
+  assert.ok(f.length <= m.steps.length - covered + 1, `${m.steps.length} steps -> ${f.length}`);
+});
+
 test('folding: drawers and faceplates split by size, a beat per drawer, the first drawer keeping the demonstration', () => {
   const rec = nine(), m = generateManifest(rec).manifest, plan = P.assemblyPlan(m, rec), f = P.foldSteps(m, plan);
   const drawers = f.filter((s) => s.fold && s.fold.unit === 'drawer');

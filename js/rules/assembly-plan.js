@@ -42,7 +42,8 @@ const TOP = new Set(['CoverL', 'CoverU', 'CoverGlass', 'GlassTop']);            
 const CABINET = new Set(['CabinetHinge', 'CabinetLatch', 'HingePin']);
 const FRONTS = new Set(['Faceplate', 'Accent', 'Label', 'Handle', 'BackCover']);
 const MOVES = ['settle', 'land', 'move'];
-const ANCHORS = new Set(['Case', 'CaseExtender', 'Drawer']);   // a step's main part (with a cabinet door and the shared parts)
+const ANCHORS = new Set(['Case', 'CaseExtender', 'Drawer']);
+const CASE_TYPES = new Set(['Case', 'CaseExtender']);   // a step's main part (with a cabinet door and the shared parts)
 const JOINTS = new Set(['Stopper', 'QuickLock']);               // hardware between units: it comes and goes with a neighbour
 const HANG_MOUNTS = new Set(['wall', 'under-table']);
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -375,11 +376,15 @@ function restsOnAffected(plan, part, affected) {
    manifest's own is not touched. */
 export function foldSteps(manifest, plan) {
   const steps = manifest.steps || [];
+  const casesIn = (q) => q.beats.filter((b) => b.parts.some((id) => CASE_TYPES.has(plan.parts.get(id)?.type))).length;
   const caseRows = [...new Set(plan.steps.filter((p) => p.stage === 'cases' && p.row != null).map((p) => p.row))].sort((a, b) => a - b);
   const out = [];
   for (let i = 0; i < steps.length; i++) {
     const p = plan.steps[i];
-    const foldable = (q) => q && q.stage === 'cases' && q.kind === 'place' && q.repeatGroup && !q.newMove && q.beats.length === 1;
+    /* a step that places ONE case folds into its row, however its parts fall into beats: on a wall the top row's cases are
+       each "Hang the covered top case" - the case, the top covers that go on it, and the stoppers of the case below it, three
+       beats - and stayed eleven full steps on a 60-unit wall (Joey 2026-12-11: "60 drawers creates a ton of steps") */
+    const foldable = (q) => q && q.stage === 'cases' && q.kind === 'place' && q.repeatGroup && !q.newMove && casesIn(q) === 1;
     if (foldable(p)) {
       let j = i + 1;
       while (j < steps.length && foldable(plan.steps[j]) && plan.steps[j].repeatGroup === p.repeatGroup) j++;
