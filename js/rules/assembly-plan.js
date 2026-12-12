@@ -412,7 +412,12 @@ function sizeSteps(step, p, plan, manifest) {
   const isDrawers = p.stage === 'drawers';
   const exists = new Set((manifest.instances || []).map((x) => x.id));
   // a drawer's display-only props (the K-cups standing in its insert) are in no plan beat: they ride with their drawer
-  const idsOf = (b) => new Set([...b.parts, ...(manifest.instances || []).filter((x) => x.prop && x.rides === b.carrier).map((x) => x.id)]);
+  /* A FRONT GOES ON ITS DRAWER PULLED OUT (Joey, 2026-12-12: "the drawer never comes out and the faceplate slides down onto
+     nothing before moving backwards"). The generator's first front pulls its drawer 40 mm out, builds the front above it,
+     sets it down on the drawer and pushes the two home together. The drawer and its clip and magnet are no part of the
+     front's beat, so cutting the step down to the beat's parts dropped both their moves. In a front's beat they move with it. */
+  const riders = (b) => (isDrawers || !b.carrier ? [] : [b.carrier, ...[...plan.parts.values()].filter((q) => q.carrier === b.carrier).map((q) => q.id)]);
+  const idsOf = (b) => new Set([...b.parts, ...riders(b), ...(manifest.instances || []).filter((x) => x.prop && x.rides === b.carrier).map((x) => x.id)]);
   /* A LATER DRAWER DOES WHAT THE FIRST DOES, FASTER (Joey, 2026-12-11: "the magnet clip, instead of attaching to the drawer it
      is just floating inside the case at the back and the drawer just slided back into it"). The generator demonstrates the
      magnet clip on the first drawer only - pulled out, clip and magnet on, pushed home - and fades the others' clips in where
@@ -482,6 +487,57 @@ function phasesFor(phases, ids, first) {
     if (has || (!named && first)) out.push(q);
   }
   return out;
+}
+
+/* ---------- the QuickLocks up close ---------- */
+/* THE FIRST QUICKLOCK PAIR GOES IN UP CLOSE, ONE AT A TIME (Joey, 2026-12-12: "we are really zoomed out and quickly install
+   them, i'd zoom in more and show how they press into place, plus there is a left and right"). The generator drops a pair in
+   together, in one phase, from the step's view. The build's first such pair becomes: the camera comes in on the left wall's
+   slot; the L arrives with its tag ("L · Left") and lines up over the slot; it slides in and the last QL_PRESS mm press home
+   with a click; then the same on the right; then the camera goes back to the shot the step had (the last camera a phase
+   before it set, or 'step', the step's own opening shot). Later pairs drop in as before.
+   A pair is a phase that enters exactly one QuickLock-L and one QuickLock-R and nothing else, not `sync` (a case that slides
+   in with its pair already fitted). It goes in where it went: the part enters at its old `at` + QL_LIFT and the two moves take
+   QL_LIFT back off in the same step, so the step's after-state is unchanged. The parts a step brings in are the same, so the
+   plan built from the generator's steps still describes these. The camera aims at where the part seats, found the way the
+   player finds it (main.js basePos): its home, plus its stage's offset while that stage has not settled. */
+const QL_H = 23.3;                   // mm, the QuickLock GLB's height (generate.js: its tab finishes flush with the case top)
+const QL_LIFT = 28, QL_PRESS = 4;    // it lines up QL_LIFT above its seat (clear of the slot), slides in, then presses the last QL_PRESS mm
+export function quickLockClose(manifest) {
+  const steps = manifest.steps || [];
+  const insts = new Map((manifest.instances || []).map((i) => [i.id, i]));
+  const hand = (id) => ({ 'QuickLock-L': 'L', 'QuickLock-R': 'R' })[insts.get(id)?.node] || null;
+  const settled = new Set();
+  for (let s = 0; s < steps.length; s++) {
+    const phases = steps[s].phases || [];
+    let lastCam = null;
+    for (let k = 0; k < phases.length; k++) {
+      const ph = phases[k];
+      if (ph.camera) lastCam = ph.camera;
+      const hands = Array.isArray(ph.enter) && ph.enter.length === 2 && Object.keys(ph).every((key) => key === 'enter') ? ph.enter.map((e) => hand(e.id)) : null;
+      if (hands && hands.includes('L') && hands.includes('R')) {
+        const demo = [];
+        for (const h of ['L', 'R']) {
+          const e = ph.enter[hands.indexOf(h)], i = insts.get(e.id), at = e.at || [0, 0, 0];
+          const off = i.stage && !settled.has(i.stage) && manifest.stages && manifest.stages[i.stage] ? manifest.stages[i.stage] : [0, 0, 0];
+          const seat = [0, 1, 2].map((a) => i.pos[a] + off[a] + at[a] + (a === 1 ? QL_H / 2 : 0));
+          demo.push(
+            // from the outside of its wall, a little above: the slot in the wall's top and the case's front corner both show
+            { camera: { t: h === 'L' ? -38 : 38, p: 50, target: [seat[0], seat[1] + 12, seat[2]], fitAround: 22 } },
+            { enter: [{ ...e, at: [at[0], at[1] + QL_LIFT, at[2]], from: [0, 30, 0] }], tag: [{ id: e.id, text: h, sub: h === 'L' ? 'Left' : 'Right', side: h }] },
+            { move: [{ id: e.id, by: [0, -(QL_LIFT - QL_PRESS), 0], hold: 300 }] },                 // lined up: in it goes
+            { move: [{ id: e.id, by: [0, -QL_PRESS, 0], hold: 250, ease: 'press', dur: 560 }] },   // and the last few mm press home
+          );
+        }
+        demo.push({ camera: lastCam || 'step', untag: true });
+        const out = steps.slice();
+        out[s] = { ...steps[s], phases: [...phases.slice(0, k), ...demo, ...phases.slice(k + 1)] };
+        return out;   // the build's first pair only
+      }
+      for (const key of ['settle', 'land']) if (typeof ph[key] === 'string') settled.add(ph[key]);
+    }
+  }
+  return steps;
 }
 
 /* ---------- check-offs on the steps the player shows (stage 3) ---------- */

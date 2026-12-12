@@ -297,3 +297,49 @@ test('check-offs on folded steps: next up moves beat by beat, a row reads partly
   const after = P.beatStates(plan2, r2);
   assert.ok(steps2.every((s) => P.checkState(after, s.checks) !== 'flagged'), '"still fine" clears every mark');
 });
+
+/* ---------- 2026-12-12: a front on its drawer pulled out; the QuickLocks up close ---------- */
+test('a front goes on its drawer pulled out: the first front\'s beat moves the drawer (and its clip) 40 out and home (Joey 2026-12-12)', () => {
+  const rec = nine(), m = generateManifest(rec).manifest, f = P.foldSteps(m, P.assemblyPlan(m, rec));
+  const fronts = f.filter((s) => s.fold && s.fold.unit === 'faceplate');
+  const b1 = fronts[0].beats[0], drw = b1.checks[0].carrier, n = drw.slice(3);
+  const zOf = (id) => b1.phases.flatMap((ph) => (ph.move || []).filter((x) => x.id === id).map((x) => x.by[2]));
+  assert.deepEqual(zOf(drw), [40, -40], 'the drawer comes out for its front and goes home with it');
+  if (m.instances.some((x) => x.id === 'dc' + n)) assert.deepEqual(zOf('dc' + n), [40, -40], 'its magnet clip rides with it');
+  assert.ok(!b1.checks[0].parts.includes(drw), 'the drawer is still no part of the front\'s check-off');
+  const later = fronts.flatMap((s) => s.beats).filter((b) => b !== b1);
+  assert.ok(later.every((b) => !b.phases.some((ph) => (ph.move || []).some((x) => /^drw/.test(x.id)))), 'a later front fades in on its drawer: no drawer moves');
+});
+
+test('the QuickLocks up close: the build\'s first pair goes in one at a time, L then R, tagged, lined up and pressed home; nothing else changes (Joey 2026-12-12)', () => {
+  const recs = [record({ placed: square() }),
+    record({ mount: 'wall', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2), unit(6, 4, 2)] }),
+    record({ mount: 'under-table', length: 240, printer: 'coreone', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2)] })];
+  const pairs = (steps) => steps.flatMap((s) => s.phases || []).filter((ph) => ph.enter && ph.enter.length === 2 && ph.enter.every((e) => /^ql/.test(e.id))).length;
+  for (const rec of recs) {
+    const m = generateManifest(rec).manifest, q = P.quickLockClose(m);
+    const changed = q.map((s, i) => (s !== m.steps[i] ? i : -1)).filter((i) => i >= 0);
+    assert.equal(changed.length, 1, `${rec.mount}: one step changes`);
+    assert.equal(pairs(q), pairs(m.steps) - 1,`${rec.mount}: every later pair drops in as before`);
+    const s = q[changed[0]], o = m.steps[changed[0]];
+    const entered = (phs) => phs.flatMap((ph) => (ph.enter || []).map((e) => e.id)).sort();
+    assert.deepEqual(entered(s.phases), entered(o.phases), `${rec.mount}: the same parts come in`);
+    assert.deepEqual(s.phases.filter((ph) => ph.tag).map((ph) => ph.tag[0].text), ['L', 'R'], `${rec.mount}: L, then R`);
+    for (const ph of s.phases.filter((p) => p.tag)) {
+      const id = ph.tag[0].id, k = s.phases.indexOf(ph), inst = m.instances.find((x) => x.id === id);
+      assert.equal(inst.node, ph.tag[0].text === 'L' ? 'QuickLock-L' : 'QuickLock-R', `${id}: its tag names its hand`);
+      const cam = s.phases[k - 1].camera;
+      assert.ok(cam && cam.fitAround <= 30 && Math.abs(cam.target[0] - inst.pos[0]) < 1, `${id}: the camera comes in on its slot first (${JSON.stringify(cam)})`);
+      // it lands where it landed: its new stop plus its moves is the old stop
+      const e = ph.enter[0], old = o.phases.flatMap((p) => p.enter || []).find((x) => x.id === id);
+      const by = [s.phases[k + 1], s.phases[k + 2]].flatMap((p) => (p.move || []).filter((x) => x.id === id).map((x) => x.by));   // its two moves (an under-table case slides back later, with its pair)
+      assert.deepEqual([0, 1, 2].map((a) => Math.round((e.at[a] + by.reduce((t, b) => t + b[a], 0)) * 1000) / 1000), (old.at || [0, 0, 0]).map((v) => Math.round(v * 1000) / 1000), `${id}: lands on its old stop`);
+      assert.deepEqual(by.map((b) => b[1]), [-24, -4], `${id}: slid in, then pressed the last 4 mm`);
+      assert.equal(s.phases.flatMap((p) => p.move || []).find((x) => x.id === id && x.by[1] === -4).ease, 'press');
+    }
+    const back = s.phases.find((ph) => ph.untag);
+    assert.ok(back && back.camera, `${rec.mount}: the camera goes back to the step's shot, the tags go`);
+    const beats = (plan) => plan.steps.map((st) => st.beats.map((b) => b.parts.join()).join('|'));
+    assert.deepEqual(beats(P.assemblyPlan({ ...m, steps: q }, rec)), beats(P.assemblyPlan(m, rec)), `${rec.mount}: the plan reads it as the same step`);
+  }
+});

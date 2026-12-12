@@ -11,7 +11,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry, shellWorkspace } from './entry.js';
-import { assemblyPlan, foldSteps } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
+import { assemblyPlan, foldSteps, quickLockClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
@@ -118,6 +118,11 @@ const PAYOFF = stageFlag('payoff');
 /* CONTINUE ON YOUR PHONE (stage 9, 2026-12-11; behind ?qr=1): a QR code that carries the build and the step, and the
    arrival that opens Assemble at that step (?at=<page>[.<beat>], read once) */
 const QR = stageFlag('qr');
+/* THE QUICKLOCKS UP CLOSE (2026-12-12; ?quicklocks=0 turns it off): the build's first QuickLock pair goes in one at a time,
+   the camera in on each wall's slot, each with its L or R tag, lined up, slid in and pressed home with a click
+   (rules/assembly-plan.js quickLockClose). The player's side: a phase's `tag` and `untag`, `camera: 'step'` (back to the shot
+   the step opened on), `fitAround` (a close-up that keeps clear of the workspace's panels) and the `press` move. */
+const QLCLOSE = stageFlag('quicklocks');
 let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
 let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
@@ -5998,6 +6003,14 @@ const DUR = { enter: 750, settle: 850, move: 600, fade: 650, stagger: 130, camer
    and the part rests precisely on its seat. */
 const MOVE_EASE = {
   detent: k => k + (0.85 / (2 * Math.PI)) * Math.sin(2 * Math.PI * k),
+  /* press: a push that goes 15 % past the seat by 45 % of the time, then springs back onto it with one small damped
+     wobble - a part pressed home that clicks (the QuickLocks up close, 2026-12-12). Exact at both ends: p(0) = 0, and
+     the wobble is scaled by (1 - u), so p(1) = 1 and the part rests on its seat. */
+  press: k => {
+    if (k < 0.45) { const u = k / 0.45; return 1.15 * u * u * (3 - 2 * u); }
+    const u = (k - 0.45) / 0.55;
+    return 1 + 0.15 * (1 - u) * Math.exp(-3 * u) * Math.cos(3 * Math.PI * u);
+  },
 };
 const QL_DIP = 3;   // mm a pressed QuickLock tab travels (ground truth: the 2026-08-24 spring video)
 let animToken = 0;
@@ -6087,7 +6100,9 @@ function hlHulls(mesh, light) {
 }
 /* the subtle glow (dark stage): a soft oval ring around the part's outline on screen. It is not depth-tested - set behind
    a part on the floor, a halo went under the floor and was cut along it (Joey, 2026-12-11) - and it is clear in the middle,
-   so it lights the edge without tinting the part */
+   so it lights the edge without tinting the part. HALF AS BRIGHT since 2026-12-12 (Joey: "can we make it about 50% as
+   bright?"): opacity 0.55 -> 0.28. */
+const HL_HALO_OPACITY = 0.28;
 let hlHaloTex = null;
 function hlHalo(inst, hex) {
   const lb = partLocalBox.get(inst.cfg.id);
@@ -6099,7 +6114,7 @@ function hlHalo(inst, hex) {
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     hlHaloTex = new THREE.CanvasTexture(c); hlHaloTex.colorSpace = THREE.SRGBColorSpace;
   }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: hlHaloTex, color: hex, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: hlHaloTex, color: hex, transparent: true, opacity: HL_HALO_OPACITY, depthWrite: false, depthTest: false }));
   halo.matrixAutoUpdate = false; halo.frustumCulled = false; halo.renderOrder = 0; halo.raycast = () => {};
   halo.userData.hlExtra = true;
   const box = new THREE.Box3(), p = new THREE.Vector3(), c = new THREE.Vector3(), camDir = new THREE.Vector3();
@@ -6121,6 +6136,52 @@ function hlHalo(inst, hex) {
   };
   scene.add(halo); hlObjs.push(halo);
 }
+/* A PART'S TAG (the QuickLocks up close, 2026-12-12: "plus there is a left and right"): a small pill outside the part's wall -
+   its hand big, in the highlight's colour, and the word beside it - that keeps one size on screen and follows the part as it
+   moves. Not depth-tested, so the case wall never hides it. A phase's `tag: [{ id, text, sub, side }]` adds one, `untag`
+   fades them out; a new step clears them, and one left from a step that is no longer playing draws nothing. */
+let stepTags = [];
+function tagDrop(s) { if (s.parent) s.parent.remove(s); s.material.map.dispose(); s.material.dispose(); invalidateFrame(); }
+function tagsClear(fade) {
+  for (const s of stepTags) {
+    if (fade) tween({ duration: 250, onUpdate: (k) => { s.material.opacity = 1 - k; }, onDone: () => tagDrop(s) });
+    else tagDrop(s);
+  }
+  if (!fade) for (const s of scene.children.filter((o) => o.userData.stepTag)) tagDrop(s);   // a fade a step change cut short
+  stepTags = [];
+}
+function tagAdd(inst, tg, token) {
+  const light = stageTheme === 'light', W = 112, H = 44, dpr = 3;
+  const accent = hlNearOrange(materialFor(inst, false, '').color) ? (light ? '#0e7f93' : '#22d3ee') : (light ? '#d4500a' : '#ff6a13');
+  const c = document.createElement('canvas'); c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, 10);
+  g.fillStyle = light ? 'rgba(255,255,255,0.96)' : 'rgba(21,23,43,0.94)'; g.fill();
+  g.lineWidth = 1; g.strokeStyle = light ? 'rgba(29,30,32,0.22)' : 'rgba(255,255,255,0.22)'; g.stroke();
+  g.textBaseline = 'middle';
+  g.fillStyle = accent; g.font = `800 28px ${font}`; g.fillText(tg.text, 14, H / 2 + 1);
+  const lw = g.measureText(tg.text).width;
+  if (tg.sub) { g.fillStyle = light ? '#1d1e20' : '#e8eaf2'; g.font = `600 15px ${font}`; g.fillText(tg.sub, 14 + lw + 9, H / 2 + 1); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false }));
+  const outward = tg.side === 'L' ? -1 : 1;
+  s.center.set(outward < 0 ? 1 : 0, 0.5);   // anchored at its inner edge: it sits outside the wall the part goes into
+  s.matrixAutoUpdate = false; s.frustumCulled = false; s.renderOrder = 5; s.raycast = () => {};
+  s.userData.hlExtra = true; s.userData.stepTag = true; s.userData.tagText = tg.text;
+  const lb = partLocalBox.get(inst.cfg.id), p = new THREE.Vector3();
+  s.onBeforeRender = (r, sc, cam) => {
+    if (token !== animToken || !inst.group.visible) { s.matrixWorld.makeScale(0, 0, 0); return; }
+    inst.group.updateMatrixWorld();
+    p.setFromMatrixPosition(inst.group.matrixWorld);
+    if (lb) p.add(new THREE.Vector3(outward < 0 ? lb.min.x - 5 : lb.max.x + 5, (lb.min.y + lb.max.y) / 2, (lb.min.z + lb.max.z) / 2));
+    // H css px tall at any distance: a sizeAttenuation-free sprite of height h spans h * P[5] of the 2-unit-tall view
+    const sy = (2 * H) / ((r.domElement.clientHeight || 600) * cam.projectionMatrix.elements[5]);
+    s.matrixWorld.makeScale(sy * W / H, sy, 1).setPosition(p);
+  };
+  scene.add(s); stepTags.push(s);
+  tween({ duration: 250, onUpdate: (k) => { s.material.opacity = k; } });
+}
 /* the seat: a dashed box where an entering part lands, from the state the beat starts in */
 function hlSeats(phases, st, light) {
   const settled = new Set(st && st.settled ? st.settled : []);
@@ -6141,10 +6202,22 @@ function hlSeats(phases, st, light) {
     scene.add(box); hlObjs.push(box);
   }
 }
-/* the look for a beat: `active` the parts being placed; `seats` the beat's phases (and its starting state) while they fly in */
-function hlApply(active, seats) {
+/* THE PART IT GOES ON (2026-12-12, Joey: "might need to make the drawer white, it's hard to see there"): a part the beat moves
+   but does not place - the drawer pulled out for its front, and while a QuickLock is up close the case it goes into - shows
+   light on the dark stage (dark on the light one), not faded into the background with the rest of the build, which drew a
+   black drawer in a black case as nothing */
+function hlContextOf(phases, active) {
+  const s = new Set();
+  for (const ph of phases || []) for (const m of ph.move || []) { const id = typeof m === 'string' ? m : m.id; if (!active.has(id)) s.add(id); }
+  return s;
+}
+/* a beat's look as it stands, with no seats (a jump, a beat snapped to its end) */
+function hlFor(phases) { const act = hlActiveOf(phases); hlApply(act, null, hlContextOf(phases, act)); }
+/* the look for a beat: `active` the parts being placed; `seats` the beat's phases (and its starting state) while they fly in;
+   `context` the parts they go on (hlContextOf) */
+function hlApply(active, seats, context = new Set()) {
   hlClear();
-  hl = { active, seats };
+  hl = { active, seats, context };
   if (!HIGHLIGHT || !manifest || hlHeld || !hlOn) return;   // held plain on the finished build, or Assemble not open: remembered, applied when it lets go
   const light = stageTheme === 'light', hybrid = !!useCustom;
   const bg = new THREE.Color(light ? 0xeceef2 : 0x15172b);
@@ -6158,15 +6231,15 @@ function hlApply(active, seats) {
     if (inst.group.visible) { shown++; if (isNear) near++; }
   }
   const hex = activeNear || (shown && near / shown >= 0.2) ? HL_CYAN : HL_ORANGE;
-  const hc = new THREE.Color(hex);
+  const hc = new THREE.Color(hex), ctxc = new THREE.Color(light ? 0x5d6270 : 0xf2f3f7);
   for (const inst of instances.values()) {
-    const on = active.has(inst.cfg.id);
+    const on = active.has(inst.cfg.id), ctx = !on && context.has(inst.cfg.id);
     if (inst.styleHidden || (!on && !inst.group.visible)) continue;   // an entering part is still hidden here: its phase shows it, tinted, and its hulls follow
     inst.group.traverse((o) => {
       if (!o.isMesh || o.userData.hlExtra) return;
       const base = materialFor(inst, false, o.userData.zone);
       // the active part keeps its own shading, tinted most of the way to the highlight (a flat fill read as neon)
-      if (hybrid) o.material = on ? hlTinted(base, hc, 0.72) : hlTinted(base, bg, 0.55);
+      if (hybrid) o.material = on ? hlTinted(base, hc, 0.72) : ctx ? hlTinted(base, ctxc, 0.7) : hlTinted(base, bg, 0.55);
       else o.material = base;   // Part colors: every part its own colour; the outline marks the active one
       if (on) hlHulls(o, light);
     });
@@ -6175,8 +6248,8 @@ function hlApply(active, seats) {
   if (seats) hlSeats(seats.phases, seats.st, light);
   invalidateFrame(); markShadowDirty();
 }
-function hlLanded() { for (const o of hlObjs.filter((x) => x.userData.hlSeat)) { o.parent && o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } hlObjs = hlObjs.filter((x) => !x.userData.hlSeat); if (hl) hlApply(hl.active, null); }   // landed: the seats go for good   // a fade phase's clones are gone by now: tint again
-function hlReapply() { if (HIGHLIGHT && hl && manifest && instances.size) hlApply(hl.active, hl.seats); }   // a colour or theme switch mid-flight keeps the seats (Sol 01a2673d)
+function hlLanded() { for (const o of hlObjs.filter((x) => x.userData.hlSeat)) { o.parent && o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } hlObjs = hlObjs.filter((x) => !x.userData.hlSeat); if (hl) hlApply(hl.active, null, hl.context); }   // landed: the seats go for good   // a fade phase's clones are gone by now: tint again
+function hlReapply() { if (HIGHLIGHT && hl && manifest && instances.size) hlApply(hl.active, hl.seats, hl.context); }   // a colour or theme switch mid-flight keeps the seats (Sol 01a2673d)
 
 /* where a step's (or beat's) phases put their parts: where each entering or fading part lands (not where it starts), and
    both ends of a staged group's settle or a move - from `st`, the state the step starts in ({ settled }: which staged
@@ -6210,20 +6283,30 @@ function frameCam(preset, box, minHalf, spread = false) {
 /* never further out than the step's own camera: the generator's cabinet steps already shoot the hinge and the latch up close */
 const camDist = (preset) => { const { pos, target } = camPos(preset); return pos.distanceTo(target); };
 const closer = (cand, preset) => (camDist(cand) <= camDist(preset) * 1.02 ? cand : preset);
+/* returns the shot the step settles on (a phase's `camera: 'step'` goes back to it) */
 function frameAction(preset, phases, token, st) {
   const { all, home, list } = actionOf(phases, st);
   curAction = home.isEmpty() ? null : home;
-  if (all.isEmpty() || preset.t == null || preset.p == null) { tweenCamera(preset); return; }
+  if (all.isEmpty() || preset.t == null || preset.p == null) { tweenCamera(preset); return preset; }
   const V = new THREE.Vector3(), sizes = list.map((x) => x.box.getSize(V).length());
   const spread = new Set(list.map((x) => x.id)).size >= 3 && all.getSize(V).length() > 2.5 * Math.max(...sizes);
-  const tiny = spread && Math.max(...sizes) < 70;
+  // a step that moves its own camera (the QuickLocks up close) gets no two-shot of its own: the pull-back would cut into it
+  const tiny = spread && Math.max(...sizes) < 70 && !(phases || []).some((ph) => ph.camera);
   const group = closer(frameCam(preset, all, 90, spread), preset);
-  if (!tiny) { tweenCamera(group); return; }
+  if (!tiny) { tweenCamera(group); return group; }
   tweenCamera(closer(frameCam(preset, list[0].box, 45), preset));   // the first one up close, then where the rest go
   setTimeout(() => { if (token === animToken) tweenCamera(group, 900); }, 1500);
+  return group;
 }
 const NO_STATE = { visible: new Set(), settled: new Set() };
-const stepCam = (preset, phases, token, st) => (FRAME ? frameAction(preset, phases, token, st) : tweenCamera(preset));
+const stepCam = (preset, phases, token, st) => (FRAME ? frameAction(preset, phases, token, st) : (tweenCamera(preset), preset));
+/* a phase's camera: 'step' is the shot the step opened on; `fitAround: half` (mm) frames a box that size about the target, the
+   way frameCam does, so the close-up keeps clear of the workspace's panels (a bare fitR centres on the canvas, under them) */
+function phaseCam(cam, open) {
+  if (cam === 'step') return open;
+  if (cam && cam.fitAround) { const c = new THREE.Vector3(...cam.target), h = new THREE.Vector3(cam.fitAround, cam.fitAround, cam.fitAround); return { t: cam.t, p: cam.p, fov: cam.fov, target: cam.target, fitBox: new THREE.Box3(c.clone().sub(h), c.clone().add(h)) }; }
+  return cam;
+}
 
 async function playStep(i) {
   const my = ++animToken;
@@ -6235,16 +6318,27 @@ async function playStep(i) {
   const before = bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i > 0 ? afterState[i - 1] : NO_STATE;
   if (HIGHLIGHT) hlClear();   // before the snap's material sweep
   applyState(before);
-  stepCam((bt && bt.camera) || step.camera, bt ? bt.phases : step.phases, my, before);
-  if (HIGHLIGHT) { const ph = bt ? bt.phases : step.phases; hlApply(hlActiveOf(ph), { phases: ph, st: before }); }
+  const openCam = stepCam((bt && bt.camera) || step.camera, bt ? bt.phases : step.phases, my, before);
+  if (HIGHLIGHT) { const ph = bt ? bt.phases : step.phases, act = hlActiveOf(ph); hlApply(act, { phases: ph, st: before }, hlContextOf(ph, act)); }
+  tagsClear();
   const vanished = new Set(); // ids hidden by a `vanish` phase, restored by `appear`
   const swingRigs = new Map(); // a door held open by `swing ... to` until a later phase of this step swings it back
+  let focusFrom = null;        // the step's highlight while a tagged part has it to itself (restored on `untag`)
   for (const ph of (bt ? bt.phases : step.phases) || []) {
     if (my !== animToken) return;
     const jobs = [];
     // a phase can retarget the camera mid-step (e.g. zoom in on the pegs, then
     // zoom back out) — the phase waits for the move like any other job.
-    if (ph.camera) jobs.push(tweenCamera(ph.camera, DUR.camera));
+    if (ph.camera) jobs.push(tweenCamera(phaseCam(ph.camera, openCam), DUR.camera));
+    /* a tagged part is the one being fitted: the highlight goes to it alone while it is up close (the case it goes into was
+       lit too, and the QuickLock sank into it), and back to the step's parts when the tags go */
+    if (ph.untag) { tagsClear(true); if (focusFrom) { hlApply(focusFrom.active, focusFrom.seats, focusFrom.context); focusFrom = null; } }
+    for (const tg of ph.tag || []) { const inst = instances.get(tg.id); if (inst && !inst.styleHidden) tagAdd(inst, tg, my); }
+    if (HIGHLIGHT && hl && ph.tag && ph.tag.length) {
+      focusFrom = focusFrom || hl;
+      const tagged = new Set(ph.tag.map((t) => t.id));   // the rest of the step's parts are what it goes into: the case
+      hlApply(tagged, focusFrom.seats, new Set([...focusFrom.active, ...focusFrom.context].filter((id) => !tagged.has(id))));
+    }
     // vanish/appear: the step-scripted twin of the faceplate tap-isolation —
     // fade EVERY currently-visible instance to nothing (then hide), and later
     // fade the hidden set back in. `room: 0|1` drives the table/grid/wall fade
@@ -6260,7 +6354,8 @@ async function playStep(i) {
         const mats = [];
         inst.group.traverse(o => {
           if (!o.isMesh) return;
-          const m = cloneMaterial(materialFor(inst, false, o.userData.zone));
+          // the highlight's look as it stands (an opaque part's tint), so `appear` fades back to it, not to the plain colours
+          const m = cloneMaterial(HIGHLIGHT && hl && !o.material.transparent ? o.material : materialFor(inst, false, o.userData.zone));
           m.userData.rest = m.opacity; // 1 for every part shipping today; see restOf()
           m.transparent = true;
           o.material = m; mats.push(m);
@@ -6438,7 +6533,7 @@ async function playStep(i) {
          home - a dovetail that catches and clicks (Joey 2026-08-28). */
       const ease = MOVE_EASE[m.ease];
       jobs.push(tween({
-        duration: m.ease ? DUR.detent : DUR.move,
+        duration: m.dur || (m.ease ? DUR.detent : DUR.move),   // `dur`: a move's own length in ms (the QuickLock's short press)
         delay: m.hold || 0,
         raw: !!ease,
         onUpdate: k => inst.group.position.lerpVectors(fromV, to, ease ? ease(k) : k)
@@ -6559,7 +6654,9 @@ async function playStep(i) {
       }
     }
     await Promise.all(jobs);
-    if (HIGHLIGHT && hl && my === animToken && ph.fade && ph.fade.length) hlApply(hl.active, hl.seats);   // a fade's onDone put materialFor back: tint again now, not at the beat's end (Sol 01a2673d)
+    // a fade's onDone put materialFor back: tint again now, not at the beat's end (Sol 01a2673d). So do `appear` (the world back
+    // after the faceplate's build stage: the drawer the front lands on came back black, 2026-12-12) and `solid` (a ghost undone)
+    if (HIGHLIGHT && hl && my === animToken && ((ph.fade && ph.fade.length) || ph.appear || (ph.solid && ph.solid.length))) hlApply(hl.active, hl.seats, hl.context);
     // land: a staged group's own move phases already carried it to final — mark
     // it un-staged (and snap exactly home) so prev/jump matches. No tween.
     if (ph.land) for (const inst of instances.values()) {
@@ -7660,7 +7757,7 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
     if (step.checklist && !OPENING) { curAction = null; tweenCamera(overviewCam(step.camera)); }
     else if (FRAME) { const bs = beatsOf(stepIdx); stepCam(bs ? (bs[bs.length - 1].camera || step.camera) : step.camera, bs ? bs[bs.length - 1].phases : step.phases, animToken, bs ? beatState(stepIdx, bs.length - 1) : stepIdx > 0 ? afterState[stepIdx - 1] : NO_STATE); }   // framed on the step's (last beat's) action, measured from the state it starts in
     else tweenCamera(step.camera);
-    if (HIGHLIGHT && !step.checklist) { const bs = beatsOf(stepIdx); hlApply(hlActiveOf(bs ? bs[bs.length - 1].phases : step.phases), null); }
+    if (HIGHLIGHT && !step.checklist) { const bs = beatsOf(stepIdx); hlFor(bs ? bs[bs.length - 1].phases : step.phases); }
   }
 }
 
@@ -7678,7 +7775,7 @@ function prevBeatOrPage() {
     if (HIGHLIGHT) hlClear();
     applyState(beatState(cur - 1, beat));   // after beat k-1 is before beat k
     beat--;
-    if (HIGHLIGHT) hlApply(hlActiveOf(bs[beat].phases), null);
+    if (HIGHLIGHT) hlFor(bs[beat].phases);
     if (FRAME) stepCam(bs[beat].camera || manifest.steps[cur - 1].camera, bs[beat].phases, animToken, beatState(cur - 1, beat));
     else tweenCamera(bs[beat].camera || manifest.steps[cur - 1].camera);
     if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur);
@@ -12953,7 +13050,8 @@ async function onPlannerMessage(d) {
 // live outside this.
 async function mountManifest(m) {
   assembly = null;
-  if ((FOLD || OPENING || HELP || PAYOFF) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+  if ((FOLD || OPENING || HELP || PAYOFF || QLCLOSE) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+    if (QLCLOSE) try { m = { ...m, steps: quickLockClose(m) }; } catch (e) { console.warn('quicklock close-up skipped', e); }
     try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   manifest = m;
@@ -13923,7 +14021,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     next() { nextBeatOrPage(); }, prev() { prevBeatOrPage(); }, replay() { $('btn-replay').click(); },
     // a folded step's beat (FOLD): where the page is, and the way to finish the step at once
     beatInfo: () => { const bs = beatsOf(cur - 1); return bs ? { k: beat, n: bs.length, label: bs[beat].label, note: bs[beat].note, unit: manifest.steps[cur - 1].fold?.unit || null } : null; },
-    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; if (HIGHLIGHT) hlClear(); applyState(cur - 1); if (HIGHLIGHT) hlApply(hlActiveOf(bs[beat].phases), null); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
+    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; if (HIGHLIGHT) hlClear(); applyState(cur - 1); if (HIGHLIGHT) hlFor(bs[beat].phases); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
     get folded() { return FOLD; },
     // stage 3 (?checks=1): the mounted build's assembly plan, for the workspace's saved check-offs; null without the flag
     get assembly() { return CHECKS ? assembly : null; },
@@ -13949,6 +14047,9 @@ for (const m of ['toDataURL', 'toBlob']) {
     },
     // stage 9 (?qr=1): continue on your phone
     get qr() { return QR; },
+    // the QuickLocks up close (?quicklocks=0 turns it off): whether it is on, and the tags on show (their letters, for a test)
+    get quicklocks() { return QLCLOSE; },
+    get tags() { return stepTags.map((s) => s.userData.tagText); },
     // stage 8 (?payoff=1): the build's stages in order, and the payoff's view of the build so far
     get payoff() { return PAYOFF; },
     // the Done page (with ?highlight=1): the finished build plain; going back to a step brings the highlight back

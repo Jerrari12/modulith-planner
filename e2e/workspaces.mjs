@@ -162,7 +162,7 @@ async function freshContext() { const c = await browser.newContext({ viewport: {
 /* THE ASSEMBLE REDESIGN IS ON FOR EVERYONE (2026-12-11): a case written before it keeps the flow it was written for - each
    stage it does not name is turned off (?<stage>=0) - and a case about the stages names the ones it is about, or asks for
    all of them as a visitor gets them ({ stages: true }) */
-const STAGES = ['fold', 'checks', 'frame', 'highlight', 'opening', 'help', 'payoff', 'qr'];
+const STAGES = ['fold', 'checks', 'frame', 'highlight', 'opening', 'help', 'payoff', 'qr', 'quicklocks'];
 const stagesOff = (query) => { for (const st of STAGES) if (!new RegExp(`[?&]${st}=`).test(query)) query = query.includes('#') ? query.replace('#', `&${st}=0#`) : query + `&${st}=0`; return query; };
 async function open(ws, { query = '', phone = false, context = null, visitor = false, viewport = null, stages = false } = {}) {   // viewport: a phone's own size (390 x 844 when not given)
   /* the room is on for everyone (Joey 2026-10-26): a case about something else keeps the studio it was written for
@@ -3322,8 +3322,8 @@ test('Assemble for every visitor: all nine stages on with no flag; ?fold=0&check
     placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
   const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
   const { ctx, page, errors } = await open('assemble', { stages: true, query: `&done=off#build=${b64}` });
-  const on = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { fold: v.folded, checks: !!v.assembly, frame: v.framed, highlight: v.highlighted, opening: v.opening, help: v.helped, payoff: v.payoff, qr: v.qr, rows: v.manifest.steps.some((s) => s.fold && s.fold.kind === 'row') }; });
-  assert.deepEqual(on, { fold: true, checks: true, frame: true, highlight: true, opening: true, help: true, payoff: true, qr: true, rows: true }, 'every stage on, with no flag');
+  const on = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { fold: v.folded, checks: !!v.assembly, frame: v.framed, highlight: v.highlighted, opening: v.opening, help: v.helped, payoff: v.payoff, qr: v.qr, quicklocks: v.quicklocks, rows: v.manifest.steps.some((s) => s.fold && s.fold.kind === 'row') }; });
+  assert.deepEqual(on, { fold: true, checks: true, frame: true, highlight: true, opening: true, help: true, payoff: true, qr: true, quicklocks: true, rows: true }, 'every stage on, with no flag');
   await page.waitForSelector('#ws-player .opening input', { timeout: 15_000 }).catch(() => assert.fail('the opening\'s slider'));
   assert.match(await text(page, '#ws-player .next'), /^Start with the base/);
   assert.equal(await page.locator('#ws-steps button.phone').count(), 1, 'Continue on your phone');
@@ -3342,8 +3342,8 @@ test('Assemble for every visitor: all nine stages on with no flag; ?fold=0&check
   const old = await ctx3.newPage();
   await old.goto(`${base}/index.html?build=185-tabletop-2w2h&debug=1&done=off`, { waitUntil: 'load', timeout: 90_000 });
   await old.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.steps?.length, null, { timeout: 120_000 });
-  const oldOn = await old.evaluate(() => { const v = window.__GEN2_VIEWER__; return [v.folded, v.framed, v.highlighted, v.opening, v.helped, v.payoff, v.qr, !!v.assembly]; });
-  assert.deepEqual(oldOn, [false, false, false, false, false, false, false, false], 'the old viewer keeps its flow');
+  const oldOn = await old.evaluate(() => { const v = window.__GEN2_VIEWER__; return [v.folded, v.framed, v.highlighted, v.opening, v.helped, v.payoff, v.qr, v.quicklocks, !!v.assembly]; });
+  assert.deepEqual(oldOn, [false, false, false, false, false, false, false, false, false], 'the old viewer keeps its flow');
   await ctx3.close();
 });
 
@@ -3373,6 +3373,50 @@ test('the Assemble highlight shows only in Assemble: Build and Colors plain, a s
   await page.evaluate(() => window.__GEN2_CTX__().switchTo('build'));
   await page.waitForSelector('#ws-dock', { timeout: 30_000 });
   await page.waitForFunction(() => { const d = window.__GEN2_VIEWER__.highlightDrawn; return !d.extras && !d.tinted; }, null, { timeout: 15_000 }).catch(async () => assert.fail('Build kept the highlight after Assemble: ' + JSON.stringify(await drawn())));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* Joey, 2026-12-12: "we are really zoomed out and quickly install them, i'd zoom in more and show how they press into place, plus
+   there is a left and right" and "the drawer never comes out and the faceplate slides down onto nothing". The first case's
+   QuickLocks go in one at a time, each with its tag, L before R, and the tags go when the step moves on; the first front's drawer
+   comes out 40 mm while the front goes on, and goes home with it. */
+test('Assemble up close: the first QuickLock pair one at a time, L then R tagged; the first front goes on its drawer pulled out', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 6, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eqlclose',
+    placed: [{ id: 1, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 4, x: 2, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&fold=1&highlight=1&quicklocks=1#build=${b64}` });
+  const ql = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => (s.phases || []).some((ph) => ph.tag)) + 1);
+  assert.ok(ql > 0, 'a step brings the first pair in up close');
+  // the tags as the step plays: the letters on show, sampled until both have been and gone
+  const seen = await page.evaluate(async (pg) => {
+    const v = window.__GEN2_VIEWER__, out = [];
+    v.goTo(pg);
+    for (let t = 0; t < 30_000; t += 50) { const s = v.tags.join(''); if (out[out.length - 1] !== s) out.push(s); if (out.includes('LR') && s === '') break; await new Promise((r) => setTimeout(r, 50)); }
+    return out;
+  }, ql);
+  assert.deepEqual(seen.filter((s) => s), ['L', 'LR'], `L comes first, then R beside it (${JSON.stringify(seen)})`);
+  assert.equal(seen[seen.length - 1], '', 'the tags go before the step moves on');
+  // the first front: its drawer out 40 mm while it goes on, home after
+  const fp = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => s.fold && s.fold.unit === 'faceplate') + 1);
+  assert.ok(fp > 0, 'the fronts fold into a step a front each');
+  const drawer = await page.evaluate(async (pg) => {
+    const v = window.__GEN2_VIEWER__, units = [1, 2, 3, 4], home = {}, out = {};
+    // home read in the same task as goTo (its snap to the step's start is synchronous): on the software renderer a first frame
+    // long enough to finish the 600 ms pull-out came before a read 30 ms later, which took the pulled-out drawer for home
+    v.goTo(pg);
+    for (const u of units) { home[u] = v.drawerGroupOf(u).position.z; out[u] = 0; }
+    for (let t = 0; t < 30_000 && !v.paused; t += 50) {
+      for (const u of units) out[u] = Math.max(out[u], v.drawerGroupOf(u).position.z - home[u]);
+      if (Object.values(out).some((z) => z > 39) && v.tweenCount === 0) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    return { out: Object.values(out).map((z) => Math.round(z)), end: units.map((u) => Math.round(v.drawerGroupOf(u).position.z - home[u])) };
+  }, fp);
+  assert.deepEqual([...drawer.out].sort((a, b) => a - b), [0, 0, 0, 40], `one drawer comes out 40 mm for its front (${JSON.stringify(drawer)})`);
+  assert.deepEqual(drawer.end, [0, 0, 0, 0], 'and goes home with it');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
