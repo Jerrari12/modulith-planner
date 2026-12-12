@@ -14,7 +14,7 @@
  * Reset view to frame it all. It draws only when something changes.
  */
 import * as THREE from 'three';
-import { loadSpool, makeSpool, disposeSpool, SPOOL } from '../scenes/spool.js';
+import { loadSpool, makeSpool, SPOOL } from '../scenes/spool.js';
 import { layoutFloor, FLOOR, chipNames } from './flow-layout.js';
 
 const SPOOL_K = FLOOR.SPOOL_D / 200;   // the spool model is 200 mm across
@@ -182,11 +182,26 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
   if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, renderer, get ready() { return readyFired; }, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
 
+  /* RETIRED, NOT DISPOSED (a stress run, 2026-12-11: every tick of Track my build rebuilt the scene and compiled 8 of the flow's
+     shader programs again; on a desktop GPU a tick took a median 87-98 ms to draw on a ten-unit build, 36-37 ms without the
+     recompiles, and the default kit 129-130 ms against 29-43 ms). three.js drops a program when the last
+     material using it is disposed; clear() disposed them all before the new build made its own, so each program went and was
+     compiled again from the same source. The old materials now wait here until the new build has drawn its first frame
+     (flushRetired, after the render in draw() and in the play-in), so a program the new build shares is never dropped - after
+     its first frame, not its background compile, since the frame acquires variants the compile does not. Only a scene that was
+     drawn is retired (Terra 01a2679f: ticks that each supersede the last build before it draws would otherwise retire a whole
+     scene apiece until one drew); a build superseded before its first frame is disposed at once, as the drawn scene's
+     retirees still hold the programs the next build shares (Astra 01a267ba reviewed it) */
+  let retired = [], shown = false;
+  function flushRetired() { const r = retired; retired = []; for (const m of r) m.dispose(); }
+  function rendered() { shown = true; if (retired.length) flushRetired(); }   // after each render of the scene
   function clear() {
-    for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); o.dispose(); } }
-    for (const g of spoolGroups) disposeSpool(g);
+    const keep = shown, drop = (m) => { if (keep) retired.push(m); else m.dispose(); };
+    shown = false;
+    for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); drop(o); } }
+    for (const g of spoolGroups) for (const m of (g.userData.spool && g.userData.spool.materials) || []) drop(m);   // disposeSpool's materials
     // the see-through copies go with the scene they dimmed (Terra 01a2530c: kept across rebuilds, a stage material swap grew them)
-    for (const d of dimCache.values()) d.dispose(); dimCache.clear();
+    for (const d of dimCache.values()) drop(d); dimCache.clear();
     owned = []; parts = []; spoolGroups = []; tray = []; trayBox = null;
     world.clear();
   }
@@ -863,7 +878,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     requestAnimationFrame(() => {
       queued = false;
       if (hold || anim || gone) return;   // a frame queued before a rebuild took the hold draws nothing (Sol 01a26617); the release draws
-      placeCamera(); renderer.render(scene, camera); labels(); refreshPop(); updateTrack(); if (focus) applyFocus();
+      placeCamera(); renderer.render(scene, camera); rendered(); labels(); refreshPop(); updateTrack(); if (focus) applyFocus();
     });
   }
   /* REVEAL (THE FIRST LOAD): spools in the towers' order pop up one after another; each filament's streams then flow out
@@ -928,11 +943,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     let warm = true;
     const frame = (now) => {
       if (!live) return;
-      if (warm) { warm = false; placeCamera(); renderer.render(scene, camera); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
+      if (warm) { warm = false; placeCamera(); renderer.render(scene, camera); rendered(); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
       if (t0 == null) t0 = now;
       const t = now - t0;
       for (const it of st.items) { const k = Math.min(1, Math.max(0, (t - it.t0) / it.dur)); it.set(it.ease(k)); }
-      placeCamera(); renderer.render(scene, camera);
+      placeCamera(); renderer.render(scene, camera); rendered();
       if (t < st.end + 30) requestAnimationFrame(frame); else { live = false; finish(); }
     };
     requestAnimationFrame(frame);
@@ -1137,6 +1152,6 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
-    destroy() { gone = true; if (anim) anim.stop(); playState = null; loading.remove(); clear(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    destroy() { gone = true; if (anim) anim.stop(); playState = null; loading.remove(); clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }
