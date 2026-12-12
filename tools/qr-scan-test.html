@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR scan test · Continue on your phone</title>
+<style>
+  body { margin: 0; padding: 24px; background: #15172b; color: #ececee; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  p { margin: 0 0 16px; max-width: 900px; color: #c9cad0; }
+  .bar { display: flex; gap: 8px; margin-bottom: 18px; align-items: center; }
+  .bar button { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #4a4b50; background: #2c2d31; color: #ececee; cursor: pointer; }
+  .bar button.on { border-color: #ff6a1a; color: #ff6a1a; }
+  .grid { display: flex; flex-wrap: wrap; gap: 22px; }
+  .card { background: #22242a; border-radius: 14px; padding: 14px; }
+  .card .n { font: 700 28px "Segoe UI", sans-serif; color: #ff6a1a; }
+  .card .meta { font: 12px ui-monospace, monospace; color: #9a9ba3; margin-top: 6px; line-height: 1.5; }
+  .qr { display: block; background: #fff; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>QR scan test: "Continue on your phone"</h1>
+<p>Each code carries a real planner link: a build of that many units, with a label and colors on every unit, packed the way the address bar packs it. Hold your phone at arm's length or closer, scan each one with the camera, and tell me which numbers open the build in Assemble. That sets the largest build the panel shows a code for; past it, the panel offers the link another way (copy, share, or email it to yourself).</p>
+<div class="bar"><span>Code size:</span><button data-px="300" class="on">300 px (the panel)</button><button data-px="420">420 px (larger)</button></div>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { qrEncode, qrPath } from '../js/rules/qr.js';
+import { packJson } from '../js/build-link.js';
+
+const words = ['M3 screws', 'Bits', 'Hex keys', 'Fuses', 'Washers', 'Nozzles', 'Glue sticks', 'Zip ties', 'Resistors', 'LEDs', 'Spare PTFE', 'Sandpaper'];
+function rec(n) {
+  const cols = Math.min(12, n), placed = [];
+  for (let k = 0; k < n; k++) placed.push({ id: k + 1, x: (k % cols), y: Math.floor(k / cols) * 2, w: 1, hh: 2, fill: k % 3 === 2 ? 'classic' : 'decor', shelves: 0, label: words[k % words.length] + ' ' + (k + 1) });
+  const over = {}; for (let k = 1; k <= n; k += 3) over[String(k)] = { Faceplate: ['#2b4c8c', '#ff6a1a', '#3ecf8e'][k % 3] };
+  return { mount: 'wall', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], gridW: cols, gridH: Math.ceil(n / cols) * 2, placed, nextId: n + 1, labelStyle: null, buildId: 'scantest' + n, sideCovers: true, plateParts: {}, look: { v: 1, on: true, colors: { Case: '#1c1d20', Drawer: '#e8433a', Faceplate: '#ff6a1a', Accent: '#2b4c8c', Label: '#f2f2f2' }, over } };
+}
+const base = new URL('../index.html', location.href);
+const configs = [{ ecc: 'H', logo: true }, { ecc: 'Q', logo: true }, { ecc: 'M', logo: false }];
+const cards = [];
+let k = 0;
+for (const n of [8, 20, 40, 60]) {
+  const v = await packJson(JSON.stringify(rec(n)));
+  const link = `${base.origin}${base.pathname}?ws=assemble&qr=1&at=5#build=${v}`;
+  for (const cfg of configs) {
+    const code = qrEncode(link, { ecc: cfg.ecc });
+    k++;
+    cards.push({ k, n, cfg, link, code });
+  }
+}
+function draw(px) {
+  const grid = document.getElementById('grid'); grid.replaceChildren();
+  for (const c of cards) {
+    const card = document.createElement('div'); card.className = 'card';
+    const head = document.createElement('div'); head.className = 'n'; head.textContent = c.k;
+    card.appendChild(head);
+    if (c.code) {
+      const B = 4, W = c.code.size + 2 * B;
+      const lw = W * 0.26, lh = lw * 357.75 / 1648.55, pad = W * 0.02;
+      const logo = c.cfg.logo ? `<rect x="${(W - lw) / 2 - pad}" y="${(W - lh) / 2 - pad}" width="${lw + 2 * pad}" height="${lh + 2 * pad}" rx="${pad}" fill="#fff"/><image href="../img/modulith-logo.svg" x="${(W - lw) / 2}" y="${(W - lh) / 2}" width="${lw}" height="${lh}"/>` : '';
+      card.insertAdjacentHTML('beforeend', `<svg class="qr" width="${px}" height="${px}" viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges"><path fill="#000" d="${qrPath(c.code, B)}"/>${logo}</svg>`);
+    } else card.insertAdjacentHTML('beforeend', `<div style="width:${px}px;height:${px}px;display:grid;place-items:center;color:#9a9ba3">too long for any code</div>`);
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.innerHTML = `${c.n} units · link ${c.link.length} chars<br>level ${c.cfg.ecc}${c.cfg.logo ? ' + logo' : ''} · ${c.code ? `version ${c.code.version}, ${c.code.size}×${c.code.size} modules` : '-'}`;
+    card.appendChild(meta);
+    grid.appendChild(card);
+  }
+}
+draw(300);
+for (const b of document.querySelectorAll('.bar button')) b.onclick = () => { document.querySelectorAll('.bar button').forEach((x) => x.classList.toggle('on', x === b)); draw(+b.dataset.px); };
+</script>
+</body>
+</html>
