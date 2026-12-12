@@ -12862,8 +12862,27 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   const acr = await on.page.evaluate(() => window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.spoolOf != null && o.userData.spool)
     .map((o) => { const f = o.children.find((c) => c.isMesh && c.material && c.material.customProgramCacheKey && c.material.customProgramCacheKey() === 'flow-acrylic'); return f ? +f.material.opacity.toFixed(2) : null; }));
   assert.ok(acr.length >= 2 && acr.every((v) => v === 0.99 || v === 0.25), `every spool's flange is acrylic on the manual's page: ${JSON.stringify(acr)}`);
+  // a light hairline wears the manual's grey outline, as a light ribbon does (Joey, 2026-12-12, of the Silk Silver line: "gets lost on the page too")
+  const hairOut = await on.page.evaluate(() => {
+    const lum = (h) => { const n = parseInt(String(h).slice(1), 16), f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+    const F = window.__GEN2_FLOW3D__, light = F.plan.hairs.filter((h) => lum(h.hex) > 0.55);
+    return { light: light.length, outlined: light.filter((h) => F.world.children.some((o) => o.isLineSegments && o.userData.hair === h)).length };
+  });
+  assert.ok(hairOut.light > 0 && hairOut.outlined === hairOut.light, `every light hairline is outlined on the manual's page: ${JSON.stringify(hairOut)}`);
   assert.deepEqual(clean(on.errors), []);
   await on.ctx.close();
+
+  /* A SCREW IN STEEL (Joey, 2026-12-12: "the woodscrew looks odd, it's white and not metallic steel looking"): an under-table
+     build's wood screw is the stage's own model, which the stage paints a light grey plastic; in the tray it wears steel */
+  const ut = { mount: 'under-table', length: 240, gridW: 4, gridH: 2, nextId: 4, buildId: 'e2etrayscrew', placed: [[1, 0, 0, 4, 2], [2, 0, 2, 2, 1], [3, 2, 2, 2, 1]].map(([id, x, y, w, hh]) => ({ id, x, y, w, hh, fill: 'decor', shelves: 0 })) };
+  const scr = await open('parts', { query: `&done=off#build=${Buffer.from(JSON.stringify(ut), 'utf8').toString('base64')}` });
+  await scr.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0 && window.__GEN2_FLOW3D__.ready, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts for the under-table build'));
+  const trayMetal = await scr.page.evaluate(() => window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.hwOf != null).map((o) => {
+    const m = []; o.traverse((c) => { if (c.isMesh && c.material && c.material.isMeshStandardMaterial) m.push(+c.material.metalness.toFixed(2)); }); return m; }));
+  assert.ok(trayMetal.length >= 2 && trayMetal.every((ms) => ms.length > 0 && ms.every((v) => v >= 0.8)), `every fastener in the tray is steel, the stage's screw model too: ${JSON.stringify(trayMetal)}`);
+  assert.deepEqual(clean(scr.errors), []);
+  await scr.ctx.close();
 
   // ?flowlook=classic: the look the manual replaced, its tray headed by a tag and its counts tags beside the items
   const classic = await open('parts', { query: '&flowlook=classic' });

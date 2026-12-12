@@ -635,7 +635,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
        half times its width - a copy on the floor, never a glow on the band, which stays exact */
     const BX = glowOn || CLAY ? hexOk : D;
     const glowUnder = (pts, hex, owner) => {
-      if (MANUAL && pts && !(owner && owner.hair) && hexLum(hex) > 0.55) {   // THE MANUAL: a light ribbon is paper with a grey outline
+      /* THE MANUAL: a light ribbon is paper with a grey outline; a light hairline too since 2026-12-12 (Joey, of a Silk Silver
+         line: "gets lost on the page too. maybe a shadow or outline as well?"), which until then kept only its own colour */
+      if (MANUAL && pts && hexLum(hex) > 0.55) {
         const em = new THREE.LineBasicMaterial({ color: 0x8e8e94, toneMapped: false }); owned.push(em);
         const l = edgeLines(pts, em, lift + 0.03); Object.assign(l.userData, owner); owned.push(l.geometry); world.add(l);
         return;
@@ -693,13 +695,23 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const m = b.dashes ? floorMesh(b.dashes[0], bandMat, lift) : b.floored ? dashedMesh(b.ab[0], b.ab[1], b.w, bandMat, lift) : floorMesh(b.pts, bandMat, lift);
       if (b.dashes) for (const d of b.dashes.slice(1)) { const dm = floorMesh(d, bandMat, 0); dm.userData.band = b; owned.push(dm.geometry); m.add(dm); }
       m.userData.band = b;
+      /* A LIGHT DASHED RIBBON, OUTLINED (Joey, 2026-12-12, of a 10 g Silk Silver ribbon: "that silk silver bead gets lost on the
+         page too. maybe a shadow or outline as well?"): a band too thin for a ribbon is drawn as dashes, which skipped the grey
+         outline the manual gives a light ribbon (glowUnder); each dash of a light one now takes it, in the same grey */
+      const lightDashes = MANUAL && (b.floored || b.dashes) && b.hex && hexLum(BX(b.hex)) > 0.55;
+      const outlineDashes = (mesh) => {
+        const em = new THREE.LineBasicMaterial({ color: 0x8e8e94, toneMapped: false }); owned.push(em);
+        const meshes = []; mesh.traverse((c) => { if (c.isMesh) meshes.push(c); });
+        for (const c of meshes) { const eg = new THREE.EdgesGeometry(c.geometry, 1); owned.push(eg); const l = new THREE.LineSegments(eg, em); l.position.y = 0.03; l.raycast = () => {}; l.userData.band = b; c.add(l); }
+      };
+      if (lightDashes) outlineDashes(m);
       if (b.share) {   // the part's strand along the trunk, shown only while that part is picked (THE SPOTLIGHT)
         const shm = bandMaterial(b.hex ? D(b.hex) : (mine.dark ? '#d4d4d8' : '#4a4b50'));
         // a bus part's strand is several pieces: from the spool, round the corner, down the bus (flow-layout.js busOf)
         const pieces = b.share.list ? b.share.list.map((pts) => floorMesh(pts, shm, lift + 0.4)) : [b.share.pts ? floorMesh(b.share.pts, shm, lift + 0.4) : dashedMesh(b.share.ab[0], b.share.ab[1], b.share.w, shm, lift + 0.4)];
         for (const sm of pieces) { sm.visible = false; sm.userData.shareOf = b.part; owned.push(sm.geometry); world.add(sm); }
       }
-      if (b.floored && b.ext != null) { const x = dashedMesh(b.ab[1], [b.ext, b.ab[1][1]], b.w, bandMat, lift); x.userData.band = b; owned.push(x.geometry); world.add(x); }   // its straight run to the second lane
+      if (b.floored && b.ext != null) { const x = dashedMesh(b.ab[1], [b.ext, b.ab[1][1]], b.w, bandMat, lift); x.userData.band = b; if (lightDashes) outlineDashes(x); owned.push(x.geometry); world.add(x); }   // its straight run to the second lane
       owned.push(m.geometry); world.add(m); lift += 0.06;
     }
     // a big group's SECTION BAYS (flow-layout.js busOf): a region a shade off the mat under each; a click on it frames it
@@ -806,6 +818,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
           const deep = b.max.z - b.min.z;
           if (deep > CELL - 16) { o.scale.multiplyScalar((CELL - 16) / deep); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o); }
           o.position.set(cx - (b.min.x + b.max.x) / 2, -b.min.y, cz - (b.min.z + b.max.z) / 2);
+          /* A SCREW IN STEEL (Joey, 2026-12-12: "the woodscrew looks odd, it's white and not metallic steel looking"): the stage
+             paints its bought hardware one fixed light grey (generate.js COLORS Screw #d5dae1) in the plastic finish, which on the
+             manual's white page reads as white plastic. A screw, bolt or nut the stage has a model of wears the stand-ins' steel
+             below, so every fastener in the tray is the same metal (its copy's materials only: the stage keeps its own) */
+          if (/screw|bolt|\bnut\b/i.test(h.name)) { const st = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.85, roughness: 0.35 }); owned.push(st); o.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) m.material = st; }); }
         } else if (!h.thumb || /screw|bolt|\bnut\b/i.test(h.name)) {
           /* no model on the stage and no photo (the screws and nuts): a plain stand-in in steel, told by the row's name -
              a screw lying on its side, a hex nut, else a small block. A shape to recognise, not the part's own size */
@@ -2464,7 +2481,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function inkBars(mmpx) {
     const barMat = new THREE.MeshBasicMaterial({ color: 0x141416, side: THREE.DoubleSide }); owned.push(barMat);
     const spools = spoolGroups.map((sg) => { const b = new THREE.Box3().setFromObject(sg); return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2 }; });
-    const boxes = parts.map((p) => p.box), gap = 4 * mmpx, th = 5 * mmpx;
+    const boxes = parts.map((p) => p.box), gap = 4 * mmpx, th = 5 * mmpx, BAR_MIN = cnum('inkbar', 18);
     const nearSpool = (q, pad) => spools.some((sp) => Math.hypot(q[0] - sp.x, q[1] - sp.z) < sp.r + pad);
     const nearPart = (q, pad) => boxes.some((b) => q[0] > b.min.x - pad && q[0] < b.max.x + pad && q[1] > b.min.z - pad && q[1] < b.max.z + pad);
     const seen = new Set(), list = [];
@@ -2474,7 +2491,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const top = b.pts.slice(0, n), bot = b.pts.slice(n).reverse(), mid = (i) => [(top[i][0] + bot[i][0]) / 2, (top[i][1] + bot[i][1]) / 2];
       const bar = (i, step) => {
         const P = top[i], Q = bot[i], len = Math.hypot(Q[0] - P[0], Q[1] - P[1]); if (!(len > 0)) return;
-        const e = [(Q[0] - P[0]) / len, (Q[1] - P[1]) / len], ext = Math.max(2.5 * mmpx, 0.12 * len);
+        /* a bar at least BAR_MIN px long (Joey, 2026-12-12: "I'm not sure if these small black squares are intended by the
+           spools?"): on a thin ribbon the 2.5 px overhang made an 8 x 5 px block, a square; the brief's sketch keeps a bar */
+        const e = [(Q[0] - P[0]) / len, (Q[1] - P[1]) / len], ext = Math.max(2.5 * mmpx, 0.12 * len, (BAR_MIN * mmpx - len) / 2);
         const m0 = mid(i), m1 = mid(Math.max(0, Math.min(n - 1, i + step))), al = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1;
         const a = [((m1[0] - m0[0]) / al) * th, ((m1[1] - m0[1]) / al) * th];
         const p0 = [P[0] - e[0] * ext, P[1] - e[1] * ext], p1 = [Q[0] + e[0] * ext, Q[1] + e[1] * ext];
