@@ -8118,3 +8118,13 @@ From the overwhelm review's Add units findings; Joey saw a mockup drawn on the l
 - While placing, a bar on the stage above the dock: "Placing 2W·1H Decor · fits inside 159 × 48 × 171 mm", a legend of only the kinds of spot showing (+ Place here, − Doesn't fit · hover for why / tap for why, ⇄ Replace), and Stop placing. It replaces the panel's placing line and inside size. Two rows so it stays narrow; shifted right of the Add units panel whenever they would meet; 12 px over the dock; a spot's chip moves above it. On a phone it starts at "Fits inside ..." (the sheet's handle already names the size).
 - A first try put all of this in a footer pinned inside the panel: at 1280 x 655 it covered the size grid, so placing's explanation went to the stage instead.
 - 2026-12-11, later: the how-to line stays while placing. Taken away, the size grid jumped about 30 px up under the pointer that had just picked a size (seen in the re-recorded clip); the e2e case now checks the picked tile does not move. The Place a unit clip (img/hints/build-place.mp4) was re-recorded on the new panel, framed wider ([16, 186, 827, 379] at 1280 x 800) so the tile, the unit tiles and the top row's spots all show.
+
+## 2026-12-11 - the unit card: Peek inside, More below, and the build's own settings labeled with their reach
+
+From the overwhelm review's unit card findings; Joey saw a mockup on the live card and said "all four, build it". Drawing it showed the constraint: at 1280 x 655 a drawer's card shows one settings row, and it scrolled with no sign of it.
+
+- "Open drawer" / "Open door" is now "Peek inside", a chip on the card's picture (the eye icon): it only slides the drawer, or swings the door, open on the model, and its title says nothing in the build changes. Open, it reads "Close drawer" / "Close door". A shelf has none. The full-width button row is gone. (The right-click menu still says Open drawer: left for Joey.)
+- While the card's body scrolls, "More below ↓" sits on the footer's edge and the body's foot fades; a press scrolls to the end, and both go once there.
+- "Inside this drawer" labels the Drawer type and Insert rows, after "Follows the build unless changed" (Closure, Stoppers), and only when one of them shows.
+- The build's own settings show as rows under a label that says their reach, with the Door row's link: "Every Decor drawer" › Faceplate (the build's faceplate, CLUB when it is one) › Change in Build style, which opens Build style scrolled to its faceplates (the section now has the class `faceplates`); "Every cabinet" over the cabinet's existing Door row.
+- Tried and dropped: "Change for every Decor drawer" under the faceplate line at the top of the card. It wrapped to two lines and pushed even Closure below the fold.

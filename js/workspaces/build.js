@@ -1187,7 +1187,7 @@ export function mountBuild(stage, ctx) {
 
     const cur = stage.currentFaceplateStyle();
     const avail = new Set(stage.availableFaceplateStyles().map((x) => x.key));
-    const faces = el('section');
+    const faces = el('section.faceplates');   // a class, so the unit card's Faceplate row can scroll Build style to it
     head(faces, 'faceplate', 'Decor faceplate');
     faces.appendChild(el('div.faces', {}, stage.FACEPLATE_STYLES.map((x) => {
       const ok = avail.has(x.key) && drawers.some((u) => u.fill === 'decor');
@@ -1432,7 +1432,13 @@ export function mountBuild(stage, ctx) {
     );
     box.append(
       el('div.ident', {}, [
-        el('div.wellbox.well', {}, [preview(glyphEl(kind, 79, 50, { ...colors, front: frontFor(unit.fill) }), { fill: unit.fill, w: unit.w, hh: unit.hh, variant: unit.variant || null, lip: unit.lip || null, view: 'three', fit: 1.0, size: 512, unitId: unit.id }, 'insp')]),
+        el('div.wellbox.well', {}, [preview(glyphEl(kind, 79, 50, { ...colors, front: frontFor(unit.fill) }), { fill: unit.fill, w: unit.w, hh: unit.hh, variant: unit.variant || null, lip: unit.lip || null, view: 'three', fit: 1.0, size: 512, unitId: unit.id }, 'insp'),
+          /* PEEK INSIDE (the unit card review, Joey 2026-12-11, "all four, build it"): "Open drawer" read as an edit; it only
+             slides the drawer (or swings the door) open on the model. On the picture, named for what it is; a shelf has none */
+          unit.fill === 'shelf' ? null : el('button.peekchip' + (st.peeking === unit.id ? '.on' : ''), { type: 'button', 'aria-pressed': String(st.peeking === unit.id),
+            title: unit.fill === 'cabinet' ? 'Swings the door open on the model to look inside · nothing in the build changes' : 'Slides the drawer open on the model to look inside · nothing in the build changes',
+            onclick: () => togglePeek(unit.id) }, [icon('eye', { size: 14 }), st.peeking === unit.id ? (unit.fill === 'cabinet' ? 'Close door' : 'Close drawer') : 'Peek inside']),
+        ].filter(Boolean)),
         el('div.col', {}, [
           ...nameRow(unit, fill),   // the title, and the unit's own name (2026-11-06) behind "Add a name" or the title itself
           el('div.dims', { text: `${unit.w}W·${unit.hh / 2}H · inside ${unit.w * 88 - wall.wWall} × ${Math.round((unit.hh / 2) * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }),
@@ -1528,7 +1534,10 @@ export function mountBuild(stage, ctx) {
           title: 'Open front above the grip, so small parts sit one reach away',
           onclick: choose((p) => { p.variant = 'openBin'; }) }) : null,
       ].filter(Boolean);
-      if (types.length > 1) box.appendChild(el('div.row', {}, ['Drawer', el('div.track.mini.seg' + types.length, { role: 'group', 'aria-label': 'Drawer type' }, types)]));
+      // the unit card review (2026-12-11): what is inside this drawer, under its own label, after what follows the build
+      const insideLbl = el('div.grp', { text: 'Inside this drawer' }); let insideShown = false;
+      const inside = (row) => { if (!insideShown) { box.appendChild(insideLbl); insideShown = true; } box.appendChild(row); };
+      if (types.length > 1) inside(el('div.row', {}, ['Drawer', el('div.track.mini.seg' + types.length, { role: 'group', 'aria-label': 'Drawer type' }, types)]));
       /* the drawer's insert (2026-11-25): a dropdown, because more inserts are planned (Joey). Only on a plain drawer of
          a size an insert exists in; absence IS no insert, so "None" deletes the field. Choosing one opens the drawer. */
       const insOpts = body === 'standard' ? (G.inserts || []).filter((k) => k.lengths.includes(+s.length) && k.widths.includes(unit.w) && k.heights.includes(unit.hh / 2)) : [];
@@ -1542,9 +1551,16 @@ export function mountBuild(stage, ctx) {
           setUnitOption(unit.id, (p) => { if (v) { p.insert = v; delete p.variant; } else delete p.insert; }); } },
           [el('option', { value: '', text: 'None' }), ...insOpts.map((k) => el('option', { value: k.id, text: k.label }))]);
         selEl.value = curIns;
-        box.appendChild(el('div.row', {}, ['Insert', selEl]));
+        inside(el('div.row', {}, ['Insert', selEl]));
       }
       if (parts) box.appendChild(pd.unitSection(unit));   // the plan thumbnail, the layout code, Edit compartments, the download
+      /* EVERY DECOR DRAWER (the unit card review, 2026-12-11): the faceplate is the build's, one for every Decor drawer; named
+         here as the cabinet's Door row names the door, under a label that says its reach */
+      if (unit.fill === 'decor') {
+        box.appendChild(el('div.grp', { text: 'Every Decor drawer' }));
+        box.appendChild(el('div.row', {}, ['Faceplate', el('div.doorrow', {}, [el('span.dname', {}, [FACE_LABEL[cur?.key] || cur?.label || 'Decor', CLUB[cur?.key] ? el('span.clubtag', { text: 'CLUB', title: 'A Club design · paid' }) : null].filter(Boolean)),
+          el('button.lnk', { type: 'button', text: 'Change in Build style', title: 'Every Decor drawer shares one faceplate', onclick: () => openStyleAt('faceplates') })].filter(Boolean))]));
+      }
     }
     if (unit.fill === 'shelf') {
       const stops = [['none', 'None'], ['front', 'Front']]; if (G.shelfMidLipLengths.includes(+s.length)) stops.push(['both', 'Front + mid']);
@@ -1561,12 +1577,10 @@ export function mountBuild(stage, ctx) {
       ])]));
       // the door's style is the build's, one for every cabinet (2026-11-23): named here, with the way to it
       const ds = (G?.doorStyles || []).find((d) => d.id === (s.doorStyle || 'essential'));
+      box.appendChild(el('div.grp', { text: 'Every cabinet' }));   // its reach, said (the unit card review, 2026-12-11)
       box.appendChild(el('div.row', {}, ['Door', el('div.doorrow', {}, [el('span', { text: (ds?.label || 'Essential') + (CLUB[ds?.id] ? ' ✦' : '') }),
         el('button.lnk', { type: 'button', text: 'Change in Build style', title: 'Every cabinet shares one door style', onclick: () => openStyleAt('doors') })])]));
     }
-    /* Open drawer (or door) is the last of the settings: the footer holds what acts on the unit, and the handoff's row had no
-       room for a fourth button (about 350 px of them in 289) */
-    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { text: unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer'), title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) }));
     /* THE FOOTER, pinned: Move (the alternative to dragging, Astra: one column at a time, past the build's edge too, within
        the mount's cap), Duplicate, and Remove at the far end in the danger color */
     insp.appendChild(el('div.ifoot', {}, [
@@ -1592,7 +1606,21 @@ export function mountBuild(stage, ctx) {
         requestAnimationFrame(() => { restoring = false; }); });
     }
     box.dataset.unit = String(unit.id);
-    box.addEventListener('scroll', () => { if (box.isConnected && !restoring) inspScroll = { unit: unit.id, top: box.scrollTop }; }, { passive: true });
+    /* MORE BELOW (the unit card review, Joey 2026-12-11): at 1280 x 655 a drawer's card shows one settings row and scrolled
+       with no sign of it; while more sits below, a fade at the body's foot and "More below" on the footer's edge (a press
+       scrolls there) */
+    const foot = insp.querySelector('.ifoot');
+    const more = el('button.morecue', { type: 'button', hidden: true, title: 'Scroll to the rest of this unit’s settings', onclick: () => box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }) }, ['More below ', el('span', { text: '↓', 'aria-hidden': 'true' })]);
+    if (foot) foot.prepend(more);
+    const updMore = () => { if (!box.isConnected) return; const over = box.scrollHeight - box.clientHeight - box.scrollTop > 6;
+      // a cue pressed from the keyboard hands it on to the footer before it hides, not to nowhere (Sol 01a2681a)
+      if (!over && document.activeElement === more) { try { foot?.querySelector('button:not(.morecue)')?.focus({ preventScroll: true }); } catch { /* gone */ } }
+      more.hidden = !over; box.classList.toggle('fade-more', over); };
+    box._updMore = updMore;
+    requestAnimationFrame(updMore);
+    // a row that grows or shrinks later (a font arriving, a section opening) moves the end too; dropped with the card (Sol 01a2681a)
+    if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (!box.isConnected) { ro.disconnect(); return; } updMore(); }); ro.observe(box); for (const ch of box.children) ro.observe(ch); }
+    box.addEventListener('scroll', () => { if (box.isConnected && !restoring) inspScroll = { unit: unit.id, top: box.scrollTop }; updMore(); }, { passive: true });
   }
 
   /* the load check on or off (2026-12-07): the toolbar's button, the card's Show where / Hide marks. On opens the card that
@@ -1759,7 +1787,7 @@ export function mountBuild(stage, ctx) {
     const over = l.right + 12 - b.left;
     if (over > 0) placebar.style.marginLeft = `${Math.min(over, Math.max(0, innerWidth - 12 - b.right))}px`;
   }
-  window.addEventListener('resize', () => placeBar(), { signal: ac.signal });
+  window.addEventListener('resize', () => { placeBar(); document.querySelector('#ws-insp .ibody')?._updMore?.(); }, { signal: ac.signal });   // and the card's More below
   /* the flex note (2026-12-03): the pointer on a case the flex caution marks shows why and what helps; a touch gets the
      same words from the status pill's card and the case's own inspector */
   const flexNote = el('div.glass', { id: 'ws-flexnote', role: 'status', hidden: true });
