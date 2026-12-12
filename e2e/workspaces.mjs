@@ -3267,6 +3267,46 @@ test('Assemble: in the Done room a Classic drawer (no faceplate) stays drawn, it
   await ctx.close();
 });
 
+/* CONTINUE ON YOUR PHONE (stage 9 of the Assemble redesign, 2026-12-11, behind ?qr=1): the step list's button opens a code
+   that carries this build (packed) and this step and case; Copy link copies the same link; the link opens Assemble there, once
+   (the address loses its ?at=, so a reload goes on from wherever the visitor got to). Escape closes the panel. */
+test('Assemble with ?qr=1: Continue on your phone - a code of the build at this step and case; its link opens there and forgets ?at=', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eqr9',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&fold=1&qr=1#build=${b64}` });
+  const rowPage = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => /^Row 2 /.test(s.title)) + 1);
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p, { beat: 1 }), rowPage);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.beatInfo()?.k === 1, null, { timeout: 10_000 });
+  await btn(page, 'Continue on your phone', '#ws-steps').click();
+  await page.waitForSelector('#ws-qr:not([hidden]) svg.qr', { timeout: 10_000 });
+  const link = await page.evaluate(() => document.getElementById('ws-qr').dataset.link);
+  const u = new URL(link);
+  assert.equal(u.searchParams.get('ws'), 'assemble'); assert.equal(u.searchParams.get('qr'), '1', 'the flags go with it');
+  assert.equal(u.searchParams.get('at'), `${rowPage}.1`, 'this page and case');
+  assert.match(u.hash, /build=z2\./, 'the build, packed');
+  assert.match(await text(page, '#ws-qr p'), /at step \d+ \(case 2 of \d+\)/);
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^qr:open:[HQML]$/.test(t)), 'the opening is counted with its level');
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
+  await btn(page, 'Copy link', '#ws-qr').click();
+  await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
+  assert.equal(await page.evaluate(() => window.__copied), link, 'Copy link copies the code\'s link');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-qr', { state: 'hidden', timeout: 5_000 });
+  // the phone's side: the link opens at that page and case, and the address forgets ?at=
+  const phone = await ctx.newPage();
+  const errs2 = []; phone.on('pageerror', (e) => errs2.push(e.message));
+  await phone.goto(link, { waitUntil: 'load' });
+  await phone.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length && document.querySelector('#ws-player'), null, { timeout: 120_000 });
+  await phone.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p && window.__GEN2_VIEWER__.beatInfo()?.k === 1, rowPage, { timeout: 15_000 }).catch(() => assert.fail('the link did not open at its page and case'));
+  assert.ok(!new URL(await phone.evaluate(() => location.href)).searchParams.has('at'), 'the address forgets ?at=');
+  assert.ok((await phone.evaluate(() => window.__GEN2_VIEWER__.trackLog)).includes('qr:arrive'));
+  assert.deepEqual(errs2, []);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

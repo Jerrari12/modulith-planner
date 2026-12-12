@@ -16,7 +16,9 @@ import { attachHint } from '../ui/hint.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
 import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
-import { filamentUse } from '../rules/filament-use.js';   // stage 8: the done card's filament figure, the Parts list's own sum; stamped in pages.yml
+import { filamentUse } from '../rules/filament-use.js';
+import { qrEncode, qrPath } from '../rules/qr.js';   // stage 9: continue on your phone; stamped in pages.yml
+import { packJson, isPacked, unpackValue } from '../build-link.js';   // stage 9: the link the code carries, packed; stamped in pages.yml   // stage 8: the done card's filament figure, the Parts list's own sum; stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
    `?done=room` the end of the instructions puts the finished build on a desk in a lit room. ON FOR EVERYONE since Joey's
@@ -45,6 +47,13 @@ const PAYOFF_COPY = {
 /* the done card (stage 8): its post target, or with no known source the share card and a hashtag. PROVISIONAL: the design
    board's #MyModulith - the hashtag is not chosen yet (handoff 3.8); one constant to change when Joey picks it. */
 const HASHTAG = '#MyModulith';
+/* CONTINUE ON YOUR PHONE (stage 9, ?qr=1). The code carries the planner link: this build (packed, as the address bar packs
+   it) and this step. The handoff's level H with the MODULITH logo in the middle first; a link too long for it steps down
+   to Q with the logo, then M and L without (a logo needs the spare correction). Joey's phone read all twelve codes of the
+   scan test (tools/qr-scan-test.html, 2026-12-11), up to version 39 at H at 300 px: a 60-unit build with labels and
+   colours. Past version 40 at L there is no code: the panel sends the link another way. */
+const QR_LEVELS = [['H', true], ['Q', true], ['M', false], ['L', false]];
+const QR_PX = 300, MAILTO_LINK_MAX = 1800;
 const NEXT_NOUN = { cases: ['case', 'cases'], drawers: ['drawer', 'drawers'], cabinets: ['cabinet', 'cabinets'], fronts: ['front', 'fronts'] };
 const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
@@ -300,6 +309,7 @@ export function mountAssemble(stage, ctx) {
         [el('span.mark', { text: r.mark }), r.name]));
     }
     list.appendChild(el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { if (done) stage.setFinished?.(false); done = false; leaveScene(); stage.skipToEnd(); } }));
+    if (stage.qr && !phoneShell) list.appendChild(el('button.skip.key.phone', { text: 'Continue on your phone', title: 'A code your phone opens at this step', onclick: () => openQr() }));   // ?qr=1, on a computer
   }
   /* the end of the instructions: the finished step's fitted view, with the player saying so (and, behind the flag, the way into the scene) */
   function finish() {
@@ -521,6 +531,54 @@ export function mountAssemble(stage, ctx) {
     say('Share card saved.');
   }
 
+  /* ---------------- continue on your phone (stage 9, ?qr=1) ---------------- */
+  const qrPanel = stage.qr ? el('div.glass', { id: 'ws-qr', role: 'dialog', 'aria-label': 'Continue on your phone', hidden: true }) : null;
+  if (qrPanel) root.appendChild(qrPanel);
+  let qrAsk = 0;   // the latest opening: a page change (or a later click) while the link is being packed retires an older one (Sol 01a2682a)
+  const closeQr = () => { qrAsk++; if (qrPanel && !qrPanel.hidden) { const had = qrPanel.contains(document.activeElement); qrPanel.hidden = true; qrPanel.replaceChildren(); if (had) list.querySelector('.phone')?.focus(); } };
+  /* this page and beat, in an address that opens Assemble there; the build packed (the address may still hold its plain
+     form while the store's pack runs) */
+  async function continueLink() {
+    const u = new URL(location.href), bi = stage.beatInfo ? stage.beatInfo() : null;
+    u.searchParams.set('ws', 'assemble');
+    u.searchParams.set('at', String(stage.cur) + (bi ? '.' + bi.k : ''));
+    const m = /(^#|&)build=([^&]*)/.exec(u.hash);
+    if (m && m[2] && !isPacked(m[2])) { try { const v = await packJson(unpackValue(m[2])); if (isPacked(v)) u.hash = u.hash.replace(m[0], m[1] + 'build=' + v); } catch { /* the plain link still opens */ } }
+    return u.toString();
+  }
+  async function openQr() {
+    if (!qrPanel) return;
+    const cur = stage.cur, step = steps[cur - 1], bi = stage.beatInfo ? stage.beatInfo() : null, ask = ++qrAsk;
+    const link = await continueLink();
+    if (ask !== qrAsk || stage.cur !== cur || (stage.beatInfo?.()?.k ?? null) !== (bi ? bi.k : null)) return;   // the visitor moved on while it packed
+    let code = null, logo = false;
+    for (const [ecc, withLogo] of QR_LEVELS) { const c = qrEncode(link, { ecc }); if (c) { code = c; logo = withLogo; break; } }
+    stage.track?.(`qr:open:${code ? code.ecc : 'nocode'}`);
+    const where = cur === pageOf.overview || !step ? 'the overview' : `step ${cur - 1}${bi ? ` (${bi.unit || 'part'} ${bi.k + 1} of ${bi.n})` : ''}`;
+    let pic = null;
+    if (code) {
+      const B = 4, W = code.size + 2 * B, lw = W * 0.26, lh = lw * 357.75 / 1648.55, pad = W * 0.02;
+      const svg = `<svg class="qr" width="${QR_PX}" height="${QR_PX}" viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges" role="img" aria-label="QR code for this build at ${where}"><rect width="${W}" height="${W}" fill="#fff"/><path fill="#000" d="${qrPath(code, B)}"/>${logo ? `<rect x="${(W - lw) / 2 - pad}" y="${(W - lh) / 2 - pad}" width="${lw + 2 * pad}" height="${lh + 2 * pad}" rx="${pad}" fill="#fff"/><image href="img/modulith-logo.svg" x="${(W - lw) / 2}" y="${(W - lh) / 2}" width="${lw}" height="${lh}"/>` : ''}</svg>`;
+      pic = el('div.code'); pic.innerHTML = svg;
+    }
+    const copy = async () => { stage.track?.('qr:copy'); try { await navigator.clipboard.writeText(link); say('Link copied. Open it on your phone.'); } catch { say('Copy did not work here: use Share, or the address bar.'); } };
+    const share = typeof navigator.share === 'function' ? async () => { stage.track?.('qr:share'); try { await navigator.share({ title: 'My MODULITH build', url: link }); } catch { /* the visitor closed the sheet */ } } : null;
+    const mail = link.length <= MAILTO_LINK_MAX ? `mailto:?subject=${encodeURIComponent('My MODULITH build')}&body=${encodeURIComponent(link)}` : null;
+    qrPanel.dataset.link = link;
+    qrPanel.replaceChildren(...[   // no code, no picture: replaceChildren would write a null out as text
+      el('div.head', {}, [el('h3', { text: 'Continue on your phone' }), el('button.x', { 'aria-label': 'Close', text: '\u00d7', onclick: closeQr })]),
+      pic,
+      el('p', { text: code ? `Point your phone's camera at the code. It opens this build at ${where}.` : `This build is too big for a code a phone can read. Send yourself the link: it opens at ${where}.` }),
+      el('div.acts', {}, [
+        el('button.key' + (code ? '' : '.on'), { text: 'Copy link', onclick: copy }),
+        share ? el('button.key', { text: 'Share\u2026', onclick: share }) : null,
+        mail ? el('a.key', { href: mail, text: 'Email it to me', onclick: () => stage.track?.('qr:mail') }) : null,
+      ]),
+    ].filter(Boolean));
+    qrPanel.hidden = false;
+    qrPanel.querySelector('.x').focus({ preventScroll: true });
+  }
+
   /* ---------------- the step player ---------------- */
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
@@ -670,21 +728,27 @@ export function mountAssemble(stage, ctx) {
   const safe = () => { safeArea(); if (room && room.handle) room.handle.refit(); };   // the room's camera is fitted to the free region too
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
-  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && payoff) { payoff = null; renderPlayer(); safe(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && qrPanel && !qrPanel.hidden) { closeQr(); return; } if (e.key === 'Escape' && payoff) { payoff = null; renderPlayer(); safe(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
   setColors(!!stage.highlighted || !!stage.opening);   // the opening is the visitor's own build, in their colours   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
   // the stage on (Joey, 2026-10-20: Assemble opened "at the end" when reached from Build)
   const back = ctx.memo?.assemblePage;
+  /* ?qr=1: a code's link opens at its page and beat (?at=<page>[.<beat>]), once - the address loses it, so a reload goes on
+     from wherever the visitor got to */
+  const atQ = stage.qr ? new URLSearchParams(location.search).get('at') : null;
+  const at = atQ && /^\d+(\.\d+)?$/.test(atQ) ? atQ.split('.').map(Number) : null;
+  if (atQ != null) { const u = new URL(location.href); u.searchParams.delete('at'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
   const up = prog && prog.record.done.some((e) => !e[9]) ? nextUp(steps, prog.states) : null;   // with check-offs saved, a first arrival resumes at the first unchecked beat
-  if (back != null) { done = !!ctx.memo.assembleDone; stage.goTo(back, { animate: false }); }   // a remembered Done comes back as the End page, not the scene
+  if (at && at[0] >= pageOf.overview && at[0] <= pageOf.finished) { stage.goTo(at[0], at[1] != null ? { beat: at[1] } : {}); stage.track?.('qr:arrive'); }   // counted only when it lands (Sol 01a2682a)
+  else if (back != null) { done = !!ctx.memo.assembleDone; stage.goTo(back, { animate: false }); }   // a remembered Done comes back as the End page, not the scene
   else if (up) stage.goTo(up.step + 1, up.beat != null ? { beat: up.beat } : {});
   else if (stage.cur !== pageOf.overview) stage.goTo(pageOf.overview);
   renderList(); renderPlayer(); tb.sync(); safe();
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { closeHelp(); payoff = null; if (labels && i !== pageOf.overview) labels.hidden = true;   // the opening's labels leave with it at once, not at the camera's next move (a CI race: 'the labels leave with the opening')
+    onPage(i) { closeHelp(); closeQr(); payoff = null; if (labels && i !== pageOf.overview) labels.hidden = true;   // the opening's labels leave with it at once, not at the camera's next move (a CI race: 'the labels leave with the opening')
       if (i !== pageOf.finished) { if (done) stage.setFinished?.(false); done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset

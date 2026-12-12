@@ -108,6 +108,9 @@ const HELP = new URLSearchParams(location.search).get('help') === '1';
 /* STAGE PAYOFF (stage 8, 2026-12-11; behind ?payoff=1): when the last step of a stage is done, one short card says so over the
    build so far - which stage, one dry line, what is next - and is gone on the next tap. About five a build, never one a step. */
 const PAYOFF = new URLSearchParams(location.search).get('payoff') === '1';
+/* CONTINUE ON YOUR PHONE (stage 9, 2026-12-11; behind ?qr=1): a QR code that carries the build and the step, and the
+   arrival that opens Assemble at that step (?at=<page>[.<beat>], read once) */
+const QR = new URLSearchParams(location.search).get('qr') === '1';
 let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
 let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
@@ -13931,6 +13934,8 @@ for (const m of ['toDataURL', 'toBlob']) {
       if (tags.length && tags.every((t) => /^(settle|land)/.test(t))) return st + '-settle';
       return st;
     },
+    // stage 9 (?qr=1): continue on your phone
+    get qr() { return QR; },
     // stage 8 (?payoff=1): the build's stages in order, and the payoff's view of the build so far
     get payoff() { return PAYOFF; },
     // the Done page (with ?highlight=1): the finished build plain; going back to a step brings the highlight back
