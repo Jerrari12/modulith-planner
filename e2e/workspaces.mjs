@@ -12716,10 +12716,14 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     const solid = [...F.parts.map((q) => ({ min: [q.box.min.x, q.box.min.z], max: [q.box.max.x, q.box.max.z] })), ...F.world.children.filter((o) => o.userData.spoolOf != null).map(box)];
     const lastSpool = Math.max(...F.world.children.filter((o) => o.userData.spoolOf != null).map((o) => box(o).max[1]));
     return { items: items.length, rows: rows.length, tags: [...document.querySelectorAll('#ws-flow .pf3-pill.qty.hw')].map((t) => t.textContent), qtys: rows.map((r) => r.querySelector('.qty').textContent),
-      heading: document.querySelector('#ws-flow .pf3-pill.tray')?.textContent || '', clear: items.every((o) => !solid.some((b) => hit(box(o), b))), under: items.every((o) => box(o).min[1] > lastSpool), parts: F.parts.length }; });
+      heading: document.querySelector('#ws-flow .pf3-pill.tray')?.textContent || '', ghosts: document.querySelectorAll('#ws-flow .pf3-pill.qty.hw.ghost').length, clear: items.every((o) => !solid.some((b) => hit(box(o), b))), under: items.every((o) => box(o).min[1] > lastSpool), parts: F.parts.length }; });
   assert.ok(tray.rows > 0 && tray.items === tray.rows, `one tray item for each bought row of the list (${tray.items} of ${tray.rows})`);
   assert.deepEqual(tray.tags.slice().sort(), tray.qtys.slice().sort(), 'each wears its row\'s count');
-  assert.match(tray.heading, new RegExp(`^To buy · ${tray.rows} item`), 'the tray is headed: ' + tray.heading);
+  /* THE MANUAL LOOK IS THE DEFAULT (Joey, 2026-12-11: "actually make it the main look"): the page prints the tray's title and
+     each item's count in its cell, so no heading tag shows, and each count's tag lies unseen over its printed cell - still a
+     click, and a keyboard stop with the item's name, that opens the card. ?flowlook=classic, the look before, is checked below */
+  assert.equal(tray.heading, '', 'the manual prints the title of the tray on the page: no heading tag');
+  assert.equal(tray.ghosts, tray.rows, `each bought item's tag lies unseen over its printed cell (${tray.ghosts} of ${tray.rows})`);
   // it stands on bare floor: under the spool column on this kit (Joey, 2026-12-09: "position the hardware here since these would be more like empty spots"), on no part and no spool
   assert.ok(tray.clear && tray.under && tray.parts === flow.parts, 'the tray stands on bare floor under the spools and adds no printed part: ' + JSON.stringify([tray.clear, tray.under]));
   await on.page.locator('#ws-flow .pf3-pill.qty.hw').first().click();
@@ -12741,6 +12745,18 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
   assert.deepEqual(clean(on.errors), []);
   await on.ctx.close();
+
+  // ?flowlook=classic: the look the manual replaced, its tray headed by a tag and its counts tags beside the items
+  const classic = await open('parts', { query: '&flowlook=classic' });
+  await classic.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.parts.length > 0 && window.__GEN2_FLOW3D__.ready, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the 3D flow drew no parts with ?flowlook=classic'));
+  const old = await classic.page.evaluate(() => ({ heading: document.querySelector('#ws-flow .pf3-pill.tray')?.textContent || '',
+    tags: document.querySelectorAll('#ws-flow .pf3-pill.qty.hw').length, ghosts: document.querySelectorAll('#ws-flow .pf3-pill.ghost').length,
+    rows: [...document.querySelectorAll('#ws-parts .prow')].filter((r) => r.querySelector('.chip.cart')).length }));
+  assert.match(old.heading, new RegExp(`^To buy · ${old.rows} item`), 'the classic look heads its tray: ' + old.heading);
+  assert.deepEqual([old.tags, old.ghosts], [old.rows, 0], 'the classic look tags each bought item beside it, nothing unseen');
+  assert.deepEqual(clean(classic.errors), []);
+  await classic.ctx.close();
 
   /* EVERY PART IS ITS OWN MODEL, NONE A PLAIN BLOCK (Joey, 2026-12-08, of a Glass Top Cover in the flow: "glass top cover is
      like a cube?"). A row whose model the flow cannot find draws as a 70 mm block; the glass cover's render is not the one

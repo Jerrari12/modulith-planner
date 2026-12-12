@@ -1,8 +1,9 @@
-/* Self-hosts the app's three typefaces (the brief §5: Archivo, IBM Plex Sans, IBM Plex Mono).
+/* Self-hosts the app's typefaces (the brief §5: Archivo, IBM Plex Sans, IBM Plex Mono; and Architects Daughter, the hand
+ * of the Parts tab's manual look, 2026-12-11).
  *
  * Downloads the latin subsets from Google Fonts' CSS API into fonts/ and writes css/fonts.css with
  * local @font-face rules, so index.html links no third-party stylesheet. Run once (Joey's OK,
- * 2026-10-12) and re-run only to refresh. All three families are under the SIL Open Font License
+ * 2026-10-12) and re-run only to refresh. All four families are under the SIL Open Font License
  * 1.1; fonts/README.md records that with the source URL.
  *
  *   node tools/fetch-fonts.mjs
@@ -12,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CSS_URL = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap';
+const CSS_URL = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Architects+Daughter&display=swap';
 /* a modern UA gets woff2 with unicode-range subsets; we keep the latin ones */
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
@@ -64,11 +65,11 @@ for (const f of faces) {
 await writeFile(join(root, 'css', 'fonts.css'), out);
 /* the OFL asks that every copy of the fonts carry the copyright and the licence; the files carry the copyright and only
    a link to the licence, so its text ships beside them, from each family's own repository */
-const LICENCES = { 'OFL-IBM-Plex.txt': 'https://raw.githubusercontent.com/IBM/plex/master/LICENSE.txt', 'OFL-Archivo.txt': 'https://raw.githubusercontent.com/Omnibus-Type/Archivo/master/OFL.txt' };
+const LICENCES = { 'OFL-IBM-Plex.txt': 'https://raw.githubusercontent.com/IBM/plex/master/LICENSE.txt', 'OFL-Archivo.txt': 'https://raw.githubusercontent.com/Omnibus-Type/Archivo/master/OFL.txt', 'OFL-Architects-Daughter.txt': 'https://raw.githubusercontent.com/google/fonts/main/ofl/architectsdaughter/OFL.txt' };
 for (const [name, url] of Object.entries(LICENCES)) {
   const text = await (await get(url)).text();
   if (!/SIL OPEN FONT LICENSE/i.test(text)) throw new Error(`${url} is not the OFL`);
   await writeFile(join(root, 'fonts', name), text);
 }
-await writeFile(join(root, 'fonts', 'README.md'), `# Fonts\n\nArchivo (variable: width 62-125, weight 400-900), IBM Plex Sans 400/500/600 and IBM Plex Mono 400/500/600, latin and latin-ext subsets, fetched on ${new Date().toISOString().slice(0, 10)} by \`tools/fetch-fonts.mjs\` from Google Fonts (${CSS_URL}). \`css/fonts.css\` declares them; the page loads no third-party font stylesheet.\n\n## Licence\n\nAll three are under the SIL Open Font License 1.1: free to use, bundle and serve, commercially too; not to be sold on their own; every copy keeps the copyright and the licence. The licence texts are \`OFL-IBM-Plex.txt\` (Copyright 2017 IBM Corp., with Reserved Font Name "Plex") and \`OFL-Archivo.txt\` (Copyright 2020 The Archivo Project Authors, no reserved name). These are Google Fonts' files, unchanged: a version modified here (re-subset, edited) could not keep the name "Plex".\n`);
+await writeFile(join(root, 'fonts', 'README.md'), `# Fonts\n\nArchivo (variable: width 62-125, weight 400-900), IBM Plex Sans 400/500/600, IBM Plex Mono 400/500/600 and Architects Daughter 400 (the Parts tab's manual look: its sketch's handwritten title and dimensions), latin and latin-ext subsets, fetched on ${new Date().toISOString().slice(0, 10)} by \`tools/fetch-fonts.mjs\` from Google Fonts (${CSS_URL}). \`css/fonts.css\` declares them; the page loads no third-party font stylesheet.\n\n## Licence\n\nAll four are under the SIL Open Font License 1.1: free to use, bundle and serve, commercially too; not to be sold on their own; every copy keeps the copyright and the licence. The licence texts are \`OFL-IBM-Plex.txt\` (Copyright 2017 IBM Corp., with Reserved Font Name "Plex"), \`OFL-Archivo.txt\` (Copyright 2020 The Archivo Project Authors, no reserved name) and \`OFL-Architects-Daughter.txt\` (Copyright (c) 2010, Kimberly Geswein, no reserved name). These are Google Fonts' files, unchanged: a version modified here (re-subset, edited) could not keep the name "Plex".\n`);
 console.log(`${faces.length} files, ${(bytes / 1024).toFixed(0)} KB -> fonts/, css/fonts.css`);

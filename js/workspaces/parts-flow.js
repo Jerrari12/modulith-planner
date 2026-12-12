@@ -98,7 +98,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 
 /* the pane. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
   /* hardwareOf(rows) -> [{ key, name, qty, section, thumb, node }]: the bought rows, for the tray of what is bought.
      spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
      spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
@@ -342,7 +342,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     current = flow; hardwareNow = hardware;
     if (empty) { layout(); return; }
     layout();   // the row has its chips now: the clear area under it is final before the first frame
-    ensure3d().then((v) => { if (!v || current !== flow || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null, hardware }); });
+    ensure3d().then((v) => { if (!v || current !== flow || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null, hardware, title: titleOf(),
+      // every printed row's pieces in hand, the optional ones (side covers) too: the flow shows only what is required, the manual's sketch colours in all of it
+      progressRows: input.inHand ? (input.rows || []).filter((r) => !r.hardware && r.qty > 0).map((r) => ({ name: r.name, qty: r.qty, done: Math.min(r.qty, input.inHand(`${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}`)) })) : null }); });   // the list's rowKey (parts.js)   // title: the build's own name, if it was given one (the manual pencils it over its sketch)
   }
   sync();
   // the theme moves the drawing's extreme colours (displayHex), so a theme switch redraws it

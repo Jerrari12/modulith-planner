@@ -2651,6 +2651,11 @@ html.ws-flow-top #ws-tools > * { display: none; }
    carry one label; a plan taller than the pane scrolls, with a bar at the right */
 #ws-flow .pf3-labels .pf3-pill.off { opacity: 0; pointer-events: none; }
 #ws-flow .pf3-labels .pf3-pill.off:focus-visible { opacity: 1; }
+/* the manual look's unseen tags (flow-3d.js): a spool's chip over its printed name, a bought item's count over its printed cell.
+   A keyboard focus rings the printed spot and keeps the tag's own words out of the way of the print */
+#ws-flow .pf3-labels .pf3-pill.ghost { opacity: 0; background: transparent; border-color: transparent; box-shadow: none; }
+#ws-flow .pf3-labels .pf3-pill.ghost:focus-visible { opacity: 1; outline: 2px solid var(--orange); outline-offset: 1px; color: transparent; }
+#ws-flow .pf3-labels .pf3-pill.ghost:focus-visible > * { visibility: hidden; }
 #ws-flow .pf3-pill.bay { pointer-events: auto; cursor: pointer; background: transparent; border-color: transparent; box-shadow: none; padding: 2px 6px; }
 #ws-flow .pf3-pill.bay b { font: 700 12.5px var(--font-ui); letter-spacing: .01em; }
 #ws-flow .pf3-pill.bay small { font-size: 11px; }

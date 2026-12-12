@@ -19,7 +19,7 @@ import { computeBom, bomRows } from '../rules/bom.js';
 import { filamentUse, RECOMMEND_ANOTHER_AT } from '../rules/filament-use.js';
 import { layoutRules } from '../rules/layout.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
-import { partName, noteText } from '../ui/names.js';   // shown names: "Case 185 · 2W-1H", the rows keep their GEN2 keys
+import { partName, noteText, buildName } from '../ui/names.js';   // shown names: "Case 185 · 2W-1H", the rows keep their GEN2 keys
 import { assetUrl } from '../config.js';
 import { startCoach, coachSeen } from '../ui/coach.js';   // the first-visit tips (the Build tab's module; stamped in pages.yml)
 import { createPicker } from './color-picker.js';   // the Colors tab's filament picker, opened here by a part's Change color (stamped in pages.yml)
@@ -1006,6 +1006,8 @@ export function mountParts(stage, ctx) {
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
     getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p),
+    // a build someone named (a kit's own "GEN2 …" title and the generated "… · GEN2 Custom · …" are not names they gave it)
+    titleOf: () => { const n = ctx.builds && ctx.builds.entry ? ctx.builds.entry.name : null; return n && !/^GEN2 /.test(n) && !/ · GEN2 /.test(n) ? buildName(n) : null; },
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
