@@ -13143,8 +13143,14 @@ async function regenerate(pre) {
   regenBusy = true;
   setSelected(null);
   // preview mode always re-lands on the FINISHED build (the new final step) —
-  // min(cur, …) would strand it one step short whenever the layout GREW
-  const keep = previewMode ? gen.manifest.steps.length : Math.min(cur, gen.manifest.steps.length); // step indices are stable (deterministic gen)
+  // min(cur, …) would strand it one step short whenever the layout GREW.
+  // Counted on the manifest AS MOUNTED (below), not the generator's: mountManifest rewrites the steps for Assemble's stages
+  // (the fold, the QuickLock close-up), and a count taken from gen.manifest landed two pages short of the finished build -
+  // a faceplate pick in Build then left every faceplate, accent and label hidden (the full pass's B8 / L5, 2026-12-12)
+  // And a stage that showed the finished build shows the new one finished, however many steps it grew by (Build's style
+  // picks run here with previewMode off: a style that adds a step would otherwise stop one short of it)
+  const atEnd = cur === manifest.steps.length;
+  const keepOf = (n) => (previewMode || atEnd ? n : Math.min(cur, n)); // step indices are stable (deterministic gen)
   // every options toggle lives INSIDE the parts panel, so it's open right now —
   // keep it open through goTo(), whose default policy would close it whenever a
   // toggle changes the step count (e.g. wallStagger restructures the step list
@@ -13169,7 +13175,7 @@ async function regenerate(pre) {
   }
   // (no faceplate re-apply here: the generator emits the family natively from
   // build.faceStyle, so a regenerate always lands on the right plates)
-  goTo(keep, { animate: false });
+  goTo(keepOf(manifest.steps.length), { animate: false });
   if (panelOpen) setChecklist(true); // restore the panel the user was just clicking in
   regenBusy = false;
   invalidateFrame();   // the idle gate: a rebuild of the same part count changes nothing it compares

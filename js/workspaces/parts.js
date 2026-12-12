@@ -1002,7 +1002,7 @@ export function mountParts(stage, ctx) {
     const bad = block && block.code !== 'cabinet' && block.code !== 'no-ut-rails';
     dock.replaceChildren(
       el('button.status' + (bad ? '.issue' : ''), { text: bad ? 'Fix the layout' : 'Layout valid', title: bad ? block.text : 'Every unit is supported and in the collection', onclick: bad ? () => ctx.switchTo('build') : null }),
-      el('div.group', {}, [el('span.big', { text: String(build?.placed?.length ?? 0) }), el('span.unit-lbl', { text: 'units' })]),
+      el('div.group', {}, [el('span.big', { text: String(build?.placed?.length ?? 0) }), el('span.unit-lbl', { text: (build?.placed?.length ?? 0) === 1 ? 'unit' : 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
     );
     dock.firstChild.prepend(el('span.dot'));

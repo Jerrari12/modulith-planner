@@ -385,6 +385,12 @@ export function mountColors(stage, ctx) {
       el('div.lacts', {}, [
         el('button.key.sm.iconbtn.save', { title: 'Save this look as one of your own, to reuse on another build', 'aria-label': 'Save this look', 'aria-expanded': String(!!st.saving), disabled: !canSave, onclick: () => { st.saving = !st.saving; renderPanel(); } }, [icon('bookmark-simple', { size: 16 })]),
         el('button.key.sm.iconbtn.more', { text: '⋯', title: 'Download or upload a color file', 'aria-label': 'More', 'aria-expanded': String(st.more), onclick: () => { st.more = !st.more; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); } }),
+        // Download and Upload FLOAT under the ⋯ (the full pass's C6, 2026-12-12): shown inline they pushed the whole panel down,
+        // so the next click landed on the wrong control; Escape, a click elsewhere or a choice closes it
+        st.more ? el('div.morerow', { role: 'menu', 'aria-label': 'Color file' }, [
+          el('button.key.sm', { role: 'menuitem', title: 'The current colors as a file', disabled: !canSave, onclick: () => { st.more = false; renderPanel(); downloadScheme(); } }, [icon('download-simple', { size: 14 }), 'Download']),
+          el('button.key.sm', { role: 'menuitem', title: 'A color file from this app or the Build Studio', onclick: () => { st.more = false; renderPanel(); uploadScheme(); } }, [icon('upload-simple', { size: 14 }), 'Upload']),
+        ]) : null,
       ]),
     ]));
     look.appendChild(el('div.lrow2', {}, [
@@ -398,12 +404,6 @@ export function mountColors(stage, ctx) {
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { st.saving = false; renderPanel(); } });
       look.appendChild(el('div.saverow', {}, [input, el('button.key.sm.strong', { text: 'Save', onclick: save }), el('button.key.sm', { text: 'Cancel', onclick: () => { st.saving = false; renderPanel(); } })]));
       setTimeout(() => input.focus(), 0);
-    }
-    if (st.more) {
-      look.appendChild(el('div.row4.morerow', {}, [
-        el('button.key.sm', { title: 'The current colors as a file', disabled: !canSave, onclick: downloadScheme }, [icon('download-simple', { size: 14 }), 'Download']),
-        el('button.key.sm', { title: 'A color file from this app or the Build Studio', onclick: uploadScheme }, [icon('upload-simple', { size: 14 }), 'Upload']),
-      ]));
     }
     panel.appendChild(look);
 
@@ -833,35 +833,78 @@ export function mountColors(stage, ctx) {
   // the panel takes the tray's spot and closes the gallery, the tray and Find your next look (panels do not pile up)
   function openSimplify() { st.gallery = false; st.detail = null; st.tray = false; st.flip = null; st.surprise = false; st.sshow = null; st.simp = true; st.simpTarget = Math.max(2, stage.filamentsInBuild().count - 1); stage.endPreview?.(); renderAll(); if (phone) phone.open(simp); }
   function closeSimplify() { st.simp = false; st.simpTarget = null; stage.endPreview?.(); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } }   // the phone comes back to the Colors sheet
-  const proposal = () => { const p = pal(); return simplify({ colors: p.colors, over: p.over || {}, keys: stage.keysInBuild(), target: st.simpTarget }); };
+  /* WHAT A TARGET REACHES (the full pass's C5, 2026-12-12): the chips and Apply count the build's filaments (filamentsInBuild:
+     a region with no filament picked and a label stripe count too) while Simplify counts the picked filaments only, so asking
+     for 3 could give a look the build counts as 4, and the first target could need no change at all ("Nothing to change.").
+     The target Simplify gets is lowered until the build's count reaches the one asked for; a target nothing reaches is
+     `reach: false`, and the panel greys it out instead of offering it */
+  function proposalFor(t) {
+    const p = pal(), keys = stage.keysInBuild(), now = stage.filamentsInBuild().count;
+    const countOf = (r) => (r.changes.length ? stage.filamentsInBuild({ colors: r.colors, over: r.over }).count : now);
+    let r = null;
+    for (let s = t; s >= 1; s--) {
+      r = simplify({ colors: p.colors, over: p.over || {}, keys, target: s });
+      const after = countOf(r);
+      if (after <= t) return { ...r, after, reach: true };
+      if (r.short) break;   // Simplify stops here: a smaller target gets no further
+    }
+    return { ...r, after: countOf(r), reach: false };
+  }
+  const proposal = () => (st.simpTarget != null ? proposalFor(st.simpTarget) : { changes: [] });
   /* the regions a change touches, in the summary's words ("Handles, small parts") */
   // regionWords: module level since 2026-12-08 (the Parts tab's spool swap words a spool's regions the same way)
   function renderSimplify() {
     if (!st.simp) { simp.hidden = true; return; }
     simp.hidden = false; simp.replaceChildren();
     const now = stage.filamentsInBuild().count;
-    const r = proposal();
+    const targets = []; for (let t = now - 1; t >= 2; t--) targets.push(t);
+    const props = new Map(targets.map((t) => [t, proposalFor(t)]));
+    // the target starts (and stays) on one the look can reach: the largest, as before, when the one asked for is out of reach
+    if (!props.get(st.simpTarget)?.reach) st.simpTarget = targets.find((t) => props.get(t).reach) ?? null;
+    const p0 = pal(); const keys = stage.keysInBuild(); const w0 = wornLook(p0.colors, keys, p0.over || {});
+    // the colors no merge touches: a region with no filament picked (the stage's identification color) and a label stripe
+    const fixed = Math.max(0, now - simplify({ colors: p0.colors, over: p0.over || {}, keys, target: Infinity }).count);
+    const lowest = targets.length ? props.get(targets[targets.length - 1]) : null;
+    const whyNot = (q) => (q && q.reason) || 'No filament of this look can be merged into another without breaking a color rule.';
+    const fixedWords = fixed ? ` Parts with no filament picked add ${n(fixed, 'color')} that Simplify leaves as ${fixed === 1 ? 'it is' : 'they are'}.` : '';
+    const r = st.simpTarget != null ? props.get(st.simpTarget) : { changes: [], colors: p0.colors, over: p0.over || {}, short: true, reason: whyNot(lowest) + fixedWords, count: now, after: now };
     // the rows read original → final per filament, keys grouped, however many steps the proposal took (a filament merged
     // into one that is then merged itself shows once, where it ends up)
-    const p0 = pal(); const keys = stage.keysInBuild(); const w0 = wornLook(p0.colors, keys, p0.over || {}), w1 = wornLook(r.colors, keys, r.over);
-    const rows = new Map();   // a unit's own pick that moves counts as "an own pick" on its row rather than a region
-    for (const k of Object.keys(w0)) if (w1[k] && w1[k].name !== w0[k].name) { const id = w0[k].name + '|' + w1[k].name; let row = rows.get(id); if (!row) rows.set(id, row = { from: w0[k], to: w1[k], keys: [], own: 0 }); if (k.includes('@')) row.own++; else row.keys.push(k); }
+    const rowsOf = (q) => {
+      const w1 = wornLook(q.colors, keys, q.over);
+      const rows = new Map();   // a unit's own pick that moves counts as "an own pick" on its row rather than a region
+      for (const k of Object.keys(w0)) if (w1[k] && w1[k].name !== w0[k].name) { const id = w0[k].name + '|' + w1[k].name; let row = rows.get(id); if (!row) rows.set(id, row = { from: w0[k], to: w1[k], keys: [], own: 0 }); if (k.includes('@')) row.own++; else row.keys.push(k); }
+      return rows;
+    };
+    const rows = rowsOf(r);
+    // the list keeps the height of the longest one a chip can show, so picking a target moves neither the chips above it
+    // nor Apply and Cancel below (the full pass: Apply was pressed while aiming at Cancel)
+    const tallest = Math.max(rows.size, ...[...props.values()].filter((q) => q.reach).map((q) => rowsOf(q).size));
     // the proposal is SHOWN on the model while the panel is up (previewPalette: never saved, never in the history), so the
     // visitor sees exactly what would change before saying yes; a proposal with no change shows the look as it is
     if (r.changes.length) stage.previewPalette({ colors: r.colors, over: r.over }); else stage.endPreview?.();
-    const after = r.changes.length ? stage.filamentsInBuild({ colors: r.colors, over: r.over }).count : now;
-    const targets = []; for (let t = now - 1; t >= 2; t--) targets.push(t);
-    simp.append(
+    const after = r.after;
+    const chip = (t) => {
+      const q = props.get(t), on = st.simpTarget === t;
+      // out of reach: greyed, still focusable, its reason on hover and to a screen reader (aria-disabled, not disabled, so the
+      // tooltip shows and it can be read)
+      if (!q.reach) return el('button.seg.sm.out', { text: n(t, 'filament'), 'aria-disabled': 'true', 'aria-pressed': 'false', title: `Not with this look: ${whyNot(q)}${fixedWords}` });
+      return el('button.seg.sm' + (on ? '.on' : ''), { text: n(t, 'filament'), 'aria-pressed': String(on), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); } } });
+    };
+    simp.append(...[
       el('div.ihead', {}, [el('b', { text: 'Simplify' }), el('span.sub', { text: `${n(now, 'filament')} now` }), el('button.x', { 'aria-label': 'Close Simplify', title: 'Close', onclick: closeSimplify }, [icon('x', { size: 16 })])]),
-      targets.length ? el('div.srow', {}, [el('span.lbl', { text: 'Down to' }), el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map((t) => el('button.seg.sm' + (st.simpTarget === t ? '.on' : ''), { text: n(t, 'filament'), 'aria-pressed': String(st.simpTarget === t), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); } } })))]) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a color that reads against its background, so two is the floor.' }),
-      rows.size ? el('div.changes', { role: 'list' }, [...rows.values()].map((c) => el('div.chg', { role: 'listitem' }, [el('span.sw' + finishClass(c.from.name), { style: swatchStyle(c.from.name, c.from.hex) }), el('span.arrow', { text: '→' }), el('span.sw' + finishClass(c.to.name), { style: swatchStyle(c.to.name, c.to.hex) }), el('span.what', {}, [el('b', { text: regionWords(c.keys) + (c.own ? (c.keys.length ? ' and ' : '') + n(c.own, 'own pick') : '') }), `: ${shortName(c.from.name)} → ${shortName(c.to.name)}`])]))) : null,
+      targets.length ? el('div.srow', {}, [el('span.lbl', { text: 'Down to' }), el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map(chip))]) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a color that reads against its background, so two is the floor.' }),
+      tallest ? el('div.changes', { role: 'list' }, [
+        ...[...rows.values()].map((c) => el('div.chg', { role: 'listitem' }, [el('span.sw' + finishClass(c.from.name), { style: swatchStyle(c.from.name, c.from.hex) }), el('span.arrow', { text: '→' }), el('span.sw' + finishClass(c.to.name), { style: swatchStyle(c.to.name, c.to.hex) }), el('span.what', {}, [el('b', { text: regionWords(c.keys) + (c.own ? (c.keys.length ? ' and ' : '') + n(c.own, 'own pick') : '') }), `: ${shortName(c.from.name)} → ${shortName(c.to.name)}`])])),
+        ...Array.from({ length: tallest - rows.size }, () => el('div.chg.spacer', { 'aria-hidden': 'true' })),
+      ]) : null,
       // what fewer filaments reduces, exactly: spools to own and load, not necessarily colour changes in a print (Astra, 2026-10-19)
-      el('p.note.outcome', { text: r.short ? `${r.reason} This look stops at ${n(r.count, 'filament')}.` : r.changes.length ? `${n(after, 'filament')} after this, as the model shows it now. Nothing else changes. Fewer filaments means fewer spools to own and load; color changes within one print depend on which parts print together.` : 'Nothing to change.' }),
+      el('p.note.outcome', { text: !r.reach ? `${r.reason} This look stops at ${n(r.after, 'filament')}.` : r.changes.length ? `${n(after, 'filament')} after this, as the model shows it now. Nothing else changes. Fewer filaments means fewer spools to own and load; color changes within one print depend on which parts print together.` : 'Nothing to change.' }),
       el('div.tacts', {}, [
         el('button.key.sm.strong.apply', { text: r.changes.length ? `Apply · ${n(after, 'filament')}` : 'Apply', disabled: !r.changes.length, title: 'Make these changes · one undo step', onclick: () => { const q = proposal(); if (!q.changes.length) return; const was = lookName(pal()).replace(/ · edited$/, ''); if (!/^(Custom look|Instruction colors)$/.test(was)) lastLook = was; st.simp = false; st.simpTarget = null; commitColors('scheme', () => stage.setPalette({ colors: q.colors, over: q.over, on: true })); say(`Simplified to ${n(stage.filamentsInBuild().count, 'filament')}.`); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } } }),   // the panel then reads "<the look> · edited" (decision D4)
         el('button.key.sm.cancel', { text: 'Cancel', title: 'Keep the look as it is', onclick: closeSimplify }),
       ]),
-    );
+    ].filter(Boolean));   // Element.append writes a null as the text "null" (the full pass's C5)
   }
 
   /* ---------------- the picker (replaces the inspector) ----------------
@@ -934,7 +977,7 @@ export function mountColors(stage, ctx) {
     const s = stage.buildSize?.(); const dims = s ? `${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)}` : '';
     dock.replaceChildren(
       el('button.status.stack', { title: count ? 'Filaments in this build · the shopping list' : 'No filament picked yet', disabled: !count, onclick: () => { if (st.shop) { st.shop = false; renderShop(); renderCard(); } else openShop(); } }, [el('span.stacks', {}, (fc ? [...fc.filaments, ...fc.unpicked] : []).slice(0, 6).map((f) => el('i', { style: `background:${f.hex}` }))), count ? `${n(count, 'filament')} · Shop` : 'Instruction colors']),
-      el('div.group', {}, [el('span.big', { text: String(store.state.placed.length) }), el('span.unit-lbl', { text: 'units' })]),
+      el('div.group', {}, [el('span.big', { text: String(store.state.placed.length) }), el('span.unit-lbl', { text: store.state.placed.length === 1 ? 'unit' : 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
       /* THE SHOWCASE (Joey 2026-10-26: "in the color tab, we should somehow also work in the final scene but call it
          something else, like that way after selecting your colors and stuff you can also view it in this way"): the final
@@ -1032,14 +1075,21 @@ export function mountColors(stage, ctx) {
     }
   }
   for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart']) document.addEventListener(type, autoArm, { signal, passive: true, capture: true });
+  // a click outside the ⋯ menu closes it, as a menu does (after the click's own control has had it: the bubbling phase)
+  // (no #ws-colors in the test: the ⋯ re-renders the panel on its own click, so by now its old row is detached from the page)
+  document.addEventListener('click', (e) => { if (st.more && !e.target.closest?.('section.look .lacts')) { st.more = false; renderPanel(); } }, { signal });
   document.addEventListener('visibilitychange', autoArm, { signal });
   signal.addEventListener('abort', () => clearTimeout(autoTimer));
   autoArm();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && st.form) { e.preventDefault(); closeForm(); return; }   // from its fields too: Escape is the form's Back
+    // the Looks browser opens with its search box focused, so Escape from there closes it (the full pass's C6: it closed
+    // nothing); a box with words in it is cleared first, as a search box does by itself
+    if (e.key === 'Escape' && st.gallery && e.target.classList?.contains('gq')) { if (!e.target.value) { e.preventDefault(); closeGallery(); } return; }
     const tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === '\\') { root.hidden = !root.hidden; return; }
     if (e.key === 'Escape') {
+      if (st.more) { st.more = false; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); return; }   // the ⋯ menu, the smallest thing open
       if (st.detail) { st.detail = null; stage.endPreview?.(); renderGallery(); if (phone) phone.refresh(); return; }
       if (st.gallery) { closeGallery(); return; }
       if (st.surprise) { if (st.owning) { leaveOwned(); renderSurprise(); if (phone) phone.refresh(); return; } closeSurprise(); return; }

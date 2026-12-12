@@ -9297,6 +9297,173 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   await ctx.close();
 });
 
+/* SIMPLIFY COUNTS AS THE BUILD DOES (the full pass's C5, 2026-12-12): a region with no filament picked counts as a color on the
+   chips and on Apply but is not Simplify's to merge, so asking for 3 gave "Apply · 4 filaments", the first target read
+   "null" over "Nothing to change.", and Apply and Cancel moved as a target was picked. */
+test('Colors Simplify with a part on no filament: no "null", every target it offers is reached, one it cannot reach is greyed with why, Apply and Cancel stay put', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
+  await settle(page, 800);
+  // The Jerrari (five on the root kit), then the drawers' pick taken away: they print in their identification color, a sixth
+  const start = await page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__; v.applyPreset(v.PRESETS[0], { quiet: true }); window.__GEN2_STORE__.commit(() => {}, 'preset'); window.__GEN2_STORE__.flush();
+    const pal = v.palette(); const colors = { ...pal.colors }; delete colors.Drawer;
+    v.setPalette({ colors, over: pal.over || {}, on: true }); window.__GEN2_STORE__.commit(() => {}, 'unpick'); window.__GEN2_STORE__.flush();
+    const f = v.filamentsInBuild(); return { count: f.count, unpicked: f.unpicked.map((u) => u.key) };
+  });
+  assert.deepEqual(start, { count: 6, unpicked: ['Drawer'] }, 'the control: six, one of them the drawers on no filament');
+  await settle(page, 300);
+  await page.locator('#ws-colors .simplify').click();
+  await page.waitForSelector('#ws-simplify:not([hidden]) .chg', { timeout: 30_000 });
+  const read = () => page.evaluate(() => {
+    const s = document.querySelector('#ws-simplify'); const at = (q) => { const r = s.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; };
+    return { text: s.innerText, chips: [...s.querySelectorAll('.tgt .seg')].map((c) => ({ t: c.textContent, on: c.classList.contains('on'), out: c.getAttribute('aria-disabled') === 'true', title: c.title })), apply: s.querySelector('.apply').textContent, applyOff: s.querySelector('.apply').disabled, applyAt: at('.apply'), cancelAt: at('.cancel'), chipsAt: at('.tgt'), preview: window.__GEN2_VIEWER__.previewing ? window.__GEN2_VIEWER__.filamentsInBuild(window.__GEN2_VIEWER__.look ? null : null).count : null };
+  });
+  const first = await read();
+  assert.doesNotMatch(first.text, /null/, `no "null" in the panel (${first.text.replace(/\s+/g, ' ')})`);
+  assert.doesNotMatch(first.text, /Nothing to change/, 'the first target changes something');
+  assert.deepEqual(first.chips.map((c) => c.t), ['5 filaments', '4 filaments', '3 filaments', '2 filaments']);
+  assert.equal(first.chips.find((c) => c.on).t, '5 filaments'); assert.equal(first.apply, 'Apply · 5 filaments'); assert.ok(!first.applyOff);
+  // two cannot be reached (the drawers' color stays, and the label text and deck rules keep two picked filaments): greyed, why on hover
+  const two = first.chips.find((c) => c.t === '2 filaments');
+  assert.ok(two.out, 'the out-of-reach target is greyed'); assert.match(two.title, /^Not with this look: .*no filament picked add 1 color/);
+  for (const t of ['4 filaments', '3 filaments']) {
+    await page.locator('#ws-simplify .tgt .seg', { hasText: t }).click();
+    await settle(page, 300);
+    const now = await read();
+    assert.equal(now.apply, `Apply · ${t}`, `asking for ${t} applies ${t}`);
+    assert.deepEqual([now.applyAt, now.cancelAt, now.chipsAt], [first.applyAt, first.cancelAt, first.chipsAt], `Apply, Cancel and the targets stay where they were (${t})`);
+  }
+  // a greyed target does nothing when pressed
+  await page.locator('#ws-simplify .tgt .seg', { hasText: '2 filaments' }).click({ force: true });   // (aria-disabled: Playwright waits for it to enable)
+  await settle(page, 200);
+  assert.equal((await read()).apply, 'Apply · 3 filaments');
+  await page.locator('#ws-simplify .apply').click();
+  await settle(page, 600);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.filamentsInBuild().count), 3, 'Apply at 3 leaves the build in 3');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* A FACEPLATE PICK SHOWS ITS FACEPLATES (the full pass's B8 and L5, 2026-12-12): with Assemble's stages on for everyone the
+   mounted manifest has more steps than the generator's, and the rebuild after a Build style pick counted on the generator's:
+   it landed two pages short of the finished build, so every faceplate, accent and label stayed hidden ("empty black
+   openings"), Essential included. Run with the stages as a visitor has them. */
+test('Build style: a faceplate pick lands on the finished build with every faceplate, accent and label showing, and Measure as it was (stages on)', async () => {
+  const rec = { mount: 'wall', length: 185, printer: 'any', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', buildPlate: 'powder', removedStoppers: [], gridW: 4, gridH: 6, nextId: 4, labelStyle: null, buildId: 'e2efaceland1', sideCovers: true, plateParts: {},
+    placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 4, fill: 'decor', shelves: 0, label: 'BATTERIES' }, { id: 2, x: 0, y: 4, w: 1, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x: 2, y: 0, w: 2, hh: 6, fill: 'cabinet', shelves: 0 }],
+    labelList: { format: 'modulith-labels', version: 1, labels: [{ text: 'BATTERIES', id: 'e2efacelandl1' }] }, labelAssign: { 1: 'e2efacelandl1' } };
+  const { ctx, page, errors } = await open('build', { stages: true, query: `&done=off#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}` });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
+  await settle(page, 1200);
+  await page.keyboard.press('Escape');
+  const state = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; const hidden = [...v.instances.values()].filter((i) => /^(Faceplate|Accent|Label)_/.test(i.cfg.node) && !i.group.visible).map((i) => i.cfg.node); return { face: window.__GEN2_STORE__.state.faceStyle, cur: v.cur, steps: v.manifest.steps.length, hidden, dims: v.dimsOn, busy: v.regenBusy }; });
+  const s0 = await state();
+  assert.equal(s0.cur, s0.steps, 'the control: the finished build');
+  await page.locator('#ws-lib [role=tab]:has-text("Build style")').click();
+  for (const face of ['EdgeLabel', 'Classic Pro', 'Essential']) {
+    await page.locator('#ws-lib section.faceplates button.face', { hasText: new RegExp(`^${face}(CLUB)?$`) }).click();
+    await page.waitForFunction((k) => window.__GEN2_STORE__.state.faceStyle === k && !window.__GEN2_VIEWER__.regenBusy, face.toLowerCase().replace(' ', ''), { timeout: 60_000 });
+    await settle(page, 800);
+    const s = await state();
+    assert.equal(s.cur, s.steps, `${face}: the stage is on the finished build (page ${s.cur} of ${s.steps})`);
+    assert.deepEqual(s.hidden, [], `${face}: no faceplate, accent or label left hidden`);
+    assert.equal(s.dims, s0.dims, `${face}: Measure stays as the visitor had it`);
+  }
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* HOVER CARDS (the full pass, 2026-12-12): the card lives on <body>, outside #ws, so it had no surface and its words sat on the
+   model; a card with no clip borrowed a looping placeholder that read as an empty dark box; and the focus a click gives brought
+   a card straight back (a size tile's "Place a unit" after every pick, a heading's "?" note shown twice). */
+test('Hover cards: a surface of their own, words only without a clip, never brought back by the focus a click gives, and not beside an open "?" note', async () => {
+  const { ctx, page, errors } = await open('build');
+  await page.waitForSelector('#ws-lib [data-hint="build-place"]', { timeout: 30_000 });
+  await settle(page, 800);
+  const card = () => page.evaluate(() => { const b = document.getElementById('ws-hint'); if (!b || b.hidden || !b.classList.contains('show')) return null; return { bg: getComputedStyle(b).backgroundColor, text: b.innerText, scene: !!b.querySelector('.scene'), video: !!b.querySelector('.scene video') }; });
+  const shown = () => page.waitForFunction(() => document.getElementById('ws-hint')?.classList.contains('show') && !document.getElementById('ws-hint').hidden, null, { timeout: 15_000 });
+  // a size tile: its clip on hover, on a solid card
+  const tile = page.locator('#ws-lib [data-hint="build-place"]').first();
+  await tile.hover();
+  await shown();
+  const c1 = await card();
+  assert.notEqual(c1.bg, 'rgba(0, 0, 0, 0)', 'the card has a surface of its own');
+  assert.ok(c1.video, 'the size tile plays its clip'); assert.doesNotMatch(c1.text, /null/);
+  // picking the size: the press hides the card, and the focus the click gives does not bring it back
+  await tile.click();
+  await settle(page, 1200);
+  assert.equal(await card(), null, 'no card after picking a size');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(640, 430);
+  // a Build style heading with no clip: words only; its "?" opens the note, and no card says the same words beside it
+  await page.locator('#ws-lib [role=tab]:has-text("Build style")').click();
+  const head = page.locator('#ws-lib h2.h2[data-hint="Drawer type"]');
+  await head.waitFor({ timeout: 15_000 });
+  await head.hover();
+  await shown();
+  const c2 = await card();
+  assert.ok(!c2.scene, 'no placeholder box above the words'); assert.match(c2.text, /^Drawer type\n/); assert.doesNotMatch(c2.text, /null/);
+  await head.locator('.qhelp').click();
+  await settle(page, 1200);
+  assert.equal(await page.locator('#ws-lib section:has(h2[data-hint="Drawer type"]) .note.explain').isVisible(), true, 'the note opens');
+  assert.equal(await card(), null, 'and no card brought back beside it');
+  await page.mouse.move(640, 430); await settle(page, 200);
+  await head.hover(); await settle(page, 900);
+  assert.equal(await card(), null, 'hovering the heading again while its note is open shows no card');
+  await head.locator('.qhelp').click();   // the note closes; the card is back on the next hover
+  await page.mouse.move(640, 430); await settle(page, 200);
+  await head.hover();
+  await shown();
+  // a Tab just after a click elsewhere still shows the card (Sol 01a26beb): only a click's own focus is passed over
+  await page.locator('#ws-lib [role=tab]:has-text("Add units")').click();
+  await page.waitForSelector('#ws-lib [data-hint="build-place"]', { timeout: 15_000 });
+  await page.mouse.click(700, 120);   // a press elsewhere (it re-renders the panel: the control before the tile is found after it)
+  await page.evaluate(() => { const t = document.querySelector('#ws-lib [data-hint="build-place"]'); const all = [...document.querySelectorAll('#ws-lib button')].filter((x) => !x.disabled && x.offsetParent); all[all.indexOf(t) - 1].focus(); });
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.hint), 'build-place', 'the control: Tab reached the size tile');
+  await shown();
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE LOOK'S ⋯ FLOATS, AND ESCAPE CLOSES (the full pass's C6, 2026-12-12): Download and Upload opened inline and pushed the panel
+   down under the pointer, and Escape closed neither them nor the Looks browser (which opens with its search box focused). */
+test('Colors: the look\'s ⋯ menu floats over the panel and closes on Escape or a click elsewhere; Escape closes the Looks browser from its search box', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
+  await settle(page, 800);
+  const listTop = () => page.evaluate(() => Math.round(document.querySelector('#ws-colors .onelist').getBoundingClientRect().top));
+  const menu = () => page.evaluate(() => { const m = document.querySelector('#ws-colors .morerow'); return m ? [...m.querySelectorAll('button')].map((b) => b.textContent) : null; });
+  const top0 = await listTop();
+  await page.locator('#ws-colors .iconbtn.more').click();
+  await settle(page, 200);
+  assert.deepEqual(await menu(), ['Download', 'Upload']);
+  assert.equal(await listTop(), top0, 'the list below does not move when the menu opens');
+  await page.keyboard.press('Escape');
+  await settle(page, 200);
+  assert.equal(await menu(), null, 'Escape closes the menu');
+  assert.match(await page.evaluate(() => document.activeElement.className), /iconbtn more/, 'and the focus goes back to the ⋯');
+  await page.locator('#ws-colors .iconbtn.more').click();
+  await settle(page, 200);
+  await page.locator('#ws-colors .onelist .lookhead .h2').click();
+  await settle(page, 200);
+  assert.equal(await menu(), null, 'a click elsewhere closes it');
+  // the Looks browser: its search box has the focus; words are cleared first, then Escape closes it
+  await page.locator('#ws-colors .lookpick').click();
+  await page.waitForSelector('#ws-gallery:not([hidden])', { timeout: 15_000 });
+  await settle(page, 300);
+  assert.match(await page.evaluate(() => document.activeElement.className), /\bgq\b/);
+  await page.keyboard.type('blue');
+  await page.keyboard.press('Escape');
+  await settle(page, 300);
+  assert.deepEqual(await page.evaluate(() => ({ open: !document.querySelector('#ws-gallery').hidden, q: document.querySelector('#ws-gallery .gq').value })), { open: true, q: '' }, 'the first Escape clears the words');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-gallery[hidden]', { state: 'attached', timeout: 15_000 });
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE COLORS PANEL, RESHAPED (2026-12-07): one list, the filaments in use, each a heading with the parts it prints under it.
    A customer wrote "I only see a couple options from Elegoo": the filament list opened only from a part row, and the rows
    began at the panel's bottom edge. So the panel says what to click and how much there is to choose from, a part is one
@@ -10374,6 +10541,21 @@ test('Build: two 1W on a 2W of a tabletop build badge the load check; turned on 
   await page.mouse.move(at.x, at.y);
   await page.waitForSelector('#ws-flexnote:not([hidden])', { timeout: 15_000 }).catch(() => assert.fail('no flex note on hover'));
   assert.match(await page.locator('#ws-flexnote').textContent(), /narrower units \(more walls\) at the bottom/);
+  // an open drawer: the marks step aside (drawn on top at the case's front, they floated across it: the full pass's B9) and
+  // come back when it closes; the pill keeps saying it
+  const marks = () => page.evaluate(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.renderOrder === 997 && o.userData.ghost) n++; }); return n; });
+  const shownMarks = await marks();
+  assert.ok(shownMarks > 0, 'the control: the load check marks the 2W');
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1));
+  await page.waitForSelector('#ws-insp:not([hidden]) button.peek', { timeout: 30_000 });
+  await page.locator('#ws-insp button.peek').click();
+  await page.waitForFunction(() => document.querySelector('#ws-insp button.peek')?.textContent.trim() === 'Close drawer', null, { timeout: 30_000 });
+  assert.equal(await marks(), 0, 'no mark while a drawer is open');
+  assert.match(await page.locator('#ws-dock .status').textContent(), /may flex/, 'the pill still says it');
+  await page.locator('#ws-insp button.peek').click();
+  await page.waitForFunction((n) => { let k = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.renderOrder === 997 && o.userData.ghost) k++; }); return k === n; }, shownMarks, { timeout: 15_000 })
+    .catch(() => assert.fail('the marks did not come back when the drawer closed'));
+  await page.keyboard.press('Escape');
   // the 2D board: the 2W's pressure bar and one badge at its middle wall, in the slight level's colour (2026-12-04 redesign)
   await page.locator('#ws button', { hasText: /^2D$/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('#ws-board .b-flex-mark.slight[data-id="3"] .b-flex-bar').length === 1 && document.querySelectorAll('#ws-board .b-flex-mark[data-id="3"] .b-flex-dot').length === 1, null, { timeout: 15_000 })
@@ -11785,6 +11967,9 @@ test('hover hints: every hinted control shows its clip on hover and hides on lea
       // the keyboard: focus on the control (or, for a hint on a group, on a segment inside it) shows the hint too; focus
       // leaving it hides it (Sol 01a16a18: a `focus` listener on the group never fired, the event does not bubble)
       if (step.focus) {
+        // past the press window first: a focus moved by script just after a click is passed over by design (hint.js: only a
+        // :focus-visible focus, a real Tab, arms the bubble then), and page.focus is a script's focus
+        await settle(page, 900);
         await page.focus(step.focus);
         await shown(page, last).catch(() => assert.fail(`${ws}: no bubble for ${last} on keyboard focus inside its group`));
         await page.evaluate(() => document.activeElement.blur());
@@ -14319,9 +14504,25 @@ test('the unit card: Open drawer last in its settings, More below while it scrol
   await pick(2); c = await card();
   assert.ok(!c.grps.includes('Every Decor drawer') && c.chip === 'Open drawer', 'a Classic drawer has no faceplate group, and opens · ' + JSON.stringify(c));
   await pick(3); c = await card();
-  assert.ok(await page.evaluate(() => document.querySelector('#ws-insp button.peek')?.disabled === true), 'a shelf has nothing to open · ' + JSON.stringify(c));
+  assert.equal(c.chip, null, 'a shelf has nothing to open, so no Open drawer button at all (the full pass\'s B4: a disabled one looked live) · ' + JSON.stringify(c));
   await pick(4); c = await card();
   assert.ok(c.grps.includes('Every cabinet') && c.rows[c.rows.length - 1] === 'Door' && c.chip === 'Open door', 'Every cabinet labels the Door row, and its door opens · ' + JSON.stringify(c));
+  // the door stays open through a faceplate pick (the full pass's B4, 2026-12-12: the style swap rebuilt the stage, the door
+  // stood shut, and the card still said Close door). The door's swing read off its meshes: open moves them forward
+  const doorZ = () => page.evaluate(() => { const d = [...window.__GEN2_VIEWER__.instances.values()].find((i) => i.cfg.hinge && i.group.visible); d.group.updateMatrixWorld(true); let z = -Infinity; d.group.traverse((o) => { if (o.isMesh) z = Math.max(z, o.matrixWorld.elements[14]); }); return z; });
+  const shut = await doorZ();
+  await page.locator('#ws-insp button.peek').click();
+  await page.waitForFunction(() => document.querySelector('#ws-insp button.peek')?.textContent.trim() === 'Close door', null, { timeout: 30_000 });
+  await settle(page, 900);
+  const open1 = await doorZ();
+  assert.ok(open1 > shut + 20, `Open door swings it out (${shut} → ${open1})`);
+  await page.locator('#ws-lib [role=tab]:has-text("Build style")').click();
+  await page.locator('#ws-lib section.faceplates button.face', { hasText: 'Essential' }).click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.faceStyle === 'essential' && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  await settle(page, 1200);
+  await pick(4);
+  assert.equal((await card()).chip, 'Close door', 'the card still says Close door');
+  assert.ok(await doorZ() > shut + 20, `and the door is still open after the faceplate pick (${shut} → ${await doorZ()})`);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

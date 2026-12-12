@@ -8,6 +8,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const DWELL = 380;
 let bubble = null, timer = 0, current = null;
 const videoGone = new Set();   // clips that failed to load this session: the scene stands in without asking again
+let lastPress = -Infinity, pressedOn = null;   // the last pointer press anywhere, and on what (attachHint: a press re-renders controls under a still pointer)
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', (e) => { lastPress = performance.now(); pressedOn = e.target; }, { capture: true, passive: true });
 
 /* an SVG scene from markup this app authored (no outside strings ever reach it) */
 export function scene(viewBox, markup) {
@@ -67,18 +69,24 @@ function show(target, spec, anchor) {
   current = target;
   /* a real clip when the hint has one (img/hints/*.mp4: a 10-15 s muted screen recording, loaded only on first hover); the
      SVG scene is the placeholder and the fallback while the clip is missing or fails */
-  let media;
+  // `when`: a hint that has nothing to add right now (a heading whose "?" note already shows the same words) stays away
+  if (spec.when && !spec.when()) return;
+  let media = null;
   if (spec.video && !videoGone.has(spec.video)) {
     media = el('video', { muted: true, loop: true, autoplay: true, playsinline: true, preload: 'none', 'aria-hidden': 'true' });
     media.muted = true;
     media.addEventListener('error', () => { videoGone.add(spec.video); if (current === target) show(target, spec, anchor); });
     media.src = spec.video;
     media.play?.().catch(() => {});
-  } else media = (spec.scene || pressScene)();
+  } else if (spec.scene) media = spec.scene();
+  /* a hint with no clip and no scene of its own is words only (the full pass, 2026-12-12): the generic cursor-presses-a-button
+     loop it used to borrow (pressScene) read as an empty dark box where a video should be */
+  b.classList.toggle('words', !media);
   // `photo`: a wider bubble with a 3:2 clip, for a real-world video rather than a screen recording (the setup sheet's mount cards, 2026-12-11)
   b.classList.toggle('photo', !!spec.photo);
-  if (spec.poster && media.tagName === 'VIDEO') media.poster = spec.poster;
-  b.replaceChildren(el('div.scene', {}, [media]), el('div.t', { text: spec.title }), spec.text ? el('div.d', { text: spec.text }) : null);
+  if (spec.poster && media && media.tagName === 'VIDEO') media.poster = spec.poster;
+  // (filtered: replaceChildren writes a null as the text "null")
+  b.replaceChildren(...[media ? el('div.scene', {}, [media]) : null, el('div.t', { text: spec.title }), spec.text ? el('div.d', { text: spec.text }) : null].filter(Boolean));
   b.hidden = false;
   place(target, anchor, spec.below);
   /* never over an open card or panel the control is not part of (Colors' Simplify card opens under the pointer that
@@ -102,10 +110,23 @@ export function attachHint(target, spec, anchor = null) {
   target.dataset.hint = spec.video ? spec.video.replace(/^.*\//, '').replace(/\.mp4$/, '') : spec.title;
   if (!canHover()) return target;
   const arm = () => { clearTimeout(timer); timer = setTimeout(() => show(target, spec, anchor), DWELL); };
-  target.addEventListener('mouseenter', arm);
+  /* a press re-renders: picking a size rebuilds the tiles under a pointer that has not moved, and the browser enters the new
+     tile at once (the full pass, 2026-12-12: "Place a unit" came back after every pick). Just after a press anywhere, the
+     bubble waits for the pointer to really move on the control */
+  target.addEventListener('mouseenter', () => {
+    if (performance.now() - lastPress > 800) { arm(); return; }
+    target.addEventListener('mousemove', arm, { once: true });
+  });
+  target.addEventListener('mouseleave', () => target.removeEventListener('mousemove', arm));
   /* focusin, not focus: it bubbles, so a hint on a group (the Side covers track) arms when the keyboard reaches a segment
-     inside it (Sol 01a16a18); moving between the group's own segments keeps the bubble */
-  target.addEventListener('focusin', arm);
+     inside it (Sol 01a16a18); moving between the group's own segments keeps the bubble.
+     NOT the focus a click gives (the full pass, 2026-12-12): the press hid the bubble and the focus that followed it brought it
+     straight back, so a size tile's "Place a unit" returned after every pick and a heading's "?" showed its note twice */
+  // Just after a press, only a focus the browser shows as keyboard focus (:focus-visible: a Tab) arms it; the click's own
+  // focus, or one the app moves after it (Stop placing hands the focus back to its size tile), does not. A Tab arriving just
+  // after a click elsewhere still shows the bubble (Sol 01a26beb)
+  const recent = () => performance.now() - lastPress < 800;
+  target.addEventListener('focusin', (e) => { if (!recent() || (e.target.matches?.(':focus-visible') && !(pressedOn && target.contains(pressedOn)))) arm(); });
   target.addEventListener('mouseleave', hideHint);
   target.addEventListener('focusout', (e) => { if (!e.relatedTarget || !target.contains(e.relatedTarget)) hideHint(); });
   target.addEventListener('mousedown', hideHint);

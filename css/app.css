@@ -1124,8 +1124,11 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 [data-mode="dark"] #ws-colors .look .key.sm.strong, [data-mode="dark"] #ws-gallery .dacts .key.strong { color: #FFFFFF; }
 /* the card's actions: Browse looks and Save take the row's width, Surprise me and "more" sit beside them */
 #ws-colors .look .row4 { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-#ws-colors .look .row4.morerow { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* Download, Upload (the look's Share went 2026-12-07) */
-#ws-colors .look .row4.morerow .key { justify-content: center; padding: 0 6px; }
+/* Download, Upload (the look's Share went 2026-12-07): a menu floating under the ⋯ since 2026-12-12 (the full pass's C6), so
+   opening it no longer pushes the panel down under the pointer */
+#ws-colors .look .lacts { position: relative; }
+#ws-colors .look .morerow { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: 180px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: var(--menu-bg); border: 1px solid var(--hair); box-shadow: var(--glass-shadow); }
+#ws-colors .look .morerow .key { justify-content: flex-start; gap: 8px; padding: 0 10px; }
 /* THE COLORS PANEL, RESHAPED (2026-12-07; colors.js renderPanel): the Look's heading with its two icon buttons, the look's name as
    the Browse looks button beside Surprise me, one list of the filaments in use with their parts as chips under each, and the plate
    finish and room colours folded into one row. Gaps are the app's own: 8 px between controls, 6 px between rows. */
@@ -1235,11 +1238,15 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-simplify .chg .sw { width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .25); flex: none; }
 #ws-simplify .chg .arrow { color: var(--ink-3); }
 #ws-simplify .chg .what { flex: 1; min-width: 0; }
+#ws-simplify .chg.spacer { visibility: hidden; }   /* keeps the list's height while a shorter proposal shows (C5, 2026-12-12) */
+#ws-simplify .seg.out { opacity: .45; cursor: not-allowed; }   /* a target this look cannot reach: greyed, its reason on hover */
 #ws-simplify .note { margin: 0 2px; font-size: 12px; color: var(--ink-2); }
 #ws-simplify .tacts { display: flex; gap: var(--gap-ctl); align-items: center; }
 #ws-simplify .tacts .key { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 #ws-simplify .tacts .key.strong { background: var(--key-on-bg); border-color: var(--orange); color: var(--ink); }
 [data-mode="dark"] #ws-simplify .tacts .key.strong { color: #FFFFFF; }
+#ws-simplify .tacts .key.apply { min-width: 132px; justify-content: center; }   /* "Apply" and "Apply · 4 filaments" one width: Cancel stays put */
+#ws-simplify .tacts .key[disabled] { opacity: .45; cursor: not-allowed; }
 #ws-gallery .lwrap { position: relative; }
 #ws-gallery .lwrap .lcard { width: 100%; }
 #ws-gallery .cmp { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid var(--key-border); background: var(--glass-bg); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -1357,7 +1364,10 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-labels .key.tile.brand { border-color: var(--orange-edge); }
 #ws-labels .key.tile.brand svg:last-child:not(:first-child) { margin-left: auto; color: var(--ink-3); }
 /* the hover hint: a bubble with a looping scene beside the control (js/ui/hint.js) */
-#ws-hint { position: fixed; z-index: 60; width: 264px; box-sizing: border-box; padding: 8px 8px 10px; border-radius: 14px; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity var(--d-pop) var(--ease-out), transform var(--d-pop) var(--ease-out); }
+/* the bubble lives on <body>, outside #ws, so `#ws .glass` never reached it: it had no surface at all and its words sat
+   straight on the model, the room or the white manual page (the full pass, 2026-12-12). A solid one, as `.photo` had */
+#ws-hint { position: fixed; z-index: 60; width: 264px; box-sizing: border-box; padding: 8px 8px 10px; border-radius: 14px; background: var(--menu-bg); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); color: var(--ink); pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity var(--d-pop) var(--ease-out), transform var(--d-pop) var(--ease-out); }
+#ws-hint.words .t { margin-top: 2px; }   /* words only: no scene above the title */
 #ws-hint[hidden] { display: none; }
 #ws-hint.show { opacity: 1; transform: none; }
 #ws-hint .scene { border-radius: 9px; overflow: hidden; background: #1d2230; }

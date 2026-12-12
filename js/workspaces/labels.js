@@ -1325,7 +1325,7 @@ export function mountLabels(stage, ctx) {
     const dims = (() => { const b = stage.buildSize?.(); return b ? `${Math.round(b.x)} × ${Math.round(b.y)} × ${Math.round(b.z)}` : '—'; })();
     dock.replaceChildren(
       el('span.status' + (labels.length ? '' : '.issue'), {}, [el('span.dot'), labels.length ? `${n(labels.length, 'label')} · ${onN} on drawers` : 'No labels yet']),
-      el('div.group', {}, [el('span.big', { text: String(s.placed.length) }), el('span.unit-lbl', { text: 'units' })]),
+      el('div.group', {}, [el('span.big', { text: String(s.placed.length) }), el('span.unit-lbl', { text: s.placed.length === 1 ? 'unit' : 'units' })]),
       el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
       dockCta(labels),
     );

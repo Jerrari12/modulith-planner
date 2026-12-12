@@ -278,6 +278,12 @@ export function mountBuild(stage, ctx) {
     const g = tryShow(stage.build); if (g.manifest) lastSig = sigOf(g.manifest);
     const keep = st.selId;
     store.load(stage.build, 'adopt'); st.selId = keep; S().selectedUnit = keep;
+    /* a style swap rebuilds the stage itself, under an open drawer or door ("a remount brings new instances; Build re-opens
+       what it was peeking at through peekUnit", main.js), but only syncStage re-opened it: after a faceplate pick the cabinet's
+       door stood shut under "Close door" (the full pass's B4, 2026-12-12). Re-open it here too; one that can't be (gone, a
+       shelf now) lets the button say Open again */
+    if (st.peeking != null) st.peeking = stage.peekUnit(st.peeking, { hold: true }) ? st.peeking : null;
+    stage.setDims(measureOn);   // the finished step the rebuild lands on shows the W/H/L callouts by itself: Measure stays the visitor's (as syncStage)
     renderAll();
   }
   /* SETTLING (Joey, 2026-10-25, replacing the 2026-10-21 "drop only, hold what was already over a gap"): after every
@@ -913,7 +919,7 @@ export function mountBuild(stage, ctx) {
     }, 'grid', { gravity: false });
   }
   function select(id) { if (id == null) { stage.setSelected(null); st.selId = null; st.sel = null; S().selectedUnit = null; ctx.memo.buildSel = null; renderAll(); return; } if (!stage.selectUnit(id)) { st.selId = id; st.sel = { owner: id }; S().selectedUnit = id; renderAll(); } }
-  function togglePeek(id) { if (st.peeking === id) { stage.unpeek(); st.peeking = null; } else { st.peeking = stage.peekUnit(id, { hold: true }) ? id : null; } if (pd) pd.sync(); renderInspector(); }   // pd.sync: an open parts drawer wears its compartments, a closed one the shell
+  function togglePeek(id) { if (st.peeking === id) { stage.unpeek(); st.peeking = null; } else { st.peeking = stage.peekUnit(id, { hold: true }) ? id : null; } if (pd) pd.sync(); renderInspector(); renderOverlays(); }   // renderOverlays: a flex mark steps aside while its case is open (flexMarks)   // pd.sync: an open parts drawer wears its compartments, a closed one the shell
 
   /* ---------------- the issues ---------------- */
   function issues() {
@@ -974,7 +980,10 @@ export function mountBuild(stage, ctx) {
   }
   const flaggedIds = (list) => new Set(list.filter((i) => i.sev !== 'guide' && i.sev !== 'caution').flatMap((i) => i.ids));   // a caution marks an edge, not the unit (flexMarks)
   /* the flex caution's marks for the stage: each wall position as a fraction of the case's width */
-  const flexMarks = (list) => (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, level: m.level, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean);
+  /* none while a drawer or door is open (the full pass's B9, 2026-12-12): a mark is drawn on top of everything at its case's
+     front, so a drawer slid out past it left the strip floating across the open drawer. The dock's chip still says it, and
+     the marks come back when it closes */
+  const flexMarks = (list) => (st.peeking != null ? [] : (list.find((i) => i.kind === 'flex')?.marks || []).map((m) => { const p = S().placed.find((q) => q.id === m.id); return p ? { id: m.id, side: m.side, level: m.level, at: m.at.map((x) => (x - p.x) / p.w) } : null; }).filter(Boolean));
 
   /* ---------------- library ---------------- */
   let coach = null; const coachDid = { type: false };   // the first-run tips (started once the workspace is up, below)
@@ -1114,7 +1123,7 @@ export function mountBuild(stage, ctx) {
     const q = el('button.qhelp', { type: 'button', text: '?', 'aria-label': `What is ${tip.title}?`, 'aria-expanded': String(open),
       onclick: () => { const on = note.hidden; note.hidden = !on; q.setAttribute('aria-expanded', String(on)); if (on) st.explained.add(key); else st.explained.delete(key); } });
     h.appendChild(q);
-    attachHint(h, tip, lib);
+    attachHint(h, { ...tip, when: () => note.hidden }, lib);   // the bubble says what the open note says: not both (the full pass, T4)
     sec.appendChild(h);
     if (line) sec.appendChild(line);   // the plain line directly under its heading, the longer note after it (Sol 01a25721)
     sec.appendChild(note);
@@ -1630,7 +1639,8 @@ export function mountBuild(stage, ctx) {
        button, and peek inside sounds odd compared to open drawer") */
     /* Open drawer (or door) is the last of the settings: the footer holds what acts on the unit, and the handoff's row had no
        room for a fourth button (about 350 px of them in 289) */
-    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) },
+    // none on a shelf (the full pass's B4, 2026-12-12): a disabled "Open drawer" looked like any other button and did nothing
+    if (unit.fill !== 'shelf') box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { title: unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', onclick: () => togglePeek(unit.id) },
       // the eject icon beside the words (Joey 2026-12-11: the icon alone was weighed and the words kept)
       [icon('eject', { size: 16 }), unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer')]));
     /* THE FOOTER, pinned: Move (the alternative to dragging, Astra: one column at a time, past the build's edge too, within
@@ -1761,7 +1771,7 @@ export function mountBuild(stage, ctx) {
       el('button.status' + (k ? '.issue' : (c || gl) ? '.caution' : ''), { title: k ? 'Open the issue card' : (c || gl) ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && (c || gl) && !isPhone() ? el('span.caut.' + (fx ? fx.worst : gl ? 'note' : 'slight'), { text: cautWord }) : null,
         // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
         (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
-      el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: 'units' })]),
+      el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: S().placed.length === 1 ? 'unit' : 'units' })]),   // "1 unit" (the full pass, T3)
       el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
       el('button.cta', { onclick: () => ctx.switchTo('parts') }, ['Get parts list', icon('arrow-right', { size: 20 })]),
