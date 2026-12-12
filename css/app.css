@@ -299,7 +299,7 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-insp .size .stepper { display: flex; justify-content: space-between; }
 #ws-insp .size .stepper .key { width: 36px; height: 36px; }
 #ws-insp .size .lbl { text-align: left; margin-bottom: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
-#ws-insp .peek { height: 40px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+#ws-insp .peek { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 12px; font-size: 12px; font-weight: 600; }
 #ws-insp .ifoot { position: relative; flex: none; display: flex; align-items: center; gap: var(--gap-ctl); padding-top: 12px; border-top: 1px solid var(--hair); }
 /* THE UNIT CARD REVIEW (2026-12-11): More below on the footer's edge while the body scrolls, and its fade */
 #ws-insp .ifoot .morecue { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hair); background: var(--menu-bg); color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }

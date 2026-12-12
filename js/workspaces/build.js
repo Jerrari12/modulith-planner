@@ -1579,7 +1579,9 @@ export function mountBuild(stage, ctx) {
        button, and peek inside sounds odd compared to open drawer") */
     /* Open drawer (or door) is the last of the settings: the footer holds what acts on the unit, and the handoff's row had no
        room for a fourth button (about 350 px of them in 289) */
-    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { text: unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer'), title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) }));
+    box.appendChild(el('button.key.peek' + (st.peeking === unit.id ? '.on' : ''), { title: unit.fill === 'shelf' ? 'A shelf has nothing to open' : unit.fill === 'cabinet' ? 'Swing the door open on the model' : 'Slide the drawer open on the model', disabled: unit.fill === 'shelf', onclick: () => togglePeek(unit.id) },
+      // the eject icon beside the words (Joey 2026-12-11: the icon alone was weighed and the words kept)
+      [icon('eject', { size: 16 }), unit.fill === 'cabinet' ? (st.peeking === unit.id ? 'Close door' : 'Open door') : (st.peeking === unit.id ? 'Close drawer' : 'Open drawer')]));
     /* THE FOOTER, pinned: Move (the alternative to dragging, Astra: one column at a time, past the build's edge too, within
        the mount's cap), Duplicate, and Remove at the far end in the danger color */
     insp.appendChild(el('div.ifoot', {}, [
