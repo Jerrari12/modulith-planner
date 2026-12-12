@@ -753,6 +753,33 @@ html.ws-2d #ws-tools .measure { visibility: hidden; }
 /* ---- Astra's phase-3 corrections: the touch choice chip, the gravity flash, the wide Parts table ---- */
 #ws-choice { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 600; white-space: nowrap; z-index: 6; }
 #ws-choice[hidden] { display: none; }
+/* THE ADD UNITS REVIEW (2026-12-11): the type's line under its tiles, the next-drawer label, W and H on the Size heading, how
+   to place above the sizes, and the placing bar on the stage */
+#ws-lib .typeline { margin: 8px 2px 0; min-height: 17px; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ws-lib .nextlbl { margin: 10px 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+#ws-lib .sizehead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#ws-lib .sizehead small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+#ws-lib .sizehead small b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+#ws-lib .howto { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: -2px 0 8px; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--ink); }
+#ws-lib .howto .seehow { flex: none; min-height: 32px; margin: -8px 0; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+#ws-lib .howto .seehow:hover { color: var(--ink); }
+#ws-lib .howto .gray { font-weight: 500; color: var(--ink-2); }
+#ws-placebar { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); z-index: 6; display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 14px; padding: 8px 8px 8px 14px; border-radius: 14px; font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }   /* 12 px over the dock (the dock's top sits 96 px up) */
+#ws-placebar[hidden] { display: none; }
+#ws-placebar .what { color: var(--ink); font-weight: 600; }
+#ws-placebar .what b { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
+#ws-placebar .what .short { display: none; }
+#ws-placebar .legend { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 12px; }
+#ws-placebar .k { display: inline-flex; align-items: center; gap: 6px; }
+#ws-placebar .pdot { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-weight: 800; font-size: 13px; line-height: 1; color: #fff; box-shadow: 0 0 0 1.5px rgba(255,255,255,.75) inset; }
+#ws-placebar .pdot.add { background: var(--warning); }
+#ws-placebar .pdot.no { background: var(--ink-3); }
+#ws-placebar .pdot.swap { background: #4f9dff; font-size: 11px; }
+/* the chip a spot opens sits above the bar while placing, not on it */
+#ws:has(#ws-placebar:not([hidden])) #ws-choice { bottom: 186px; }
+#ws-video .vbox.clip { width: min(640px, 100%); }
+#ws-video .vbox.clip .vframe { aspect-ratio: 480 / 222; }
+#ws-video .vbox.clip .vframe video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #ws-board .b-pulse { fill: none; stroke: var(--orange); stroke-width: 3; opacity: .9; pointer-events: none; animation: b-pulse 1.5s ease-out forwards; }
 @keyframes b-pulse { from { opacity: .95; } to { opacity: 0; } }
 #ws-parts .row1 .expand { margin-left: auto; width: 32px; height: 32px; padding: 0; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -1718,6 +1745,12 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
      over them; an open sheet (13) still covers them. At a fixed 132 px with z-index 6 they were under the handles: Place /
      Cancel, the issue card's text and its buttons (the phone check, 2026-10-17) */
   #ws-issues, #ws-partcard, #ws-shop, #ws-choice { width: auto; left: 10px; right: 10px; transform: none; bottom: calc(var(--sheet-stack, 126px) + 6px); max-height: 44vh; z-index: 12; }
+  /* the placing bar on a phone: the stage's width, its words and legend wrapping, on the sheet handles; the spot's chip above it */
+  #ws-placebar { left: 10px; right: 10px; transform: none; bottom: calc(var(--sheet-stack, 126px) + 6px); z-index: 12; grid-template-columns: 1fr auto; white-space: normal; }
+  #ws-placebar .legend { flex-wrap: wrap; gap: 6px 12px; }
+  #ws-placebar .what .lead { display: none; }
+  #ws-placebar .what .short { display: inline; }
+  #ws:has(#ws-placebar:not([hidden])) #ws-choice { bottom: calc(var(--sheet-stack, 126px) + 92px); }
   /* the part card, shorter (it sits over the model, which is framed above it, colors.js phoneBottom): the region chips and
      the actions (Open the drawer, the download) flow in one wrapping row under the title - 193 px was three rows */
   #ws-partcard { flex-direction: row; flex-wrap: wrap; gap: 8px 6px; }
@@ -1822,6 +1855,8 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-player .text { max-height: none; overflow: visible; }   /* the card scrolls: a scroller of its own was 31 px, cut mid-line (the phone tour, 2026-10-27) */
   #ws-board { top: var(--row); left: calc(var(--rail) + 8px); right: calc(var(--side) + 8px); bottom: 8px; }
   #ws-issues, #ws-partcard, #ws-shop, #ws-choice { left: calc(var(--rail) + 8px); right: calc(var(--side) + 8px); bottom: 8px; max-height: calc(100vh - var(--row) - 16px); overflow-y: auto; }
+  #ws-placebar { left: calc(var(--rail) + 8px); right: calc(var(--side) + 8px); bottom: 8px; }
+  #ws:has(#ws-placebar:not([hidden])) #ws-choice { bottom: 96px; }
   #ws #ws-toast { bottom: 12px; left: calc(var(--rail) + (100vw - var(--rail) - var(--side)) / 2); max-width: calc(100vw - var(--rail) - var(--side) - 24px); }
 }
 

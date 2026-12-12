@@ -8106,3 +8106,14 @@ Joey, answering the layout handoff (item 2's blocked part): "units keep their ow
 - An own setting stays its own when the build later changes to the same value: the person chose it for that drawer, and a later build-wide change must not move it.
 - An older record (no `closure`/`stoppers`) takes the value most of its drawers have (None and All on a tie), and every drawer that differs is marked as its own, so loading changes no drawer.
 - Duplicate copies a drawer's own stoppers pair by pair; a unit retyped to a shelf or cabinet drops its `own` list.
+
+## 2026-12-11 - Add units: say what each control means, and explain placing beside the spots
+
+From the overwhelm review's Add units findings; Joey saw a mockup drawn on the live planner and said "all five, build it".
+
+- Under the unit tiles, the selected type in one line (Classic "Handle printed in place. No assembly.", Decor "Swappable faceplate and handle or knob.", Shelf, Cabinet), from the catalog blurbs that stay as the tooltips. One line, so the size grid never moves.
+- "Inside the next drawer" over Standard / Gridfinity: the switch is for the drawer placed next, not the ones placed.
+- The Size heading decodes the codes: "1W 88 mm wide · 1H 56 mm tall" (the grid pitch; the tiles are still drawn to scale).
+- How to place is said once, above the sizes where it is read first ("Pick a size, then click a + on the model."; at 1280 x 655 the old line sat under the panel's fold), with "Tap a grayed size to see why" / "Grayed sizes say why on hover or click" added only while a size is grayed. "▶ See how" opens the Place a unit clip in a window (the setup sheet's video window): the hover clip covered the spots it describes, and a touch screen never hovers.
+- While placing, a bar on the stage above the dock: "Placing 2W·1H Decor · fits inside 159 × 48 × 171 mm", a legend of only the kinds of spot showing (+ Place here, − Doesn't fit · hover for why / tap for why, ⇄ Replace), and Stop placing. It replaces the panel's placing line and inside size. Two rows so it stays narrow; shifted right of the Add units panel whenever they would meet; 12 px over the dock; a spot's chip moves above it. On a phone it starts at "Fits inside ..." (the sheet's handle already names the size).
+- A first try put all of this in a footer pinned inside the panel: at 1280 x 655 it covered the size grid, so placing's explanation went to the stage instead.

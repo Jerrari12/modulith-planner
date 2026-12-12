@@ -1301,11 +1301,11 @@ test('Build: a unit placed through the store reaches the stage; move, remove and
   // place: the library arms a size and the store takes the placement the way the spot tap does
   await page.click('#ws-lib .size:not(.dis) >> nth=1');
   await page.waitForSelector('#ws-lib .size.on', { timeout: 15_000 });
-  assert.ok(await page.locator('#ws-lib .armed').count(), 'picking a size starts placing');
+  await page.waitForSelector('#ws-placebar:not([hidden])', { timeout: 15_000 }).catch(() => assert.fail('picking a size did not show the placing bar'));   // the placing line moved to the stage (2026-12-11)
   // cancelling clears the lit tile and the placing box, and the size stays remembered (the build's `selected`)
   const picked = (await S(page)).selected;
-  await btn(page, 'Stop placing', '#ws-lib').click();
-  await page.waitForFunction(() => !document.querySelector('#ws-lib .armed'), null, { timeout: 15_000 });
+  await btn(page, 'Stop placing', '#ws-placebar').click();
+  await page.waitForFunction(() => document.getElementById('ws-placebar')?.hidden, null, { timeout: 15_000 });
   assert.equal(await page.locator('#ws-lib .size.on').count(), 0, 'Stop placing clears the lit size');
   assert.deepEqual((await S(page)).selected, picked, 'the size is still remembered after cancelling');
   await page.click('#ws-lib .size:not(.dis) >> nth=1');
@@ -11673,8 +11673,8 @@ test('a greyed size says why when tapped on a phone, and the line under the size
   await page.waitForFunction((c) => { const t = document.querySelector('#ws-toast'); return !!t && t.classList.contains('show') && t.textContent.startsWith(c + ':'); }, cap, { timeout: 15_000 });
   const said = await page.locator('#ws-toast').textContent();
   assert.ok(said.includes(why.replace(/\.$/, '')), `the toast says the tile's own reason (${said})`);
-  assert.equal(await page.locator('#ws-lib .armed').count(), 0, 'a greyed size does not start placing');
-  assert.match(await page.locator('#ws-lib p.hint').textContent(), /Tap a grayed size to see why/, 'the line under the sizes, in touch words');
+  assert.equal(await page.locator('#ws-placebar:not([hidden])').count(), 0, 'a greyed size does not start placing');
+  assert.match(await page.locator('#ws-lib p.howto').textContent(), /Tap a grayed size to see why/, 'the how-to line over the sizes, in touch words');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -13779,6 +13779,70 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
     assert.deepEqual(clean(off.errors), [], mount + ' ?wall=off');
     await off.ctx.close();
   }
+});
+
+/* THE ADD UNITS REVIEW (Joey 2026-12-11, "all five, build it"): the selected type's line under its tiles, "Inside the next
+   drawer" over Standard / Gridfinity, W and H on the Size heading, how to place above the sizes with "See how" opening the
+   clip in a window, and while placing a bar on the stage - what is placed and fits inside, a legend of the spots showing, Stop
+   placing - clear of the panel and the dock at 1280 x 655, and inside a phone's width */
+test('Add units: the type line, Inside the next drawer, W and H decoded, how to place with See how, and the placing bar beside the spots - desktop and phone', async () => {
+  let { ctx, page, errors } = await open('build');
+  await page.setViewportSize({ width: 1280, height: 655 });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-lib .typeline', { timeout: 30_000 });
+  const lib = () => page.evaluate(() => ({ type: document.querySelector('#ws-lib .typeline')?.textContent, next: document.querySelector('#ws-lib .nextlbl')?.textContent || null,
+    head: document.querySelector('#ws-lib .sizehead')?.textContent, how: document.querySelector('#ws-lib .howto')?.textContent || null }));
+  let l = await lib();
+  assert.deepEqual([l.type, l.next, l.head], ['Swappable faceplate and handle or knob.', 'Inside the next drawer', 'Size1W 88 mm wide · 1H 56 mm tall'], 'the Decor line, the next-drawer label and the decoded heading · ' + JSON.stringify(l));
+  assert.match(l.how, /^Pick a size, then click a \+ on the model\./, 'how to place, above the sizes · ' + l.how);
+  assert.ok(await page.evaluate(() => { const h = document.querySelector('#ws-lib .howto'), s = document.querySelector('#ws-lib .sizes'); return h.getBoundingClientRect().bottom <= s.getBoundingClientRect().top; }), 'the how-to line sits above the size tiles');
+  await page.locator('#ws-lib .units button', { hasText: 'Shelf' }).click();
+  await page.waitForFunction(() => document.querySelector('#ws-lib .typeline')?.textContent === 'An open shelf: a case and a shelf insert.' && !document.querySelector('#ws-lib .nextlbl'), null, { timeout: 15_000 })
+    .catch(async () => assert.fail('the Shelf line, and no next-drawer label · ' + JSON.stringify(await lib())));
+  await page.locator('#ws-lib .units button', { hasText: 'Decor' }).click();
+  await page.waitForFunction(() => !!document.querySelector('#ws-lib .nextlbl'), null, { timeout: 15_000 });
+  // See how: the clip in a window, Escape closes it and the keyboard comes back
+  await page.locator('#ws-lib .seehow').click();
+  await page.waitForSelector('#ws-video video[src*="build-place"]', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('ws-video') && document.activeElement?.classList.contains('seehow'), null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the clip and return the keyboard'));
+  // placing: the bar, its words, a legend of exactly the kinds of spot showing, clear of the panel and 8 px or more over the dock
+  await page.locator('#ws-lib button.size', { hasText: '2W·1H' }).click();
+  await page.waitForSelector('#ws-placebar:not([hidden])', { timeout: 15_000 });
+  const bar = () => page.evaluate(() => { const b = document.getElementById('ws-placebar'), r = b.getBoundingClientRect(), L = document.getElementById('ws-lib').getBoundingClientRect(), d = document.getElementById('ws-dock').getBoundingClientRect();
+    const B = window.__GEN2_BUILD__; return { what: b.querySelector('.what').innerText.trim(), legend: [...b.querySelectorAll('.legend .k')].map((k) => k.textContent.trim().replace(/^[+−⇄]/, '')),
+      overlap: r.left < L.right && r.right > L.left && r.top < L.bottom && r.bottom > L.top, overDock: Math.round(d.top - r.bottom), inside: r.left >= 0 && r.right <= innerWidth,
+      add: B.placementSpots().length, no: B.refusedSpots().length, how: !!document.querySelector('#ws-lib .howto') }; });
+  let b = await bar();
+  assert.match(b.what, /^Placing 2W·1H Decor · fits inside \d+ × \d+ × \d+ mm$/, 'what is placed and what fits inside · ' + JSON.stringify(b));
+  assert.equal(b.legend.includes('Place here'), b.add > 0, 'the + is in the legend when the model shows one · ' + JSON.stringify(b));
+  assert.equal(b.legend.some((t) => t.startsWith('Doesn’t fit · hover for why')), b.no > 0, 'the − is in the legend when the model shows one · ' + JSON.stringify(b));
+  assert.deepEqual([b.overlap, b.overDock >= 8, b.inside, b.how], [false, true, true, false], 'clear of the panel, 8 px or more over the dock, on the screen; the how-to line gives way · ' + JSON.stringify(b));
+  // Stop placing from the keyboard: the bar goes and the keyboard lands on the size tile it stopped (Sol 01a267a0)
+  await page.locator('#ws-placebar button', { hasText: 'Stop placing' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('ws-placebar').hidden && !!document.querySelector('#ws-lib .howto') && document.activeElement?.querySelector?.('.cap')?.textContent === '2W·1H', null, { timeout: 15_000 })
+    .catch(async () => assert.fail('Stop placing did not hide the bar and put the keyboard on the 2W·1H tile · ' + await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))));
+  // the 2D view says "board"
+  await page.locator('#ws-tools button', { hasText: '2D' }).first().click();
+  await page.waitForFunction(() => /a \+ on the board\./.test(document.querySelector('#ws-lib .howto')?.textContent || ''), null, { timeout: 15_000 }).catch(async () => assert.fail('the 2D how-to line · ' + (await lib()).how));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // a phone: the bar starts at the inside size (the sheet's handle names the size), inside the screen, over the handles
+  ({ ctx, page, errors } = await open('build', { phone: true, viewport: { width: 360, height: 675 } }));
+  await page.waitForSelector('#ws-lib .sheet-handle', { timeout: 60_000 });
+  await page.locator('#ws-lib .sheet-handle').tap(); await page.waitForTimeout(600);
+  await page.locator('#ws-lib button.size', { hasText: '2W·1H' }).tap();
+  await page.waitForSelector('#ws-placebar:not([hidden])', { timeout: 15_000 });
+  // placing collapses the sheet (an animation): measure once it is down
+  await page.waitForFunction(() => !document.querySelector('#ws-lib.open') && document.querySelector('#ws-lib .sheet-handle').getBoundingClientRect().top >= document.getElementById('ws-placebar').getBoundingClientRect().bottom, null, { timeout: 15_000 }).catch(() => {});
+  b = await page.evaluate(() => { const r = document.getElementById('ws-placebar').getBoundingClientRect(), h = document.querySelector('#ws-lib .sheet-handle').getBoundingClientRect();
+    return { what: document.querySelector('#ws-placebar .what').innerText.trim(), inside: r.left >= 0 && r.right <= innerWidth, overHandle: Math.round(h.top - r.bottom), legend: [...document.querySelectorAll('#ws-placebar .legend .k')].map((k) => k.textContent.trim().replace(/^[+−⇄]/, '')) }; });
+  assert.match(b.what, /^Fits inside \d+ × \d+ × \d+ mm$/, 'the phone bar starts at the inside size · ' + JSON.stringify(b));
+  assert.ok(b.inside && b.overHandle >= 0, 'inside the screen, over the sheet handles · ' + JSON.stringify(b));
+  assert.ok(!b.legend.some((t) => /hover/.test(t)), 'touch words, no hover · ' + JSON.stringify(b));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
 });
 
 /* UNITS KEEP THEIR OWN CLOSURE AND STOPPERS (Joey 2026-12-11: "units keep their own setting ... A build-wide pick then changes

@@ -26,7 +26,7 @@
  */
 import { glyphEl, sizeGlyph, FACEK, DEFAULT_COLORS } from '../ui/glyph.js';
 import { icon } from '../ui/icons.js';
-import { el, makeToast } from '../ui/dom.js';
+import { el, makeToast, trapTab } from '../ui/dom.js';
 import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
 import { attachHint, hideHint } from '../ui/hint.js';
@@ -65,6 +65,27 @@ const sigOf = (m) => { const s = JSON.stringify(m); let h = 2166136261; for (let
    tools/hint-clips.mjs (Joey 2026-10-23: "more video animations for when hovering over certain buttons to illustrate how
    they work"). The "+" spots are stage markers, not buttons, so placing is explained on the size tiles, where a visitor
    is before the spots exist. The control's own title is the touch screen's answer. */
+/* each unit type in one line, under the type tiles (the Add units review, 2026-12-11): plain words from the catalog's own
+   blurbs (G.fills[].blurb, still the tiles' tooltips) */
+const TYPE_LINE = { classic: 'Handle printed in place. No assembly.', decor: 'Swappable faceplate and handle or knob.', shelf: 'An open shelf: a case and a shelf insert.', cabinet: 'A shelf with a door, hinges and latches.' };
+/* a hint's clip in a window of its own, from "See how" (the Add units review: the hover clip covered the spots it describes,
+   and a touch screen never hovers). The setup sheet's video window, with the planner's own clip in it */
+function openClip(spec, signal) {
+  const ret = document.activeElement;
+  const veil = el('div', { id: 'ws-video', role: 'dialog', 'aria-modal': 'true', 'aria-label': spec.title });
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  const close = () => { veil.remove(); window.removeEventListener('keydown', onKey, true); if (ret && typeof ret.focus === 'function' && document.contains(ret)) { try { ret.focus(); } catch { /* gone */ } } };
+  window.addEventListener('keydown', onKey, true);
+  const video = el('video', { src: spec.video, muted: true, loop: true, autoplay: true, playsinline: true, 'aria-hidden': 'true' }); video.muted = true; video.play?.().catch(() => {});
+  const x = el('button.x', { type: 'button', 'aria-label': 'Close the clip', onclick: close }, [icon('x', { size: 16 })]);
+  const box = el('div.vbox.glass.clip', {}, [el('div.vhead', {}, [el('b', { text: spec.title }), x]), el('div.vframe', {}, [video]), spec.text ? el('div.vfoot', {}, [el('span', { text: spec.text })]) : null].filter(Boolean));
+  veil.appendChild(box);
+  veil.addEventListener('click', (e) => { if (e.target === veil) close(); });
+  trapTab(veil, box);
+  document.body.appendChild(veil);
+  signal?.addEventListener('abort', () => { video.pause(); close(); }, { once: true });   // the workspace leaving takes its clip with it (Sol 01a267a0)
+  x.focus();
+}
 const HINTS = {
   place: { title: 'Place a unit', text: 'Click a size, then an amber spot on the model puts one there. Stop placing or Esc ends it.', video: 'img/hints/build-place.mp4' },
   fill: { title: 'Fill all', text: 'A 1W case in every red slot at once, so the build can stand or hang. One Undo takes them out again.', video: 'img/hints/build-fill.mp4' },
@@ -964,8 +985,12 @@ export function mountBuild(stage, ctx) {
       grid.appendChild(b);
     }
     sec.appendChild(grid);
+    /* THE ADD UNITS REVIEW (Joey 2026-12-11, "all five, build it"): the selected type said once under its tiles, one line
+       (its tooltip was the only place, and a phone shows no tooltip; one line, so the size grid never moves) */
+    sec.appendChild(el('p.typeline', { text: TYPE_LINE[st.unit] || '' }));
     if (st.unit === 'decor') {
-      sec.appendChild(el('div.track.gf' + (pd ? '.seg3' : ''), { role: 'group', 'aria-label': 'Decor drawer variant' }, [
+      sec.appendChild(el('div.lbl.nextlbl', { text: 'Inside the next drawer', 'aria-hidden': 'true' }));   // the switch is for the drawer you place next, not the ones placed
+      sec.appendChild(el('div.track.gf' + (pd ? '.seg3' : ''), { role: 'group', 'aria-label': 'Decor drawer variant: inside the next drawer' }, [
         el('button.seg' + (st.gf === 'standard' ? '.on' : ''), { text: 'Standard', onclick: () => { st.gf = 'standard'; renderAll(); } }),
         el('button.seg' + (st.gf === 'gridfinity' ? '.on' : ''), { text: 'Gridfinity', onclick: () => { st.gf = 'gridfinity'; renderAll(); } }),
         pd ? el('button.seg' + (st.gf === 'parts' ? '.on' : ''), { text: 'Parts drawer', title: 'A Decor drawer with compartments, label holders, scoops and ramps inside, generated to your layout', onclick: () => { st.gf = 'parts'; renderAll(); } }) : null,
@@ -974,7 +999,16 @@ export function mountBuild(stage, ctx) {
     lib.appendChild(sec);
 
     const sz = el('section');
-    sz.appendChild(el('h2.h2', { text: 'Size · drawn to scale' }));
+    // what W and H measure, on the heading (the tooltips were the only place); the sizes are still drawn to scale
+    sz.appendChild(el('h2.h2.sizehead', {}, ['Size', el('small', {}, [el('b', { text: '1W' }), ' 88 mm wide · ', el('b', { text: '1H' }), ' 56 mm tall'])]));
+    // how to place, said once, above the sizes where it is read first (below them it sat under the fold at 1280 x 655);
+    // placing itself is explained on the stage, beside its spots (renderPlacebar)
+    const howText = el('span', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : `Pick a size, then ${isPhone() ? 'tap' : 'click'} a + on the ${st.view === '2d' ? 'board' : 'model'}.` });   // the 2D view's spots are on the board (Sol 01a267a0)
+    let anyGray = false;   // set by the tiles below: a grayed size there adds how to hear why (a phone shows no tooltip: the UX plugins trial, 2026-11-17)
+    if (!st.armed) sz.appendChild(el('p.howto', {}, [
+      howText,
+      HINTS.place.video ? el('button.linkish.seehow', { type: 'button', 'aria-label': 'See how placing works: a short clip', onclick: () => openClip(HINTS.place, ac.signal) }, ['▶ See how']) : null,
+    ].filter(Boolean)));
     const sizes = el('div.sizes');
     const heights = R().heightsForFill(st.unit);
     for (const h of heights) for (const w of (G?.drawerWidths || [1, 2, 3, 4])) {
@@ -983,7 +1017,7 @@ export function mountBuild(stage, ctx) {
       if (G?.unavailableSizes?.includes(`${w}W-${h}H`) && !R().sizeExists(w, h, st.unit)) continue;
       // lit only while it is being PLACED: the remembered size lit on entry read as "placing already" with no spots on the
       // model (Joey 2026-10-16: "no '+' are shown unless i select a different size")
-      const why = sizeWhy(w, h); const id = `${w}x${h}`; const dis = !!why, on = st.armed && st.addSize === id;
+      const why = sizeWhy(w, h); const id = `${w}x${h}`; const dis = !!why, on = st.armed && st.addSize === id; if (dis) anyGray = true;
       const tile = el('button.size.key' + (dis ? '.dis' : on ? '.on' : ''), {
         title: why || `${w * 88} × ${h * 56} mm · click it, then an amber spot on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
         // a greyed size says why when pressed too: its title is a hover tooltip, which a phone never shows (the UX
@@ -993,14 +1027,7 @@ export function mountBuild(stage, ctx) {
       sizes.appendChild(dis ? tile : attachHint(tile, HINTS.place, lib));   // a greyed size says why in its title instead
     }
     sz.appendChild(sizes);
-    const { w: aw, h: ah } = armedSize(); const wall = G?.interior || { wWall: 17, hWall: 8 };
-    sz.appendChild(el('p.readout', { text: `${aw}W·${ah}H inside ≈ ${aw * 88 - wall.wWall} × ${Math.round(ah * 56 - wall.hWall)} × ${INSIDE[length] ?? length} mm` }));
-    if (st.armed) {
-      sz.appendChild(el('div.armed', {}, [
-        el('span', { text: !S().placed.length ? (st.view === '2d' ? `${isPhone() ? 'Tap' : 'Click'} the + on the board to place your first unit.` : `${isPhone() ? 'Tap' : 'Click'} the amber + to place your first unit.`) : (st.view === '2d' ? 'Click a + on the board to place it.' : 'Click an amber spot on the model to place it.') + (swapSpots().length ? ' A blue ⇄ replaces the units under it.' : '') }),   // the replace spots (2026-12-03)
-        el('button.key.sm', { text: 'Stop placing', onclick: () => { st.armed = false; renderAll(); } }),
-      ]));
-    } else sz.appendChild(el('p.hint', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : isPhone() ? 'Pick a size to start placing. Tap a grayed size to see why.' : 'Pick a size to start placing. Grayed sizes say why on hover or click.' }));
+    if (anyGray) howText.appendChild(el('span.gray', { text: isPhone() ? ' Tap a grayed size to see why.' : ' Grayed sizes say why on hover or click.' }));
     lib.appendChild(sz);
   }
   /* BUILD STYLE IN THREE GROUPS (2026-11-23, Joey: "i have a decor cabinet door here and i can't figure out how to change it
@@ -1681,6 +1708,56 @@ export function mountBuild(stage, ctx) {
   /* the touch path's confirmation (Astra: preview and confirm without a panel covering the target): a chip above the dock */
   const choice = el('div.glass', { id: 'ws-choice', role: 'status', hidden: true });
   root.appendChild(choice);
+  /* THE PLACING BAR (the Add units review, Joey 2026-12-11): while a size is picked, on the stage beside the spots it explains:
+     what is being placed and what fits inside it, what each spot means (only the kinds showing now), and Stop placing. It
+     took the panel's placing line and inside size, which sat under the panel's fold at 1280 x 655 */
+  const placebar = el('div.glass', { id: 'ws-placebar', role: 'status', hidden: true });
+  root.appendChild(placebar);
+  let placebarKey = '';
+  /* one Stop placing for the bar's life: a redraw of its words keeps the keyboard on it, and stopping puts the keyboard on the
+     size tile it stopped (Sol 01a267a0) */
+  const stopBtn = el('button.key.sm', { type: 'button', text: 'Stop placing', onclick: () => {
+    const had = document.activeElement === stopBtn, size = st.addSize; st.armed = false; renderAll();
+    if (had) { const [w, h] = size.split('x'); const t = [...lib.querySelectorAll('button.size')].find((b) => b.querySelector('.cap')?.textContent === `${w}W·${h}H`); try { t?.focus({ preventScroll: true }); } catch { /* gone */ } }
+  } });
+  function renderPlacebar(spots) {
+    if (!st.armed || st.eraser || editing()) { placebar.hidden = true; placebarKey = ''; return; }   // not over the parts editor or the eraser (Sol 01a267a0)
+    const s = S(), a = armedSize(), wall = G?.interior || { wWall: 17, hWall: 8 };
+    const list = spots || [...placementSpots(), ...refusedSpots(), ...swapSpots()];   // the 2D board's own list (its spots getter)
+    const has = { add: list.some((x) => !['no', 'swap', 'need'].includes(x.kind)), no: list.some((x) => x.kind === 'no'), swap: list.some((x) => x.kind === 'swap') };
+    const name = (G?.fills?.find((f) => f.id === st.unit)?.label || '').replace(/ Drawer$/, '');   // "Decor", as the mockup Joey chose
+    const fits = `${a.w * 88 - wall.wWall} × ${Math.round(a.h * 56 - wall.hWall)} × ${INSIDE[+s.length] ?? s.length} mm`;
+    const hover = typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
+    const key = [a.w, a.h, name, fits, has.add, has.no, has.swap, hover].join('|');
+    placebar.hidden = false;
+    if (key === placebarKey) { placeBar(); return; }   // drawn once per state: a rebuild keeps the bar (and the keyboard on Stop placing)
+    placebarKey = key;
+    const dot = (k, glyph) => el('i.pdot.' + k, { text: glyph, 'aria-hidden': 'true' });
+    [...placebar.children].forEach((c) => { if (c !== stopBtn) c.remove(); });
+    placebar.prepend(
+      // on a phone the sheet's handle already says "Placing 2W·1H · tap a spot": the bar there starts at the inside size
+      el('span.what', {}, [el('span.lead', {}, ['Placing ', el('b', { text: `${a.w}W·${a.h}H` }), ` ${name} · fits inside `]), el('span.short', { text: 'Fits inside ' }), el('b', { text: fits })]),
+      el('span.legend', {}, [
+        has.add ? el('span.k', {}, [dot('add', '+'), 'Place here']) : null,
+        has.no ? el('span.k', {}, [dot('no', '−'), `Doesn’t fit · ${hover ? 'hover' : 'tap'} for why`]) : null,
+        has.swap ? el('span.k', {}, [dot('swap', '⇄'), 'Replaces the units under it']) : null,   // not one unit: all it covers (Sol 01a267a0)
+        !has.add && !has.swap ? el('span.k.none', { text: 'No spot takes this size here. Try another size.' }) : null,
+      ].filter(Boolean)),
+    );
+    if (!stopBtn.isConnected) placebar.appendChild(stopBtn);
+    placeBar();
+  }
+  /* centered on the stage's dock, but never over the Add units panel: shifted right of it when they would meet (at 1280 x 655
+     the panel reaches down beside the bar) */
+  function placeBar() {
+    if (placebar.hidden || isPhone()) { placebar.style.marginLeft = ''; return; }
+    placebar.style.marginLeft = '';
+    const b = placebar.getBoundingClientRect(), l = lib.isConnected && !lib.hidden ? lib.getBoundingClientRect() : null;
+    if (!l || !l.width || l.bottom < b.top || l.top > b.bottom) return;
+    const over = l.right + 12 - b.left;
+    if (over > 0) placebar.style.marginLeft = `${Math.min(over, Math.max(0, innerWidth - 12 - b.right))}px`;
+  }
+  window.addEventListener('resize', () => placeBar(), { signal: ac.signal });
   /* the flex note (2026-12-03): the pointer on a case the flex caution marks shows why and what helps; a touch gets the
      same words from the status pill's card and the case's own inspector */
   const flexNote = el('div.glass', { id: 'ws-flexnote', role: 'status', hidden: true });
@@ -1741,7 +1818,7 @@ export function mountBuild(stage, ctx) {
   /* ---------------- the overlays on the stage ---------------- */
   function renderOverlays() {
     const s = S();
-    if (editing()) { stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setEraser(null); stage.setSpots(null); stage.setDrag(null); return; }   // the editor owns the stage (M2)
+    if (editing()) { renderPlacebar(null); stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setEraser(null); stage.setSpots(null); stage.setDrag(null); return; }   // the editor owns the stage (M2)
     const show3d = st.view !== '2d';
     const iss = issues(), marks = show3d ? flexMarks(iss) : [];
     stage.setFlags(show3d ? [...flaggedIds(iss)] : []);
@@ -1749,7 +1826,7 @@ export function mountBuild(stage, ctx) {
     stage.watchHover(marks.length > 0);   // the flex note follows the pointer onto a marked case (onHover below)
     if (!marks.length) showFlexNote(null);
     stage.setEraser(show3d && st.eraser ? (id) => removeUnit(id) : null);
-    if (!show3d || st.eraser) { stage.setSpots(null); stage.setDrag(null); return; }
+    if (!show3d || st.eraser) { renderPlacebar(null); stage.setSpots(null); stage.setDrag(null); return; }
     // a reason chip belongs to the spots being replaced: a rebuild closes it (a touch choice is closed by setSpots itself)
     if (st.chosen && st.chosen.kind === 'no') { st.hoverNo = false; st.chosen = null; renderChoice(); }
     // the red slots; armed, the shared "+" list (placementSpots: the 2D board shows exactly these - every mount: a gap along
@@ -1758,6 +1835,7 @@ export function mountBuild(stage, ctx) {
     // and the hover flickered between them, Joey 2026-10-28)
     const a = armedSize();
     const spots = st.armed ? [...armedSpots(neededSpots(), placementSpots(), refusedSpots(), a.w, a.hh), ...swapSpots()] : neededSpots();
+    renderPlacebar(st.armed ? spots : null);
     stage.setSpots(spots.length ? { spots, w: a.w, hh: a.hh, rows: s.gridH * 2,
       onPick: (sp) => { st.chosen = null; renderChoice(); if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; } if (sp.kind === 'swap') { replaceAt(sp); return; } if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y); },
       onChoose: (sp) => { st.chosen = sp; renderChoice(); },
