@@ -7918,7 +7918,7 @@ test('the top bar fits at every desktop width in its widest case, in every works
     return { edge: r(top).right, last: r(items[items.length - 1]).right, inner: innerWidth, tabs: [tabs.left, tabs.right], tabsRow: getComputedStyle(document.getElementById('ws-tabs')).position === 'absolute',
       gaps: items.slice(1).map((k, i) => Math.round(r(k).left - r(items[i]).right)), name: r(document.querySelector('#ws-switch > .chip-btn > span')).width,
       squeezed: items.filter((k) => k.id !== 'ws-logo' && !k.closest('#ws-switch') && r(k).width < 44).map((k) => `${k.id || k.className} ${Math.round(r(k).width)}`),
-      word: r(document.querySelector('#ws-top .mount .lbl')).width > 1, printer: document.querySelector('#ws-top .printer').textContent,
+      word: r(document.querySelector('#ws-top .mount .lbl')).width > 1, printer: document.querySelector('#ws-top .printer span:not(.cap)').textContent,   // the name, not the Printer caption (2026-12-11)
       feedback: document.querySelector('#ws-top .feedback').checkVisibility(),   // on the bar at every desktop width (the layout handoff, 2026-12-10)
       // every control but the tabs (the badges widen them) and the name: the same width, to the 1/64 px Chrome lays out in,
       // with and without the widest badges (rounded, a squeeze under half a pixel would pass: Terra 01a16a58)
@@ -7991,11 +7991,11 @@ test('the top bar: the mount and the length open their own tabs, one theme butto
   const theme = () => page.evaluate(() => { const b = document.getElementById('ws-theme'); return { tag: b.tagName, mode: document.documentElement.dataset.mode, name: b.getAttribute('aria-label'), icon: b.querySelector('use')?.getAttribute('href')?.split('#')[1] || null, buttons: document.querySelectorAll('#ws-theme button').length }; });
   const a = await theme();
   assert.equal(a.tag, 'BUTTON', 'the theme control is one button, not a pair · ' + JSON.stringify(a));
-  assert.deepEqual([a.name, a.icon], a.mode === 'light' ? ['Switch to Night Grid', 'ph-sun'] : ['Switch to Day Grid', 'ph-moon'], 'its icon is the mode the page is in, its name what a click does · ' + JSON.stringify(a));
+  assert.deepEqual([a.name, a.icon], a.mode === 'light' ? ['Switch to dark mode', 'ph-sun'] : ['Switch to light mode', 'ph-moon'], 'its icon is the mode the page is in, its name what a click does · ' + JSON.stringify(a));
   await page.click('#ws-theme');
   await page.waitForFunction((m) => document.documentElement.dataset.mode !== m, a.mode, { timeout: 15_000 });
   const b = await theme();
-  assert.deepEqual([b.name, b.icon], b.mode === 'light' ? ['Switch to Night Grid', 'ph-sun'] : ['Switch to Day Grid', 'ph-moon'], 'one click switches the mode and the name follows · ' + JSON.stringify(b));
+  assert.deepEqual([b.name, b.icon], b.mode === 'light' ? ['Switch to dark mode', 'ph-sun'] : ['Switch to light mode', 'ph-moon'], 'one click switches the mode and the name follows · ' + JSON.stringify(b));
   await page.click('#ws-theme');
   await page.waitForFunction((m) => document.documentElement.dataset.mode === m, a.mode, { timeout: 15_000 }).catch(() => assert.fail('the second click did not switch back'));
   assert.equal((await theme()).name, a.name, 'and back');
@@ -12385,7 +12385,7 @@ test('the Quality pill on a phone: in view on the row, every name inside it, no 
     return { shown: q.checkVisibility(), inView: qr.left >= tr.left && qr.right <= tr.right + 0.5, word: getComputedStyle(q.querySelector('.word')).display, text: name.textContent, aria: q.getAttribute('aria-label'), h: Math.round(qr.height), fits,
       widths: kids.map((c) => Math.round(c.getBoundingClientRect().width)), gaps: kids.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().left - kids[i].getBoundingClientRect().right)), client: t.clientWidth, scroll: t.scrollWidth };
   });
-  const FAST = { word: 'none', text: 'Low', aria: 'Quality: Low' };
+  const FAST = { word: 'none', text: 'Low', aria: 'View quality: Low' };   // the view's quality (the top bar review, 2026-12-11)
   for (const viewport of [{ width: 360, height: 675 }, { width: 780, height: 260 }]) {
     for (const ws of ['colors', 'build']) {
       const { ctx, page, errors } = await open(ws, { phone: true, viewport, visitor: ws === 'colors' });
@@ -12441,7 +12441,7 @@ test('the Quality button on a desktop: the tier name under the gauge at every wi
       return { shown: name.checkVisibility(), text: now, word: getComputedStyle(q.querySelector('.word')).display, aria: q.getAttribute('aria-label'), fits, rows: new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top))).size };
     });
     const j = `${width}: ${JSON.stringify(m)}`;
-    assert.ok(m.shown && m.text === 'Low' && m.word === 'none' && m.aria === 'Quality: Low', `the tier's name shows under the gauge (${j})`);
+    assert.ok(m.shown && m.text === 'Low' && m.word === 'none' && m.aria === 'View quality: Low', `the tier's name shows under the gauge (${j})`);
     assert.ok(m.fits.every((f) => f.side >= 6 && f.width === m.fits[0].width), `every name clear of the edges by 6 px, the button one width for all (${j})`);
     if (width >= 1200) assert.equal(m.rows, 1, `the tools row is one line (${j})`);
     assert.deepEqual(clean(errors), [], j);
@@ -12978,7 +12978,7 @@ test('an empty build: removing the last unit blanks the stage, Undo brings it ba
   assert.match(await text(page, '#ws-toast'), /^Your build is empty now/);
   // what joins the hidden scene later stays hidden: a theme change rebuilds the stage's materials and puts its handle style back
   const leaked = () => page.evaluate(() => { let n = 0; for (const i of window.__GEN2_VIEWER__.instances.values()) i.group.traverse((o) => { if (o.isMesh && o.layers.mask !== (1 << 30)) n++; }); return n; });
-  await page.click('#ws-theme[aria-label="Switch to Day Grid"]');
+  await page.click('#ws-theme[aria-label="Switch to light mode"]');
   await settle(page, 1500);
   assert.equal(await leaked(), 0, 'no mesh of the hidden scene is back on a layer the camera reads');
   // and a blank build can still change its mount: the sheet checks the stand-in, the record stays empty
@@ -15124,6 +15124,49 @@ test('the lit mount, the default: wall and under-table builds boot cleanly, the 
   }
 });
 
+/* THE TOP BAR REVIEW (Joey 2026-12-11, "build all seven, letters next to each number"): a word under each right-hand icon on a
+   desktop (Printer and Share up to 1580 px, where their words beside the icon give way; Light/Dark and Feedback at every
+   width), none clipped; the theme says "Switch to light mode"; Quality is the view's; the Parts badge says what it counts;
+   Share says what it copied; Remove units says it is on and Done ends it; the dock's size wears W, H and D */
+test('the top bar review: words under the icons, the theme, View quality, the Parts badge, Share\'s message, the Removing units bar, and W H D on the dock', async () => {
+  const { ctx, page, errors } = await open('build');
+  await page.keyboard.press('Escape');
+  const caps = () => page.evaluate(() => { const vis = (n) => n.checkVisibility({ checkVisibilityCSS: true });
+    return ['.printer', '#ws-theme', '.feedback', '.share'].map((sel) => { const b = document.querySelector('#ws-top ' + sel), c = b.querySelector('.cap'), r = b.getBoundingClientRect(), q = c.getBoundingClientRect();
+      return [sel, vis(c) ? c.textContent : null, vis(c) ? (q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && c.scrollWidth <= c.clientWidth + 1) : null]; }); });
+  for (const w of [1024, 1280, 1440, 1600]) {
+    await page.setViewportSize({ width: w, height: 760 }); await page.waitForTimeout(250);
+    const c = await caps(), mode = await page.evaluate(() => document.documentElement.dataset.mode === 'light' ? 'Light' : 'Dark');
+    const want = w > 1580 ? [null, mode, 'Feedback', null] : ['Printer', mode, 'Feedback', 'Share'];
+    assert.deepEqual(c.map((x) => x[1]), want, `the words under the icons at ${w} · ` + JSON.stringify(c));
+    assert.ok(c.every((x) => x[2] !== false), `no word spills out of its button at ${w} · ` + JSON.stringify(c));
+  }
+  await page.setViewportSize({ width: 1280, height: 760 }); await page.waitForTimeout(250);
+  const t = await page.evaluate(() => { const parts = document.querySelector('#ws-top .tab[data-ws="parts"]'), q = document.querySelector('#ws-tools .quality'), th = document.getElementById('ws-theme');
+    return { theme: th.getAttribute('aria-label'), parts: [parts?.title, parts?.getAttribute('aria-label'), parts?.querySelector('.badge')?.textContent], quality: [q.title, q.getAttribute('aria-label')],
+      dock: [...document.querySelectorAll('#ws-dock .big')].map((b) => b.textContent).find((x) => /×/.test(x)) }; });
+  assert.equal(t.theme, (await page.evaluate(() => document.documentElement.dataset.mode)) === 'light' ? 'Switch to dark mode' : 'Switch to light mode', 'the theme says what a click does in plain words');
+  assert.deepEqual([t.parts[0], t.parts[1]], [`${t.parts[2]} parts to print`, `Parts · ${t.parts[2]} parts to print`], 'the Parts badge says what it counts · ' + JSON.stringify(t));
+  assert.match(t.quality[0], /^View quality: how the 3D view looks, not the print/, 'Quality is the view\'s · ' + JSON.stringify(t));
+  assert.match(t.quality[1], /^View quality: /);
+  assert.match(t.dock, /^\d+W × \d+H × \d+D$/, 'the dock\'s size wears W, H and D · ' + t.dock);
+  // Remove units says it is on, how, and Done ends it, the keyboard back on the toolbar's button
+  await page.locator('#ws-tools button[aria-label="Remove units"]').click();
+  await page.waitForFunction(() => /^Removing units · click a unit to remove it · Undo puts it back/.test(document.querySelector('#ws-placebar:not([hidden])')?.innerText.replace(/\s+/g, ' ') || ''), null, { timeout: 15_000 })
+    .catch(async () => assert.fail('no Removing units bar · ' + await page.evaluate(() => document.getElementById('ws-placebar')?.outerHTML.slice(0, 200))));
+  await page.locator('#ws-placebar button', { hasText: 'Done' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('ws-placebar').hidden && document.querySelector('#ws-tools button.erase')?.getAttribute('aria-pressed') === 'false' && document.activeElement?.matches('#ws-tools button.erase'), null, { timeout: 15_000 })
+    .catch(() => assert.fail('Done did not end removing and hand the keyboard to the toolbar button'));
+  // Share says what it copied
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await page.locator('#ws-top .share').click();
+  await page.waitForFunction(() => /Link to this build copied\.|Copy the address bar/.test(document.getElementById('ws-toast')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('Share said nothing'));
+  assert.equal(await page.evaluate(() => document.getElementById('ws-toast').textContent.trim()), 'Link to this build copied.', 'Share says what it copied');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE UNIT CARD REVIEW (Joey 2026-12-11, "all four, build it"): More below on the footer's edge while the card scrolls, "Inside this drawer" over Drawer and Insert, and the build's own settings
    under a label with their reach - "Every Decor drawer" › Faceplate, "Every cabinet" › Door - each with Change in Build style */
 test('the unit card: Open drawer last in its settings, More below while it scrolls, Inside this drawer, and Every Decor drawer / Every cabinet with the way to Build style', async () => {
@@ -15498,7 +15541,7 @@ test('the phone tool row never scrolls: one 3D/2D button, Remove stays, Measure 
     assert.ok(r.names.includes('Remove units') && r.names.includes('Undo') && r.names.some((n) => /^Showing 3D/.test(n)), 'Remove units, Undo and the 3D/2D button are on the row · ' + at);
     assert.ok(!r.names.includes('3D') && !r.names.includes('2D'), 'not the two-button switch · ' + at);
     if (w === 360) {
-      assert.ok(r.names.includes('Reset view') && r.names.some((n) => /^Quality/.test(n)) && r.names.includes('More tools'), 'at 360 Reset view, Quality and "..." are on the row too · ' + at);
+      assert.ok(r.names.includes('Reset view') && r.names.some((n) => /^View quality/.test(n)) && r.names.includes('More tools'), 'at 360 Reset view, Quality and "..." are on the row too · ' + at);
       await page.locator('#ws-tools .more').tap();
       const items = await page.locator('#ws-tools .tools-menu:not([hidden]) .item').allTextContents();
       assert.ok(items.some((t) => /^Measure/.test(t)) && items.some((t) => /^Redo/.test(t)) && items.length === 2, 'the menu holds Measure and Redo · ' + JSON.stringify(items));

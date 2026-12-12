@@ -8249,3 +8249,15 @@ Joey, 2026-12-14, after the printed page above: "I was actually hoping we could 
   - **Asked for the two answers it skipped:** it listed what the change takes away: the unit taps (approved); the sheet starting folded (its handle a tap away); and a label touch that moves, or joins a pinch, now moving the view instead of tapping the label.
   - **One defect:** a label's tap is lost when a redraw rebuilds the labels under a resting finger. That is older than this change (a mouse click is lost the same way), so it is left as a follow-up.
   - **What its scenario also showed:** such a finger could lift outside the book and never be heard, leaving it "down" for good. The label's lift is now heard on the window.
+
+## 2026-12-11 - the top bar: words under its icons, plain names, and Removing units said on the stage
+
+From the overwhelm review's top bar findings; Joey saw a mockup drawn on the live planner and said "build all seven, letters next to each number".
+
+- A word under each right-hand icon on a desktop, as the Quality button has (tooltips say nothing on a touch screen): "Light" / "Dark" (the mode the page is in) and "Feedback" at every desktop width; "Printer" and "Share" up to 1580 px, where their words beside the icon give way (above it they show "Any printer" / "Share" as before). The buttons are 50 px wide: at 52 the top bar's widest case at 1280 (Under-Table, the widest tab badges, the longest printer) squeezed the build name under its 120 px floor. The phone's bar keeps its icons alone.
+- The theme button says "Switch to light mode" / "Switch to dark mode" (it said "Switch to Day Grid"). The Colors tab still has a note naming "the Day Grid plate": left for Joey (Colors is another session's).
+- Quality is "View quality" in its tooltip ("how the 3D view looks, not the print") and its accessible name; the button still shows the tier.
+- The Parts tab's badge says what it counts to a pointer and a screen reader: "43 parts to print".
+- Share says "Link to this build copied." (it said "Link copied.").
+- While Remove units is on, the placing bar's place on the stage says "Removing units · click a unit to remove it · Undo puts it back" with Done (the toolbar button's color was the only sign, and visitors could not find how to remove a unit). Done ends it and hands the keyboard to the toolbar's button.
+- The docks (Build, Labels, Parts) show the build's size with a letter on each number, "181 W × 140 H × 214 D mm", and "Width × height × depth" as the group's title.

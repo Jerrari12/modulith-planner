@@ -2801,3 +2801,20 @@ html.ws-flow-top #ws-tools > * { display: none; }
 .pfl-hwrow + .pfl-hwrow::before { left: 50px; right: 8px; }
 .pfl-hw .pfl-detail { margin: 0 8px 6px 50px; }
 .pfl-folio { position: absolute; right: 16px; bottom: 9px; font: italic 400 11px var(--font-ui); color: var(--ink-2); }
+
+/* THE TOP BAR REVIEW (Joey 2026-12-11, "build all seven"): a word under each right-hand icon on a desktop, as the Quality
+   button has (tooltips alone say nothing on a touch screen): Light/Dark and Feedback at every desktop width; Printer and
+   Share up to 1580 px, where their words beside the icon give way (above that they show them). Last in the file, so these
+   win over the narrower bars' icon-only rules. 50 px wide: at 52 the widest case at 1280 squeezed the build name under its
+   120 px floor (114.8 px); "Feedback" fits in 50. The phone's bar keeps its icons alone. */
+#ws-top .cap { display: none; }
+@media (min-width: 1024px) {
+  #ws-top #ws-theme, #ws-top .icon-btn.feedback { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 50px; padding: 0; }
+  #ws-top #ws-theme .cap, #ws-top .icon-btn.feedback .cap { display: block; font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap; }
+}
+@media (min-width: 1024px) and (max-width: 1580px) {
+  #ws-top .chip-btn.printer, #ws-top .chip-btn.share { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 50px; padding: 0; }
+  #ws-top .chip-btn.printer span.cap, #ws-top .chip-btn.share span.cap { display: block; font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap; }
+}
+/* the docks' size, a letter on each number: 181 W × 140 H × 214 D */
+#ws-dock .big .dl { margin-left: 3px; font-size: .5em; font-weight: 600; letter-spacing: .04em; color: var(--ink-3); }

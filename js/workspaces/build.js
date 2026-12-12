@@ -26,7 +26,7 @@
  */
 import { glyphEl, sizeGlyph, FACEK, DEFAULT_COLORS } from '../ui/glyph.js';
 import { icon } from '../ui/icons.js';
-import { el, makeToast, trapTab } from '../ui/dom.js';
+import { el, makeToast, trapTab, sizeParts } from '../ui/dom.js';
 import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
 import { attachHint, hideHint } from '../ui/hint.js';
@@ -1794,7 +1794,7 @@ export function mountBuild(stage, ctx) {
         // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
         (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: S().placed.length === 1 ? 'unit' : 'units' })]),   // "1 unit" (the full pass, T3)
-      el('div.group', {}, [el('span.big', { text: dims() }), el('span.unit-lbl', { text: 'mm' })]),
+      el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims())), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
       el('button.cta', { onclick: () => ctx.switchTo('parts') }, ['Get parts list', icon('arrow-right', { size: 20 })]),
     ].filter(Boolean));
@@ -1834,8 +1834,20 @@ export function mountBuild(stage, ctx) {
     const had = document.activeElement === stopBtn, size = st.addSize; st.armed = false; renderAll();
     if (had) { const [w, h] = size.split('x'); const t = [...lib.querySelectorAll('button.size')].find((b) => b.querySelector('.cap')?.textContent === `${w}W·${h}H`); try { t?.focus({ preventScroll: true }); } catch { /* gone */ } }
   } });
+  /* REMOVING UNITS (the top bar review, Joey 2026-12-11): the eraser said it was on only by its toolbar button's color, and
+     visitors could not find how to remove a unit; the bar says so, how, and ends it */
+  const doneBtn = el('button.key.sm', { type: 'button', text: 'Done', title: 'Stop removing units · Esc', onclick: () => {
+    const had = document.activeElement === doneBtn; st.eraser = false; renderAll();
+    if (had) { try { document.querySelector('#ws-tools button.erase')?.focus({ preventScroll: true }); } catch { /* gone */ } }
+  } });
   function renderPlacebar(spots) {
-    if (!st.armed || st.eraser || editing()) { placebar.hidden = true; placebarKey = ''; return; }   // not over the parts editor or the eraser (Sol 01a267a0)
+    if (st.eraser && !editing()) {
+      const key = 'erase|' + (isPhone() ? 'tap' : 'click');
+      placebar.hidden = false;
+      if (key !== placebarKey) { placebarKey = key; placebar.replaceChildren(el('span.what', {}, [el('b', { text: 'Removing units' }), ` · ${isPhone() ? 'tap' : 'click'} a unit to remove it · Undo puts it back`]), doneBtn); }
+      placeBar(); return;
+    }
+    if (!st.armed || editing()) { placebar.hidden = true; placebarKey = ''; return; }   // not over the parts editor (Sol 01a267a0)
     const s = S(), a = armedSize(), wall = G?.interior || { wWall: 17, hWall: 8 };
     const list = spots || [...placementSpots(), ...refusedSpots(), ...swapSpots()];   // the 2D board's own list (its spots getter)
     const has = { add: list.some((x) => !['no', 'swap', 'need'].includes(x.kind)), no: list.some((x) => x.kind === 'no'), swap: list.some((x) => x.kind === 'swap') };
@@ -1847,7 +1859,7 @@ export function mountBuild(stage, ctx) {
     if (key === placebarKey) { placeBar(); return; }   // drawn once per state: a rebuild keeps the bar (and the keyboard on Stop placing)
     placebarKey = key;
     const dot = (k, glyph) => el('i.pdot.' + k, { text: glyph, 'aria-hidden': 'true' });
-    [...placebar.children].forEach((c) => { if (c !== stopBtn) c.remove(); });
+    [...placebar.children].forEach((c) => { if (c !== stopBtn) c.remove(); });   // (the removing bar's Done goes with them)
     placebar.prepend(
       // on a phone the sheet's handle already says "Placing 2W·1H · tap a spot": the bar there starts at the inside size
       el('span.what', {}, [el('span.lead', {}, ['Placing ', el('b', { text: `${a.w}W·${a.h}H` }), ` ${name} · fits inside `]), el('span.short', { text: 'Fits inside ' }), el('b', { text: fits })]),

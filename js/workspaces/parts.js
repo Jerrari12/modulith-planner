@@ -11,7 +11,7 @@
  * printed, and a stored `had` is folded into `made` when read (readProgress). Stored per build id, not per part name, so a
  * second build never inherits the first build's ticks (the inventory's known bug).
  */
-import { el, makeToast } from '../ui/dom.js';
+import { el, makeToast, sizeParts } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
@@ -1036,7 +1036,7 @@ export function mountParts(stage, ctx) {
     dock.replaceChildren(
       el('button.status' + (bad ? '.issue' : ''), { text: bad ? 'Fix the layout' : 'Layout valid', title: bad ? block.text : 'Every unit is supported and in the collection', onclick: bad ? () => ctx.switchTo('build') : null }),
       el('div.group', {}, [el('span.big', { text: String(build?.placed?.length ?? 0) }), el('span.unit-lbl', { text: (build?.placed?.length ?? 0) === 1 ? 'unit' : 'units' })]),
-      el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
+      el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims)), el('span.unit-lbl', { text: 'mm' })]),
     );
     dock.firstChild.prepend(el('span.dot'));
     if (st.tracking) {

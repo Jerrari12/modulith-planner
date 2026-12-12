@@ -28,8 +28,8 @@ export function toolbar(stage, { measure = false, explode = null, view = null, h
   const flexBtn = flex ? el('button.chip.icon-btn.flex', { 'aria-label': 'Load check', 'aria-pressed': 'false', onclick: () => { flex.set(!flex.get()); sync(); } }, [icon('barbell'), flexBadge]) : null;
   /* the tier's name in a span of its own, the word before it a phone's bar has no room for (app.css) */
   const qualityName = el('span');
-  const qualityBtn = el('button.chip.quality', { title: 'Render quality · click to cycle' }, [icon('gauge', { size: 16 }), el('span', {}, [el('span.word', { text: 'Quality · ' }), qualityName])]);
-  const qualityLabel = () => { const name = Q_NAME[stage.quality] || stage.quality; qualityName.textContent = name; qualityBtn.setAttribute('aria-label', `Quality: ${name}`); };
+  const qualityBtn = el('button.chip.quality', { title: 'View quality: how the 3D view looks, not the print · click to cycle' }, [icon('gauge', { size: 16 }), el('span', {}, [el('span.word', { text: 'Quality · ' }), qualityName])]);
+  const qualityLabel = () => { const name = Q_NAME[stage.quality] || stage.quality; qualityName.textContent = name; qualityBtn.setAttribute('aria-label', `View quality: ${name}`); };   // the view's, not the print's (the top bar review, 2026-12-11)
   tools.addEventListener('quality', qualityLabel);   // the stage stepped the tier itself (app.js onQuality)
   /* a visitor's pick is kept across reloads and stops the auto-downgrade (setQuality with user: true, as the viewer's own pill
      does); applyQuality alone drew the tier for this page only, and a reload re-probed it (the GPU pass, 2026-10-23) */

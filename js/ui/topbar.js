@@ -43,10 +43,12 @@ export function topbar(stage, ctx) {
         el('span.lenbar', { 'aria-hidden': 'true' }),
         el('button.part.len', { title: 'Change length', 'aria-label': `Length: ${length} mm`, 'aria-haspopup': 'dialog', onclick: go('length') }, [el('span.mono', { text: String(length) }), el('span.mm', { text: 'mm' }), icon('caret-down', { size: 16 })]),
       ]); })(),
-    el('button.chip.chip-btn.printer', { title: 'Printer · optional; grays out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) })]),
+    el('button.chip.chip-btn.printer', { title: 'Printer · optional; grays out sizes that will not fit its bed and sets how long rail sections are', onclick: ctx.openSetup ? () => ctx.openSetup('printer') : ctx.soon('The printer picker', 'the setup sheet') }, [icon('printer-3d'), el('span', { text: printerName(ctx.store?.state) }), el('span.cap', { text: 'Printer', 'aria-hidden': 'true' })]),
     themeToggle(),
-    el('button.chip.icon-btn.feedback', { title: FEEDBACK, 'aria-label': FEEDBACK, 'aria-haspopup': 'dialog', onclick: (e) => feedback(e.currentTarget) }, [icon('chat-circle-dots')]),
-    el('button.chip.chip-btn.share', { onclick: share, title: 'Share' }, [icon('share-network'), el('span', { text: 'Share' })]),
+    // a word under each icon (the top bar review, Joey 2026-12-11: tooltips alone say nothing on a touch screen): span.cap,
+    // shown under the icon where the bar has no room for the word beside it (css/app.css)
+    el('button.chip.icon-btn.feedback', { title: FEEDBACK, 'aria-label': FEEDBACK, 'aria-haspopup': 'dialog', onclick: (e) => feedback(e.currentTarget) }, [icon('chat-circle-dots'), el('span.cap', { text: 'Feedback', 'aria-hidden': 'true' })]),
+    el('button.chip.chip-btn.share', { onclick: share, title: 'Share a link to this build' }, [icon('share-network'), el('span', { text: 'Share' }), el('span.cap', { text: 'Share', 'aria-hidden': 'true' })]),
   );
   return top;
 
@@ -212,6 +214,8 @@ export function topbar(stage, ctx) {
         b.classList.toggle('wait', wait); if (wait) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
         const v = badges[b.dataset.ws]; const s = b.querySelector('.badge');
         if (v == null) { if (s) s.remove(); } else if (s) { if (s.textContent !== String(v)) s.textContent = String(v); } else b.appendChild(el('span.badge', { text: String(v) }));
+        // the Parts badge says what it counts, to a pointer and a screen reader (the top bar review, 2026-12-11: "43 to print")
+        if (b.dataset.ws === 'parts') { const say = v == null ? null : `${v} ${+v === 1 ? 'part' : 'parts'} to print`; if (say) { b.title = say; b.setAttribute('aria-label', `Parts · ${say}`); } else { b.removeAttribute('title'); b.removeAttribute('aria-label'); } }
       }
     };
     draw();
@@ -223,13 +227,15 @@ export function topbar(stage, ctx) {
      had one button already, showing the other mode's icon: it shows the current one now, as here */
   function themeToggle() {
     const b = el('button.chip.icon-btn', { id: 'ws-theme', onclick: () => { ctx.setMode(document.documentElement.dataset.mode === 'light' ? 'dark' : 'light', stage); sync(); } });
-    const sync = () => { const day = document.documentElement.dataset.mode === 'light', say = day ? 'Switch to Night Grid' : 'Switch to Day Grid';
-      b.replaceChildren(icon(day ? 'sun' : 'moon')); b.title = say; b.setAttribute('aria-label', say); };
+    /* plain words (the top bar review, Joey 2026-12-11): "Light" / "Dark" under the icon for the mode the page is in, and
+       "Switch to light mode" for what a click does (it was "Switch to Day Grid") */
+    const sync = () => { const day = document.documentElement.dataset.mode === 'light', say = day ? 'Switch to dark mode' : 'Switch to light mode';
+      b.replaceChildren(icon(day ? 'sun' : 'moon'), el('span.cap', { text: day ? 'Light' : 'Dark', 'aria-hidden': 'true' })); b.title = say; b.setAttribute('aria-label', say); };
     sync();
     return b;
   }
   async function share() {
-    try { await navigator.clipboard.writeText(location.href); ctx.say('Link copied.'); }
+    try { await navigator.clipboard.writeText(location.href); ctx.say('Link to this build copied.'); }   // what was copied, said (the top bar review, 2026-12-11)
     catch { ctx.say('Copy the address bar to share this build.'); }
   }
   /* Feedback & support (the cutover parity check's I1, 2026-10-22): the shared MODULITH dialog, js/vendor/modulith-feedback.js

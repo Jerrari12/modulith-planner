@@ -1,6 +1,14 @@
 /* Small DOM helpers shared by the workspaces. */
 
 /* el('button.seg.on', { title, onclick }, [children]) - attributes, 'text'/'html' shorthands, on* listeners */
+/* a build's size as the docks show it, each number with its letter: "181 W × 140 H × 214 D" (the top bar review, Joey
+   2026-12-11: "letters next to each number"); anything else (the dash for no size) as it is */
+export function sizeParts(text) {
+  const m = /^(\d+) × (\d+) × (\d+)$/.exec(String(text));
+  if (!m) return [String(text)];
+  const l = (t) => el('small.dl', { text: t });
+  return [m[1], l('W'), ' × ', m[2], l('H'), ' × ', m[3], l('D')];
+}
 export function el(spec, attrs = {}, children = []) {
   const [tag, ...classes] = spec.split('.');
   const node = document.createElement(tag || 'div');

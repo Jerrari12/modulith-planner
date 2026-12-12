@@ -9,7 +9,7 @@
    print file to download, and the Part Picker opens in a modal.
    SINCE 2026-11-23 (Joey: "Full redesign now") the panel is three steps - Style, Drawers, Print - with a drawer map and a
    one-drawer editor where typing on a drawer creates and places its label in one step; see THE STEPS below. */
-import { el, makeToast, trapTab } from '../ui/dom.js';
+import { el, makeToast, trapTab, sizeParts } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { glyphEl, FACEK } from '../ui/glyph.js';
 import { topbar } from '../ui/topbar.js';
@@ -1395,7 +1395,7 @@ export function mountLabels(stage, ctx) {
     dock.replaceChildren(
       el('span.status' + (labels.length ? '' : '.issue'), {}, [el('span.dot'), labels.length ? `${n(labels.length, 'label')} · ${onN} on drawers` : 'No labels yet']),
       el('div.group', {}, [el('span.big', { text: String(s.placed.length) }), el('span.unit-lbl', { text: s.placed.length === 1 ? 'unit' : 'units' })]),
-      el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
+      el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims)), el('span.unit-lbl', { text: 'mm' })]),
       dockCta(labels),
     );
   }
