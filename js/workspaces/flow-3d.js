@@ -498,6 +498,54 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   // spool flanges, which ?flowspool=clear also gives any other look
   const V2 = LOOK === 'glow2', FLOOR2 = FLOORS[QS.get('flowfloor')] ? QS.get('flowfloor') : 'charcoal';
   const POOLS = V2 && QS.get('flowpools') === '1', CLEAR_SPOOLS = V2 || CLAY || QS.get('flowspool') === 'clear';
+  /* ACRYLIC FLANGES, on the manual's page (Joey, 2026-12-12: "I also wish these spools had more of a clear acrylic look with like
+     a partial sheen or highlighted rim, more like what was in the chat sessions mockup, rather than transparent that gets lost
+     on this white page"; the mockup is his design session's night-grid concept, a clear disc round each winding with a lit rim).
+     The faint clear flange of 2026-12-10 vanished into the light page. Here the flange's faces stay clear and its walls - the
+     flange's cut edge, its slots' walls and the hub - turn a cool slate, with a thin line of it round the face's edge, which
+     draws its outline on the paper the way a real acrylic edge does. The walls are picked by the model's own normals, not by
+     the view: from the manual's isometric camera a wall facing the camera is seen MORE face on than the top, so a Fresnel rim
+     lit the top and lost the edge (the first trial); a little Fresnel stays for the silhouette. A soft band of sheen lies
+     across the top face at 45 degrees in the spool's own coordinates, so it turns with the spool and never slides with the
+     view. The material's opacity still scales it all, so a filter's dim and the recommended extra's ghost fade it as before.
+     Tunable for the preview: ?spoola= the faces, ?spoolrim= the walls' strength, ?spoollip= where the edge line starts (mm from
+     the axis; the flange is 100), ?spoolpow= the silhouette, ?spoolsheen= the band, ?spoolrimc= the slate (hex);
+     ?spoolacrylic=0 the faint clear flange it replaces */
+  const ACRYLIC = MANUAL && QS.get('flowspool') !== 'plain' && QS.get('spoolacrylic') !== '0';
+  const ACR = {
+    uAcrA: { value: cnum('spoola', 0.12) }, uAcrRimA: { value: cnum('spoolrim', 0.9) }, uAcrPow: { value: cnum('spoolpow', 3) }, uAcrLip: { value: cnum('spoollip', 96) },
+    uAcrSheen: { value: cnum('spoolsheen', 0.45) }, uAcrRim: { value: new THREE.Color('#' + (/^[0-9a-f]{6}$/i.test(QS.get('spoolrimc') || '') ? QS.get('spoolrimc') : '5f6b7a')) },
+  };
+  function acrylic(m, opacity) {
+    m.color.set(0xeef2f8); m.roughness = 0.12; m.transparent = true; m.depthWrite = false; m.opacity = opacity;
+    m.customProgramCacheKey = () => 'flow-acrylic';
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, ACR);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+        varying vec3 vAcrLocal;
+        varying float vAcrNy;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vAcrLocal = position; vAcrNy = normal.y;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vAcrLocal;
+        varying float vAcrNy;
+        uniform float uAcrA, uAcrRimA, uAcrPow, uAcrSheen, uAcrLip;
+        uniform vec3 uAcrRim;`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        {
+          float ndv = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+          float fres = pow(1.0 - ndv, uAcrPow);   // the silhouette
+          float wall = 1.0 - smoothstep(0.25, 0.7, abs(vAcrNy));   // the flange's edge, its slots' walls and the hub: edge on, as acrylic's cut edges read
+          float lip = smoothstep(uAcrLip, uAcrLip + 2.5, length(vAcrLocal.xz)) * (1.0 - wall);   // a thin line round the face's edge
+          float rim = clamp(max(wall, lip) + fres * 0.5, 0.0, 1.0);
+          float d = (vAcrLocal.x + vAcrLocal.z) * 0.00707;   // -1 to 1 across the 200 mm disc, at 45 degrees
+          float sheen = uAcrSheen * smoothstep(0.5, 0.9, vAcrNy) * (1.0 - lip) * (exp(-pow((d - 0.3) / 0.16, 2.0)) + 0.6 * exp(-pow((d - 0.62) / 0.05, 2.0)));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uAcrRim, rim * 0.9) + vec3(sheen);
+          gl_FragColor.a = clamp(uAcrA + (uAcrRimA - uAcrA) * rim + sheen, 0.0, 1.0) * diffuseColor.a;
+        }`);
+    };
+    m.needsUpdate = true;
+  }
   let v2Objs = [];
   /* THE NIGHT GRID, QUIETER (glow, stage 2): the floor is the stage's sky, lightest at the middle of the clear area and
      falling to the base colour at its edges (#3A2890, #221868, #120E3A, #0A0824), drawn in screen space so it frames the
@@ -673,7 +721,9 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
           /* CLEAR FLANGES (Joey, 2026-12-10: "i do like the clear filament spool look to better show the filament color"): the
              reel's plastic is a faint clear tint, so the winding shows through it from above */
           if (CLEAR_SPOOLS) { const fm = o.userData.spool.materials[0]; fm.color.set(0xeef2f8); fm.transparent = true; fm.opacity = 0.16; fm.roughness = 0.12; fm.depthWrite = false; }
+          const flangeMesh = o.children.find((c) => c.isMesh && c.material === o.userData.spool.materials[0]);
           if (ghost) o.traverse((c) => { if (c.isMesh && c.material && c.material.colorWrite !== false) { c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.25; c.material.depthWrite = false; c.castShadow = false; owned.push(c.material); } });
+          if (ACRYLIC && flangeMesh) acrylic(flangeMesh.material, ghost ? 0.25 : 0.99);   // ACRYLIC FLANGES (a ghost's flange is its own copy, made just above)
         } else {
           o = new THREE.Mesh(new THREE.CylinderGeometry(100, 100, 60, 48), material(D(fl.hex), ghost ? { transparent: true, opacity: 0.25 } : {}));
           owned.push(o.geometry);

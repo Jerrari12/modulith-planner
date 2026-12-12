@@ -12857,6 +12857,11 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   await on.page.waitForSelector('#ws-parts .prow.pf-flash .chip.cart', { timeout: 15_000 }).catch(() => assert.fail('Show in list did not reach the bought row'));
   assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
   assert.ok(flow.towers >= 2 && flow.chips === flow.towers, `a labelled spool tower per filament (${flow.towers} towers, ${flow.chips} chips)`);
+  /* ACRYLIC FLANGES (Joey, 2026-12-12: "a clear acrylic look with like a partial sheen or highlighted rim ... rather than transparent
+     that gets lost on this white page"): on the manual's page every spool's flange wears the acrylic shader, a ghost's at its fade */
+  const acr = await on.page.evaluate(() => window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.spoolOf != null && o.userData.spool)
+    .map((o) => { const f = o.children.find((c) => c.isMesh && c.material && c.material.customProgramCacheKey && c.material.customProgramCacheKey() === 'flow-acrylic'); return f ? +f.material.opacity.toFixed(2) : null; }));
+  assert.ok(acr.length >= 2 && acr.every((v) => v === 0.99 || v === 0.25), `every spool's flange is acrylic on the manual's page: ${JSON.stringify(acr)}`);
   assert.deepEqual(clean(on.errors), []);
   await on.ctx.close();
 
@@ -12869,6 +12874,8 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     rows: [...document.querySelectorAll('#ws-parts .prow')].filter((r) => r.querySelector('.chip.cart')).length }));
   assert.match(old.heading, new RegExp(`^To buy · ${old.rows} item`), 'the classic look heads its tray: ' + old.heading);
   assert.deepEqual([old.tags, old.ghosts], [old.rows, 0], 'the classic look tags each bought item beside it, nothing unseen');
+  assert.equal(await classic.page.evaluate(() => window.__GEN2_FLOW3D__.world.children.some((o) => o.userData.spoolOf != null && o.children.some((c) => c.material && c.material.customProgramCacheKey && c.material.customProgramCacheKey() === 'flow-acrylic'))),
+    false, 'the classic look keeps its own spools: no acrylic flange');
   assert.deepEqual(clean(classic.errors), []);
   await classic.ctx.close();
 
