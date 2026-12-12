@@ -469,6 +469,22 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-player .payoff p { margin: 0; font-size: 15px; line-height: 1.45; }
 #ws-player .payoff .nextup { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
 #ws-player .payoff .key { align-self: stretch; height: 44px; margin-top: 8px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+/* the done card (?payoff=1): in the player on the Done page, and beside the room scene (#ws-donecard) */
+.donecard { display: flex; flex-direction: column; gap: 6px; }
+.donecard .lbl { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ok-fg); }
+.donecard h3 { margin: 0; font-family: var(--font-display); font-size: 28px; line-height: 1.1; }
+.donecard > p { margin: 0 0 6px; font-size: 15px; color: var(--ink-2); }
+.donecard .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.donecard .stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--track); }
+.donecard .stat b { font-family: var(--font-display); font-size: 22px; line-height: 1.1; }
+.donecard .stat span { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.donecard .post { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--hair, rgba(255,255,255,.12)); }
+.donecard .post .src, .donecard .post .where { font-size: 13px; color: var(--ink-2); }
+.donecard .postbtn { display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 12px; font-size: 15px; font-weight: 700; text-decoration: none; }
+.donecard .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.donecard .acts .key { height: 40px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+#ws-player .donecard { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hair, rgba(255,255,255,.12)); }
+#ws-donecard { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 360px; max-height: calc(100vh - 16vh - 24px); overflow-y: auto; box-sizing: border-box; padding: 20px 22px; border-radius: 18px; z-index: 6; }
 /* need a hand? (?help=1): the link after the step's sentence, and the panel above the player */
 #ws-player .text .help { margin-left: 2px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
 #ws-help { position: absolute; left: 50%; bottom: calc(var(--player-h, 160px) + 34px); transform: translateX(-50%); width: 640px; max-width: calc(100% - 40px); max-height: calc(100vh - var(--player-h, 160px) - 160px); overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 5; }
@@ -1828,6 +1844,8 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-player .row2 .key { height: 38px; padding: 0 4px; flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #ws-player .row2 .next .unit { display: none; }   /* "Next case →" would end in an ellipsis: the beat line says which */
   #ws-thumb { right: 8px; bottom: auto; top: 64px; width: 104px; padding: 4px; border-radius: 10px; }   /* top right, beside the tool chips */
+  #ws-donecard { left: 8px; right: 8px; top: auto; bottom: calc(7vh + 8px); transform: none; width: auto; max-height: 52vh; padding: 14px 16px; }   /* a phone: under the build, above the bottom bar */
+  .donecard h3 { font-size: 22px; }
   #ws-help { width: auto; inset: 8px; max-width: none; max-height: none; transform: none; z-index: 60; }   /* a phone: a full-screen sheet until it is closed (over the player, the steps sheet and the tab bar, which hid its buttons) */
   #ws-help .cards { grid-template-columns: 1fr; }
   #ws-player .row2 .sq { flex: none; width: 40px; }

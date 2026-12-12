@@ -3173,6 +3173,69 @@ test('Assemble with ?payoff=1: a stage\'s last step shows its card and stays, th
   await ctx.close();
 });
 
+/* THE DONE CARD (stage 8 of the Assemble redesign, 2026-12-11, behind ?payoff=1): the end of the instructions shows the build's own
+   numbers and where to post the make - the store the visitor came from (?from=), on the starter kit page of its length - or, with no
+   known source, the share card first and the hashtag. Save share card saves a PNG, Copy build link copies the address. With
+   ?highlight=1 the finished build is plain (no outline, halo or seat), and going back to a step brings the highlight back. (The room
+   scene is off here, done=off: the card is the player's; on the room it sits beside it - a software rasteriser skips the room.) */
+test('Assemble with ?payoff=1: the done card - numbers, Post your make on the store the visitor came from, the share card and link; no source leads with the share card; the finished build is plain', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 4, gridH: 4, sideCovers: true, plateParts: {}, nextId: 5, labelStyle: null, buildId: 'e2edone8',
+    placed: Array.from({ length: 4 }, (_, k) => ({ id: k + 1, x: (k % 2) * 2, y: Math.floor(k / 2) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const toDone = async (page) => {
+    const last = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.length);
+    await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), last);
+    await page.click('#ws-player button.key.next');
+    await page.waitForSelector('#ws-player .donecard', { timeout: 15_000 });
+  };
+  const hulls = (page) => page.evaluate(() => window.__GEN2_VIEWER__.scene.children.filter((o) => o.userData.hlExtra).length);
+  { // from Printables, with the highlight on
+    const { ctx, page, errors } = await open('assemble', { query: `&done=off&payoff=1&highlight=1&from=printables#build=${b64}` });
+    await toDone(page);
+    const card = await text(page, '#ws-player .donecard');
+    assert.match(card, /Built/i); assert.match(card, /4\s*units/); assert.match(card, /\d+\s*parts/); assert.match(card, /kg\s*filament/); assert.match(card, /\d+\s*steps/);
+    assert.match(card, /You came here from Printables\./);
+    assert.match(card, /It goes on the 185 Tabletop Starter Kit page\./);
+    const post = page.locator('#ws-player .donecard a.postbtn');
+    assert.match(await post.textContent(), /Post your make on Printables/);
+    assert.match(await post.getAttribute('href'), /^https:\/\/www\.printables\.com\/model\/1118906-/, 'the 185 kit page on Printables');
+    assert.equal(await post.getAttribute('target'), '_blank');
+    assert.equal(await hulls(page), 0, 'the finished build is plain: no outline, halo or seat');
+    await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
+    await btn(page, 'Copy build link', '#ws-player').click();
+    await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
+    assert.match(await page.evaluate(() => window.__copied), /#build=/);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20_000 }), btn(page, 'Save share card', '#ws-player').click()]);
+    assert.match(dl.suggestedFilename(), /-modulith\.png$/);
+    const log = await page.evaluate(() => window.__GEN2_VIEWER__.trackLog);
+    assert.ok(log.includes('done:link') && log.includes('done:card'), `the card's actions are counted: ${log.slice(-5)}`);
+    // back to a step: the highlight returns
+    await btn(page, '\u2190 Back', '#ws-player').click();
+    await page.waitForFunction(() => window.__GEN2_VIEWER__.scene.children.some((o) => o.userData.hlExtra), null, { timeout: 10_000 }).catch(() => assert.fail('going back to the step did not bring the highlight back'));
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+  { // no known source: the share card leads, with the hashtag
+    const { ctx, page, errors } = await open('assemble', { query: `&done=off&payoff=1#build=${b64}` });
+    await page.evaluate(() => { try { localStorage.removeItem('gen2-store'); } catch {} });
+    await toDone(page);
+    assert.equal(await page.locator('#ws-player .donecard a.postbtn').count(), 0, 'no post link without a source');
+    assert.match(await text(page, '#ws-player .donecard'), /Share a photo of it with #\w+/);
+    assert.match(await page.locator('#ws-player .donecard button:has-text("Save share card")').getAttribute('class'), /\bon\b/, 'the share card leads');
+    // a store picked for the part links is where they get files, not where they came from (Sol 01a267bb)
+    await page.evaluate(() => localStorage.setItem('gen2-store', 'thangs'));
+    await btn(page, '\u2190 Back', '#ws-player').click();
+    await page.click('#ws-player button.key.next');
+    await page.waitForSelector('#ws-player .donecard a.postbtn', { timeout: 15_000 });
+    const picked = await text(page, '#ws-player .donecard');
+    assert.match(picked, /You get your files from Thangs\./); assert.doesNotMatch(picked, /came here from/);
+    assert.match(await page.locator('#ws-player .donecard a.postbtn').getAttribute('href'), /thangs\.com/);
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

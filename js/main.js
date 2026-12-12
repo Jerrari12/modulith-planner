@@ -6000,6 +6000,18 @@ function stageList() {
 }
 function hlClear() { for (const o of hlObjs) { if (o.parent) o.parent.remove(o); if (o.userData.hlOwnGeo) o.geometry.dispose(); if (o.material) o.material.dispose(); } hlObjs = []; }   // the hulls share their part's geometry: only their own materials go
 /* what a beat brings in (entering or fading parts); a step that only moves parts already in (a hang, a settle) highlights those */
+/* THE FINISHED BUILD IS PLAIN (stage 8, 2026-12-11): the Done page and its room scene, and the payoff card's build so far, show
+   every part in its own material - no outline, halo, seat or tint. hlPlain puts them back; hlHeld keeps a colour switch in the
+   room (applyPalette -> hlReapply) from bringing the last step's highlight back, until the visitor goes back to a step. */
+let hlHeld = false;
+function hlPlain() {
+  hlClear();
+  for (const inst of instances.values()) {
+    if (inst.styleHidden) continue;
+    inst.group.traverse((o) => { if (o.isMesh && !o.userData.hlExtra) o.material = materialFor(inst, false, o.userData.zone); });
+  }
+  invalidateFrame(); markShadowDirty();
+}
 function hlActiveOf(phases) {
   const s = new Set();
   for (const ph of phases || []) { for (const e of ph.enter || []) s.add(e.id); for (const f of ph.fade || []) s.add(f.id); }
@@ -6117,7 +6129,7 @@ function hlSeats(phases, st, light) {
 function hlApply(active, seats) {
   hlClear();
   hl = { active, seats };
-  if (!HIGHLIGHT || !manifest) return;
+  if (!HIGHLIGHT || !manifest || hlHeld) return;   // held plain on the finished build: remembered, applied when it lets go
   const light = stageTheme === 'light', hybrid = !!useCustom;
   const bg = new THREE.Color(light ? 0xeceef2 : 0x15172b);
   /* cyan when the BUILD is close to orange (the design's rule; Sol 01a2673d): the part being placed, or a fifth or more of the
@@ -13910,6 +13922,8 @@ for (const m of ['toDataURL', 'toBlob']) {
     },
     // stage 8 (?payoff=1): the build's stages in order, and the payoff's view of the build so far
     get payoff() { return PAYOFF; },
+    // the Done page (with ?highlight=1): the finished build plain; going back to a step brings the highlight back
+    setFinished(on) { if (!HIGHLIGHT || hlHeld === !!on) return; hlHeld = !!on; if (on) hlPlain(); else hlReapply(); },
     stagesInfo() { return (PAYOFF || OPENING) && assembly ? stageList() : null; },
     /* the payoff's moment: the step's end state snapped (a beat may still be playing), the highlight off (every part is built),
        and the camera on everything built so far, from the step's own angle */
@@ -13917,7 +13931,7 @@ for (const m of ['toDataURL', 'toBlob']) {
       if (!PAYOFF || !manifest) return;
       const step = manifest.steps[cur - 1]; if (!step) return;
       animToken++;
-      if (HIGHLIGHT) hlClear();
+      if (HIGHLIGHT) hlPlain();
       applyState(cur - 1);
       const box = new THREE.Box3(), at = new THREE.Vector3();
       for (const inst of instances.values()) {
@@ -13930,6 +13944,23 @@ for (const m of ['toDataURL', 'toBlob']) {
       curAction = null;
       const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.62);
       tweenCamera({ t: preset.t, p: preset.p, fov: preset.fov, target: c.toArray(), fitBox: new THREE.Box3(c.clone().sub(half), c.clone().add(half)) }, 1100);
+    },
+    /* stage 8's done card: the build's own numbers, and where to post the make - the site the visitor came from (`?from=` or
+       the referrer, else the store they picked for buy links), on the starter kit page of the build's mount and length. Only
+       the tabletop kits are in the planner's links (the feet row funnels to its length's kit page); wall and under-table
+       builds have no starter kit page here yet, so they get no post target: the card falls back to its share card. */
+    doneInfo() {
+      if (!PAYOFF || !manifest) return null;
+      const name = String(manifest.title || 'Your build').split(' \u00b7 ')[0];
+      const units = build && Array.isArray(build.placed) ? build.placed.length : 0;
+      const parts = (manifest.parts || []).filter((p) => !p.purchased).reduce((n, p) => n + (p.qty || 0), 0);
+      const steps = manifest.steps.filter((x) => !x.checklist).length;
+      let saved = null; try { saved = localStorage.getItem(STORE_STORE_KEY); } catch (e) { /* private mode */ }
+      const entry = storeFromEntry(), from = entry || (STORE_BY_ID[saved] ? saved : null), store = from ? STORE_BY_ID[from] : null;   // a saved pick is not where they came from: the card says which (Sol 01a267bb)
+      const kit = manifest.mount === 'tabletop' ? (manifest.parts || []).find((p) => p.links && /tabletop-starter-kit/i.test(p.links.p || '')) : null;
+      const url = kit && store ? kit.links[store.key] || null : null;
+      return { name, units, parts, steps, store: store ? { id: store.id, label: store.label, via: entry ? 'entry' : 'pick' } : null,
+        post: url ? { url, page: `${build && build.length ? build.length + ' ' : ''}Tabletop Starter Kit` } : null };
     },
     // stage 6 (?opening=1): the opening's slider and its stage labels
     get opening() { return OPENING; },

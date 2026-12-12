@@ -16,6 +16,7 @@ import { attachHint } from '../ui/hint.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
 import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
+import { filamentUse } from '../rules/filament-use.js';   // stage 8: the done card's filament figure, the Parts list's own sum; stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
    `?done=room` the end of the instructions puts the finished build on a desk in a lit room. ON FOR EVERYONE since Joey's
@@ -41,6 +42,9 @@ const PAYOFF_COPY = {
   drawers: { done: 'The drawers are in.', line: "Pull one out. You've earned it." },
   fronts: { done: 'The fronts are on.', line: 'Now it looks like yours.' },
 };
+/* the done card (stage 8): its post target, or with no known source the share card and a hashtag. PROVISIONAL: the design
+   board's #MyModulith - the hashtag is not chosen yet (handoff 3.8); one constant to change when Joey picks it. */
+const HASHTAG = '#MyModulith';
 const NEXT_NOUN = { cases: ['case', 'cases'], drawers: ['drawer', 'drawers'], cabinets: ['cabinet', 'cabinets'], fronts: ['front', 'fronts'] };
 const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
@@ -220,6 +224,7 @@ export function mountAssemble(stage, ctx) {
     document.documentElement.classList.add('cinema');
     colBtn.disabled = !(room && room.handle);
     root.append(bars, strip, pop);
+    if (done && stage.payoff && !showcase) { doneCard = doneCardEl(); if (doneCard) { doneCard = el('div.glass', { id: 'ws-donecard' }, [doneCard]); root.append(doneCard); } }   // ?payoff=1: the done card beside the room (not over a showcase: nobody just built anything)
     idle.ac = new AbortController();
     for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) document.addEventListener(type, stripWake, { signal: idle.ac.signal, passive: true });
     if (showcase && showcase.auto) endOnInput(idle.ac.signal);
@@ -235,6 +240,7 @@ export function mountAssemble(stage, ctx) {
     document.documentElement.classList.remove('cinema', 'scene-idle');
     toggleColours(false);
     bars.remove(); strip.remove(); pop.remove();
+    if (doneCard) { doneCard.remove(); doneCard = null; }
     leaveRoom();
     renderPlayer(); safe();
     if (showcase && showcase.from && !leaving) { leaving = true; ctx.switchTo(showcase.from); }   // the showcase's Back: where it came from
@@ -293,13 +299,15 @@ export function mountAssemble(stage, ctx) {
       list.appendChild(el('button.step' + (isCur ? '.cur' : past ? '.past' : '') + st, { 'aria-current': isCur ? 'step' : null, title: r.st === 'done' ? `${r.name} · checked off` : r.st === 'flagged' ? `${r.name} · your build changed here: check it again` : r.title, onclick: () => (r.page === 'done' ? finish() : stage.goTo(r.page)) },
         [el('span.mark', { text: r.mark }), r.name]));
     }
-    list.appendChild(el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { done = false; leaveScene(); stage.skipToEnd(); } }));
+    list.appendChild(el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { if (done) stage.setFinished?.(false); done = false; leaveScene(); stage.skipToEnd(); } }));
   }
   /* the end of the instructions: the finished step's fitted view, with the player saying so (and, behind the flag, the way into the scene) */
   function finish() {
     done = true;
+    stage.setFinished?.(true);   // the finished build plain (?highlight=1)
     if (stage.cur !== pageOf.finished) stage.goTo(pageOf.finished, { animate: false });
     else { renderList(); renderPlayer(); safe(); }
+    if (stage.payoff && DONE_SCENE === 'room') enterScene();   // ?payoff=1: the one long animation - into the room, the done card beside it (Back skips it)
   }
 
   /* ---------------- the opening (stage 6, ?opening=1) ----------------
@@ -447,6 +455,72 @@ export function mountAssemble(stage, ctx) {
     q.focus();
   }
 
+  /* ---------------- the done card (stage 8, ?payoff=1) ----------------
+     "BUILT", the build's name, its own numbers, then where to post the make: the store the visitor came from, on the starter kit
+     page of the build's mount and length (stage.doneInfo). With no known source (or no kit page for the mount yet) the share
+     card leads, carrying the hashtag. Save share card draws a 1200x630 picture of the build as it stands, with its numbers. */
+  const kgOf = () => { try { const g = filamentUse(bomOf()).grams; return g > 0 ? g / 1000 : null; } catch { return null; } };
+  function doneCardEl() {
+    const d = stage.doneInfo ? stage.doneInfo() : null;
+    if (!d) return null;
+    const kg = kgOf();
+    const stat = (n, l) => el('div.stat', {}, [el('b', { text: String(n) }), el('span', { text: l })]);
+    return el('div.donecard', {}, [
+      el('div.lbl', { text: 'Built' }),
+      el('h3', { text: d.name }),
+      el('p', { text: 'Now put something in it.' }),
+      el('div.stats', {}, [stat(d.units, d.units === 1 ? 'unit' : 'units'), stat(d.parts, 'parts'), kg != null ? stat(`${kg.toFixed(1)} kg`, 'filament') : null, stat(d.steps, 'steps')]),
+      d.post
+        ? el('div.post', {}, [el('div.src', { text: d.store.via === 'entry' ? `You came here from ${d.store.label}.` : `You get your files from ${d.store.label}.` }),
+            el('a.key.on.postbtn', { href: d.post.url, target: '_blank', rel: 'noopener', text: `Post your make on ${d.store.label}`, onclick: () => stage.track?.(`done:post:${d.store.id}`) }),
+            el('div.where', { text: `It goes on the ${d.post.page} page.` })])
+        : el('div.post', {}, [el('div.src', { text: `Share a photo of it with ${HASHTAG}.` })]),
+      el('div.acts', {}, [
+        el('button.key' + (d.post ? '' : '.on'), { text: 'Save share card', onclick: () => saveShareCard(d, kg) }),
+        el('button.key', { text: 'Copy build link', onclick: async () => { stage.track?.('done:link'); try { await navigator.clipboard.writeText(location.href); say('Link copied.'); } catch { say('Copy the address bar to share this build.'); } } }),
+      ]),
+    ]);
+  }
+  let doneCard = null;   // the card over the room scene, while it is open
+  async function saveShareCard(d, kg) {
+    stage.track?.('done:card');
+    const W = 1200, H = 630, PIC = 690, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), css = getComputedStyle(document.documentElement);
+    const fam = (v, f) => css.getPropertyValue(v).trim() || f, display = fam('--font-display', 'sans-serif'), mono = fam('--font-mono', 'monospace');
+    try { await document.fonts.ready; } catch { /* fonts or not, the card is drawn */ }
+    g.fillStyle = '#141519'; g.fillRect(0, 0, W, H);
+    // the build as the stage shows it: the part of the 3D view the card does not cover, cropped to fill the left side
+    const src = document.getElementById('stage'), over = doneCard || player;
+    if (src && src.width && src.height) {
+      const blob = await new Promise((r) => src.toBlob(r, 'image/png'));   // the stage draws a frame for a read (main.js)
+      if (blob) {
+        const img = await createImageBitmap(blob), cr = src.getBoundingClientRect(), o = over.getBoundingClientRect(), k = img.width / cr.width;
+        let sw = img.width, sh = img.height;
+        if (o.left - cr.left > cr.width * 0.45) sw = (o.left - cr.left) * k; else if (o.top - cr.top > cr.height * 0.35) sh = (o.top - cr.top) * k;   // beside the card, or above it
+        const sc = Math.max(PIC / sw, H / sh), w = sw * sc, h = sh * sc;
+        g.save(); g.beginPath(); g.rect(0, 0, PIC, H); g.clip(); g.drawImage(img, 0, 0, sw, sh, (PIC - w) / 2, (H - h) / 2, w, h); g.restore();
+      }
+    }
+    const X = PIC + 44, maxW = W - X - 44;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#7BE3B0'; g.font = `600 20px ${mono}`; g.fillText('BUILT', X, 104);
+    g.fillStyle = '#ffffff'; g.font = `700 50px ${display}`;
+    const words = d.name.split(/\s+/), lines = [];
+    for (const wd of words) { const t = lines.length ? lines[lines.length - 1] + ' ' + wd : wd; if (lines.length && g.measureText(t).width <= maxW) lines[lines.length - 1] = t; else lines.push(wd); }
+    lines.slice(0, 3).forEach((t, i) => g.fillText(t, X, 166 + i * 58));
+    let y = 166 + Math.min(3, lines.length) * 58 + 26;
+    g.fillStyle = '#c9cad0'; g.font = `500 24px ${display}`;
+    for (const t of [`${d.units} ${d.units === 1 ? 'unit' : 'units'} \u00b7 ${d.parts} parts`, [kg != null ? `${kg.toFixed(1)} kg of filament` : null, `${d.steps} steps`].filter(Boolean).join(' \u00b7 ')]) { g.fillText(t, X, y); y += 36; }
+    g.fillStyle = '#ffffff'; g.font = `600 24px ${display}`; g.fillText(HASHTAG, X, H - 112);
+    g.fillStyle = '#ff6a1a'; g.font = `800 30px ${display}`; g.fillText('MODULITH', X, H - 64);
+    g.fillStyle = '#9a9ba3'; g.font = `500 18px ${mono}`; g.fillText('modulith.systems', X, H - 36);
+    const out = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    if (!out) { say('The share card could not be drawn here.'); return; }
+    const a = el('a', { href: URL.createObjectURL(out), download: `${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'build'}-modulith.png` });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    say('Share card saved.');
+  }
+
   /* ---------------- the step player ---------------- */
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
@@ -539,7 +613,7 @@ export function mountAssemble(stage, ctx) {
         ]),
       ]),
       el('div.row2', {}, [
-        el('button.key', { text: '← Back', disabled: cur <= 1 && !isDone, onclick: () => { if (isDone) { done = false; leaveScene(); renderList(); renderPlayer(); } else stage.prev(); } }),
+        el('button.key', { text: '← Back', disabled: cur <= 1 && !isDone, onclick: () => { if (isDone) { done = false; stage.setFinished?.(false); leaveScene(); renderList(); renderPlayer(); } else stage.prev(); } }),
         el('div.pips', {}, rows().map((r) => el('span.pip' + ((r.page === 'done' ? isDone : !isDone && cur === r.page) ? '.cur' : (r.page !== 'done' && (isDone || cur > r.page)) ? '.done' : '')))),
         el('button.key.sq', { 'aria-label': stage.paused ? 'Play' : 'Pause', title: stage.paused ? 'Play' : 'Pause', disabled: isDone, onclick: () => { stage.setPaused(!stage.paused); renderPlayer(); } }, [icon(stage.paused ? 'play' : 'pause', { fill: true })]),
         el('button.key' + (stage.slowmo ? '.on' : ''), { text: 'Slow-mo', 'aria-pressed': String(!!stage.slowmo), title: 'Slow motion · watch each step at study speed', onclick: () => { stage.setSlow(!stage.slowmo); renderPlayer(); } }),
@@ -571,7 +645,9 @@ export function mountAssemble(stage, ctx) {
         el('button.markall', { text: 'Dismiss', 'aria-label': 'Dismiss the message', onclick: () => { prog.dismissed = true; renderPlayer(); } }),
       ]));
     }
-    if (isDone) {
+    const dc = isDone && stage.payoff ? doneCardEl() : null;
+    if (dc) player.appendChild(dc);   // ?payoff=1: the done card in place of the old end line and its Share
+    else if (isDone) {
       player.appendChild(el('div.row3', {}, [
         el('span.hint', { text: 'End of instructions.' }),
         el('button.key.on', { text: 'Share', onclick: async () => { try { await navigator.clipboard.writeText(location.href); say('Link copied.'); } catch { say('Copy the address bar to share this build.'); } } }),
@@ -584,7 +660,10 @@ export function mountAssemble(stage, ctx) {
   phoneShell = phone;
   const BAR = 0.07;   // the scene's bars, a fraction of the height: the same figure as css/app.css's html.cinema (7vh)
   const safeArea = () => {
-    if (inScene) { const bar = Math.round(innerHeight * BAR); stage.setSafeArea({ left: 8, right: 8, top: bar + 8, bottom: bar + 8 }); return; }   // the shots are fitted between the bars; the strip sits inside the lower one
+    if (inScene) {
+      const bar = Math.round(innerHeight * BAR), side = doneCard && innerWidth > 760 ? doneCard.offsetWidth + 40 : 8, under = doneCard && innerWidth <= 760 ? doneCard.offsetHeight + 16 : 0;
+      stage.setSafeArea({ left: 8, right: side, top: bar + 8, bottom: Math.max(bar + 8, under) }); return;   // ?payoff=1: the room's build kept clear of the done card
+    }   // the shots are fitted between the bars; the strip sits inside the lower one
     if (phone) { phone.refresh(); stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; }
     stage.setSafeArea({ left: 280 + 20 + 8, right: 8, top: innerWidth < 1280 ? 134 : 90, bottom: 22 + player.offsetHeight + 12 });
   };
@@ -605,7 +684,7 @@ export function mountAssemble(stage, ctx) {
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { closeHelp(); payoff = null; if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
+    onPage(i) { closeHelp(); payoff = null; if (i !== pageOf.finished) { if (done) stage.setFinished?.(false); done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {

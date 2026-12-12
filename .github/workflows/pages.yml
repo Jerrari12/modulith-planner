@@ -294,6 +294,7 @@ jobs:
           sed -i "s|'./rules/assembly-plan.js'|'./rules/assembly-plan.js?v=$V'|" js/main.js   # the Assemble redesign's step data (2026-12-11)
           sed -i "s|'../rules/assembly-plan.js'|'../rules/assembly-plan.js?v=$V'|" js/workspaces/assemble.js   # stage 3's check-offs (2026-12-11)
           sed -i "s|'../rules/bom.js'|'../rules/bom.js?v=$V'|" js/workspaces/assemble.js   # stage 6: the opening's readiness (2026-12-11)
+          sed -i "s|'../rules/filament-use.js'|'../rules/filament-use.js?v=$V'|" js/workspaces/assemble.js   # stage 8: the done card's filament (2026-12-11)
           # relay authentication (2026-10-03): who may drive the viewer, and the planner origin its posts target
           sed -i "s|'./relay-auth.js'|'./relay-auth.js?v=$V'|" js/main.js
           # ⚠ THE TWO CROSS-REPO MODULES. Both landed 2026-09-05 as new imports in main.js and
