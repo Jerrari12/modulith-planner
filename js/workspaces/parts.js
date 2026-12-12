@@ -527,7 +527,7 @@ export function mountParts(stage, ctx) {
     ].filter(Boolean));
     const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,
       colorsOn: st.filter.colors, onColor: (id) => filterApi.toggle('colors', id),   // a spool chip is the Color filter
-      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); } }, flState, () => renderPanel());
+      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); }, linkOf: cardLinkOf }, flState, () => renderPanel());
     list.prepend(bar);
     return list;
   }
@@ -806,8 +806,16 @@ export function mountParts(stage, ctx) {
     if (!s) return null;
     return el('div.note.tryfree', {}, ['This size is free to try: ', el('a', { href: s.url, target: '_blank', rel: 'noopener', text: `${s.name} on ${s.label} ↗` })]);
   }
-  function storeLink(r, link) {
-    return el('a.link', { href: link.url, target: '_blank', rel: isPaid(link.url) ? 'noopener sponsored' : 'noopener', text: `${r.hardware ? 'Amazon' : (link.exact ? link.label : link.label + ' search')} ↗`, onclick: r.hardware ? () => stage.track(stage.buyEvent(link)) : null });
+  function storeLink(r, link, tag = 'a.link') {
+    return el(tag, { href: link.url, target: '_blank', rel: isPaid(link.url) ? 'noopener sponsored' : 'noopener', text: `${r.hardware ? 'Amazon' : (link.exact ? link.label : link.label + ' search')} ↗`, onclick: r.hardware ? () => stage.track(stage.buyEvent(link)) : null });
+  }
+  /* the same link in the flow's card of a part or a bought item, and in a row's details in the phone's flow list (parts-flow.js
+     cardLink, flow-list.js): the row's own link as a button, with the one line that discloses it when it earns a commission. A
+     parts drawer's row, whose download is the zip below, and a row with no link give none */
+  function cardLinkOf(key) {
+    const r = rows().find((x) => rowKey(x) === key);
+    const link = r && !r.partsDrawer ? (r.hardware ? (BUY[r.name] || [])[0] : rowLink(r.links, st.site)) : null;
+    return link ? { el: storeLink(r, link, 'a.key.sm'), disclosure: disclosureFor([link.url]) } : null;
   }
   /* a parts drawer's download (M3): the zip the generator makes for this unit's layout, built in the worker (engine.js) */
   const zipping = new Set();
@@ -1013,6 +1021,7 @@ export function mountParts(stage, ctx) {
     stage,
     nodeOf: flowNode,
     onLocate: locateRow,
+    linkOf: cardLinkOf,   // a card's link to download or buy, the row's own (cardLinkOf)
     // the bought rows, for the tray of what is bought: each as the list names it, with its photo and, where the stage has one, its model
     hardwareOf: (rs) => rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })),
     // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)

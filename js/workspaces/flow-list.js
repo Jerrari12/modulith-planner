@@ -18,7 +18,7 @@ const BRANCH_MAX = 16;           // px: the heaviest row's branch
 const BRANCH_MIN = 2;            // px: the floor; under it the branch is dashed
 const SHOW = 6;                  // rows a group shows before "N more"
 
-/* opts: { flow, labelOf(fl), nameOf(part), thumbOf(part) -> url | null, D(hex), gramsText, onShowInList(key) } plus state
+/* opts: { flow, labelOf(fl), nameOf(part), thumbOf(part) -> url | null, D(hex), gramsText, onShowInList(key), linkOf(key) -> { el, disclosure } | null } plus state
    kept by the caller across redraws: { open: Set of group keys expanded, spool: id | null, row: part key | null } (keys, not
    indexes, so a changed build cannot open another part's details; a spool no longer in the build clears itself) */
 /* `match` (the filter, js/workspaces/parts.js): a Set of part indexes, or null. A list shows what matches and leaves out the
@@ -26,7 +26,7 @@ const SHOW = 6;                  // rows a group shows before "N more"
 /* `colorsOn` + `onColor(id)` (2026-12-08, Joey: "make the spool chip the color filter"): the tab's Color filter. With them a
    spool chip is pressed while its filament is picked and a tap toggles it; without them (the tests' older rule) a chip
    spotlights the groups it prints, kept in state.spool */
-export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
+export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, linkOf = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
   const chips = chipNames(flow.filaments);
   const fl = new Map(flow.filaments.map((x, i) => [x.id, { ...x, chip: chips[i] }]));
   if (onColor) state.spool = null;   // the filter does the chip's work
@@ -35,6 +35,8 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
   const maxG = Math.max(1e-9, ...flow.groups.map((g) => g.grams)), maxP = Math.max(1e-9, ...flow.parts.map((p) => p.grams));
   const trunkW = (g) => Math.max(BRANCH_MIN, (g / maxG) * TRUNK_MAX);
   const branchW = (g) => (g / maxP) * BRANCH_MAX;
+  // a row's link and, when it earns a commission, the line that says so (the phone's version of the desktop card's link)
+  const detailLink = (key) => { const l = linkOf ? linkOf(key) : null; return l ? [l.el, l.disclosure ? el('div.dim.disclose', { text: l.disclosure }) : null] : []; };
   const paint = (g, node) => {
     if (g.multi) node.style.background = `repeating-linear-gradient(45deg, ${g.ids.map((id, k) => `${D(fl.get(id).hex)} ${k * 4}px ${(k + 1) * 4}px`).join(', ')})`;
     else node.style.background = g.ids.length ? D(fl.get(g.ids[0]).hex) : 'var(--ink-3)';
@@ -86,6 +88,7 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
           el('div', {}, [p.ids.length ? 'Prints in ' : 'No filament yet', ...p.ids.flatMap((id, k) => [k ? ' + ' : null, el('i.sw', { style: `background:${D(fl.get(id).hex)}` }), labelOf(fl.get(id))])].filter(Boolean)),
           g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
           `×${p.qty} · ${p.unpriced ? 'no estimate yet' : p.qty > 1 ? `${gramsText(p.grams)} for all ${p.qty}` : gramsText(p.grams)}`,
+          ...detailLink(p.key),   // the row's download link first, as the desktop's card (parts-flow.js cardLink)
           onShowInList ? el('button.key.sm', { text: 'Show in list', onclick: (e) => { e.stopPropagation(); onShowInList(p.key); } }) : null,
         ].filter(Boolean)));
       }

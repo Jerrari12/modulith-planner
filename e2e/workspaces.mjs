@@ -12819,6 +12819,12 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   const near = await on.page.evaluate(() => { const k = document.querySelector('#ws-flow .pf-pop').getBoundingClientRect(), t = document.querySelector('#ws-flow .pf3-pill.qty:not(.off)').getBoundingClientRect();
     const dx = Math.max(0, k.left - t.right, t.left - k.right), dy = Math.max(0, k.top - t.bottom, t.top - k.bottom); return Math.round(Math.hypot(dx, dy)); });
   assert.ok(near <= 320, `the part's card opens beside its part (${near} px from its tag)`);
+  /* THE CARD'S LINK (Joey, 2026-12-12: "why not link to the part download on the chosen 3d printing model site?"): first among
+     the card's buttons, the row's own link - Printables, the store chosen when none is saved - and no disclosure, a plain link */
+  const cardA = await on.page.evaluate(() => { const a = document.querySelector('#ws-flow .pf-pop .acts > :first-child');
+    return { tag: a?.tagName, host: a ? new URL(a.href).hostname : '', text: a?.textContent || '', rel: a?.rel || '', blank: a?.target, note: !!document.querySelector('#ws-flow .pf-pop .disclose') }; });
+  assert.deepEqual([cardA.tag, /(^|\.)printables\.com$/.test(cardA.host), /^Printables( search)? ↗$/.test(cardA.text), /sponsored/.test(cardA.rel), cardA.blank, cardA.note],
+    ['A', true, true, false, '_blank', false], `a printed part's card links its page on Printables first, with no disclosure: ${JSON.stringify(cardA)}`);
   await on.page.keyboard.press('Escape');
   /* THE TRAY OF WHAT IS BOUGHT (Joey, 2026-12-09: "should we also include non printed parts on the screen, maybe in their own
      section off to the bottom right?"). The list's hardware rows stand in a tray on the bare floor under the spools: one item a row,
@@ -12853,6 +12859,11 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     if (/life size/.test(await on.page.locator('#ws-flow .pf-pop').textContent())) break;
     assert.ok(k < n - 1, 'some bought item is a stand-in drawn larger than life, and its card says so');
   }
+  // a bought item's card links its Amazon listing first, sponsored, with Amazon's own sentence under the buttons
+  const buyA = await on.page.evaluate(() => { const a = document.querySelector('#ws-flow .pf-pop .acts > :first-child');
+    return { tag: a?.tagName, text: a?.textContent || '', rel: a?.rel || '', note: document.querySelector('#ws-flow .pf-pop .disclose')?.textContent || '' }; });
+  assert.deepEqual([buyA.tag, buyA.text, /sponsored/.test(buyA.rel), buyA.note], ['A', 'Amazon ↗', true, 'As an Amazon Associate I earn from qualifying purchases.'],
+    `a bought item's card links Amazon, disclosed: ${JSON.stringify(buyA)}`);
   await on.page.locator('#ws-flow .pf-pop button', { hasText: 'Show in list' }).click();
   await on.page.waitForSelector('#ws-parts .prow.pf-flash .chip.cart', { timeout: 15_000 }).catch(() => assert.fail('Show in list did not reach the bought row'));
   assert.ok(flow.parts >= 10, `one model per printed row of the kit (${flow.parts})`);
@@ -12928,6 +12939,12 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     groups: document.querySelectorAll('.pfl-group').length, minH: Math.min(...[...document.querySelectorAll('.pfl-row')].map((r) => r.getBoundingClientRect().height)) }));
   assert.ok(list.rows >= 5 && list.chips >= 2 && list.groups >= 2, 'the Flow list: chips, groups, rows: ' + JSON.stringify(list));
   assert.ok(list.minH >= 44, `every row a 44 px target (${list.minH})`);
+  // a row tapped opens its details, the row's download link first (the desktop card's link, on the phone)
+  await ph.page.locator('#ws-parts .pfl-row').first().click();
+  await ph.page.waitForSelector('#ws-parts .pfl-detail', { timeout: 15_000 });
+  const phA = await ph.page.evaluate(() => { const a = document.querySelector('#ws-parts .pfl-detail a.key'), b = [...document.querySelectorAll('#ws-parts .pfl-detail .key')];
+    return { host: a ? new URL(a.href).hostname : '', first: b[0] === a, show: b.some((x) => x.textContent === 'Show in list') }; });
+  assert.deepEqual([/(^|\.)printables\.com$/.test(phA.host), phA.first, phA.show], [true, true, true], `the phone's row details link Printables, then Show in list: ${JSON.stringify(phA)}`);
   assert.deepEqual(clean(ph.errors), []);
   await ph.ctx.close();
 });

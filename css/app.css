@@ -2601,6 +2601,8 @@ html.ws-flow-top #ws-tools > * { display: none; }
 #ws-flow .pf-pop .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px -1px 2px; border: 1px solid var(--pf-edge); }
 #ws-flow .pf-pop .dim { color: var(--ink-3); font-size: 11.5px; }
 #ws-flow .pf-pop button { align-self: flex-start; margin-top: 2px; }
+#ws-flow .pf-pop a.key, .pfl-detail a.key { display: inline-flex; align-items: center; text-decoration: none; }   /* a card's link to download or buy, a button like its neighbours */
+#ws-flow .pf-pop .disclose { font-size: 11px; }
 #ws-parts .prow.pf-flash { box-shadow: 0 0 0 2px var(--orange); transition: box-shadow var(--d-hover); }
 /* the tray of what is bought (flow-3d.js THE TRAY): its title, dashed as "bought" was in the list */
 #ws-flow .pf3-pill.tray { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink-2); font-weight: 700; }
@@ -2699,7 +2701,7 @@ html.ws-flow-top #ws-tools > * { display: none; }
 .pfl-detail { margin: 0 0 6px 30px; padding: 8px 10px; border-radius: 8px; background: var(--well); font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
 .pfl-detail .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin: 0 4px -1px 2px; border: 1px solid var(--pf-edge); }
 .pfl-detail .dim { color: var(--ink-3); }
-.pfl-detail button { align-self: flex-start; }
+.pfl-detail button, .pfl-detail a.key { align-self: flex-start; }
 .pfl-more { display: flex; align-items: center; gap: 8px; min-height: 40px; border: none; background: none; color: var(--ink-2); font: 600 12px var(--font-ui); cursor: pointer; text-align: left; padding: 0; }
 .pfl-note { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
 .pfl-row .pfl-gut, .pfl-more .pfl-gut { margin: -4px 0; }   /* the trunk runs through the rows' padding: one band down the group, no gaps */

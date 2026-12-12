@@ -98,7 +98,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 
 /* the pane. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, linkOf = () => null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
   /* hardwareOf(rows) -> [{ key, name, qty, section, thumb, node }]: the bought rows, for the tray of what is bought.
      spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
      spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
@@ -150,6 +150,13 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      Parts list to the row. Escape, a click elsewhere or a redraw closes it. */
   let card = null;
   function closeCard() { const had = !!card; if (card) { card.remove(); card = null; } if (had && flow3d) flow3d.focus(null); }   // the card's part was the 3D spotlight's
+  /* THE CARD'S LINK (Joey, 2026-12-12: "rather than right now it's additional clicks to find the part link, same with regular
+     parts, why not link to the part download on the chosen 3d printing model site?"): the link the list's row shows (parts.js
+     cardLinkOf: a bought part's Amazon listing, a printed part's page on the chosen download site), first among the card's
+     buttons, and under them the one line that discloses it when it earns a commission (colors.js disclosureFor): the list's
+     foot, which says it there, is out of view behind the picture. A row with no link (a parts drawer's download, a part not
+     released yet) keeps Show in list alone */
+  function cardLink(key) { const l = linkOf(key); return l ? { a: l.el, note: l.disclosure ? el('div.dim.disclose', { text: l.disclosure }) : null } : { a: null, note: null }; }
   /* the card for part i beside a screen rectangle (a 3D part's projected box) */
   function openCardAt(i, tr, shown = null) {   // shown: { factor, dims } for a part the 3D flow draws enlarged
     const p = current && current.parts[i];
@@ -158,6 +165,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const filament = new Map(current.filaments.map((x) => [x.id, x]));
     const g = current.groups.find((gr) => gr.parts.includes(i));
     const prints = p.ids.map((id) => filament.get(id)).filter(Boolean);
+    const link = cardLink(p.key);
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': nameOf(p) }, [
       el('h3', { text: nameOf(p) }),
       el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}` }),
@@ -165,10 +173,12 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
       g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
       shown ? el('div.dim', { text: `Shown ${shown.factor.toFixed(1)}× life size to be visible. Actual size ${shown.dims.join(' × ')} mm.` }) : null,
       el('div.acts', {}, [
+        link.a,
         onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(p.key); closeCard(); } }) : null,
         // the part's other actions (design review: actions live in the card, not a right-click menu nobody finds)
         ...cardActions(p).map((a) => el('button.key.sm', { text: a.text, title: a.title || null, onclick: () => { closeCard(); a.run(); } })),
       ]),
+      link.note,
     ].filter(Boolean));
     placeCard(tr);
   }
@@ -218,16 +228,18 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     Object.assign(card.style, { left: `${Math.max(c.left + 12, c.right - card.offsetWidth - 12)}px`, top: `${c.top + 12}px` });
     const b = card.querySelector('button'); if (b) b.focus({ preventScroll: true });
   }
-  /* a bought part's card (THE TRAY): what it is, how many, and its row in the list, where its link to buy is */
+  /* a bought part's card (THE TRAY): what it is, how many, its link to buy it and its row in the list */
   let hardwareNow = [];
   function openHardwareCard(i, tr, shown = null) {   // shown: how many times life size the 3D flow draws its stand-in
     const h = hardwareNow[i]; if (!h) return;
     closeCard();
+    const link = cardLink(h.key);
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': h.name }, [
       el('h3', { text: h.name }),
       el('div.mono', { text: `×${h.qty} · bought, not printed` }),
       shown ? el('div.dim', { text: `Drawn ${shown}× life size, every screw and nut alike, so their sizes compare.` }) : null,
-      el('div.acts', {}, [onLocate ? el('button.key.sm', { text: 'Show in list', title: 'Its row has the link to buy it', onclick: () => { onLocate(h.key); closeCard(); } }) : null].filter(Boolean)),
+      el('div.acts', {}, [link.a, onLocate ? el('button.key.sm', { text: 'Show in list', onclick: () => { onLocate(h.key); closeCard(); } }) : null]),
+      link.note,
     ].filter(Boolean));
     placeCard(tr);
   }
