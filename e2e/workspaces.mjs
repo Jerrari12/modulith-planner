@@ -13960,6 +13960,15 @@ test('the unit card: Peek inside on the picture, More below while it scrolls, In
   assert.equal(JSON.stringify(await page.evaluate(() => window.__GEN2_STORE__.serialize().placed)), before, 'peeking changes nothing in the build');
   await page.locator('#ws-insp .peekchip').click();
   await page.waitForFunction(() => document.querySelector('#ws-insp .peekchip')?.textContent.trim() === 'Peek inside', null, { timeout: 30_000 });
+  // the right-click menu says it the same way (Joey 2026-12-11: "rename the menu too")
+  const at = await page.evaluate(() => window.__GEN2_VIEWER__.unitScreen(1));
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.waitForSelector('#ws-menu:not([hidden]) .item', { timeout: 15_000 });
+  const items = await page.locator('#ws-menu .item').allTextContents();
+  assert.ok(items.includes('Peek inside') && !items.some((t) => /^Open (drawer|door)$/.test(t)), 'the menu offers Peek inside · ' + JSON.stringify(items));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-menu', { state: 'hidden', timeout: 15_000 }).catch(() => {});
+  await pick(1);   // the Escape that closed the menu let the unit go too
   // Change in Build style on the Faceplate row opens Build style at its faceplates
   await page.locator('#ws-insp .doorrow button.lnk', { hasText: 'Change in Build style' }).click();
   await page.waitForFunction(() => { const s = document.querySelector('#ws-lib section.faceplates'); if (!s) return false; const r = s.getBoundingClientRect(), l = document.getElementById('ws-lib').getBoundingClientRect(); return r.top < l.bottom && r.bottom > l.top; }, null, { timeout: 15_000 })

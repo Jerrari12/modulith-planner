@@ -1834,7 +1834,8 @@ export function mountBuild(stage, ctx) {
     select(u.id);
     menu.replaceChildren(
       el('div.label', { text: `Unit · ${u.w}W·${u.hh / 2}H ${G.fills.find((f) => f.id === u.fill)?.label || u.fill}` }),
-      el('button.item', { role: 'menuitem', text: u.fill === 'cabinet' ? (st.peeking === u.id ? 'Close door' : 'Open door') : (st.peeking === u.id ? 'Close drawer' : 'Open drawer'), disabled: u.fill === 'shelf', onclick: () => { closeMenu(); togglePeek(u.id); } }),
+      // "Peek inside", as on the card's picture (Joey 2026-12-11: the menu too): a look on the model, not an edit
+      el('button.item', { role: 'menuitem', text: st.peeking === u.id ? (u.fill === 'cabinet' ? 'Close door' : 'Close drawer') : 'Peek inside', disabled: u.fill === 'shelf', onclick: () => { closeMenu(); togglePeek(u.id); } }),
       el('button.item', { role: 'menuitem', text: 'Duplicate', onclick: () => { closeMenu(); duplicateUnit(u.id); } }),
       el('button.item.danger', { role: 'menuitem', text: 'Remove', onclick: () => { closeMenu(); removeUnit(u.id); } }),
     );

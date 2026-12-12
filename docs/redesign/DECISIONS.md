@@ -8123,7 +8123,7 @@ From the overwhelm review's Add units findings; Joey saw a mockup drawn on the l
 
 From the overwhelm review's unit card findings; Joey saw a mockup on the live card and said "all four, build it". Drawing it showed the constraint: at 1280 x 655 a drawer's card shows one settings row, and it scrolled with no sign of it.
 
-- "Open drawer" / "Open door" is now "Peek inside", a chip on the card's picture (the eye icon): it only slides the drawer, or swings the door, open on the model, and its title says nothing in the build changes. Open, it reads "Close drawer" / "Close door". A shelf has none. The full-width button row is gone. (The right-click menu still says Open drawer: left for Joey.)
+- "Open drawer" / "Open door" is now "Peek inside", a chip on the card's picture (the eye icon): it only slides the drawer, or swings the door, open on the model, and its title says nothing in the build changes. Open, it reads "Close drawer" / "Close door". A shelf has none. The full-width button row is gone. The unit's right-click menu says "Peek inside" too (Joey: "yes rename the menu too").
 - While the card's body scrolls, "More below ↓" sits on the footer's edge and the body's foot fades; a press scrolls to the end, and both go once there.
 - "Inside this drawer" labels the Drawer type and Insert rows, after "Follows the build unless changed" (Closure, Stoppers), and only when one of them shows.
 - The build's own settings show as rows under a label that says their reach, with the Door row's link: "Every Decor drawer" › Faceplate (the build's faceplate, CLUB when it is one) › Change in Build style, which opens Build style scrolled to its faceplates (the section now has the class `faceplates`); "Every cabinet" over the cabinet's existing Door row.
