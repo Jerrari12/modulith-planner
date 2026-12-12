@@ -29,6 +29,19 @@ const DONE_SCENE = new URLSearchParams(location.search).get('done') || 'room';
    struggle - launched empty on purpose ("launch without them"). A note: { more: 'the longer explanation', right: 'the right
    way', wrong: 'the usual mistake' } - right and wrong are drawn as two cards, a check and an X, never colour alone. */
 const HELP_NOTES = {};
+
+/* STAGE PAYOFF (stage 8, ?payoff=1): the card when a stage is done - what is done, one dry line, what is next. A shop manual's
+   voice (brand-and-voice.md: direct, short, no hype); no confetti, points or badges anywhere. A string, or one per mount. */
+const PAYOFF_COPY = {
+  base: { done: { tabletop: 'The base is down.', wall: 'The brackets are up.', 'under-table': 'The rails are up.' },
+          line: { tabletop: 'Everything else stands on it.', wall: 'Everything else hangs on them.', 'under-table': 'Everything else hangs from them.' } },
+  cases: { done: 'The cases are on.', line: 'That was the heavy lifting.' },
+  top: { done: 'The top is on.', line: 'It is starting to look like furniture.' },
+  cabinets: { done: 'The doors are on.', line: 'The fiddly part is over.' },
+  drawers: { done: 'The drawers are in.', line: "Pull one out. You've earned it." },
+  fronts: { done: 'The fronts are on.', line: 'Now it looks like yours.' },
+};
+const NEXT_NOUN = { cases: ['case', 'cases'], drawers: ['drawer', 'drawers'], cabinets: ['cabinet', 'cabinets'], fronts: ['front', 'fronts'] };
 const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
 /* a note's first sentence (the card shows one; the rest is the panel's): a full stop that ends a sentence, not a decimal */
@@ -453,7 +466,26 @@ export function mountAssemble(stage, ctx) {
     root.appendChild(thumb);
     stage.assemblyThumb().then((t) => { if (!t || signal.aborted) return; thumbApi = t; thumb.querySelector('img').src = t.url; placeThumb(); }).catch(() => {});
   }
+  /* the payoff card (stage 8): shown in the player in place of the step when a stage's last step is done; its one button goes on */
+  let payoff = null;   // { list: stage.stagesInfo(), k: the stage just done }
+  function renderPayoff() {
+    const { list, k } = payoff, e = list[k], nx = list[k + 1], mount = stage.manifest?.mount || 'tabletop';
+    const pick = (v) => (typeof v === 'string' ? v : v[mount] || v.tabletop);
+    const copy = PAYOFF_COPY[e.stage] || { done: `${e.name}: done.`, line: '' };
+    const noun = NEXT_NOUN[nx.stage], st = `${nx.steps} step${nx.steps === 1 ? '' : 's'}`;
+    const nextLine = noun && nx.units ? `Next: ${nx.units} ${nx.units === 1 ? noun[0] : noun[1]} in ${st}` : `Next: the ${nx.name.toLowerCase()}, ${st}`;
+    player.replaceChildren(el('div.payoff', {}, [
+      el('div.pips', { 'aria-hidden': 'true' }, list.map((x, i) => el('span' + (i <= k ? '.on' : '')))),
+      el('div.lbl', { text: `Stage ${k + 1} of ${list.length} done` }),
+      el('h3', { text: pick(copy.done) }),
+      copy.line ? el('p', { text: pick(copy.line) }) : null,
+      el('div.nextup', { text: nextLine }),
+      el('button.key.next.on', { text: `On to the ${nx.name.toLowerCase()} \u2192`, onclick: () => { payoff = null; stage.next(); } }),
+    ]));
+    player.querySelector('.payoff .key').focus({ preventScroll: true });
+  }
   function renderPlayer() {
+    if (payoff) { renderPayoff(); return; }
     const cur = stage.cur;
     const isDone = done, onCover = cur === 0;
     const step = cur >= 1 && cur <= pageOf.finished ? steps[cur - 1] : null;
@@ -466,7 +498,20 @@ export function mountAssemble(stage, ctx) {
     const checks = !isDone ? checksHere() : null, cs = checks ? stateOf(checks) : 'none';
     const flagged = flaggedSteps();
     // "Done, next": check off what this beat (or step) builds, save, then move on - the save comes first, so no animation blocks it
-    const doneNext = () => { if (checks && cs !== 'done') changeProg((r) => checkOff(asm.plan, r, checks, Date.now())); (cur === pageOf.finished && !more ? finish() : stage.next()); };
+    const doneNext = () => {
+      if (checks && cs !== 'done') changeProg((r) => checkOff(asm.plan, r, checks, Date.now()));
+      if (cur === pageOf.finished && !more) { finish(); return; }
+      // ?payoff=1: the last step of a stage, and the next page starts the next one - the card first, its button goes on
+      const list = !more && stage.payoff && stage.stagesInfo ? stage.stagesInfo() : null;
+      const k = list ? list.findIndex((x) => x.lastPage === cur) : -1;
+      if (k >= 0 && k < list.length - 1 && list.some((x) => x.firstPage === cur + 1)) {
+        payoff = { list, k };
+        stage.track?.(`payoff:${list[k].stage}`);
+        renderPlayer(); safe(); stage.payoffShow(); placeThumb();   // no action to mark: the corner thumbnail goes with it
+        return;
+      }
+      stage.next();
+    };
     const status = checks && (cs === 'done' || cs === 'flagged') ? el('span.check.' + cs, {}, cs === 'done'
       ? ['\u2713 Checked off', el('button.markall', { text: 'Undo', title: 'Take this check-off back', onclick: () => { changeProg((r) => takeBack(asm.plan, r, checks)); renderList(); renderPlayer(); } })]
       : ['Check again: your build changed here', el('button.markall', { text: 'Still fine', title: 'It is still right as built: clear the mark', onclick: () => { changeProg((r) => stillFine(asm.plan, r, checks)); renderList(); renderPlayer(); } })]) : null;
@@ -546,7 +591,7 @@ export function mountAssemble(stage, ctx) {
   const safe = () => { safeArea(); if (room && room.handle) room.handle.refit(); };   // the room's camera is fitted to the free region too
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
-  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && payoff) { payoff = null; renderPlayer(); safe(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
   setColors(!!stage.highlighted || !!stage.opening);   // the opening is the visitor's own build, in their colours   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
@@ -560,7 +605,7 @@ export function mountAssemble(stage, ctx) {
   if (showcase) { finish(); enterScene(); }   // straight into the scene
 
   return {
-    onPage(i) { closeHelp(); if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
+    onPage(i) { closeHelp(); payoff = null; if (i !== pageOf.finished) { done = false; leaveScene(); } renderList(); renderPlayer(); tb.sync(); safe(); if (stage.followLabels && i === pageOf.overview) stage.followLabels(); },   // a remount's goTo lands on the finished page, so a remembered Done survives it
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {

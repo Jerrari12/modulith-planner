@@ -3124,6 +3124,55 @@ test('Assemble with ?help=1: one sentence on the card, the panel counted per kin
   await ctx.close();
 });
 
+/* STAGE PAYOFF (stage 8 of the Assemble redesign, 2026-12-11, behind ?payoff=1): when the last step of a stage is done, the player
+   shows one card - which stage, one line, what is next - and stays on that step; its button goes on (Escape just closes it). A step
+   inside a stage and the last stage (which ends in Done) show none. */
+test('Assemble with ?payoff=1: a stage\'s last step shows its card and stays, the button goes on, Escape closes it; mid-stage and the last stage show none', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 4, gridH: 4, sideCovers: true, plateParts: {}, nextId: 5, labelStyle: null, buildId: 'e2epayoff1',
+    placed: Array.from({ length: 4 }, (_, k) => ({ id: k + 1, x: (k % 2) * 2, y: Math.floor(k / 2) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { query: `&payoff=1#build=${b64}` });
+  const info = await page.evaluate(() => window.__GEN2_VIEWER__.stagesInfo());
+  const k = info.findIndex((x) => x.stage === 'cases'), cases = info[k];
+  assert.ok(cases && cases.steps >= 2, `a cases stage of two steps or more: ${JSON.stringify(info)}`);
+  const cur = () => page.evaluate(() => window.__GEN2_VIEWER__.cur);
+  const next = () => page.click('#ws-player button.key.next');
+  // inside the stage: Next goes straight on
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), cases.firstPage);
+  await next();
+  await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, cases.firstPage + 1, { timeout: 10_000 });
+  assert.equal(await page.locator('#ws-player .payoff').count(), 0, 'no card inside a stage');
+  // the stage's last step: the card, on the same step
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), cases.lastPage);
+  await next();
+  await page.waitForSelector('#ws-player .payoff', { timeout: 10_000 });
+  const card = await text(page, '#ws-player .payoff');
+  assert.match(card, new RegExp(`stage ${k + 1} of ${info.length} done`, 'i'));
+  assert.match(card, /The cases are on\./);
+  assert.match(card, new RegExp(`On to the ${info[k + 1].name}`, 'i'));
+  assert.equal(await cur(), cases.lastPage, 'the card stays on the step it ends');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).includes('payoff:cases'), 'the card is counted');
+  // Escape closes it and stays
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-player .payoff', { state: 'detached', timeout: 5_000 });
+  assert.equal(await cur(), cases.lastPage);
+  // again; its button goes on to the next stage
+  await next();
+  await page.waitForSelector('#ws-player .payoff', { timeout: 10_000 });
+  await page.click('#ws-player .payoff button');
+  await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, cases.lastPage + 1, { timeout: 10_000 });
+  assert.equal(await page.locator('#ws-player .payoff').count(), 0);
+  // the last stage ends in Done, not a card
+  const last = info[info.length - 1];
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), last.lastPage);
+  await next();
+  await page.waitForFunction(() => /End of instructions/.test(document.querySelector('#ws-player .title')?.textContent || ''), null, { timeout: 10_000 });
+  assert.equal(await page.locator('#ws-player .payoff').count(), 0, 'no card after the last stage');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

@@ -105,6 +105,9 @@ const OPENING = new URLSearchParams(location.search).get('opening') === '1';
    note, the notes Joey writes per KIND of step once the counts show where people struggle, and a question to MODULITH with the
    step, the part and the build already in it. Every opening is counted per kind of step, sent or not. */
 const HELP = new URLSearchParams(location.search).get('help') === '1';
+/* STAGE PAYOFF (stage 8, 2026-12-11; behind ?payoff=1): when the last step of a stage is done, one short card says so over the
+   build so far - which stage, one dry line, what is next - and is gone on the next tap. About five a build, never one a step. */
+const PAYOFF = new URLSearchParams(location.search).get('payoff') === '1';
 let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
 let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
@@ -5984,6 +5987,17 @@ const QL_DIP = 3;   // mm a pressed QuickLock tab travels (ground truth: the 202
 let animToken = 0;
 
 const HL_ORANGE = 0xff6a13, HL_CYAN = 0x22d3ee;
+/* THE BUILD'S STAGES in the order the steps reach them (the opening's blocks, the payoff cards): each { stage, name, steps,
+   firstPage, lastPage, units } - units = how many cases, drawers, cabinets or fronts the stage puts in (one beat each), for
+   the payoff's "Next: 16 drawers in 2 steps". A step belongs to the stage most of its parts are in. */
+function stageList() {
+  const plan = assembly.plan, NAMES = { base: manifest.mount === 'under-table' ? 'Rails' : manifest.mount === 'wall' ? 'Brackets' : 'Base', cases: 'Cases', cabinets: 'Cabinets', drawers: 'Drawers', fronts: 'Fronts', top: 'Top' };
+  const stageOfStep = (s, i) => { const cs = s.checks || (!FOLD && plan.steps[i] ? plan.steps[i].beats : null) || []; const n = {}; for (const b of cs) n[b.stage] = (n[b.stage] || 0) + b.parts.length; const e = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return e ? e[0] : (!FOLD && plan.steps[i] ? plan.steps[i].stage : null); };
+  const list = [];
+  manifest.steps.forEach((s, i) => { if (s.checklist) return; const st = stageOfStep(s, i); if (!st) return; let e = list.find((x) => x.stage === st); if (!e) list.push(e = { stage: st, name: NAMES[st] || st, steps: 0, firstPage: i + 1, lastPage: i + 1, units: 0 }); e.steps++; e.lastPage = i + 1; });
+  for (const e of list) e.units = new Set(plan.steps.flatMap((x) => x.beats || []).filter((b) => b.stage === e.stage).map((b) => (b.carrier != null ? 'c' + b.carrier : b.unit != null ? 'u' + b.unit : 's'))).size;
+  return list;
+}
 function hlClear() { for (const o of hlObjs) { if (o.parent) o.parent.remove(o); if (o.userData.hlOwnGeo) o.geometry.dispose(); if (o.material) o.material.dispose(); } hlObjs = []; }   // the hulls share their part's geometry: only their own materials go
 /* what a beat brings in (entering or fading parts); a step that only moves parts already in (a hang, a settle) highlights those */
 function hlActiveOf(phases) {
@@ -12900,7 +12914,7 @@ async function onPlannerMessage(d) {
 // live outside this.
 async function mountManifest(m) {
   assembly = null;
-  if ((FOLD || OPENING || HELP) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+  if ((FOLD || OPENING || HELP || PAYOFF) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
     try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   manifest = m;
@@ -13894,16 +13908,36 @@ for (const m of ['toDataURL', 'toBlob']) {
       if (tags.length && tags.every((t) => /^(settle|land)/.test(t))) return st + '-settle';
       return st;
     },
+    // stage 8 (?payoff=1): the build's stages in order, and the payoff's view of the build so far
+    get payoff() { return PAYOFF; },
+    stagesInfo() { return (PAYOFF || OPENING) && assembly ? stageList() : null; },
+    /* the payoff's moment: the step's end state snapped (a beat may still be playing), the highlight off (every part is built),
+       and the camera on everything built so far, from the step's own angle */
+    payoffShow() {
+      if (!PAYOFF || !manifest) return;
+      const step = manifest.steps[cur - 1]; if (!step) return;
+      animToken++;
+      if (HIGHLIGHT) hlClear();
+      applyState(cur - 1);
+      const box = new THREE.Box3(), at = new THREE.Vector3();
+      for (const inst of instances.values()) {
+        if (!inst.group.visible || inst.cfg.prop || inst.styleHidden) continue;
+        const lb = partLocalBox.get(inst.cfg.id); if (!lb) continue;
+        inst.group.updateMatrixWorld(); box.union(lb.clone().translate(at.setFromMatrixPosition(inst.group.matrixWorld)));
+      }
+      const preset = step.camera;
+      if (box.isEmpty() || !preset || preset.t == null || preset.p == null) return;
+      curAction = null;
+      const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.62);
+      tweenCamera({ t: preset.t, p: preset.p, fov: preset.fov, target: c.toArray(), fitBox: new THREE.Box3(c.clone().sub(half), c.clone().add(half)) }, 1100);
+    },
     // stage 6 (?opening=1): the opening's slider and its stage labels
     get opening() { return OPENING; },
     get openingT() { return openingT; },
     setOpening(t) { if (OPENING && manifest && manifest.steps[cur - 1]?.checklist) setOpening(t); },
     openingInfo() {
       if (!OPENING || !assembly) return null;
-      const plan = assembly.plan, NAMES = { base: manifest.mount === 'under-table' ? 'Rails' : manifest.mount === 'wall' ? 'Brackets' : 'Base', cases: 'Cases', cabinets: 'Cabinets', drawers: 'Drawers', fronts: 'Fronts', top: 'Top' };
-      const stageOfStep = (s, i) => { const cs = s.checks || (!FOLD && plan.steps[i] ? plan.steps[i].beats : null) || []; const n = {}; for (const b of cs) n[b.stage] = (n[b.stage] || 0) + b.parts.length; const e = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return e ? e[0] : (!FOLD && plan.steps[i] ? plan.steps[i].stage : null); };
-      const list = [];
-      manifest.steps.forEach((s, i) => { if (s.checklist) return; const st = stageOfStep(s, i); if (!st) return; let e = list.find((x) => x.stage === st); if (!e) list.push(e = { stage: st, name: NAMES[st] || st, steps: 0, firstPage: i + 1 }); e.steps++; });
+      const plan = assembly.plan, list = stageList();
       const tools = [...plan.parts.values()].some((p) => p.type === 'Screw' && p.shared) ? 'a drill and a screwdriver' : [...plan.parts.values()].some((p) => p.type === 'Screw') ? 'a screwdriver' : 'no tools';
       const parts = (manifest.parts || []).filter((p) => !p.purchased).reduce((n, p) => n + (p.qty || 0), 0);
       return { stages: list, tools, parts, tabletop: !!opening };

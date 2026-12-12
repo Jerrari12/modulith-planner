@@ -459,6 +459,16 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-blocks .leaders circle { fill: var(--orange); }
 #ws-player .stagechips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 #ws-player .stagechips .key { flex: none; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; white-space: nowrap; }
+/* the stage payoff (?payoff=1): the player's card when a stage is done - pips, a label, the headline, one line, what is next */
+#ws-player .payoff { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 2px; }
+#ws-player .payoff .pips { display: flex; gap: 6px; margin-bottom: 6px; }
+#ws-player .payoff .pips span { flex: 1; height: 6px; border-radius: 99px; background: var(--track); }
+#ws-player .payoff .pips span.on { background: var(--ok-fg); }
+#ws-player .payoff .lbl { font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ok-fg); }
+#ws-player .payoff h3 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 1.15; }
+#ws-player .payoff p { margin: 0; font-size: 15px; line-height: 1.45; }
+#ws-player .payoff .nextup { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+#ws-player .payoff .key { align-self: stretch; height: 44px; margin-top: 8px; border-radius: 12px; font-size: 15px; font-weight: 700; }
 /* need a hand? (?help=1): the link after the step's sentence, and the panel above the player */
 #ws-player .text .help { margin-left: 2px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
 #ws-help { position: absolute; left: 50%; bottom: calc(var(--player-h, 160px) + 34px); transform: translateX(-50%); width: 640px; max-width: calc(100% - 40px); max-height: calc(100vh - var(--player-h, 160px) - 160px); overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 5; }
