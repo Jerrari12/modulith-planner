@@ -123,6 +123,12 @@ let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before
 let hlObjs = [];      // anything that can run at boot (applyStageTheme) reads it. hlObjs: the outline/glow hulls and seat boxes in the scene
 const hlTints = new Map();   // the faded / highlight clones, keyed by source material, its colour and the tint
+/* ASSEMBLE ONLY (Joey, 2026-12-12: "The flow is happening in all tabs which it should only happen in assembly"): in the planner's
+   workspaces the highlight draws only while Assemble is open (stage.setHighlightOn, from its mount and unmount). Build, Colors,
+   Labels and Parts park the stage on the last step, and with every stage on (2026-12-11) that step drew its highlight there.
+   hlApply still records the beat while it is off, so Assemble's arrival shows it at once. The old viewer has no Assemble
+   workspace: with ?highlight=1 there it draws as before. */
+let hlOn = !IN_SHELL;
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -6139,7 +6145,7 @@ function hlSeats(phases, st, light) {
 function hlApply(active, seats) {
   hlClear();
   hl = { active, seats };
-  if (!HIGHLIGHT || !manifest || hlHeld) return;   // held plain on the finished build: remembered, applied when it lets go
+  if (!HIGHLIGHT || !manifest || hlHeld || !hlOn) return;   // held plain on the finished build, or Assemble not open: remembered, applied when it lets go
   const light = stageTheme === 'light', hybrid = !!useCustom;
   const bg = new THREE.Color(light ? 0xeceef2 : 0x15172b);
   /* cyan when the BUILD is close to orange (the design's rule; Sol 01a2673d): the part being placed, or a fifth or more of the
@@ -13947,6 +13953,10 @@ for (const m of ['toDataURL', 'toBlob']) {
     get payoff() { return PAYOFF; },
     // the Done page (with ?highlight=1): the finished build plain; going back to a step brings the highlight back
     setFinished(on) { if (!HIGHLIGHT || hlHeld === !!on) return; hlHeld = !!on; if (on) hlPlain(); else hlReapply(); },
+    // Assemble open (its mount) or closed (its unmount): the highlight draws only while it is open, and goes plain when it closes
+    setHighlightOn(on) { if (!HIGHLIGHT || hlOn === !!on) return; hlOn = !!on; if (on) hlReapply(); else hlPlain(); },
+    // for the end-to-end checks: the outline, glow and seat meshes in the scene, and the meshes wearing a faded or highlight tint
+    get highlightDrawn() { const t = new Set(hlTints.values()); let tinted = 0; for (const inst of instances.values()) inst.group.traverse((o) => { if (o.isMesh && t.has(o.material)) tinted++; }); return { extras: hlObjs.length, tinted }; },
     stagesInfo() { return (PAYOFF || OPENING) && assembly ? stageList() : null; },
     /* the payoff's moment: the step's end state snapped (a beat may still be playing), the highlight off (every part is built),
        and the camera on everything built so far, from the step's own angle */

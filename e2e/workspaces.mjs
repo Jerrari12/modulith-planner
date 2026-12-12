@@ -3347,6 +3347,36 @@ test('Assemble for every visitor: all nine stages on with no flag; ?fold=0&check
   await ctx3.close();
 });
 
+/* ASSEMBLE ONLY (Joey, 2026-12-12: "The flow is happening in all tabs which it should only happen in assembly"): with every
+   stage on, Build and the other workspaces showed the last step's highlight - the tint, the outline and the glow - because
+   they park the stage on that step. The highlight draws only while Assemble is open, and goes when Assemble closes. */
+test('the Assemble highlight shows only in Assemble: Build and Colors plain, a step in Assemble lit, Build plain again after', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2ehlonly',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('build', { stages: true, query: `&done=off#build=${b64}` });
+  const drawn = () => page.evaluate(() => window.__GEN2_VIEWER__.highlightDrawn);
+  const plain = { extras: 0, tinted: 0 };
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v.cur === v.manifest.steps.length; }, null, { timeout: 30_000 }).catch(() => assert.fail('Build parks the stage on the last step'));
+  assert.ok(await page.evaluate(() => window.__GEN2_VIEWER__.highlighted), 'the highlight stage is on, as every visitor has it');
+  assert.deepEqual(await drawn(), plain, 'Build: no tint, outline or glow');
+  await page.evaluate(() => window.__GEN2_CTX__().switchTo('colors'));
+  await page.waitForSelector('#ws-dock', { timeout: 30_000 });
+  assert.deepEqual(await drawn(), plain, 'Colors: none either');
+  await page.evaluate(() => window.__GEN2_CTX__().switchTo('assemble'));
+  await page.waitForSelector('#ws-player', { timeout: 30_000 });
+  const rowPage = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps.findIndex((s) => /^Row 1 /.test(s.title)) + 1);
+  assert.ok(rowPage > 0, 'the build has a Row 1 step');
+  await page.evaluate((p) => window.__GEN2_VIEWER__.goTo(p), rowPage);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.highlightDrawn.extras > 0, null, { timeout: 15_000 }).catch(() => assert.fail('a step in Assemble is not highlighted'));
+  await page.evaluate(() => window.__GEN2_CTX__().switchTo('build'));
+  await page.waitForSelector('#ws-dock', { timeout: 30_000 });
+  await page.waitForFunction(() => { const d = window.__GEN2_VIEWER__.highlightDrawn; return !d.extras && !d.tinted; }, null, { timeout: 15_000 }).catch(async () => assert.fail('Build kept the highlight after Assemble: ' + JSON.stringify(await drawn())));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

@@ -729,6 +729,7 @@ export function mountAssemble(stage, ctx) {
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; if (e.key === 'Escape' && help && !help.hidden) { closeHelp(); return; } if (e.key === 'Escape' && qrPanel && !qrPanel.hidden) { closeQr(); return; } if (e.key === 'Escape' && payoff) { payoff = null; renderPlayer(); safe(); return; } if (e.key === 'Escape' && inScene) { if (!pop.hidden) toggleColours(false); else leaveScene(); } }, { signal });
+  stage.setHighlightOn?.(true);   // the highlight draws only while Assemble is open (main.js hlOn); unmount below turns it off
   setColors(!!stage.highlighted || !!stage.opening);   // the opening is the visitor's own build, in their colours   // ?highlight=1: My colors is the hybrid look (built parts faded, the active one highlighted); Part colors stays a tap away
   // the step a visitor left on comes back after a trip to another workspace (ctx.memo); a first arrival lands on the
   // exploded overview, from the cover (a ?ws=assemble address) AND from the finished step the other workspaces park
@@ -753,6 +754,7 @@ export function mountAssemble(stage, ctx) {
     onCamFree() { tb.sync(); },   // the camera taken (an orbit) or given back: the toolbar's camera button lights up or not
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     unmount() {
+      stage.setHighlightOn?.(false);   // the other workspaces show the build plain
       leaving = true;
       leaveScene();
       ac.abort();
