@@ -10,7 +10,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
   gridfinitySizeOk, CHIPS } from './generate.js';
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
-import { resolveEntry } from './entry.js';
+import { resolveEntry, shellWorkspace } from './entry.js';
 import { assemblyPlan, foldSteps } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
@@ -78,14 +78,21 @@ const IS_EMBED = ENTRY.isEmbed;
 /* FOLDED STEPS (stage 2 of the Assemble redesign, 2026-12-11; behind ?fold=1 until Joey's go): a row of cases is one step
    with a beat per case, the drawers and faceplates one step per size with a beat each (rules/assembly-plan.js foldSteps).
    Next plays the next beat, Back steps back a beat, markAllDone() finishes the step. */
-const CHECKS = new URLSearchParams(location.search).get('checks') === '1';   // stage 3: check-offs, saved on the device (implies FOLD)
-const FOLD = CHECKS || new URLSearchParams(location.search).get('fold') === '1';
+/* THE ASSEMBLE REDESIGN IS ON FOR EVERYONE (Joey, 2026-12-11: "turn on all the stages for everyone") in the planner's
+   workspaces (a ?ws= address, or the bare front door: entry.js shellWorkspace). The old viewer - a kit or a build named
+   without ?ws=, the part preview, the benchmarks, the embed - keeps the flow it was written for: it has no slider, panels or
+   beat controls of its own. ?<stage>=0 turns one stage off (to compare, or to take one back: checks=0 with fold=0 for the
+   fold, which check-offs need); ?<stage>=1 still turns one on anywhere. */
+const IN_SHELL = shellWorkspace(location.search, location.hash) != null;
+const stageFlag = (name) => { const v = new URLSearchParams(location.search).get(name); return v === '1' || (v !== '0' && IN_SHELL); };
+const CHECKS = stageFlag('checks');   // stage 3: check-offs, saved on the device (implies FOLD)
+const FOLD = CHECKS || stageFlag('fold');
 let assembly = null;   // { plan } of the mounted build when FOLD (rules/assembly-plan.js): the progress rules' input
 /* FRAMING THE ACTION (stage 4, 2026-12-11; behind ?frame=1): a step's (or a beat's) camera keeps the generator's angle but
    aims at where its parts land and fits them to about half the view - not the whole build, which left a magnet clip at
    the back of a case a speck (Joey). The first of several tiny parts gets a close-up, then the view pulls back to where
    the rest go. Animation start points are left out (Astra 01a2668f: they would drag the framing back out). */
-const FRAME = new URLSearchParams(location.search).get('frame') === '1';
+const FRAME = stageFlag('frame');
 let curAction = null;   // the current step's or beat's action box (world mm), for the Assemble thumbnail's mark
 /* HYBRID COLOURS AND THE HIGHLIGHT (stage 5, 2026-12-11; behind ?highlight=1): with My colors on (Assemble's default under
    the flag), the parts already built show in the visitor's own colours, faded back, and only the part being placed is in the
@@ -94,23 +101,23 @@ let curAction = null;   // the current step's or beat's action box (world mm), f
    is close to orange gets the highlight in cyan. Where an entering part lands is drawn as a dashed box until it has landed.
    Part colors (instruction colours) keeps every part its own colour, with the outline. Nothing here touches the material
    registries: the faded and tinted materials are clones, the outline and glow are meshes of their own in the scene. */
-const HIGHLIGHT = new URLSearchParams(location.search).get('highlight') === '1';
+const HIGHLIGHT = stageFlag('highlight');
 /* THE OPENING (stage 6, 2026-12-11; behind ?opening=1): the overview page is the finished build in the visitor's colours, and
    one slider (the workspace's) pulls it apart into its stages and back - each stage one block, so nothing drifts from its
    case; no explode plays by itself. Tabletop: the cases stay as the anchor (Joey), the base drops, the doors and drawers come
    forward and the fronts further, the top lifts - each by its block's own size plus a fixed gap, so blocks on one axis stack
    and never overlap. Wall and under-table keep the per-unit explode on the slider until Joey confirms their directions. */
-const OPENING = new URLSearchParams(location.search).get('opening') === '1';
+const OPENING = stageFlag('opening');
 /* NEED A HAND? (stage 7, 2026-12-11; behind ?help=1): the workspace's help panel on every step - the rest of the step's
    note, the notes Joey writes per KIND of step once the counts show where people struggle, and a question to MODULITH with the
    step, the part and the build already in it. Every opening is counted per kind of step, sent or not. */
-const HELP = new URLSearchParams(location.search).get('help') === '1';
+const HELP = stageFlag('help');
 /* STAGE PAYOFF (stage 8, 2026-12-11; behind ?payoff=1): when the last step of a stage is done, one short card says so over the
    build so far - which stage, one dry line, what is next - and is gone on the next tap. About five a build, never one a step. */
-const PAYOFF = new URLSearchParams(location.search).get('payoff') === '1';
+const PAYOFF = stageFlag('payoff');
 /* CONTINUE ON YOUR PHONE (stage 9, 2026-12-11; behind ?qr=1): a QR code that carries the build and the step, and the
    arrival that opens Assemble at that step (?at=<page>[.<beat>], read once) */
-const QR = new URLSearchParams(location.search).get('qr') === '1';
+const QR = stageFlag('qr');
 let opening = null;      // { blocks: [{ stage, offset: Vector3, ids }], byId: Map(id -> offset) } on a tabletop build, else null
 let openingT = 0;        // the slider: 0 together, 1 apart
 let hl = null;        // { active: Set<id> } as last applied (re-applied after a palette or theme change); declared up here, before

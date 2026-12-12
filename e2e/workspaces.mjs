@@ -159,7 +159,12 @@ afterEach(async () => { for (const c of contexts) await c.close().catch(() => {}
    30000ms exceeded; this suite passed locally on a real GPU every time) */
 const FAST = () => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-sheet-nudged', '1'); localStorage.setItem('gen2-showcase-hinted', '1'); } catch {} };   // no sheet nudge (open() says why)
 async function freshContext() { const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); contexts.add(c); await c.addInitScript(FAST); return c; }
-async function open(ws, { query = '', phone = false, context = null, visitor = false, viewport = null } = {}) {   // viewport: a phone's own size (390 x 844 when not given)
+/* THE ASSEMBLE REDESIGN IS ON FOR EVERYONE (2026-12-11): a case written before it keeps the flow it was written for - each
+   stage it does not name is turned off (?<stage>=0) - and a case about the stages names the ones it is about, or asks for
+   all of them as a visitor gets them ({ stages: true }) */
+const STAGES = ['fold', 'checks', 'frame', 'highlight', 'opening', 'help', 'payoff', 'qr'];
+const stagesOff = (query) => { for (const st of STAGES) if (!new RegExp(`[?&]${st}=`).test(query)) query = query.includes('#') ? query.replace('#', `&${st}=0#`) : query + `&${st}=0`; return query; };
+async function open(ws, { query = '', phone = false, context = null, visitor = false, viewport = null, stages = false } = {}) {   // viewport: a phone's own size (390 x 844 when not given)
   /* the room is on for everyone (Joey 2026-10-26): a case about something else keeps the studio it was written for
      (?done=off); the room's own cases ask for it (?done=room), or open as a visitor does, with no flag at all */
   const roomy = visitor || /done=room/.test(query);
@@ -173,6 +178,7 @@ async function open(ws, { query = '', phone = false, context = null, visitor = f
   if (!visitor && !/more=/.test(query)) query = query.includes('#') ? query.replace('#', '&more=open#') : query + '&more=open';
   // the final scene's mugs come from the build's link (done.js makeMugs); a case that does not ask for its own (?mugs=N, or
   // ?mugs=plan for the link's own) gets the room as it was composed: one mug at home, the notebook on the desk
+  if (!stages) query = stagesOff(query);
   if (roomy && !/mugs=/.test(query)) query += '&mugs=home';
   if (roomy && !/spools=/.test(query)) query += '&spools=off';   // and no spools, unless it asks (?spools=plan)
   if (roomy && !/variety=/.test(query)) query += '&variety=off';   // and each shot as written, unless it asks: a showing draws its own angle and hold (done.js showingOf)
@@ -2970,7 +2976,7 @@ test('Assemble with ?checks=1: Done, next saves the check-off, a reload resumes 
   await page.reload({ waitUntil: 'load' }); await waitBoot(page);
   await page.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p, caseOne + 2, { timeout: 30_000 }).catch(async () => assert.fail(`resumed on page ${await page.evaluate(() => window.__GEN2_VIEWER__.cur)}, not ${caseOne + 2}`));
   // the same build with the first case turned into a shelf: its step comes back "check again", with one banner
-  await page.goto(`${base}/index.html?ws=assemble&debug=1&done=off&brands=open&more=open&checks=1&edited=1#build=${b64(recOf('shelf'))}`, { waitUntil: 'load' }); await waitBoot(page);
+  await page.goto(`${base}/index.html?${stagesOff('ws=assemble&debug=1&done=off&brands=open&more=open&checks=1&edited=1')}#build=${b64(recOf('shelf'))}`, { waitUntil: 'load' }); await waitBoot(page);
   await page.waitForFunction(() => /Your build changed/.test(document.querySelector('#ws-player .banner')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail(`no banner: ${await page.evaluate(() => document.querySelector('#ws-player')?.textContent)}`));
   const flaggedRows = await page.locator('#ws-steps button.step.flagged').allTextContents();
@@ -3305,6 +3311,40 @@ test('Assemble with ?qr=1: Continue on your phone - a code of the build at this 
   assert.deepEqual(errs2, []);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
+});
+
+/* THE REDESIGN FOR EVERYONE (Joey 2026-12-11: "turn on all the stages for everyone"): a visitor's Assemble, with no flag, has
+   every stage on - the opening, the fold, check-offs, the framing, the highlight, Need a hand?, the payoff and done card,
+   Continue on your phone - and the old viewer (a kit by name, no ?ws=) keeps the flow it was written for. */
+test('Assemble for every visitor: all nine stages on with no flag; ?fold=0&checks=0 takes the fold back; the old viewer unchanged', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 8, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eallon',
+    placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
+  const b64 = Buffer.from(JSON.stringify(rec), 'utf8').toString('base64');
+  const { ctx, page, errors } = await open('assemble', { stages: true, query: `&done=off#build=${b64}` });
+  const on = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { fold: v.folded, checks: !!v.assembly, frame: v.framed, highlight: v.highlighted, opening: v.opening, help: v.helped, payoff: v.payoff, qr: v.qr, rows: v.manifest.steps.some((s) => s.fold && s.fold.kind === 'row') }; });
+  assert.deepEqual(on, { fold: true, checks: true, frame: true, highlight: true, opening: true, help: true, payoff: true, qr: true, rows: true }, 'every stage on, with no flag');
+  await page.waitForSelector('#ws-player .opening input', { timeout: 15_000 }).catch(() => assert.fail('the opening\'s slider'));
+  assert.match(await text(page, '#ws-player .next'), /^Start with the base/);
+  assert.equal(await page.locator('#ws-steps button.phone').count(), 1, 'Continue on your phone');
+  await btn(page, 'Start with the base', '#ws-player').click();
+  await page.waitForSelector('#ws-player .text .help', { timeout: 15_000 }).catch(() => assert.fail('Need a hand?'));
+  assert.match(await text(page, '#ws-player .next'), /^Done/, 'check-offs: Done, next');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // one stage taken back by the address
+  const off = await open('assemble', { stages: true, query: `&done=off&fold=0&checks=0&help=0#build=${b64}` });
+  const offOn = await off.page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { fold: v.folded, checks: !!v.assembly, help: v.helped, qr: v.qr }; });
+  assert.deepEqual(offOn, { fold: false, checks: false, help: false, qr: true }, '?fold=0&checks=0&help=0 take those back, the rest stay on');
+  await off.ctx.close();
+  // the old viewer: a kit by name, no ?ws=
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 } }); contexts.add(ctx3);
+  const old = await ctx3.newPage();
+  await old.goto(`${base}/index.html?build=185-tabletop-2w2h&debug=1&done=off`, { waitUntil: 'load', timeout: 90_000 });
+  await old.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.steps?.length, null, { timeout: 120_000 });
+  const oldOn = await old.evaluate(() => { const v = window.__GEN2_VIEWER__; return [v.folded, v.framed, v.highlighted, v.opening, v.helped, v.payoff, v.qr, !!v.assembly]; });
+  assert.deepEqual(oldOn, [false, false, false, false, false, false, false, false], 'the old viewer keeps its flow');
+  await ctx3.close();
 });
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
@@ -4311,7 +4351,7 @@ test('Assemble: the Done scene hangs a wall build on its wall and an under-table
     await page.evaluate((six) => window.__GEN2_STORE__.commit((s) => { s.placed = six.map(([id, x, y, w]) => ({ id, x, y, w, hh: 2, fill: 'decor', shelves: 0 })); s.nextId = 5; s.gridW = 6; s.gridH = 2; }, 'e2e layout'), SIX);
     await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 4 && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 120_000 }).catch(() => assert.fail(`the ${mount} build did not reach the stage`));
     await settle(page, 800);
-    await page.goto(`${base}/index.html?ws=assemble&debug=1&done=room&variety=off`, { waitUntil: 'load', timeout: 90_000 });
+    await page.goto(`${base}/index.html?${stagesOff('ws=assemble&debug=1&done=room&variety=off')}`, { waitUntil: 'load', timeout: 90_000 });
     await waitBoot(page);
     await btn(page, 'Skip to the finished build', '#ws-steps').click();
     await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === window.__GEN2_VIEWER__.pageCount - 2, null, { timeout: 30_000 });
