@@ -200,6 +200,17 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
+  /* SHADOWS ON DEMAND (Joey, 2026-12-12, of the manual look on weaker GPUs: "are we able to try to optimize that for less strain
+     on the gpu"). three redraws the sun's shadow map before every frame. The sun and its shadow camera are placed with the build,
+     so a pan or a zoom cannot change the map, and redrawing it drew the whole build twice a frame: 200 draw calls and 270k
+     triangles a pan frame in the manual look, 104 and 135k without (headless Chrome, the default kit); in software rendering
+     2.1 s a frame against 1.8 s. It is redrawn only when the scene changes: a new build (clear), each play-in frame, and a
+     spotlight that shows or hides a piece (applyFocus). The contact shadow asks for it itself (needsUpdate) */
+  renderer.shadowMap.autoUpdate = false;
+  let shadowDirty = true;
+  const paint = () => { if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; } renderer.render(scene, camera); };
+  // a lost and restored GPU context (a phone backgrounding the tab) has no shadow map: it is drawn again with the next frame
+  renderer.domElement.addEventListener('webglcontextrestored', () => { shadowDirty = true; draw(); });
   renderer.localClippingEnabled = true;   // THE FIRST LOAD: the streams flow out by a clipping plane each
   /* every stream always carries one clipping plane - this one, out of reach, when it is not flowing in - so a stream's GPU
      program is the same in every build: without it, the first load's streams (clipped) and a filter's redraw (not) needed a
@@ -363,6 +374,17 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       + 'mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.55) 12%,transparent 30%);-webkit-mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.55) 12%,transparent 30%)';
     canvas.after(fade);
   }
+  /* THE FADE RESTS WHILE THE PICTURE MOVES (2026-12-12, the GPU pass): the page redoes a backdrop blur every frame the canvas
+     under it changes - a still picture costs nothing, a pan pays it every frame. In software rendering (a stand-in for a weak
+     GPU) a pan frame took 2.1 s with it and 1.3 s without, its largest single cost. So a drag, a wheel, the scroll bar and the
+     play-in hide it (moving), and it comes back 250 ms after the last of them; a single redraw (a hover, a pick) keeps it. By
+     what the visitor is doing, not by frame times: on the weak GPU this is for, frames come further apart than any run test */
+  let fadeT = 0;
+  const moving = () => {
+    if (!fade) return;
+    if (!fade.hidden) fade.hidden = true;
+    clearTimeout(fadeT); fadeT = setTimeout(() => { if (!gone && fade) fade.hidden = false; }, 250);
+  };
   /* THE FIRST LOAD (Joey, 2026-12-11: "there's a delay often when loading this page right? should we have a way to hint that
      it's loading? ... can the scene be loaded part by part, like one filament at a time and then once loaded the stream from
      the spool to the parts flows out and the parts apear at the end?" and "maybe the tool tips appear after the load, otherwise
@@ -437,6 +459,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   function flushRetired() { const r = retired; retired = []; for (const m of r) m.dispose(); }
   function rendered() { shown = true; if (retired.length) flushRetired(); }   // after each render of the scene
   function clear() {
+    shadowDirty = true;   // a new scene: its shadows are drawn afresh at its first frame (SHADOWS ON DEMAND)
     const keep = shown, drop = (m) => { if (keep) retired.push(m); else m.dispose(); };
     shown = false;
     for (const o of owned) { if (o.isBufferGeometry) o.dispose(); else if (o.isMaterial) { if (o.map) o.map.dispose(); drop(o); } }
@@ -1020,6 +1043,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     thumb.style.transform = `translateY(${Math.round(pos * (H - th))}px)`;
   }
   function scrollTo(clientY) {
+    moving();
     const r = scrollRange(); if (!r) return;
     const b = track.getBoundingClientRect(), u = Math.min(1, Math.max(0, (clientY - b.top) / b.height));
     setST(r.lo + u * (r.hi - r.lo), targetST().t);
@@ -1295,10 +1319,10 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const doneAll = (pi) => !!(input && input.done && input.done[pi] >= input.flow.parts[pi].qty);
     for (const o of world.children) {
       if (o.userData.tray) continue;   // the tray of bought parts is outside the flow: no spotlight reaches it, no tick fades it
-      if (!r && o.userData.shareOf != null) { o.visible = false; continue; }
+      if (!r && o.userData.shareOf != null) { if (o.visible) shadowDirty = true; o.visible = false; continue; }
       let lit = true;
       if (r) {
-        if (o.userData.shareOf != null) { o.visible = !!(focus && focus.part === o.userData.shareOf); continue; }
+        if (o.userData.shareOf != null) { const v = !!(focus && focus.part === o.userData.shareOf); if (o.visible !== v) shadowDirty = true; o.visible = v; continue; }
         // a picked part lights its own strand, not its group's whole trunk; a picked spool lights the trunks it feeds
         if (o.userData.band) { const b = o.userData.band; lit = b.kind === 'trunk' ? r.groups.has(b.group) && !(focus && focus.part != null) : r.branches.has(b.part); }
         else if (o.userData.hair) lit = r.hairs.has(`${o.userData.hair.group}|${o.userData.hair.id}`);
@@ -2731,7 +2755,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     requestAnimationFrame(() => {
       queued = false;
       if (hold || anim || gone) return;   // a frame queued before a rebuild took the hold draws nothing (Sol 01a26617); the release draws
-      placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); renderer.render(scene, camera); rendered(); labels(); refreshPop(); updateTrack(); if (focus) applyFocus();
+      placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); paint(); rendered(); labels(); refreshPop(); updateTrack(); if (focus) applyFocus();
     });
   }
   /* REVEAL (THE FIRST LOAD): spools in the towers' order pop up one after another; each filament's streams then flow out
@@ -2814,24 +2838,25 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     standBack(true);
     const finish = () => {
       for (const it of st.items) it.end();
-      anim = null;
+      anim = null; shadowDirty = true;   // everything snapped to its place: the last play frame's shadows were a step short
       overlay.style.transition = leaders.style.transition = 'opacity .35s ease';
       overlay.style.opacity = ''; leaders.style.opacity = '';
       // the stage stands back until the labels are in too: its catch-up (a texture or two, its first frames back) then lands on a still page
       draw(); setTimeout(() => { standBack(false); overlay.style.transition = leaders.style.transition = ''; if (gen === buildGen && !gone) fireReady(); }, 360);
     };
-    anim = { stop: () => { standBack(false); if (!live) return; live = false; for (const it of st.items) it.end(); anim = null; overlay.style.opacity = ''; leaders.style.opacity = ''; } };
+    anim = { stop: () => { standBack(false); if (!live) return; live = false; for (const it of st.items) it.end(); anim = null; shadowDirty = true; overlay.style.opacity = ''; leaders.style.opacity = ''; } };
     /* the first frame sends every shape to the GPU (about 0.4 s, measured): drawn while the hint still shows, everything at
        its start, so the play's clock starts on the next one and nothing jumps */
     let warm = true;
     const frame = (now) => { try { step(now); } catch (e) { standBack(false); throw e; } };   // a frame that throws lets the stage go (Terra 01a26b71)
     const step = (now) => {
       if (!live) return;
-      if (warm) { warm = false; placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); renderer.render(scene, camera); rendered(); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
+      if (warm) { warm = false; placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); paint(); rendered(); loading.classList.add('gone'); requestAnimationFrame(frame); return; }
       if (t0 == null) t0 = now;
       const t = now - t0;
       for (const it of st.items) { const k = Math.min(1, Math.max(0, (t - it.t0) / it.dur)); it.set(it.ease(k)); }
-      placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); renderer.render(scene, camera); rendered();
+      shadowDirty = true; moving();   // the play-in moves things: the pops scale them, the streams' planes sweep
+      placeCamera(); if (glowOn) glowFrame(); if (CLAY) clayFrame(); paint(); rendered();
       if (t < st.end + 30) requestAnimationFrame(frame); else { live = false; finish(); }
     };
     requestAnimationFrame(frame);
@@ -2905,7 +2930,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (!drag.moved) return;
     const per = (view.frameH / view.zoom) / clearArea().h, [right, up] = axes();
     view.target.copy(drag.t).addScaledVector(right, -dx * per).addScaledVector(up, dy * per);
-    clampView(); draw();
+    moving(); clampView(); draw();
   });
   function hover(e) {
     if (!e || !input) return;
@@ -2953,7 +2978,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   // on the pane, not the canvas: a wheel turned over a tag or a label zooms too (the tags take pointer events)
   host.addEventListener('wheel', (e) => {
     if (e.target.closest && e.target.closest('.pf-pop, .pf3-pop')) return;
-    e.preventDefault();
+    e.preventDefault(); moving();
     // every wheel in pixels: a line-mode wheel (Firefox) sends 3 where Chrome sends 100 (Terra 01a2578d)
     const ca = clearArea(), k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? ca.h : 1, per = (view.frameH / view.zoom) / ca.h;
     const sideways = !e.ctrlKey && !e.shiftKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
@@ -3063,6 +3088,6 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
-    destroy() { gone = true; if (anim) anim.stop(); if (unstand) unstand(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) fade.remove(); clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    destroy() { gone = true; if (anim) anim.stop(); if (unstand) unstand(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) { clearTimeout(fadeT); fade.remove(); } clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }
