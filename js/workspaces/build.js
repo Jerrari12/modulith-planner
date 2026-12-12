@@ -1005,7 +1005,9 @@ export function mountBuild(stage, ctx) {
     // placing itself is explained on the stage, beside its spots (renderPlacebar)
     const howText = el('span', { text: !S().placed.length ? `Your build is empty. Pick a size, then ${isPhone() ? 'tap' : 'click'} the + to place your first unit.` : `Pick a size, then ${isPhone() ? 'tap' : 'click'} a + on the ${st.view === '2d' ? 'board' : 'model'}.` });   // the 2D view's spots are on the board (Sol 01a267a0)
     let anyGray = false;   // set by the tiles below: a grayed size there adds how to hear why (a phone shows no tooltip: the UX plugins trial, 2026-11-17)
-    if (!st.armed) sz.appendChild(el('p.howto', {}, [
+    // shown while placing too: taken away, the size grid jumped up under the pointer that had just picked a size (seen in the
+    // re-recorded Place a unit clip, 2026-12-11)
+    sz.appendChild(el('p.howto', {}, [
       howText,
       HINTS.place.video ? el('button.linkish.seehow', { type: 'button', 'aria-label': 'See how placing works: a short clip', onclick: () => openClip(HINTS.place, ac.signal) }, ['▶ See how']) : null,
     ].filter(Boolean)));

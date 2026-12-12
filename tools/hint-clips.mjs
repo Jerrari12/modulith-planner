@@ -204,7 +204,9 @@ const CLIPS = {
      every panel is whole. Two framings: a 700 x 321 window at the Labels clips' scale for a panel and the model's near side,
      and a 960 x 440 window (the Picker modal's half scale) where a panel and the whole model must both read. */
   'build-place': {   // a size tile, the amber spots, a click on the top one, the drawer landing; Esc ends placing
-    size: DESK, crop: LIB_TOP,
+    /* re-recorded 2026-12-11 after the Add units review: the panel's type line and how-to line moved the 2W·1H tile to y 506-564,
+       under LIB_TOP's frame; this frame holds the unit tiles, the tile and the top row's spots (x 458-816, y 205-231) */
+    size: DESK, crop: [16, 186, 827, 379],
     async run(page, d) {
       const before = await page.evaluate(() => window.__GEN2_VIEWER__.build.placed.length);
       await d.to('#ws-lib .size:not(.dis):has-text("2W·1H")', 800); await sleep(500); await d.click();

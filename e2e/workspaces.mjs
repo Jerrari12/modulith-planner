@@ -13807,8 +13807,14 @@ test('Add units: the type line, Inside the next drawer, W and H decoded, how to 
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('ws-video') && document.activeElement?.classList.contains('seehow'), null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the clip and return the keyboard'));
   // placing: the bar, its words, a legend of exactly the kinds of spot showing, clear of the panel and 8 px or more over the dock
+  // picking a size moves nothing in the panel: the tile stays under the pointer that picked it (the how-to line once went
+  // away while placing and the grid jumped up 30 px)
+  // measured against the panel's first section, so a scroll that brings a half-hidden tile into view does not count
+  const tileTop = () => page.evaluate(() => Math.round([...document.querySelectorAll('#ws-lib button.size')].find((t) => t.querySelector('.cap')?.textContent === '2W·1H').getBoundingClientRect().top - document.querySelector('#ws-lib section').getBoundingClientRect().top));
+  const top0 = await tileTop();
   await page.locator('#ws-lib button.size', { hasText: '2W·1H' }).click();
   await page.waitForSelector('#ws-placebar:not([hidden])', { timeout: 15_000 });
+  assert.equal(await tileTop(), top0, 'the picked tile stays where it was');
   const bar = () => page.evaluate(() => { const b = document.getElementById('ws-placebar'), r = b.getBoundingClientRect(), L = document.getElementById('ws-lib').getBoundingClientRect(), d = document.getElementById('ws-dock').getBoundingClientRect();
     const B = window.__GEN2_BUILD__; return { what: b.querySelector('.what').innerText.trim(), legend: [...b.querySelectorAll('.legend .k')].map((k) => k.textContent.trim().replace(/^[+−⇄]/, '')),
       overlap: r.left < L.right && r.right > L.left && r.top < L.bottom && r.bottom > L.top, overDock: Math.round(d.top - r.bottom), inside: r.left >= 0 && r.right <= innerWidth,
@@ -13817,7 +13823,7 @@ test('Add units: the type line, Inside the next drawer, W and H decoded, how to 
   assert.match(b.what, /^Placing 2W·1H Decor · fits inside \d+ × \d+ × \d+ mm$/, 'what is placed and what fits inside · ' + JSON.stringify(b));
   assert.equal(b.legend.includes('Place here'), b.add > 0, 'the + is in the legend when the model shows one · ' + JSON.stringify(b));
   assert.equal(b.legend.some((t) => t.startsWith('Doesn’t fit · hover for why')), b.no > 0, 'the − is in the legend when the model shows one · ' + JSON.stringify(b));
-  assert.deepEqual([b.overlap, b.overDock >= 8, b.inside, b.how], [false, true, true, false], 'clear of the panel, 8 px or more over the dock, on the screen; the how-to line gives way · ' + JSON.stringify(b));
+  assert.deepEqual([b.overlap, b.overDock >= 8, b.inside, b.how], [false, true, true, true], 'clear of the panel, 8 px or more over the dock, on the screen; the how-to line stays · ' + JSON.stringify(b));
   // Stop placing from the keyboard: the bar goes and the keyboard lands on the size tile it stopped (Sol 01a267a0)
   await page.locator('#ws-placebar button', { hasText: 'Stop placing' }).focus();
   await page.keyboard.press('Enter');
