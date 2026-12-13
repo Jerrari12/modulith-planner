@@ -134,6 +134,13 @@ const hlTints = new Map();   // the faded / highlight clones, keyed by source ma
    hlApply still records the beat while it is off, so Assemble's arrival shows it at once. The old viewer has no Assemble
    workspace: with ?highlight=1 there it draws as before. */
 let hlOn = !IN_SHELL;
+/* ASSEMBLE'S FRAMING ONLY IN ASSEMBLE (T5 of the full pass, 2026-12-12): with every stage on, stage 4 (FRAME) framed the last
+   step's landing parts on whatever workspace parked the stage there - Build aimed at the last front placed, so a kit link from
+   the website (?ws=build&build=<kit>) put the build left of the free area, partly under Add units, and coming back to Build or
+   Labels from another tab "framed the build low and right". The other workspaces get the step's whole-build shot; Assemble's
+   mount and unmount set this (stage.setAssembleOpen), and closing Assemble re-aims a framed step at the whole build. The old
+   viewer has no Assemble workspace: there FRAME frames as before. */
+let asmOpen = !IN_SHELL;
 document.body.classList.toggle('embed', IS_EMBED);
 /* ?bench=orbit - the orbit benchmark (orbit-bench.js, Joey relaying Astra 2026-09-14): its own fixed 80-unit build, a
    warm-up and a timed camera orbit at a locked tier, a PASS/FAIL card. `benchHold` holds the resolution drop and the
@@ -3351,6 +3358,7 @@ function resize() {
     // drives the camera itself, and during drawer/faceplate focus, which park
     // the camera on the part)
     if ((curCamPreset?.fit || curCamPreset?.coverBox || curCamPreset?.fitBox) && !cinema.on && !sceneHold.on && !tweens.size && !camOverride && !dFocus.carrier && !fpFocus.id) {
+      panArea = safeArea;   // a re-fit takes the panels as they are now (T5)
       const { pos, target } = camPos(curCamPreset);
       camera.position.copy(pos); controls.target.copy(target); controls.update();
     }
@@ -3370,10 +3378,38 @@ function resize() {
    When set, updateViewInset pans the projection so the model centres in the free region, and fitDistanceFor
    frames to the free region's size, so a whole-build preset never puts the model under a panel. */
 let safeArea = null;
-function setSafeArea(rect) {
+/* the area the picture on screen is framed and panned to (T5, 2026-12-12): safeArea at the last fit. A quiet setSafeArea
+   (refit: false - Build's unit card showing or hiding on a click) records the panels for the next fit and leaves this, so
+   neither the camera nor the projection's pan moves the model away from the cursor; every fit (camPos: Reset view, a step's
+   shot after a new unit, a resize, a tab change) takes safeArea up into it */
+let panArea = null;
+const sameArea = (a, b) => (!a && !b) || (!!a && !!b && ['left', 'right', 'top', 'bottom'].every(k => a[k] === b[k]));
+/* whether the build, as the picture shows it now, reaches into a panel's band of `area` by more than 8 px (its box's corners
+   projected through the camera as it is, its pan included) */
+function buildUnder(area) {
+  if (!area || !manifest || assembledBox.isEmpty()) return false;
+  const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, v = new THREE.Vector3(), b = assembledBox, m = 8;
+  camera.updateMatrixWorld();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(camera);
+    if (v.z > 1) return false;
+    const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return x0 < area.left - m || x1 > W - area.right + m || y0 < area.top - m || y1 > H - area.bottom + m;
+}
+function setSafeArea(rect, { refit = true, pan = false } = {}) {
   const next = rect ? { left: +rect.left || 0, right: +rect.right || 0, top: +rect.top || 0, bottom: +rect.bottom || 0 } : null;
-  const same = (!next && !safeArea) || (next && safeArea && ['left', 'right', 'top', 'bottom'].every(k => next[k] === safeArea[k]));
   safeArea = next;
+  // pan: true - the area and the picture's pan both follow and the camera stays: a workspace that frames its own shot (the
+  // parts drawer's editor, stage.frameUnit) and must not be re-fitted to the whole build under it
+  if (pan) { panArea = next; return; }
+  // quiet, the picture stays - unless the panel that just opened would cover the build: then it makes room, once (the next
+  // click finds the build already clear of the card)
+  if (!refit && !buildUnder(next)) return;
+  const same = sameArea(next, panArea);
+  panArea = next;
   if (same) return;
   // re-fit the guided camera to the new free region; a user who has taken the camera keeps it, and so does a held scene
   if (!camOverride && curCamPreset && !sceneHold.on) tweenCamera(curCamPreset, 500, true);
@@ -3401,10 +3437,11 @@ function updateViewInset() {
   let tx = 0, ty = 0;
   if (!cinema.on) {
     const cb = canvas.getBoundingClientRect();
-    if (safeArea) {
-      // centre the composition in the free region: positive offsetX shifts content LEFT, positive offsetY UP
-      tx = (safeArea.right - safeArea.left) / 2;
-      ty = (safeArea.bottom - safeArea.top) / 2;
+    if (panArea) {
+      // centre the composition in the free region the picture was fitted to (panArea: safeArea at the last fit, T5):
+      // positive offsetX shifts content LEFT, positive offsetY UP
+      tx = (panArea.right - panArea.left) / 2;
+      ty = (panArea.bottom - panArea.top) / 2;
     } else if (isMobile()) {
       let top = 0, bottom = 0;
       const note = $('note-panel');
@@ -6305,7 +6342,7 @@ function frameAction(preset, phases, token, st) {
   return group;
 }
 const NO_STATE = { visible: new Set(), settled: new Set() };
-const stepCam = (preset, phases, token, st) => (FRAME ? frameAction(preset, phases, token, st) : (tweenCamera(preset), preset));
+const stepCam = (preset, phases, token, st) => (FRAME && asmOpen ? frameAction(preset, phases, token, st) : (tweenCamera(preset), preset));
 /* a phase's camera: 'step' is the shot the step opened on; `fitAround: half` (mm) frames a box that size about the target, the
    way frameCam does, so the close-up keeps clear of the workspace's panels (a bare fitR centres on the canvas, under them) */
 function phaseCam(cam, open) {
@@ -6705,7 +6742,13 @@ function fitProjected(r, t, p, target, fov, box = assembledBox) {
 }
 function camPos(preset) {
   const t = THREE.MathUtils.degToRad(preset.t), p = THREE.MathUtils.degToRad(preset.p);
-  const target = new THREE.Vector3(...preset.target);
+  let target = new THREE.Vector3(...preset.target);
+  /* A WHOLE-BUILD SHOT OUTSIDE ASSEMBLE AIMS AT THE BUILD'S MIDDLE (T5 of the full pass, 2026-12-12). The generator aims its
+     whole-build shots at the bottom row (y 117 on a 185 build whose box runs 112 to 247), and fitProjected fits the box's
+     EXTENT as if it were centred on the aim: off-centre, the build sat high - an Under-Table kit filled the stage and ran under
+     the toolbar and the top bar, a wall kit's top crossed the toolbar's band. In the planner's workspaces (a safe area, Assemble
+     closed) the aim is the box's centre, so the fit holds; Assemble's own shots keep the generator's aim. */
+  if (preset.fit && safeArea && !asmOpen && !assembledBox.isEmpty()) target = assembledBox.getCenter(new THREE.Vector3());
   // whole-build presets carry `fit` (a margin) — frame to the actual bounds at
   // the current aspect; `fitR` frames a preset-supplied RADIUS in mm the same
   // aspect-aware way (the faceplate cinematic — a fixed r overfilled portrait
@@ -6773,6 +6816,7 @@ function tweenCamera(preset, duration = 900, force = false) {
   curCamPreset = preset;                 // always record the tour's intent — Resume returns here
   if (camOverride && !force) return Promise.resolve(); // the user owns the camera right now
   const my = ++camTweenToken;
+  panArea = safeArea;   // a fit: the picture takes the panels as they are now (a quiet card change included)
   const { pos, target } = camPos(preset);
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   const fov0 = camera.fov, fov1 = preset.fov || 40; // cover uses a telephoto fov
@@ -7707,6 +7751,7 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
     // reshapes the canvas) re-fits to the PREVIOUS page's preset and strands
     // the cover on a mis-aimed telephoto (Joey's dock repro, 2026-07-19)
     curCamPreset = preset;
+    panArea = safeArea;   // a fit (T5)
     const { pos, target } = camPos(preset);
     camera.position.copy(pos);
     controls.target.copy(target);
@@ -14069,6 +14114,15 @@ for (const m of ['toDataURL', 'toBlob']) {
     setFinished(on) { if (!HIGHLIGHT || hlHeld === !!on) return; hlHeld = !!on; if (on) hlPlain(); else hlReapply(); },
     // Assemble open (its mount) or closed (its unmount): the highlight draws only while it is open, and goes plain when it closes
     setHighlightOn(on) { if (!HIGHLIGHT || hlOn === !!on) return; hlOn = !!on; if (on) hlReapply(); else hlPlain(); },
+    /* Assemble open or not (ASSEMBLE'S FRAMING ONLY IN ASSEMBLE, above): closed on a step, the stage goes back to the step's
+       whole-build shot - Colors, Labels and Parts keep the page when it is already the last one */
+    setAssembleOpen(on) {
+      if (asmOpen === !!on) return;
+      asmOpen = !!on;
+      // closed on a step: its own shot again, re-aimed at the build's middle (camPos) - framed on its parts or not (?frame=0:
+      // the generator's bottom-row aim), whether or not the next workspace's area differs enough to re-fit (Sol 01a26d5c)
+      if (!on) { curAction = null; const s = manifest && manifest.steps[cur - 1]; if (s && s.camera && !s.checklist && !camOverride) tweenCamera(s.camera); }
+    },
     // for the end-to-end checks: the outline, glow and seat meshes in the scene, and the meshes wearing a faded or highlight tint
     get highlightDrawn() { const t = new Set(hlTints.values()); let tinted = 0; for (const inst of instances.values()) inst.group.traverse((o) => { if (o.isMesh && t.has(o.material)) tinted++; }); return { extras: hlObjs.length, tinted }; },
     stagesInfo() { return (PAYOFF || OPENING) && assembly ? stageList() : null; },

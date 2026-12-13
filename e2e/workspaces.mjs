@@ -3408,6 +3408,75 @@ test('Assemble on a phone: the step sheet\'s title follows a row, Done and Back 
   await ctx.close();
 });
 
+/* A KIT LINK LANDS IN THE FREE AREA (T5 of the full pass, 2026-12-12). The website's Planner page sends newcomers in through kit
+   links (?ws=build&build=<kit>). At 1400 x 859 the 185 wall 3W-2H kit sat partly under Add units, and the Under-Table kit
+   filled the stage under the toolbar: Assemble's stage 4 framed the last step's parts in Build (main.js asmOpen), Build gave
+   the camera fixed bands with the unit card's 352 px reserved while no card was open (js/ui/safe-area.js measures the
+   panels), and the whole-build shot aimed at the bottom row (camPos aims at the box's centre outside Assemble). A click that
+   opens the card moves the camera only when the card would cover the build; a trip through Assemble comes back whole. */
+test('A kit link lands with the build in the free area - clear of Add units, the toolbar and the dock, centred - at 1400 x 859 and 1280 x 720; a click makes room for the card only when it would cover the build; Assemble\'s framing stays in Assemble', async () => {
+  const shot = (page) => page.evaluate(() => {
+    // the build on screen: the visible parts' own vertices projected, sampled (a box's corners overstate a low, close view -
+    // they fall in empty air: the Under-Table kit's rails read 15 px under Add units that the screen shows clear), wood screws
+    // out (they go into the wall or the table)
+    const v = window.__GEN2_VIEWER__, T = v.THREE, r = v.renderer.domElement.getBoundingClientRect(), q = new T.Vector3();
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const i of v.instances.values()) {
+      if (!i.group.visible || /WoodScrew/.test(i.cfg.node)) continue;
+      i.group.updateMatrixWorld(true);
+      i.group.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 600));
+        for (let k = 0; k < pos.count; k += step) {
+          q.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld).project(v.camera);
+          const x = r.left + (q.x + 1) / 2 * r.width, y = r.top + (1 - q.y) / 2 * r.height; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      });
+    }
+    const rect = (sel) => { const e = document.querySelector(sel); if (!e || !e.checkVisibility()) return null; const q = e.getBoundingClientRect(); return q.width && q.height ? { l: q.left, r: q.right, t: q.top, b: q.bottom } : null; };
+    return { m: { l: x0, r: x1, t: y0, b: y1 }, left: rect('#ws-lib') || rect('#ws-labels'), card: rect('#ws-insp'), top: rect('#ws-top'), dock: rect('#ws-dock'), W: r.right };
+  });
+  const clear = (s, what) => {
+    const tol = 6, f = (n) => Math.round(n);
+    assert.ok(s.m.l >= s.left.r - tol, `${what}: clear of the left panel (build from ${f(s.m.l)}, panel to ${f(s.left.r)})`);
+    assert.ok(s.m.t >= s.top.b - tol, `${what}: below the top bar (build from ${f(s.m.t)}, bar to ${f(s.top.b)})`);
+    assert.ok(s.m.b <= s.dock.t + tol, `${what}: above the dock (build to ${f(s.m.b)}, dock from ${f(s.dock.t)})`);
+    if (s.card) assert.ok(s.m.r <= s.card.l + tol, `${what}: clear of the unit card (build to ${f(s.m.r)}, card from ${f(s.card.l)})`);
+    else assert.ok(s.m.r <= s.W + tol, `${what}: inside the window`);
+  };
+  for (const [w, h] of [[1400, 859], [1280, 720]]) for (const kit of ['185-wall-3w2h', '270-undertable-3w2h']) {
+    const c = await browser.newContext({ viewport: { width: w, height: h } }); contexts.add(c); await c.addInitScript(FAST);
+    const { page, errors } = await open('build', { context: c, stages: true, query: `&build=${kit}` });
+    await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 }); await settle(page, 2500);
+    const s = await shot(page);
+    clear(s, `${kit} at ${w} x ${h}`);
+    const free = s.W - s.left.r, mid = (s.m.l + s.m.r) / 2, want = (s.left.r + s.W) / 2;
+    assert.ok(Math.abs(mid - want) <= 0.1 * free, `${kit} at ${w} x ${h}: centred in the free area (its middle ${Math.round(mid)}, the area's ${Math.round(want)})`);
+    if (w === 1400 && kit === '185-wall-3w2h') {
+      // a click on a unit: the card opens over the build's right end, so the camera makes room - once
+      await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(window.__GEN2_STORE__.state.placed[0].id));
+      await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 10_000 }); await settle(page, 1500);
+      clear(await shot(page), 'the card open');
+    }
+    assert.deepEqual(clean(errors), []);
+    await c.close();
+  }
+  // Assemble's last step framed up close (the 240 wall 2W-5H kit's last faceplate), then Labels, which keeps the page it finds:
+  // the build comes back whole, clear and aimed at its middle
+  const c = await browser.newContext({ viewport: { width: 1400, height: 859 } }); contexts.add(c); await c.addInitScript(FAST);
+  const { page, errors } = await open('assemble', { context: c, stages: true, query: '&build=240-wall-2w5h' });
+  await page.waitForSelector('#ws-steps', { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(window.__GEN2_VIEWER__.manifest.steps.length, { animate: false })); await settle(page, 2000);
+  const aimOff = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__, T = v.THREE, box = new T.Box3(); for (const i of v.instances.values()) if (i.group.visible && !/WoodScrew/.test(i.cfg.node)) box.expandByObject(i.group); return Math.round(box.getCenter(new T.Vector3()).distanceTo(v.controls.target)); });
+  assert.ok(await aimOff() > 100, 'the control: Assemble frames its last step\'s parts, well off the build\'s middle');
+  await page.locator('nav button.tab[data-ws=labels]').click(); await page.waitForSelector('#ws-labels', { timeout: 60_000 }); await settle(page, 2500);
+  clear(await shot(page), 'Labels, from Assemble\'s last step');
+  const off = await aimOff();
+  assert.ok(off <= 25, `Labels aims at the build's middle, not at Assemble's last parts (${off} mm off)`);
+  assert.deepEqual(clean(errors), []);
+  await c.close();
+});
+
 /* ASSEMBLE ONLY (Joey, 2026-12-12: "The flow is happening in all tabs which it should only happen in assembly"): with every
    stage on, Build and the other workspaces showed the last step's highlight - the tint, the outline and the glow - because
    they park the stage on that step. The highlight draws only while Assemble is open, and goes when Assemble closes. */

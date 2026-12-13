@@ -193,6 +193,8 @@ jobs:
           # parts drawer's reach into the schema and the label rules from the Parts workspace and js/rules/labels.js
           sed -i "s|'./dom.js'|'./dom.js?v=$V'|; s|'./icons.js'|'./icons.js?v=$V'|" js/ui/partpicker.js
           sed -i "s|'../ui/partpicker.js'|'../ui/partpicker.js?v=$V'|" js/workspaces/labels.js
+          # the camera's free rectangle measured from the panels (T5 of the full pass, 2026-12-12): Build and Labels import it
+          sed -i "s|'../ui/safe-area.js'|'../ui/safe-area.js?v=$V'|" js/workspaces/build.js js/workspaces/labels.js
           sed -i "s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/workspaces/parts.js
           sed -i "s|'./schema.js'|'./schema.js?v=$V'|" js/rules/labels.js
           # the Labels workspace (phase 5) and its rules module

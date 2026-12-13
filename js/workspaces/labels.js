@@ -30,6 +30,7 @@ import { filamentForm } from '../ui/filament-form.js';
 // the parts drawer (M3, 2026-11-05): compartment labels into this list, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { attachHint, hideHint, scene, appear, moveTo, blink } from '../ui/hint.js';
 import { partPicker, armWait, STUDIO, STUDIO_ORIGIN, newSession } from '../ui/partpicker.js';   // the Part Picker modal and the Studio it points at (2026-11-07)
+import { panelBands } from '../ui/safe-area.js';   // the camera's free rectangle, measured from the panels (T5, 2026-12-12); stamped in pages.yml
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;   // the planner's catalog: a classic-script LEXICAL global, not a globalThis property
@@ -1388,7 +1389,10 @@ export function mountLabels(stage, ctx) {
       s.bottom = phone ? phone.bottom() + 'px' : ''; s.left = phone ? phone.left() + 'px' : ''; s.right = phone ? phone.right() + 'px' : '';
     }
     if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; }
-    stage.setSafeArea({ left: 324 + 28, right: (st.edit ? 304 : 0) + 28, top: narrow() ? 134 : 90, bottom: 118 });
+    // the camera's free rectangle, measured from the panels on screen as Build's is (js/ui/safe-area.js, T5 2026-12-12): the
+    // label panel, the editor while it is open, the top bar and its narrow tabs row, the toolbar, the dock
+    stage.setSafeArea(panelBands({ left: [panel], right: [editor], top: [document.getElementById('ws-top'), document.getElementById('ws-tabs'), bar.el], bottom: [dock] },
+      { min: { top: narrow() ? 134 : 90 } }));
   }
   /* THE FOCUS ACROSS A RE-RENDER (the stress test, 2026-10-15). After Switch to EdgeLabel, Add label, Fill, Undo, a
      row, the editor's open and close, and Escape, the keyboard was left at <body>. renderAll replaces the panel's

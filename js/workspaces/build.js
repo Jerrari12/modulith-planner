@@ -44,6 +44,7 @@ import { replaceCandidates } from '../rules/replace.js';   // replace units by p
 import { planWidth, applyWidth, planHeight, applyHeight, BIG } from '../rules/resize.js';   // Width +/- in the middle of a build (2026-12-11)
 import { serializeBuild , unitName, cleanUnitName, UNIT_NAME_MAX, OWNABLE, ownsSetting, unitClosure, unitStoppers } from '../rules/schema.js';
 import { generateManifest, isGridfinity, chipSizeOk, isChips, openBinSizeOk, isOpenBin, glassPlan, wantsGlass, GLASS_TOP } from '../generate.js';
+import { panelBands } from '../ui/safe-area.js';   // the camera's free rectangle, measured from the panels (T5, 2026-12-12); stamped in pages.yml
 
 /* `const GEN2` at a classic script's top level is a global LEXICAL binding: visible to modules by name, absent from globalThis */
 // eslint-disable-next-line no-undef
@@ -1956,23 +1957,29 @@ export function mountBuild(stage, ctx) {
     { el: insp, title: () => { const u = S().placed.find((p) => p.id === st.selId); return u ? `${unitName(u) || `Unit ${S().placed.indexOf(u) + 1}`} · ${u.w}W·${u.hh / 2}H ${(G?.fills || []).find((f) => f.id === u.fill)?.label || u.fill}` : 'This unit'; } },
   ] }) : null;
   if (phone) phone.onLayout(() => { safe(); if (st.view === '2d') brd.render(); });
-  function layout() {
+  function layout(quiet = false) {
     if (phone) { tools.style.left = ''; brd.el.style.left = ''; brd.el.style.right = ''; phone.refresh(); safe(); if (st.view === '2d') brd.render(); return; }
     const left = st.collapsed ? 88 + 20 : 304 + 40;
     tools.style.left = left + 'px';
     brd.el.style.left = left + 'px';
     brd.el.style.right = (insp.hidden ? 20 : 324 + 40) + 'px';
     if (pd) { pd.toolbar.el.style.left = left + 'px'; pd.plan.el.style.left = left + 'px'; pd.plan.el.style.right = (insp.hidden ? 20 : 324 + 40) + 'px'; }
-    safe();
+    safe(quiet);
     if (st.view === '2d') brd.render();
     if (editing() && pd.view === '2d') pd.render2d();
   }
-  function safe() {
+  /* the camera's free rectangle (T5, 2026-12-12): the panels on screen, measured (js/ui/safe-area.js) - Add units or its rail,
+     the unit card only while it is open, the top bar, its tabs row on a narrow window, the view tools, the dock. It was fixed
+     numbers, the card's 352 px reserved even when no card was open, so a kit link's build sat left of the free space. `quiet`
+     (a selection: the card showing or hiding) records the area for the next reset and leaves the camera where it is */
+  function safe(quiet = false) {
     if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; }
-    const libW = st.collapsed ? 68 + 20 : 304 + 20;
-    const inspW = (!narrow() || !insp.hidden) ? 324 + 20 : 0;
-    const topPx = narrow() ? 134 : 90;
-    stage.setSafeArea({ left: libW + 8, right: inspW + 8, top: topPx, bottom: 118 });
+    // the parts drawer's editor frames its open drawer itself (stage.frameUnit), between its panels as they were measured for
+    // the fixed bands this used before T5: it keeps them, and the stage follows them without a re-fit (pan: true) - a re-fit
+    // would put the whole build back over its shot
+    if (editing()) { stage.setSafeArea({ left: (st.collapsed ? 68 + 20 : 304 + 20) + 8, right: (!narrow() || !insp.hidden) ? 324 + 20 + 8 : 8, top: narrow() ? 134 : 90, bottom: 118 }, { pan: true }); return; }
+    stage.setSafeArea(panelBands({ left: [lib], right: [insp], top: [document.getElementById('ws-top'), document.getElementById('ws-tabs'), tools], bottom: [dock] },
+      { min: { top: narrow() ? 134 : 90 } }), { refit: !quiet });
   }
   let autoCollapsed = false;
   function applyNarrow() {
@@ -2048,7 +2055,7 @@ export function mountBuild(stage, ctx) {
       // an open drawer or door stays open whatever is picked, deselect included (Joey 2026-11-23): the stage keeps it
       // (peekUnit hold, heldDrawer), so st.peeking does too, and coming back to that unit its button says Close
       const was = st.collapsed; applyNarrow(); if (st.collapsed !== was) renderLib();
-      renderInspector(); renderOverlays(); layout();
+      renderInspector(); renderOverlays(); layout(true);   // a selection: the card shows or hides, the camera stays (T5)
       // a selection shows as the inspector's handle (its name); a tap on it opens the sheet - never over the model by itself.
       // The same unit selected again (the inspector's own Move re-selects it) leaves the sheet as it was: it closed after
       // every column (the phone check, 2026-10-17)
