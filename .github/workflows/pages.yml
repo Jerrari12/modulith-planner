@@ -195,6 +195,11 @@ jobs:
           sed -i "s|'../ui/partpicker.js'|'../ui/partpicker.js?v=$V'|" js/workspaces/labels.js
           # the camera's free rectangle measured from the panels (T5 of the full pass, 2026-12-12): Build and Labels import it
           sed -i "s|'../ui/safe-area.js'|'../ui/safe-area.js?v=$V'|" js/workspaces/build.js js/workspaces/labels.js
+          # the Labels typing prototype (?labelread=1, 2026-12-12): labels.js imports label-typed.js, which imports the Part
+          # Picker's reader (js/vendor/findparse.js, a byte-for-byte copy), which imports its units.js
+          sed -i "s|'../label-typed.js'|'../label-typed.js?v=$V'|" js/workspaces/labels.js
+          sed -i "s|'./vendor/findparse.js'|'./vendor/findparse.js?v=$V'|" js/label-typed.js
+          sed -i "s|'./units.js'|'./units.js?v=$V'|" js/vendor/findparse.js
           sed -i "s|'../rules/schema.js'|'../rules/schema.js?v=$V'|" js/workspaces/parts.js
           sed -i "s|'./schema.js'|'./schema.js?v=$V'|" js/rules/labels.js
           # the Labels workspace (phase 5) and its rules module

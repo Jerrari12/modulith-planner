@@ -245,6 +245,31 @@ export function customWording(L, b, unitId, text) {
   if (!r.ok) return refuse('bad', r.reason);
   return done(r.state, `Your own words on drawer ${drawerNumber(b, unitId)}`, null, { id: a.id });
 }
+/* THE LABELS TYPING PROTOTYPE (?labelread=1, js/label-typed.js, 2026-12-12): words typed on a drawer that read as a part put
+   that PART label on it - `label` { text, hardware } - or, retyped over such a part, plain words { text }: one result, so one
+   undo. The drawer's own label comes off first. A part read from words (hardware.typed) that no other drawer carries leaves the
+   build: it was only ever these words. Any other label goes back to the list to wait, as Remove leaves it (a Picker part keeps
+   its record, a label from a file its words). */
+export const isTypedPart = (l) => !!(l && l.hardware && typeof l.hardware.typed === 'string');
+export function typedOn(L, b, unitId, label) {
+  const u = (b.placed || []).find((x) => x.id === unitId);
+  if (!u || !eligible(b, u)) return refuse('drawer', u && u.fill === 'decor' ? NO_FACE_MSG : 'That unit can’t take a label: labels go on Decor drawers.');
+  const cur = withList(L, stateOf(b));
+  const prev = cur.assignments[String(unitId)] || null;
+  let st = cur;
+  if (prev) {
+    st = L.unassign(cur, unitId).state;
+    const old = cur.list.labels.find((x) => x.id === prev);
+    if (isTypedPart(old) && !L.assignedUnits(st, prev).length) st = { list: { ...st.list, labels: st.list.labels.filter((x) => x.id !== prev) }, assignments: st.assignments };
+  }
+  const next = label.hardware ? { text: itemWords(label.hardware).slice(0, L.TEXT_MAX), hardware: label.hardware } : { text: L.cleanText(label.text, L.MIRROR_MAX) };
+  if (!next.text) return refuse('empty', 'Type a few words first.');
+  const a = L.addLabel(st, next, { inBuild: true });
+  if (!a.ok) return refuse('bad', a.reason);
+  const r = L.assign(a.state, unitId, a.id);
+  if (!r.ok) return refuse('bad', r.reason);
+  return done(r.state, `${quote(next, caps(b))} on drawer ${drawerNumber(b, unitId)}`, null, { id: a.id });
+}
 
 /* ---- imports ------------------------------------------------------------------------------------------------- */
 export const HW_ITEMS_SCHEMA = 'part-picker-label-items/1';

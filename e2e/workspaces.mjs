@@ -2199,6 +2199,85 @@ test('Labels: a typed label takes a stripe colour in the editor and None takes i
   await ctx.close();
 });
 
+/* THE LABELS TYPING PROTOTYPE (L6 step 1 of the full pass, 2026-12-12; ?labelread=1, js/label-typed.js): words that read as a
+   part show what they read as, the drawer wears that part's label while they are typed, and Enter places it - one label, the
+   Part Picker's item. Retyped, a part read from words gives way to the new reading or to plain words; reopened, the drawer's
+   own reading is the picked one, so Enter on unchanged words changes nothing (the second nyloc once came back as the first).
+   Without the flag the box is today's. */
+test('Labels typing prototype (?labelread=1): words read as a part, the drawer shows it while typing, Enter places the part label; retyping and plain words; no flag, no change', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], gridW: 4, gridH: 4, nextId: 4, labelStyle: null, buildId: 'e2elabelread1',
+    placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x: 0, y: 2, w: 4, hh: 2, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('labels', { query: `&labelread=1#build=${b64rec(rec)}` });
+  const q = page.locator('#ws-labels input.qwords');
+  const pick = (id) => page.evaluate((u) => window.__GEN2_VIEWER__.selectUnit(u), id).then(() => page.waitForFunction((u) => document.querySelector('#ws-labels .dcell.sel')?.getAttribute('data-unit') === String(u), id, { timeout: 15_000 }));
+  const chips = () => page.evaluate(() => [...document.querySelectorAll('#ws-labels .qread button')].map((b) => (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + b.textContent));
+  const partMeshes = () => page.evaluate(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData && o.userData.partLabel) n++; }); return n; });
+  const labels = () => page.evaluate(() => { const s = window.__GEN2_STORE__.state; return (s.labelList?.labels || []).map((l) => ({ id: l.id, text: l.text, typed: l.hardware?.typed ?? null, on: Object.keys(s.labelAssign || {}).filter((k) => s.labelAssign[k] === l.id).join() })); });
+  await pick(1); await q.waitFor({ timeout: 15_000 });
+  await q.fill('M3 8 socket');
+  await page.waitForFunction(() => document.querySelector('#ws-labels .qread button.on')?.textContent === 'Socket cap · M3 × 8', null, { timeout: 10_000 }).catch(async () => assert.fail(`the reading (${JSON.stringify(await chips())})`));
+  assert.deepEqual(await chips(), ['*Socket cap · M3 × 8', 'Just the words']);
+  await page.waitForFunction(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData && o.userData.partLabel) n++; }); return n > 0; }, null, { timeout: 20_000 })
+    .catch(() => assert.fail('the drawer wears the part label while the words are typed'));
+  assert.deepEqual(await labels(), [], 'nothing is in the build until Enter');
+  await q.press('Enter');
+  await page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).length === 1, null, { timeout: 15_000 });
+  assert.deepEqual((await labels()).map(({ text, typed, on }) => ({ text, typed, on })), [{ text: 'M3 × 8 · SHCS', typed: 'M3 8 socket', on: '1' }], 'the Part Picker\'s label item, on drawer 1');
+  assert.ok(await partMeshes() > 0, 'drawn as a part label');
+  // the same words again: the drawer's own reading is picked, and Enter changes nothing
+  await pick(1);
+  assert.equal(await q.inputValue(), 'M3 8 socket', 'the words it was read from come back to retype');
+  assert.deepEqual(await chips(), ['*Socket cap · M3 × 8', 'Just the words']);
+  const before = await labels();
+  await q.press('Enter'); await settle(page, 400);
+  assert.deepEqual(await labels(), before, 'unchanged words: nothing changes');
+  // other words for the same part: the part stays, the new words are what come back to retype (Sol 01a26d3c)
+  await pick(1); await q.fill('M3x8 socket'); await q.press('Enter');
+  await page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).some((l) => l.hardware?.typed === 'M3x8 socket'), null, { timeout: 15_000 })
+    .catch(async () => assert.fail(`new words for the same part: ${JSON.stringify(await labels())}`));
+  assert.deepEqual((await labels()).map(({ text, typed, on }) => ({ text, typed, on })), [{ text: 'M3 × 8 · SHCS', typed: 'M3x8 socket', on: '1' }]);
+  // two readings: the second picked by its chip, the keyboard still in the field; the typed part it replaces leaves the build
+  await pick(1); await q.fill('M3nN');
+  await page.waitForFunction(() => document.querySelectorAll('#ws-labels .qread button').length === 3, null, { timeout: 10_000 });
+  await page.locator('#ws-labels .qread button').nth(1).click();
+  assert.deepEqual(await chips(), ['Thin nyloc nut · M3', '*Nyloc nut · M3', 'Just the words']);
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('#ws-labels input.qwords')), true, 'Enter still places');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).some((l) => l.text === 'M3 · NYLOC'), null, { timeout: 15_000 });
+  assert.deepEqual((await labels()).map((l) => l.text), ['M3 · NYLOC']);
+  await pick(1);
+  assert.deepEqual(await chips(), ['Thin nyloc nut · M3', '*Nyloc nut · M3', 'Just the words'], 'reopened, the drawer\'s own part is picked');
+  await q.press('Enter'); await settle(page, 400);
+  assert.deepEqual((await labels()).map((l) => l.text), ['M3 · NYLOC'], 'and Enter keeps it');
+  // Just the words over it, the words unchanged: plain words take its place, and the part leaves the build
+  await pick(1);
+  await btn(page, 'Just the words', '#ws-labels .qread').click();
+  assert.deepEqual(await chips(), ['Thin nyloc nut · M3', 'Nyloc nut · M3', '*Just the words']);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).some((l) => l.text === 'M3nN' && !l.hardware), null, { timeout: 15_000 })
+    .catch(async () => assert.fail(`Just the words: ${JSON.stringify(await labels())}`));
+  assert.deepEqual((await labels()).map(({ text, typed }) => ({ text, typed })), [{ text: 'M3nN', typed: null }]);
+  // words that name no part stay words
+  await pick(1); await q.fill('BATTERIES');
+  assert.deepEqual(await chips(), []);
+  await q.press('Enter');
+  await page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).some((l) => l.text === 'BATTERIES'), null, { timeout: 15_000 });
+  assert.deepEqual((await labels()).map(({ text, typed }) => ({ text, typed })), [{ text: 'BATTERIES', typed: null }]);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // no flag: today's box
+  const off = await open('labels', { query: `#build=${b64rec({ ...rec, buildId: 'e2elabelread2' })}` });
+  const q2 = off.page.locator('#ws-labels input.qwords');
+  await off.page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1)); await q2.waitFor({ timeout: 15_000 });
+  await q2.fill('M3 8 socket'); await settle(off.page, 300);
+  assert.equal(await off.page.locator('#ws-labels .qread').count(), 0, 'no reading without the flag');
+  await q2.press('Enter');
+  await off.page.waitForFunction(() => (window.__GEN2_STORE__.state.labelList?.labels || []).length === 1, null, { timeout: 15_000 });
+  assert.equal(await off.page.evaluate(() => { const l = window.__GEN2_STORE__.state.labelList.labels[0]; return `${l.text}|${!!l.hardware}`; }), 'M3 8 socket|false', 'plain words, as today');
+  assert.deepEqual(clean(off.errors), []);
+  await off.ctx.close();
+});
+
 test('Labels: EdgeLabel, labels from a file, Place several onto two drawers, Fill, the toolbar Undo, a labels link', async () => {
   const { ctx, page, errors } = await open('labels');
   await page.waitForSelector('#ws-labels .spine', { timeout: 30_000 });

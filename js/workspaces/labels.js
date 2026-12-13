@@ -31,6 +31,7 @@ import { filamentForm } from '../ui/filament-form.js';
 import { attachHint, hideHint, scene, appear, moveTo, blink } from '../ui/hint.js';
 import { partPicker, armWait, STUDIO, STUDIO_ORIGIN, newSession } from '../ui/partpicker.js';   // the Part Picker modal and the Studio it points at (2026-11-07)
 import { panelBands } from '../ui/safe-area.js';   // the camera's free rectangle, measured from the panels (T5, 2026-12-12); stamped in pages.yml
+import { readTyped } from '../label-typed.js';   // ?labelread=1: words that read as a part (the typing prototype, 2026-12-12); stamped in pages.yml
 
 // eslint-disable-next-line no-undef
 const G = typeof GEN2 !== 'undefined' ? GEN2 : null;   // the planner's catalog: a classic-script LEXICAL global, not a globalThis property
@@ -111,7 +112,12 @@ export function mountLabels(stage, ctx) {
   // without changing faceplates; draft: { unitId, text } being typed in the one-drawer editor; scope: that editor's reach on
   // a label several drawers share
   const st = { selId: null, sel: null, pick: null, edit: null, status: '', warn: false, query: '', letter: '', settings: false, iconsOpen: new Set(), hover: null, drag: null, dragEnd: null, fresh: null, view: 'build', selLabel: null,
-    step: 'drawers', listOnly: false, draft: null, scope: 'all', allStripes: false };
+    step: 'drawers', listOnly: false, draft: null, scope: 'all', allStripes: false,
+    readPick: 0 };   // ?labelread=1: which reading the drawer's words take - a part chip's index, or -1 for Just the words
+  /* THE TYPING PROTOTYPE (L6 step 1 of the full pass, 2026-12-12; ?labelread=1, js/label-typed.js): the drawer's words are read
+     as they are typed, the chips under the field say what they read as, and Enter places the part label the Part Picker would
+     send for it. Without the flag nothing here changes. */
+  const READ = new URLSearchParams(location.search).get('labelread') === '1';
   // a label stripe's spool tapped in the Colors room (colors.js openSwap): the Print step opens on that meaning's picker
   if (ctx.memo && ctx.memo.labelPalette) { const p = ctx.memo.labelPalette; delete ctx.memo.labelPalette; Object.assign(st, { step: 'print', palPick: p.pick || null, palQ: '' }); }
   let L = null;   // the label-list module once loaded
@@ -694,11 +700,24 @@ export function mountLabels(stage, ctx) {
   }
   /* the words being typed for a drawer show on it at once, through the stage's mirror alone (the record does not change until
      Enter; the hover preview's mechanism) */
-  function mirrorTyping(unitId, text) {
+  function mirrorTyping(unitId, text, item = null) {
     if (!L) return;
     const rec = store.serialize(); const p = rec.placed.find((x) => x.id === unitId); if (!p) return;
+    if (item) {
+      /* ?labelread=1: the part the words read as, on the drawer as its part label would draw - a stand-in label in a copy of the
+         record (the stage reads the look from the list and the assignment), the record itself untouched until Enter */
+      const words = R.itemWords(item).slice(0, L.TEXT_MAX), m = L.mirrorOfLabel({ text: words });
+      if (m) { p.label = m.label; delete p.labelBadge; }
+      const list = rec.labelList || { format: L.FORMAT, version: L.VERSION, labels: [] };
+      rec.labelList = { ...list, labels: [...list.labels, { id: 'typing-read', text: words, hardware: item }] };
+      rec.labelAssign = { ...(rec.labelAssign || {}), [String(unitId)]: 'typing-read' };
+      st.hover = null; stage.setLabels(rec); return;
+    }
     const t = L.cleanText(text, L.MIRROR_MAX);
     const l = R.labelById(S(), assignOf()[unitId]);
+    // ?labelread=1: words over a part read from words preview as words - without its assignment the part look cannot match
+    // them, even words equal to its printed text (Sol 01a26d3c)
+    if (READ && R.isTypedPart(l)) { rec.labelAssign = { ...(rec.labelAssign || {}) }; delete rec.labelAssign[String(unitId)]; }
     const m = t ? L.mirrorOfLabel(l && !R.isPartLabel(l) ? { ...l, text: t } : { text: t }) : null;
     if (m) { p.label = m.label; if (m.labelBadge) p.labelBadge = m.labelBadge; else delete p.labelBadge; } else { delete p.label; delete p.labelBadge; }
     st.hover = null; stage.setLabels(rec);
@@ -714,11 +733,27 @@ export function mountLabels(stage, ctx) {
     if (next) stage.selectUnit(next.id);
     else { stage.setSelected(null); say('Every drawer has a label. Next: Print.'); }
   }
+  /* ?labelread=1: the reading the words take now - the picked part chip's { item, chip }, or null for plain words */
+  const readingOf = (text) => { if (!READ) return null; const r = readTyped(text); return st.readPick >= 0 && r.parts.length ? r.parts[Math.min(st.readPick, r.parts.length - 1)] : null; };
   /* Enter in the editor: an empty drawer gets the words as a new label (or the waiting label with exactly those words); a
      labelled drawer's label takes the new words, on every drawer it is on or on this one only (the scope switch) */
   function commitQuick(u, text) {
     const s = S(); const l = R.labelById(s, assignOf()[u.id]);
     const t = L.cleanText(text, L.MIRROR_MAX);
+    if (READ) {
+      // ?labelread=1: words read as a part place that part's label; over a part read from words, plain words replace it - new
+      // words, or the same ones with Just the words picked
+      const pick = readingOf(text), typedPart = R.isTypedPart(l);
+      const sameWords = typedPart && L.cleanText(l.hardware.typed, L.MIRROR_MAX) === t;
+      if (pick && typedPart && pick.item.id === l.hardware.id && sameWords) { dropDraft(); renderAll(); return; }   // the same part from the same words: nothing changes (new words for it are kept, Sol 01a26d3c)
+      if (pick || (typedPart && t && (!sameWords || st.readPick === -1))) {
+        const was = !l;
+        st.draft = null; st.readFor = null;   // the next render reads the drawer's new label afresh
+        if (labelCommit(R.typedOn(L, s, u.id, pick ? { hardware: pick.item } : { text: t })) && was) advanceFrom(u.id);
+        return;
+      }
+      if (sameWords) { dropDraft(); renderAll(); return; }
+    }
     if (!l) {
       if (!t) { status('Type what goes in the drawer first.', true); renderAll(); return; }
       const same = R.waiting(L, s).find((x) => !R.isPartLabel(x) && R.labelWords(x).toLowerCase() === t.toLowerCase());
@@ -744,8 +779,9 @@ export function mountLabels(stage, ctx) {
     box.appendChild(el('div.dhead', {}, [el('span.tag', { text: name }), el('span.size', { text: [`${u.w}W·${u.hh / 2}H`, FACE_LABEL[s.faceStyle] || ''].filter(Boolean).join(' · ') }),
       el('button.x', { title: 'Deselect', 'aria-label': 'Deselect the drawer', onclick: () => stage.setSelected(null) }, [icon('x', { size: 16 })])]));
     if (!R.eligible(s, u)) { box.appendChild(el('p.none', { text: u.fill !== 'decor' ? `Labels go on Decor drawers, not on a ${FILL_LABEL(u.fill).toLowerCase()}.` : 'This faceplate style takes no label.' })); return box; }
-    // a part label is laid out from its part record: its words are not typed here (the existing part actions)
-    if (l && R.isPartLabel(l)) {
+    // a part label is laid out from its part record: its words are not typed here (the existing part actions). A part READ from
+    // words (?labelread=1) is typed: its words come back in the field to retype
+    if (l && R.isPartLabel(l) && !(READ && R.isTypedPart(l))) {
       const no = R.drawerNumber(s, u.id);
       box.appendChild(el('div.dlabel', {}, [preview(l, true, u), el('span.ident', {}, [el('span.words', { text: shown(R.labelShort(l)) }), el('span.detail', { text: detail(l) }), el('span.src', { text: 'From the part record' })])]));
       box.appendChild(el('div.acts', {}, [
@@ -755,7 +791,7 @@ export function mountLabels(stage, ctx) {
       ]));
       return box;
     }
-    const cur = l ? R.labelWords(l) : '';
+    const cur = l ? (READ && R.isTypedPart(l) ? l.hardware.typed : R.labelWords(l)) : '';
     /* an empty drawer named in Build (its name menu) offers that name as the label's words: in the field, selected, so Enter
        places it and typing replaces it; nothing is on the faceplate until it is placed (Joey 2026-12-11, option A) */
     const pre = !l && typeof u.name === 'string' ? L.cleanText(u.name, L.MIRROR_MAX) : '';
@@ -765,8 +801,35 @@ export function mountLabels(stage, ctx) {
     const inp = el('input.words.qwords', { type: 'text', maxlength: '40', value: typed, placeholder: l ? 'What’s in this drawer?' : 'e.g. M3 screws, batteries, tape', autocomplete: 'off', spellcheck: 'false', 'aria-label': `What’s in ${name}`, 'data-focus': 'quick', ...(pre && !drafting() && typed === pre ? { 'data-prefill': '' } : {}) });
     const hintLine = el('p.qhint');
     const sugg = el('div.qsugg', { role: 'group', 'aria-label': 'Labels waiting for a drawer' });
+    /* ?labelread=1: the chips say what the words read as - each part the reader offers, then Just the words - with the picked
+       part's label drawn beside them; Enter places the picked one. A chip keeps the keyboard in the field, so Enter still places */
+    const readRow = READ ? el('div.qread', { role: 'group', 'aria-label': 'What the words read as' }) : null;
+    // another drawer (or this one after a commit): the reading its label already is - a part read from words picks its own chip,
+    // so Enter on unchanged words changes nothing - else the words' first reading
+    if (readRow && st.readFor !== u.id) {
+      st.readFor = u.id;
+      const own = R.isTypedPart(l) ? readTyped(cur).parts.findIndex((p) => p.item.id === l.hardware.id) : -1;
+      st.readPick = own >= 0 ? own : R.isTypedPart(l) || !l ? 0 : (readTyped(cur).parts.length ? -1 : 0);
+    }
+    let reading = { parts: [], hint: null };
+    const picked = () => (st.readPick >= 0 && reading.parts.length ? reading.parts[Math.min(st.readPick, reading.parts.length - 1)] : null);
+    const fillRead = () => {
+      if (!readRow) return;
+      reading = readTyped(inp.value);
+      if (!reading.parts.length) { readRow.replaceChildren(...(reading.hint ? [el('span.dim', { text: reading.hint })] : [])); return; }
+      const on = picked();
+      const chip = (text, sel, title, pick) => el('button.chip-s.rd' + (sel ? '.on' : ''), { type: 'button', 'aria-pressed': String(sel), title,
+        onclick: () => { st.readPick = pick; fillRead(); hintLine.textContent = iconLine(); mirrorTyping(u.id, inp.value, picked()?.item || null); try { inp.focus({ preventScroll: true }); } catch { /* jsdom */ } } }, [text]);
+      readRow.replaceChildren(el('span.dim', { text: 'Reads as:' }),
+        ...reading.parts.map((p, i) => chip(p.chip, on === p, `A part label: ${p.item.fields.join(' ')} ${p.item.attributes[0].text}`, i)),
+        chip('Just the words', !on, 'A label of these words, as typed', -1),
+        ...(on ? [el('span.qprev', {}, [preview({ text: R.itemWords(on.item), hardware: on.item }, false, null)])] : []));
+    };
     const iconLine = () => {
       const t = L.cleanText(inp.value, L.MIRROR_MAX);
+      const p0 = readRow ? picked() : null;
+      if (p0) return R.isTypedPart(l) && p0.item.id === l.hardware.id ? `On this drawer: the part label ${p0.item.fields.join(' ')} · ${p0.item.attributes[0].text}.`
+        : `A part label: ${p0.item.fields.join(' ')} · ${p0.item.attributes[0].text}. Enter places it.`;
       if (l && t === cur) return detail(l);
       const p = t ? predicted(t) : null;
       return t ? (p ? `Icon: ${iconName(p).toLowerCase()} (guessed from the words)` : 'No icon matched; More adds one') : (l ? detail(l) : 'The icon is guessed from the words.');
@@ -778,7 +841,11 @@ export function mountLabels(stage, ctx) {
     };
     // every way the field gets the keyboard (the drawer selected, a re-render's focus restore) finds the offered name selected
     if (pre) inp.addEventListener('focus', () => { if (offered()) { try { inp.select(); } catch { /* jsdom */ } } });
-    inp.addEventListener('input', () => { st.draft = { unitId: u.id, text: inp.value }; mirrorTyping(u.id, inp.value); hintLine.textContent = iconLine(); fillSugg(); });
+    inp.addEventListener('input', () => {
+      st.draft = { unitId: u.id, text: inp.value };
+      if (readRow) { st.readPick = 0; fillRead(); }   // new words, a new reading: its first part is picked
+      mirrorTyping(u.id, inp.value, readRow ? picked()?.item || null : null); hintLine.textContent = iconLine(); fillSugg();
+    });
     inp.addEventListener('keydown', (ev) => {
       if (ev.isComposing || ev.keyCode === 229) return;   // an input method's Enter confirms its candidate, never the label (Sol 01a20bde)
       if (ev.key === 'Enter') { ev.preventDefault(); commitQuick(u, inp.value); return; }
@@ -788,6 +855,7 @@ export function mountLabels(stage, ctx) {
       if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y') && !st.draft && (inp.value === cur || offered())) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) store.redo(); else store.undo(); }
     });
     box.appendChild(el('label.frow.qrow', {}, [el('span.sr', { text: `What’s in ${name}` }), inp]));
+    if (readRow) { fillRead(); box.appendChild(readRow); }
     hintLine.textContent = iconLine();
     box.appendChild(hintLine);
     if (l) {

@@ -2173,6 +2173,11 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
 #ws-labels .qhint { margin: -2px 0 0; font-size: 11.5px; color: var(--ink-3); }
 #ws-labels .qsugg { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 #ws-labels .qsugg:empty { display: none; }
+/* the typing prototype (?labelread=1, 2026-12-12): what the words read as - the picked chip filled - and that part's label */
+#ws-labels .qread { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#ws-labels .qread:empty { display: none; }
+#ws-labels .chip-s.rd.on { background: var(--seg-on); border-color: var(--orange); color: var(--ink); }
+#ws-labels .qread .qprev { display: inline-flex; margin-left: 2px; }
 #ws-labels .chip-s { height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--hair); background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #ws-labels .chip-s:hover { border-color: var(--ink-3); color: var(--ink); }
 #ws-labels .kbd { margin-left: 2px; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; opacity: .7; }
