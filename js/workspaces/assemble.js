@@ -276,7 +276,14 @@ export function mountAssemble(stage, ctx) {
   }
 
   /* ---------------- the step list ---------------- */
+  /* THE FOOT STAYS IN VIEW (F4 of the full pass's first-visit addendum, 2026-12-12): the rows scroll in a box of their own and
+     "Skip to the finished build" and "Continue on your phone" sit under it, never scrolled away. With the whole list one
+     scroller, a 185 wall kit's 11 rows at 1456 x 839 cut Skip in half and hid the phone button below the fold. The three parts
+     are made once and only their contents are redrawn, so a scrolled list keeps its place across a page turn (a fresh box
+     would start at the top every time) and the phone sheet's handle, prepended once, stays first. */
   const list = el('aside.glass', { id: 'ws-steps', 'aria-label': 'Assembly steps' });
+  const listHead = el('div.head'), listRows = el('div.rows'), listFoot = el('div.foot');
+  list.append(listHead, listRows, listFoot);
   root.appendChild(list);
   const rows = () => {
     const out = [{ page: pageOf.overview, mark: 'i', name: 'Overview', title: 'All the parts, exploded' }];
@@ -295,21 +302,26 @@ export function mountAssemble(stage, ctx) {
   const stepTitle = () => { const n = stepCount(), k = stepAt(stage.cur); return done ? `Done · ${n} steps` : k ? `Step ${k} of ${n}` : `Overview · ${n} steps`; };
   function renderList() {
     const cur = stage.cur;
-    list.replaceChildren();
     const n = stepCount();
     const shown = stepAt(cur);
-    list.appendChild(el('div.head', {}, [el('h2', { text: 'Assembly' }), el('span.count', { text: `${shown} / ${n}` })]));
+    listHead.replaceChildren(el('h2', { text: 'Assembly' }), el('span.count', { text: `${shown} / ${n}` }));
+    listRows.replaceChildren();
     /* a row before the current one is PLAYED, not built: the mark stays its number, muted. "Mark as built" and
        project progress are the Parts workspace's, kept apart from playback position (Astra). */
     for (const r of rows()) {
       const isCur = r.page === 'done' ? done : (!done && cur === r.page);
       const past = r.page !== 'done' && (done || cur > r.page);
       const st = r.st && r.st !== 'none' && r.st !== 'open' ? '.' + r.st : '';
-      list.appendChild(el('button.step' + (isCur ? '.cur' : past ? '.past' : '') + st, { 'aria-current': isCur ? 'step' : null, title: r.st === 'done' ? `${r.name} · checked off` : r.st === 'flagged' ? `${r.name} · your build changed here: check it again` : r.title, onclick: () => (r.page === 'done' ? finish() : stage.goTo(r.page)) },
+      listRows.appendChild(el('button.step' + (isCur ? '.cur' : past ? '.past' : '') + st, { 'aria-current': isCur ? 'step' : null, title: r.st === 'done' ? `${r.name} · checked off` : r.st === 'flagged' ? `${r.name} · your build changed here: check it again` : r.title, onclick: () => (r.page === 'done' ? finish() : stage.goTo(r.page)) },
         [el('span.mark', { text: r.mark }), r.name]));
     }
-    list.appendChild(el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { if (done) stage.setFinished?.(false); done = false; leaveScene(); stage.skipToEnd(); } }));
-    if (stage.qr && !phoneShell) list.appendChild(el('button.skip.key.phone', { text: 'Continue on your phone', title: 'A code your phone opens at this step', onclick: () => openQr() }));   // ?qr=1, on a computer
+    listFoot.replaceChildren(
+      el('button.skip.key', { text: 'Skip to the finished build', onclick: () => { if (done) stage.setFinished?.(false); done = false; leaveScene(); stage.skipToEnd(); } }),
+      ...(stage.qr && !phoneShell ? [el('button.skip.key.phone', { text: 'Continue on your phone', title: 'A code your phone opens at this step', onclick: () => openQr() })] : []));   // ?qr=1, on a computer
+    /* the phone sheet's title ("Step 3 of 9", "Done · 9 steps") followed every redraw while this replaced the list's own
+       children: phone.js's watcher saw that and re-rendered the handle. They stay now, so the sheet is told - Back from Done
+       redraws with no layout pass that would refresh it */
+    phoneShell?.refresh();
   }
   /* the end of the instructions: the finished step's fitted view, with the player saying so (and, behind the flag, the way into the scene) */
   function finish() {

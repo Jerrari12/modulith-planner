@@ -3347,6 +3347,67 @@ test('Assemble for every visitor: all nine stages on with no flag; ?fold=0&check
   await ctx3.close();
 });
 
+/* THE LIST'S FOOT STAYS IN VIEW (F4 of the full pass's first-visit addendum, 2026-12-12): on the live site at 1456 x 839 the 185
+   wall kit's 11 rows filled the list, "Skip to the finished build" was cut in half and "Continue on your phone" sat below the
+   list's edge, reachable only by scrolling it. The rows scroll in a box of their own and the two buttons stay under it, and a
+   list scrolled down keeps its place when a row turns the page. Measured on screen: Playwright's click scrolls a hidden button
+   into view by itself, so a click alone would pass either way. */
+test('Assemble: the step list\'s Skip and Continue on your phone stay in view under rows that scroll, and a turned page keeps the list\'s place', async () => {
+  const { ctx, page, errors } = await open('assemble', { stages: true, query: '&build=185-wall-2w2h' });
+  await page.waitForSelector('#ws-steps button.phone', { timeout: 30_000 }).catch(() => assert.fail('Continue on your phone, with every stage on'));
+  const look = () => page.evaluate(() => {
+    const L = document.getElementById('ws-steps'), lr = L.getBoundingClientRect();
+    const skip = [...L.querySelectorAll('button')].find((b) => /Skip to the finished build/.test(b.textContent)), phone = L.querySelector('button.phone');
+    const seen = (b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5 && r.bottom <= innerHeight + 0.5; };
+    const rows = L.querySelector('.rows');
+    return { skip: !!skip && seen(skip), phone: !!phone && seen(phone), rowsScroll: rows ? rows.scrollHeight > rows.clientHeight + 1 : false, steps: L.querySelectorAll('button.step').length };
+  });
+  for (const [w, h] of [[1280, 800], [1456, 839], [1280, 640]]) {
+    await page.setViewportSize({ width: w, height: h }); await settle(page, 400);
+    const m = await look();
+    assert.ok(m.steps >= 11, `the kit lists its steps (${m.steps})`);
+    assert.ok(m.skip, `${w} x ${h}: Skip to the finished build is whole inside the list`);
+    assert.ok(m.phone, `${w} x ${h}: Continue on your phone is whole inside the list`);
+    assert.ok(m.rowsScroll, `${w} x ${h}: the rows are taller than their box, the case under test`);
+  }
+  // scrolled to the end, a row near it turns the page: the list is redrawn and stays where it was
+  const before = await page.evaluate(() => { const R = document.querySelector('#ws-steps .rows'); R.scrollTop = R.scrollHeight; return R.scrollTop; });
+  assert.ok(before > 0, 'the rows scrolled');
+  const target = page.locator('#ws-steps button.step').nth(-2);
+  const name = (await target.textContent()).trim();
+  await target.click();
+  await page.waitForFunction((t) => document.querySelector('#ws-steps button.step.cur')?.textContent.trim() === t, name, { timeout: 15_000 });
+  await settle(page, 300);
+  const after = await page.evaluate(() => document.querySelector('#ws-steps .rows').scrollTop);
+  assert.ok(Math.abs(after - before) <= 1, `the list kept its place across the page turn (${before} -> ${after})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* the same list on a phone is the step sheet, and its handle's title ("Step 3 of 9", "Done · 9 steps") followed every redraw
+   only because the redraw replaced the list's own children, which phone.js watches. The list's parts are kept now, so the
+   redraw tells the sheet; Back from Done is the redraw no layout pass follows, and it kept "Done" over step 9 without that */
+test('Assemble on a phone: the step sheet\'s title follows a row, Done and Back from Done; Skip stays in the open sheet', async () => {
+  const { ctx, page, errors } = await open('assemble', { phone: true, stages: true, query: '&build=185-wall-2w2h' });
+  const title = () => page.evaluate(() => document.querySelector('#ws-steps .sheet-handle .ttl')?.textContent.trim());
+  await page.waitForSelector('#ws-steps .sheet-handle', { timeout: 30_000 });
+  const n = await page.evaluate(() => document.querySelectorAll('#ws-steps button.step').length - 2);   // the rows less the Overview and Done
+  assert.equal(await title(), `Overview · ${n} steps`);
+  await page.locator('#ws-steps .sheet-handle').click();
+  await page.waitForFunction(() => document.getElementById('ws-steps').classList.contains('open'), null, { timeout: 10_000 });
+  assert.equal(await page.locator('#ws-steps button.phone').count(), 0, 'no phone button on a phone');
+  const sk = await page.evaluate(() => { const L = document.getElementById('ws-steps'), lr = L.getBoundingClientRect(); const s = [...L.querySelectorAll('button')].find((b) => /Skip to the finished build/.test(b.textContent)).getBoundingClientRect(); return s.height > 0 && s.top >= lr.top - 0.5 && s.bottom <= lr.bottom + 0.5; });
+  assert.ok(sk, 'Skip to the finished build is whole inside the open sheet');
+  await page.locator('#ws-steps button.step').nth(3).click();
+  await page.waitForFunction(() => /^Step 3 of /.test(document.querySelector('#ws-steps .sheet-handle .ttl')?.textContent || ''), null, { timeout: 15_000 }).catch(async () => assert.fail(`a row: ${await title()}`));
+  await page.locator('#ws-steps button.step', { hasText: 'Done' }).click();
+  await page.waitForFunction(() => /^Done · /.test(document.querySelector('#ws-steps .sheet-handle .ttl')?.textContent || ''), null, { timeout: 15_000 }).catch(async () => assert.fail(`Done: ${await title()}`));
+  await btn(page, 'Back', '#ws-player').click();
+  await page.waitForFunction((k) => document.querySelector('#ws-steps .sheet-handle .ttl')?.textContent.trim() === `Step ${k} of ${k}`, n, { timeout: 15_000 }).catch(async () => assert.fail(`Back from Done: ${await title()}`));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* ASSEMBLE ONLY (Joey, 2026-12-12: "The flow is happening in all tabs which it should only happen in assembly"): with every
    stage on, Build and the other workspaces showed the last step's highlight - the tint, the outline and the glow - because
    they park the stage on that step. The highlight draws only while Assemble is open, and goes when Assemble closes. */
