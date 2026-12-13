@@ -8,6 +8,16 @@
  *     are separate taps).
  *   - Tapping a spool chip spotlights the groups it prints (their headers say how many rows match); tapping again clears it.
  *   - Tapping a row opens its details in place (what it prints in, Show in list).
+ *
+ * THE PAGE (Joey, 2026-12-13: "Yeah", to making the phone's Flow list a page of the manual - the desktop flow's look since
+ * 2026-12-11, which a phone never loads): with `page`, the list is printed on a light page in both themes, as the desktop's
+ * book is - the build's name pencilled at the top when it has one, a line on the heaviest filament, a FILAMENTS heading over
+ * the spools (each a printed legend entry: the colour in bold, the material and grams under it) and a PRINTED PARTS heading
+ * over the groups, each ruled as the desktop's; the ribbons keep their widths and gain the desktop's short ink bars where a
+ * ribbon leaves its spool and where it meets its part; the note becomes the Fig. 1 caption; and the bought rows follow in a
+ * HARDWARE TO BUY box, a black title bar over rows that open their details as a part's do (the counter, the Amazon link and
+ * its one line, Show in list). Plain HTML and CSS: nothing for the phone's GPU to compile. Without `page` (?flowlook=classic)
+ * the list is as it was.
  */
 import { el } from '../ui/dom.js';
 import { chipNames } from './flow-layout.js';
@@ -26,12 +36,14 @@ const SHOW = 6;                  // rows a group shows before "N more"
 /* `colorsOn` + `onColor(id)` (2026-12-08, Joey: "make the spool chip the color filter"): the tab's Color filter. With them a
    spool chip is pressed while its filament is picked and a tap toggles it; without them (the tests' older rule) a chip
    spotlights the groups it prints, kept in state.spool */
-export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, linkOf = null, trackOf = null, done = null, match = null, colorsOn = null, onColor = null }, state, redraw) {
+/* `page` (THE PAGE): { title: the build's own name or null, hardware: [{ key, name, qty, thumb, have }] as the filter leaves them } */
+export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, onShowInList = null, linkOf = null, trackOf = null, done = null, match = null, colorsOn = null, onColor = null, page = null }, state, redraw) {
   const chips = chipNames(flow.filaments);
   const fl = new Map(flow.filaments.map((x, i) => [x.id, { ...x, chip: chips[i] }]));
   if (onColor) state.spool = null;   // the filter does the chip's work
   if (state.spool && !flow.filaments.some((x) => x.id === state.spool)) state.spool = null;
-  if (state.row != null && !flow.parts.some((p) => p.key === state.row)) state.row = null;
+  const hardware = page && Array.isArray(page.hardware) ? page.hardware : [];
+  if (state.row != null && !flow.parts.some((p) => p.key === state.row) && !hardware.some((h) => h.key === state.row)) state.row = null;
   const maxG = Math.max(1e-9, ...flow.groups.map((g) => g.grams)), maxP = Math.max(1e-9, ...flow.parts.map((p) => p.grams));
   const trunkW = (g) => Math.max(BRANCH_MIN, (g / maxG) * TRUNK_MAX);
   const branchW = (g) => (g / maxP) * BRANCH_MAX;
@@ -41,14 +53,30 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
     if (g.multi) node.style.background = `repeating-linear-gradient(45deg, ${g.ids.map((id, k) => `${D(fl.get(id).hex)} ${k * 4}px ${(k + 1) * 4}px`).join(', ')})`;
     else node.style.background = g.ids.length ? D(fl.get(g.ids[0]).hex) : 'var(--ink-3)';
   };
-  const wrap = el('div.pfl');
+  // THE PAGE is a light page in both themes: the light theme's tokens hold inside it, so its buttons and counters read on paper
+  const wrap = el('div.pfl' + (page ? '.paper' : ''), page ? { 'data-mode': 'light' } : {});
+  // the whole build's figures, even while a filter is on (as the desktop's page)
+  const total = flow.filaments.reduce((n, x) => n + (x.grams || 0), 0);
+  if (page) {
+    if (page.title) wrap.appendChild(el('p.pfl-title', { text: page.title }));
+    const top = flow.filaments.filter((x) => !x.noPick).sort((a, b) => (b.grams || 0) - (a.grams || 0))[0];
+    if (top && total > 0 && flow.filaments.length > 1) wrap.appendChild(el('p.pfl-lede', { text: `${labelOf(top)} is most of this build: ${gramsText(top.grams)} of ${gramsText(total)}. Start those prints first.` }));
+    wrap.appendChild(el('h4.pfl-h', { text: 'Filaments' }));
+  }
   // the spools across the top: a chip each, its spool count; a tap spotlights what it prints
+  // (on THE PAGE a printed legend entry: the colour in bold, the material, grams and spools under it, as the desktop stacks them)
+  const entry = (x, f) => {
+    const lab = f.chip || '', cut = lab.indexOf(' · '), mat = cut > 0 ? lab.slice(0, cut) : '', colour = cut > 0 ? lab.slice(cut + 3) : lab;
+    const under = [mat, x.small ? 'a little' : gramsText(x.grams), `${x.spools} spool${x.spools === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    return [el('i', { style: `background:${D(x.hex)}` }), el('span.nm', {}, [el('b', { text: colour }), el('small', { text: under })])];
+  };
   wrap.appendChild(el('div.pfl-spools', { role: 'group', 'aria-label': 'Filaments' }, flow.filaments.map((x) => {
     const f = fl.get(x.id), on = onColor ? !!colorsOn && colorsOn.has(x.id) : state.spool === x.id;
     const b = el('button.pfl-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), title: `${labelOf(x)}: ${x.small ? 'small amount' : gramsText(x.grams)} · ${x.spools} spool${x.spools === 1 ? '' : 's'}${x.recommended > x.spools ? ` (recommend ${x.recommended})` : ''}`,
-      onclick: () => { if (onColor) { onColor(x.id); return; } state.spool = on ? null : x.id; redraw(); } }, [el('i', { style: `background:${D(x.hex)}` }), f.chip, el('span.n', { text: `×${x.spools}` })]);
+      onclick: () => { if (onColor) { onColor(x.id); return; } state.spool = on ? null : x.id; redraw(); } }, page ? entry(x, f) : [el('i', { style: `background:${D(x.hex)}` }), f.chip, el('span.n', { text: `×${x.spools}` })]);
     return b;
   })));
+  if (page) wrap.appendChild(el('h4.pfl-h', { text: 'Printed parts' }));
   const lit = (g) => !state.spool || g.ids.includes(state.spool);
   for (const [gi, g0] of flow.groups.entries()) {
     const kept = match ? g0.parts.filter((pi) => match.has(pi)) : g0.parts;
@@ -103,6 +131,34 @@ export function renderFlowList({ flow, labelOf, nameOf, thumbOf, D, gramsText, o
     wrap.appendChild(sec);
   }
   if (match && !wrap.querySelector('.pfl-group')) wrap.appendChild(el('p.pfl-none', { text: 'No printed part matches these filters.' }));
-  wrap.appendChild(el('p.pfl-note', { text: 'Bands are as thick as the grams they carry (slicer estimates). Dashed: too little to draw to scale. Tap a filament to see what it prints.' }));
+  if (!page) {
+    wrap.appendChild(el('p.pfl-note', { text: 'Bands are as thick as the grams they carry (slicer estimates). Dashed: too little to draw to scale. Tap a filament to see what it prints.' }));
+    return wrap;
+  }
+  // the figure's caption, as the desktop's Fig. 1 (and the old note's key to the drawing)
+  wrap.appendChild(el('p.pfl-fig', {}, [el('b', { text: 'Fig. 1' }), ` Where ${gramsText(total)} of filament goes. Ribbon width is weight (slicer estimates); a dashed one is too light to draw to scale. ${onColor ? 'Tap a filament to show only its parts.' : 'Tap a filament to see what it prints.'}`]));
+  // HARDWARE TO BUY: the desktop's box, a black title bar with the tally, then a row per bought item that opens its details
+  if (hardware.length) {
+    const pieces = hardware.reduce((n, h) => n + h.qty, 0);
+    const box = el('section.pfl-hw', { 'aria-label': 'Hardware to buy' }, [
+      el('div.pfl-hwbar', {}, [el('h4', { text: 'Hardware to buy' }), el('span', { text: `${hardware.length} kind${hardware.length === 1 ? '' : 's'} · ${pieces} piece${pieces === 1 ? '' : 's'}` })]),
+    ]);
+    hardware.forEach((h, i) => {
+      const sel = state.row === h.key, detailId = `pfl-h-${i}`, have = Math.min(h.qty, h.have || 0), all = have >= h.qty;
+      box.appendChild(el('button.pfl-hwrow' + (sel ? '.sel' : '') + (all ? '.done' : ''), { 'aria-expanded': String(sel), ...(sel ? { 'aria-controls': detailId } : {}), onclick: () => { state.row = sel ? null : h.key; redraw(); } }, [
+        el('span.pfl-thumb', {}, h.thumb ? [el('img', { src: h.thumb, alt: '', loading: 'lazy' })] : []),
+        el('span.pfl-name', { text: h.name }),
+        el('span.pfl-qty', { text: all ? `✓ ×${h.qty}` : have ? `${have}/${h.qty}` : `×${h.qty}` }),
+      ]));
+      if (sel) box.appendChild(el('div.pfl-detail', { id: detailId }, [
+        `×${h.qty} · bought, not printed`,
+        trackOf ? trackOf(h.key) : null,
+        ...detailLink(h.key),
+        onShowInList ? el('button.key.sm', { text: 'Show in list', onclick: (e) => { e.stopPropagation(); onShowInList(h.key); } }) : null,
+      ].filter(Boolean)));
+    });
+    wrap.appendChild(box);
+  }
+  wrap.appendChild(el('span.pfl-folio', { 'aria-hidden': 'true', text: '13' }));   // the desktop page's number
   return wrap;
 }

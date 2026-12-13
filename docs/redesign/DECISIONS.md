@@ -8219,3 +8219,17 @@ Joey, of the manual look: "can we make the pages about 10% wider for a bit more 
 - **The names stacked:** a spool's colour is set a word to a line (two short words may share one, three lines at most) with its material under it, the whole block right-aligned to end at its spool and centred on it. One layout (`spoolNameLayout`) serves both the page's size and the print, so the page is sized from the names as printed. A click or a hover on the block is still its spool's chip.
 - **FILAMENTS:** the same type and rule as PRINTED PARTS (800 weight at 15 px, a 1.6 px rule 10 px over what it heads), over the spools' column from its names' left to its spools' right. It stands clear of the tallest spool stack's top, which the camera sees covering the page beyond it (a stack h tall covers the page h/1.05 further back), and the page's top grows if it needs to.
 - **Not changed:** PRINTED PARTS, the hardware box and the facing page stay where they are, measured from the spine. Phones still get the Flow list, not the book.
+
+## 2026-12-13 - Parts on a phone: the Flow list printed as a page of the manual
+
+Joey asked on 2026-12-12 whether the Parts tab's new look should reach phones. A phone never loads the 3D flow (its Parts sheet has a List | Flow switch, and Flow is an HTML list), so the manual look had not reached it. The recommendation was to bring the manual's look to the phone as a page, not the 3D book, and Joey said "Yeah" to building it.
+
+- **The page:** with no `?flowlook=` (or `?flowlook=manual`) the Flow list is printed on a light page in both themes, as the desktop's book is. `data-mode="light"` on the page brings the light theme's tokens inside it, so its counters and buttons read on paper. The page's edge and the orange soft cover show at its corner, and it has a faint paper grain. It is plain HTML and CSS, so there is nothing for the phone's GPU to compile.
+- **What is printed on it:**
+  - **At the top:** the build's own name in the dimensions' hand, a little askew and underlined, when it has one (`?bptitle=` gives one for a preview, as on the desktop). Then a line on the heaviest filament ("Elegoo PLA Black is most of this build: 946 g of 965 g. Start those prints first.").
+  - **FILAMENTS:** a heading and a ruled legend with an entry for each spool: the color in bold, and the material, grams and spools under it. A tap is still the Color filter.
+  - **PRINTED PARTS:** a heading over the groups. The ribbons keep their widths and gain the desktop's short ink bars, where a ribbon leaves its spool and where it meets its part.
+  - **Fig. 1:** a caption takes the old note's place.
+  - **HARDWARE TO BUY:** a box under the caption. It has a black title bar with "N kinds · M pieces", then a row for each bought item. A tap opens the item's details as a part's do (the Track my build counter, the Amazon link and its one line, and Show in list). With a filter the box follows the 3D flow's tray: the picked part types' items, and none while a color is picked.
+- **Not changed:** the Filter chip stays the sheet's, above the page. `?flowlook=classic`, the desktop's way back to the old look, keeps the plain list. Phones still get no 3D flow. One shared helper (`boughtOf`) now names the bought rows for both the 3D flow's tray and the page's box, and another (`buildTitle`) gives the build's name to both.
+- **Review:** 🟣 SOL (gpt-6.1-sol, medium effort) (plus), thread `01a26dc4-28bc-7723-85d9-279a1ce0dd2c`, route substantial: no findings, nothing taken away (`?flowlook=classic` keeps the old list).

@@ -513,6 +513,13 @@ export function mountParts(stage, ctx) {
 
   /* THE FLOW LIST (phone, js/workspaces/flow-list.js): the sheet's second view, "List | Flow"; its state survives redraws */
   const flState = { open: new Set(), spool: null, row: null };
+  /* THE PAGE (flow-list.js, 2026-12-13): the list printed as a page of the manual, as the desktop's flow is drawn; with
+     ?flowlook=classic (the desktop's way back to the old look) the plain list */
+  const FLOW_PAGE = (() => { const q = new URLSearchParams(location.search).get('flowlook'); return !q || q === 'manual'; })();
+  // a build someone named (a kit's own "GEN2 …" title and the generated "… · GEN2 Custom · …" are not names they gave it)
+  function buildTitle() { const n = ctx.builds && ctx.builds.entry ? ctx.builds.entry.name : null; return n && !/^GEN2 /.test(n) && !/ · GEN2 /.test(n) ? buildName(n) : null; }
+  // the bought rows, each as the list names it, with its photo (the flow's tray of what is bought, and the page's box)
+  function boughtOf(rs) { return rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })); }
   function flowListEl() {
     if (!FM) return el('div.pfl-wait', { text: flowFailed ? 'The flow did not load. Reload the page to try again.' : 'Loading the flow…' });
     const { renderFlowList, displayHex, matchOf, matchGrams } = FM;
@@ -520,7 +527,14 @@ export function mountParts(stage, ctx) {
     pruneFilter(flow, input.rows);
     const match = matchOf(flow, st.filter), picked = st.filter.colors.size + st.filter.types.size;
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
-    const theme = document.documentElement.dataset.mode || 'light';
+    // the page is light in both themes, so its colours are the light theme's (black filament reads as ink)
+    const theme = FLOW_PAGE ? 'light' : document.documentElement.dataset.mode || 'light';
+    /* the page's box of what is bought, as the 3D flow's tray (parts-flow.js figures): every bought row with no filter; with
+       one, the rows of the picked part types, and none while a color is picked */
+    const bought = boughtOf(input.rows || []), f = st.filter;
+    const hardware = !match ? bought : f.colors.size ? [] : bought.filter((h) => !f.types.size || f.types.has(h.section));
+    const page = FLOW_PAGE ? { title: buildTitle() || new URLSearchParams(location.search).get('bptitle') || null,   // ?bptitle= one for the preview, as the desktop's
+      hardware: hardware.map((h) => ({ ...h, have: input.inHand ? input.inHand(h.key) : 0 })) } : null;
     // the Filter chip above the list (it opens the sheet); filtered, what the list now shows and a way back
     const bar = el('div.pfl-bar', {}, [
       el('button.pf-fchip' + (match ? '.on' : ''), { type: 'button', 'aria-haspopup': 'dialog', onclick: openSheet }, ['Filter', picked ? el('span.n', { text: String(picked) }) : null].filter(Boolean)),
@@ -529,9 +543,9 @@ export function mountParts(stage, ctx) {
     ].filter(Boolean));
     const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,
       colorsOn: st.filter.colors, onColor: (id) => filterApi.toggle('colors', id),   // a spool chip is the Color filter
-      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); }, linkOf: cardLinkOf, trackOf: (key) => cardTrackOf(key) }, flState, () => renderPanel());
-    list.prepend(bar);
-    return list;
+      onShowInList: (key) => { st.view = 'list'; renderPanel(); requestAnimationFrame(() => locateRow(key)); }, linkOf: cardLinkOf, trackOf: (key) => cardTrackOf(key), page }, flState, () => renderPanel());
+    if (!page) { list.prepend(bar); return list; }
+    return el('div.pfl-stack', {}, [bar, list]);   // the Filter chip stays the sheet's, above the page
   }
 
   /* ONE COUNT (2026-12-12): a stored `had` (the separate count before) is folded into `made`, so no tick is lost; `had` stays,
@@ -1046,8 +1060,7 @@ export function mountParts(stage, ctx) {
   const mountFlow = () => FM.mountPartsFlow({
     root, toolbarEl: root.querySelector('#ws-tools'), panel, dock,
     getInput: flowInput, labelOf: flowLabelOf, nameOf: (p) => rowName(p),
-    // a build someone named (a kit's own "GEN2 …" title and the generated "… · GEN2 Custom · …" are not names they gave it)
-    titleOf: () => { const n = ctx.builds && ctx.builds.entry ? ctx.builds.entry.name : null; return n && !/^GEN2 /.test(n) && !/ · GEN2 /.test(n) ? buildName(n) : null; },
+    titleOf: buildTitle,   // a build someone named (buildTitle)
     /* the 3D flow's model of a row: the stage's part whose render is the row's thumbnail (the manifest names each node's
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
@@ -1056,7 +1069,7 @@ export function mountParts(stage, ctx) {
     linkOf: cardLinkOf,   // a card's link to download or buy, the row's own (cardLinkOf)
     trackOf: cardTrackOf,   // a card's counter, with Track my build on (cardTrackOf)
     // the bought rows, for the tray of what is bought: each as the list names it, with its photo and, where the stage has one, its model
-    hardwareOf: (rs) => rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })),
+    hardwareOf: boughtOf,
     // a spool's card: Change color, when the filament is a pick of the visitor's (a material's own line has no one filament to swap)
     spoolActions: (fl) => (canSwap(fl) ? [{ text: 'Change color', title: 'Change this filament everywhere it is used', run: () => changeSpool(fl) }] : []),
     // a spool selected in the picture: its filament list opens on the right at once; unselected, that list closes

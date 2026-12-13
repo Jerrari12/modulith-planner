@@ -13544,8 +13544,41 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   const phA = await ph.page.evaluate(() => { const a = document.querySelector('#ws-parts .pfl-detail a.key'), b = [...document.querySelectorAll('#ws-parts .pfl-detail .key')];
     return { host: a ? new URL(a.href).hostname : '', first: b[0] === a, show: b.some((x) => x.textContent === 'Show in list') }; });
   assert.deepEqual([/(^|\.)printables\.com$/.test(phA.host), phA.first, phA.show], [true, true, true], `the phone's row details link Printables, then Show in list: ${JSON.stringify(phA)}`);
+  /* THE PAGE (2026-12-13, flow-list.js): the list printed as a page of the manual, light in the dark theme these cases run in -
+     the desktop print's FILAMENTS and PRINTED PARTS headings, a legend entry a spool, the Fig. 1 caption, and the HARDWARE TO
+     BUY box with its tally, whose rows open their details as a part's do; the Filter chip stays the sheet's, above the page */
+  const pg = await ph.page.evaluate(() => {
+    const p = document.querySelector('#ws-parts .pfl.paper'); if (!p) return null;
+    const lum = (c) => { const [r, g, b] = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    const hw = p.querySelector('.pfl-hw');
+    return { mode: p.getAttribute('data-mode'), page: +lum(getComputedStyle(p).backgroundColor).toFixed(2), ink: +lum(getComputedStyle(p.querySelector('.pfl-row .pfl-name')).color).toFixed(2),
+      heads: [...p.querySelectorAll('.pfl-h')].map((h) => getComputedStyle(h).textTransform === 'uppercase' ? h.textContent.toUpperCase() : h.textContent),
+      legend: p.querySelectorAll('.pfl-spools .pfl-chip .nm b').length === p.querySelectorAll('.pfl-spools .pfl-chip').length,
+      fig: /^Fig\. 1 Where [\d,]+ g of filament goes\./.test(p.querySelector('.pfl-fig')?.textContent || ''),
+      bar: !p.querySelector('.pfl-bar') && !!document.querySelector('#ws-parts .pfl-stack > .pfl-bar'),
+      hwRows: hw ? hw.querySelectorAll('.pfl-hwrow').length : 0, tally: hw ? hw.querySelector('.pfl-hwbar span').textContent : '' };
+  });
+  assert.ok(pg, 'the Flow list is printed as a page');
+  assert.deepEqual([pg.mode, pg.page > 0.85, pg.ink < 0.2], ['light', true, true], `a light page with dark ink in the dark theme: ${JSON.stringify(pg)}`);
+  assert.deepEqual([pg.heads, pg.legend, pg.fig, pg.bar], [['FILAMENTS', 'PRINTED PARTS'], true, true, true], `the page's headings, legend, caption, and the Filter chip above it: ${JSON.stringify(pg)}`);
+  const kinds = +(/^(\d+) kinds? · \d+ pieces?$/.exec(pg.tally) || [])[1];
+  assert.ok(pg.hwRows > 0 && kinds === pg.hwRows, `HARDWARE TO BUY: a row a kind, and its tally says so: ${JSON.stringify(pg)}`);
+  await ph.page.locator('#ws-parts .pfl-hwrow').first().click();
+  await ph.page.waitForSelector('#ws-parts .pfl-hw .pfl-detail', { timeout: 15_000 });
+  const hwD = await ph.page.evaluate(() => { const d = document.querySelector('#ws-parts .pfl-hw .pfl-detail'), a = d.querySelector('a.key'), r = document.querySelector('#ws-parts .pfl-hwrow.sel');
+    return { link: a ? a.textContent : '', sponsored: a ? /sponsored/.test(a.rel) : false, disclose: /Amazon Associate/.test(d.querySelector('.disclose')?.textContent || ''), show: [...d.querySelectorAll('.key')].some((x) => x.textContent === 'Show in list'), named: r ? r.getAttribute('aria-controls') === d.id : false, partOpen: document.querySelectorAll('#ws-parts .pfl-rows .pfl-detail').length }; });
+  assert.deepEqual(hwD, { link: 'Amazon ↗', sponsored: true, disclose: true, show: true, named: true, partOpen: 0 }, 'a bought row opens its details: the Amazon link, its one line, Show in list (and the part closes)');
   assert.deepEqual(clean(ph.errors), []);
   await ph.ctx.close();
+  // ?flowlook=classic, the desktop's way back to the old look, keeps the phone's plain list
+  const phc = await open('parts', { phone: true, query: '&flowlook=classic' });
+  await phc.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 });
+  await phc.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
+  await phc.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
+  assert.deepEqual(await phc.page.evaluate(() => [document.querySelectorAll('#ws-parts .pfl.paper, #ws-parts .pfl-hw').length, !!document.querySelector('#ws-parts .pfl > .pfl-bar'), !!document.querySelector('#ws-parts .pfl-note')]),
+    [0, true, true], 'classic: the plain list, its Filter chip inside, its note');
+  assert.deepEqual(clean(phc.errors), []);
+  await phc.ctx.close();
 });
 
 /* THE FLOW'S FILTERS (Joey, 2026-12-08): Color and Part type chips, in a panel the bar's Filter button opens down the right
@@ -13667,8 +13700,9 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   const chip = ph.page.locator('#ws-parts .pfl-spools .pfl-chip').last();
   await chip.click();
   await ph.page.waitForFunction((n) => { const k = document.querySelectorAll('#ws-parts .pfl-row').length; return k > 0 && k < n; }, all, { timeout: 15_000 }).catch(() => assert.fail('a spool chip did not filter the Flow list'));
-  const tapped = await ph.page.evaluate(() => ({ pressed: document.querySelector('#ws-parts .pfl-spools .pfl-chip:last-child').getAttribute('aria-pressed'), bar: document.querySelector('#ws-parts .pfl-bar .mono')?.textContent || '', dim: document.querySelectorAll('#ws-parts .pfl-group.dim').length }));
-  assert.ok(tapped.pressed === 'true' && /^Showing \d+ of /.test(tapped.bar) && tapped.dim === 0, 'the chip is pressed, the bar says what shows, nothing is merely dimmed: ' + JSON.stringify(tapped));
+  const tapped = await ph.page.evaluate(() => ({ pressed: document.querySelector('#ws-parts .pfl-spools .pfl-chip:last-child').getAttribute('aria-pressed'), bar: document.querySelector('#ws-parts .pfl-bar .mono')?.textContent || '', dim: document.querySelectorAll('#ws-parts .pfl-group.dim').length, hw: document.querySelectorAll('#ws-parts .pfl-hw').length }));
+  // a color picked leaves the page's hardware box out, as the 3D flow's tray (parts-flow.js figures)
+  assert.ok(tapped.pressed === 'true' && /^Showing \d+ of /.test(tapped.bar) && tapped.dim === 0 && tapped.hw === 0, 'the chip is pressed, the bar says what shows, nothing is merely dimmed, no hardware box: ' + JSON.stringify(tapped));
   await ph.page.locator('#ws-parts .pfl-spools .pfl-chip').last().click();
   await ph.page.waitForFunction((n) => document.querySelectorAll('#ws-parts .pfl-row').length === n, all, { timeout: 15_000 }).catch(() => assert.fail('a second tap did not bring the rows back'));
   assert.deepEqual(clean(ph.errors), []);

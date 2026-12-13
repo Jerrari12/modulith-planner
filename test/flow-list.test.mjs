@@ -65,3 +65,47 @@ test('collapse: 7 rows show whole; 8 show 6 and "2 more" with the grams they hid
   assert.equal(open.querySelectorAll('.pfl-row').length, 8);
   assert.equal(open.querySelector('.pfl-more').textContent, 'Show fewer');
 });
+
+// THE PAGE (2026-12-13): with `page` the list is printed as a page of the manual - light in both themes (data-mode="light" on
+// it), the desktop print's headings, a legend entry a spool, the Fig. 1 caption on the whole build's grams, and the bought rows
+// in a HARDWARE TO BUY box whose rows open their details as a part's do. A selected bought row is kept by its key like a part.
+const hw = [{ key: 'Hardware|M3 nut', name: 'M3 hex nut', qty: 4, thumb: null, have: 0 }, { key: 'Hardware|Magnet', name: 'Magnet', qty: 6, thumb: null, have: 6 }];
+const drawPage = (flow, state, page, more = {}) => renderFlowList({ flow, labelOf: (f) => f.name, nameOf: (p) => p.name, thumbOf: () => null, D: (h) => h,
+  gramsText: (g) => `${Math.round(g)} g`, page, ...more }, state, () => {});
+
+test('the page: a light page, the two headings, a legend entry a spool, the caption on the whole build, no old note', () => {
+  const w = drawPage(flowOf(['P0', 'P1']), { open: new Set(), spool: null, row: null }, { title: 'Garage wall', hardware: [] });
+  assert.equal(w.getAttribute('data-mode'), 'light');
+  assert.ok(w.classList.contains('paper'));
+  assert.equal(w.querySelector('.pfl-title').textContent, 'Garage wall');
+  assert.deepEqual(w.querySelectorAll('.pfl-h').map((h) => h.textContent), ['Filaments', 'Printed parts']);
+  assert.equal(w.querySelectorAll('.pfl-spools .pfl-chip .nm b').length, 2, 'a legend entry a spool');
+  assert.equal(w.querySelector('.pfl-lede').textContent, 'PLA a is most of this build: 100 g of 200 g. Start those prints first.');
+  assert.match(w.querySelector('.pfl-fig').textContent, /^Fig\. 1 Where 200 g of filament goes\./);
+  assert.equal(w.querySelectorAll('.pfl-note, .pfl-hw').length, 0, 'no old note, and no hardware box with nothing bought');
+});
+
+test('the page: HARDWARE TO BUY tallies its rows; a bought row opens its details and stays open by its key', () => {
+  const state = { open: new Set(), spool: null, row: 'Hardware|M3 nut' };
+  const w = drawPage(flowOf(['P0']), state, { title: null, hardware: hw }, { trackOf: (k) => `track ${k}`, linkOf: (k) => (k === 'Hardware|M3 nut' ? { el: 'Amazon', disclosure: 'As an Amazon Associate I earn from qualifying purchases.' } : null) });
+  assert.equal(state.row, 'Hardware|M3 nut', 'a bought row is not cleared as if it had left the build');
+  assert.equal(w.querySelector('.pfl-hwbar span').textContent, '2 kinds · 10 pieces');
+  const rows = w.querySelectorAll('.pfl-hwrow');
+  assert.deepEqual(rows.map((r) => r.querySelector('.pfl-qty').textContent), ['×4', '✓ ×6'], 'counts as the part rows show them');
+  assert.ok(rows[0].classList.contains('sel') && rows[1].classList.contains('done'));
+  const d = w.querySelector('.pfl-hw .pfl-detail');
+  assert.equal(rows[0].getAttribute('aria-controls'), d.id);
+  assert.match(d.textContent, /track Hardware\|M3 nut/);
+  assert.match(d.textContent, /Amazon.*Amazon Associate/);
+  assert.equal(w.querySelectorAll('.pfl-title').length, 0, 'no name, no pencilled title');
+  // the bought row gone from the build (a filter, a smaller build): the selection clears
+  drawPage(flowOf(['P0']), state, { title: null, hardware: [] });
+  assert.equal(state.row, null);
+});
+
+test('without the page (?flowlook=classic) the list is as it was: no paper, the old note, no hardware box', () => {
+  const w = draw(flowOf(['P0']), { open: new Set(), spool: null, row: null });
+  assert.equal(w.getAttribute('data-mode'), null);
+  assert.equal(w.querySelectorAll('.pfl-h, .pfl-fig, .pfl-hw').length, 0);
+  assert.equal(w.querySelectorAll('.pfl-note').length, 1);
+});

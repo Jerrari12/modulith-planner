@@ -2747,3 +2747,47 @@ html.ws-flow-top #ws-tools > * { display: none; }
 .pfl-row .pfl-gut, .pfl-more .pfl-gut { margin: -4px 0; }   /* the trunk runs through the rows' padding: one band down the group, no gaps */
 .pfl-more { padding: 4px 0; }
 .pfl-row .pfl-trunk, .pfl-more .pfl-trunk { border-radius: 0; }
+/* THE PAGE (js/workspaces/flow-list.js, 2026-12-13): the phone's Flow list printed as a page of the manual, as the desktop's flow
+   is drawn - a light page in both themes (data-mode="light" on it brings the light tokens, and these set the print's ink), the
+   page's edge and the orange soft cover showing at its corner, a faint paper grain, and the desktop print's headings, ink bars,
+   caption and hardware box */
+.pfl-stack { display: flex; flex-direction: column; gap: 8px; }
+.pfl.paper { --ink: #1c1c1f; --ink-2: #5c5d62; --ink-3: #66676d; --hair: rgba(28,28,31,.14); --well: rgba(28,28,31,.055);
+  position: relative; gap: 8px; margin: 2px 6px 14px 0; padding: 16px 14px 32px; color: var(--ink); border-radius: 2px 4px 4px 2px;
+  background-color: #f6f4ef;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  box-shadow: 0 0 0 1px rgba(28,28,31,.06), 2px 2px 0 #e9e5dc, 4px 4px 0 #f26a1b, 6px 10px 22px rgba(0,0,0,.22); }
+.paper .pfl-title { align-self: flex-start; margin: 0 0 4px; font: 400 24px/1.15 'Architects Daughter', cursive; color: rgba(44,44,48,.92); transform: rotate(-1.4deg); transform-origin: 0 100%; }
+.paper .pfl-title::after { content: ''; display: block; height: 7px; margin: 1px -6px 0 -2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M1 4 Q50 8 99 2' fill='none' stroke='%232c2c30' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.paper .pfl-lede { margin: 0; font: 400 12.5px/1.45 var(--font-ui); color: var(--ink-2); }
+.paper .pfl-h { margin: 8px 0 0; padding-bottom: 5px; border-bottom: 1.6px solid var(--ink); font: 800 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
+.paper .pfl-spools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; padding: 0; }
+.paper .pfl-chip { align-items: flex-start; gap: 8px; min-height: 44px; padding: 6px; border-radius: 4px; border: 1.5px solid transparent; background: none; text-align: left; font: inherit; color: var(--ink); }
+.paper .pfl-chip i { flex: none; width: 12px; height: 12px; margin-top: 2px; border-radius: 2px; border: 1px solid rgba(28,28,31,.35); }
+.paper .pfl-chip .nm { display: flex; flex-direction: column; min-width: 0; }
+.paper .pfl-chip .nm b { font: 700 13px/1.2 var(--font-ui); }
+.paper .pfl-chip .nm small { font: 400 11px/1.3 var(--font-ui); color: var(--ink-2); }
+.paper .pfl-chip.on { border-color: var(--ink); background: rgba(28,28,31,.04); box-shadow: none; }
+.paper .pfl-tag { font-weight: 700; font-size: 13px; }
+.paper .pfl-tag i { border-radius: 2px; border-color: rgba(28,28,31,.35); }
+.paper .pfl-trunk { opacity: 1; }
+/* the desktop's ink bars: where a ribbon leaves its spool (the band's top) and where it meets its part (the branch's end) */
+.paper .pfl-trunk.head::before { content: ''; position: absolute; left: -2px; right: -2px; top: -3px; height: 3px; border-radius: 1px; background: var(--ink); }
+.paper .pfl-branch::after { content: ''; position: absolute; right: -1px; top: -3px; bottom: -3px; width: 2.5px; border-radius: 1px; background: var(--ink); }
+.paper .pfl-branch.floored::after { top: -4px; bottom: -2px; }
+.paper .pfl-row, .pfl-hwrow { position: relative; }
+.paper .pfl-row + .pfl-row::before, .pfl-hwrow + .pfl-hwrow::before { content: ''; position: absolute; left: 38px; right: 6px; top: 0; border-top: 1px dotted rgba(28,28,31,.24); }
+.paper .pfl-detail { background: rgba(28,28,31,.045); border-left: 2px solid var(--ink); border-radius: 0 6px 6px 0; }
+.paper .pfl-fig { margin: 6px 0 0; font: italic 400 12px/1.45 var(--font-ui); color: var(--ink-2); }
+.paper .pfl-fig b { margin-right: 2px; font-weight: 800; color: var(--ink); }
+.pfl-hw { display: flex; flex-direction: column; margin-top: 10px; border: 1.6px solid var(--ink); }
+.pfl-hwbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--ink); color: #ffffff; }
+.pfl-hwbar h4 { margin: 0; font: 800 12.5px var(--font-ui); letter-spacing: .05em; text-transform: uppercase; }
+.pfl-hwbar span { font: 500 10.5px var(--font-mono); }
+.pfl-hwrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border: none; background: none; color: var(--ink); text-align: left; cursor: pointer; font: 13px var(--font-ui); }
+.pfl-hwrow:hover, .pfl-hwrow.sel { background: var(--well); }
+.pfl-hwrow.done { opacity: .55; }
+.pfl-hwrow + .pfl-hwrow::before { left: 50px; right: 8px; }
+.pfl-hw .pfl-detail { margin: 0 8px 6px 50px; }
+.pfl-folio { position: absolute; right: 16px; bottom: 9px; font: italic 400 11px var(--font-ui); color: var(--ink-2); }
