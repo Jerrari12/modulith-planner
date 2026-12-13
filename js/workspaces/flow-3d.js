@@ -443,7 +443,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   const clayMats = new Map();   // the clay look's material copies, by the source material's uuid (THE CLAY LOOK)
   const partDone = (pi) => !!(input && input.done && input.flow.parts[pi] && input.done[pi] >= input.flow.parts[pi].qty);   // every piece of a part in hand (Track my build)
   let tray = [], trayBox = null;   // what is bought, not printed (THE TRAY, in build)
-  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, renderer, get ready() { return readyFired; }, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
+  if (new URLSearchParams(location.search).has('debug')) window.__GEN2_FLOW3D__ = { scene, world, camera, view, renderer, get ready() { return readyFired; }, get book() { return bookDbg; }, get parts() { return parts; }, get plan() { return plan; }, get flow() { return input && input.flow; } };   // ?debug=1, as the stage's hook
 
   /* RETIRED, NOT DISPOSED (a stress run, 2026-12-11: every tick of Track my build rebuilt the scene and compiled 8 of the flow's
      shader programs again; on a desktop GPU a tick took a median 87-98 ms to draw on a ten-unit build, 36-37 ms without the
@@ -1918,6 +1918,48 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   let inkTex = null, fullBook = null, inkCv = null, inkBlue = null;
   let sketchDone = Promise.resolve();   // the facing page's sketch, drawn or given up (blueprintOnto): the play waits for it (THE PLAY WAITS ITS TURN)
   const manualNames = new Map();   // filament id -> where its printed name lies on the page (world mm)   // fullBook: the whole build's page, kept while a filter is on; inkCv, inkBlue: the print's canvas and where its blueprint goes
+  /* THE SPOOLS' NAMES, STACKED (Joey, 2026-12-12: "why don't we stack lock filament names right justified? like Panchroma Orange
+     // Panchroma / Orange / PLA"): a spool's colour a word to a line - two short words may share one, three lines at most - and
+     its material under it, all ending at the spool. Laid out here once for the page's size (manualScene) and for the print
+     (printManual), in the print's own type; widths in world mm. A line of colour is 15 px, the material 14 px under the last */
+  const NAME_PAD = 12, NAME_COLOUR = 15, NAME_MAT = 14;
+  let bookDbg = null;   // ?debug=1's view of the last print: the spine, the fold's half-width, the names' blocks and the FILAMENTS heading (world mm)
+  let nameCtx = null;
+  function spoolNameLayout(mmpx) {
+    const PK = cnum('printk', 1.45), u = PK * mmpx;   // a print pixel in world mm (printManual's S, without the canvas scale)
+    if (!nameCtx) nameCtx = document.createElement('canvas').getContext('2d');
+    const c = nameCtx, sans = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    const fls = (input && input.flow && input.flow.filaments) || [], short = chipNames(fls), out = [];
+    const wrapC = (words, maxW) => { const lines = []; let line = ''; for (const wd of words) { const t = line ? `${line} ${wd}` : wd; if (line && c.measureText(t).width > maxW) { lines.push(line); line = wd; } else line = t; } if (line) lines.push(line); return lines; };
+    for (const sg of spoolGroups) {
+      const fi = fls.findIndex((f) => f.id === sg.userData.fil); if (fi < 0) continue;
+      const lab = short[fi] || '', cut = lab.indexOf(' · ');
+      const mat3 = cut > 0 ? lab.slice(0, cut) : '', colour = cut > 0 ? lab.slice(cut + 3) : lab, words = colour.split(/\s+/).filter(Boolean);
+      c.font = `700 13px ${sans}`;
+      let maxW = Math.max(1, ...words.map((w) => c.measureText(w).width)), lines = wrapC(words, maxW);
+      while (lines.length > 3) { maxW *= 1.2; lines = wrapC(words, maxW); }
+      let w = Math.max(0, ...lines.map((l) => c.measureText(l).width));
+      if (mat3) { c.font = `400 11px ${sans}`; w = Math.max(w, c.measureText(mat3).width); }
+      const bb = new THREE.Box3().setFromObject(sg), right = bb.min.x - NAME_PAD * u;
+      out.push({ sg, lines, mat3, bb, right, left: right - (w + 4) * u });
+    }
+    return out;
+  }
+  /* FILAMENTS over the spools (Joey, 2026-12-12: "what if we had a title about the filaments just like we do for 'PRINTED PARTS'?"):
+     the same type and rule, over the spools' column - their names and the spools - from its names' left. The camera looks down
+     ISOV, so a stack h tall covers the page h/1.05 beyond it: the rule stands clear of the tallest one's top. World mm; null with
+     no spools */
+  function filamentsHead(names, mmpx) {
+    if (!names.length) return null;
+    const u = cnum('printk', 1.45) * mmpx;
+    let x0 = Infinity, x1 = -Infinity, top = Infinity;
+    for (const n of names) {
+      x0 = Math.min(x0, n.left); x1 = Math.max(x1, n.bb.max.x);
+      top = Math.min(top, n.bb.min.z - Math.max(0, n.bb.max.y - 0.2) * (ISOV.z / ISOV.y));
+    }
+    const rule = top - 10 * u;   // as PRINTED PARTS: the rule 10 px over what it heads, the title's baseline 6 px over the rule
+    return { x0, x1, rule, base: rule - 6 * u, top: rule - 6 * u - 15 * u };
+  }
   function printManual(P, mmpx, spine, page, bay, stats) {
     const tPrint = performance.now();
     const PW = page.z - page.x;   // a page's width (the facing page is as wide)
@@ -1980,22 +2022,26 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
        page ... beside its spool, on the spine side ... right-align it so the text ends just before the spool. No pill, no dot ...
        the color name in bold and the material in lighter type"): lying on the page, a name can never cover a spool */
     manualNames.clear();
-    const fls0 = input.flow.filaments || [], shortNames = chipNames(fls0);   // the chips' short names: "PLA · Mystery Orange"
-    for (const sg of spoolGroups) {
-      const fi = fls0.findIndex((f) => f.id === sg.userData.fil); if (fi < 0) continue;
-      const bb = new THREE.Box3().setFromObject(sg), lab = shortNames[fi] || '', cut = lab.indexOf(' · ');
-      const mat3 = cut > 0 ? lab.slice(0, cut) : '', colour = cut > 0 ? lab.slice(cut + 3) : lab;
-      // STACKED (Joey: "maybe stack the type too? seems a bit long on one line"): the colour, the material under it, both ending at the spool
-      const rx = X(bb.min.x) - S(12), cy = Z((bb.min.z + bb.max.z) / 2), b1 = cy - S(mat3 ? 1 : -5), b2 = cy + S(13);
+    const names = spoolNameLayout(mmpx);   // the chips' short names ("PLA · Mystery Orange"), stacked (THE SPOOLS' NAMES, STACKED)
+    for (const n of names) {
+      // a block centred on its spool: the colour's lines, then the material (STACKED, Joey: "maybe stack the type too? seems a bit long on one line")
+      const rx = X(n.right), cy = Z((n.bb.min.z + n.bb.max.z) / 2), m = n.lines.length - 1;
+      const b1 = cy - S(n.mat3 ? (NAME_COLOUR * m + NAME_MAT - 9.5) / 2 : (NAME_COLOUR * m - 9.5) / 2);
+      const bLast = b1 + S(NAME_COLOUR * m), b2 = bLast + S(NAME_MAT);
       x.textAlign = 'right';
-      x.fillStyle = INK; x.font = font(700, 13); const cw = x.measureText(colour).width; x.fillText(colour, rx, b1);
-      let mw = 0;
-      if (mat3) { x.fillStyle = SOFT; x.font = font(400, 11); mw = x.measureText(mat3).width; x.fillText(mat3, rx, b2); }
+      x.fillStyle = INK; x.font = font(700, 13); n.lines.forEach((l, i) => x.fillText(l, rx, b1 + S(NAME_COLOUR * i)));
+      if (n.mat3) { x.fillStyle = SOFT; x.font = font(400, 11); x.fillText(n.mat3, rx, b2); }
       x.textAlign = 'left';
       // where it lies (world mm), so its spool's chip can lie unseen over it: a click or a hover on the name is the chip's
-      const wx = (cx0) => P.x + cx0 / k, wz = (cz0) => P.y + cz0 / k;
-      manualNames.set(sg.userData.fil, { x0: wx(rx - Math.max(cw, mw) - S(4)), x1: wx(rx + S(4)), z0: wz(b1 - S(13)), z1: wz((mat3 ? b2 : b1) + S(4)) });
+      const wz = (cz0) => P.y + cz0 / k;
+      manualNames.set(n.sg.userData.fil, { x0: n.left, x1: n.right + 4 * PK * mmpx, z0: wz(b1 - S(13)), z1: wz((n.mat3 ? b2 : bLast) + S(4)) });
     }
+    const fh = filamentsHead(names, mmpx);
+    if (fh) {
+      x.fillStyle = INK; x.font = font(800, 15); x.fillText('FILAMENTS', X(fh.x0), Z(fh.base));
+      x.fillRect(X(fh.x0), Z(fh.rule), Math.max(X(fh.x1) - X(fh.x0), x.measureText('FILAMENTS').width), S(1.6));
+    }
+    bookDbg = { spine, names: names.map((n) => ({ lines: n.lines, mat: n.mat3, ...manualNames.get(n.sg.userData.fil) })), head: fh };
     // PRINTED PARTS over the parts, with a rule
     if (bay && !bay.isEmpty()) {
       x.fillStyle = INK; x.font = font(800, 15); x.fillText('PRINTED PARTS', X(bay.min.x), Z(bay.min.z) - S(16));
@@ -2586,6 +2632,14 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (trayBox) content.union(new THREE.Box3(new THREE.Vector3(trayBox.x0, 0, trayBox.z0), new THREE.Vector3(trayBox.x1, 1, trayBox.z1)));
     // BREATHING ROOM (Joey, 2026-12-11: "a little more page width so parts aren't so close to the edge")
     const page = new THREE.Vector4(content.min.x - 175 * mmpx, content.min.z - 96 * mmpx, content.max.x + 115 * mmpx, content.max.z + 96 * mmpx);
+    /* ROOM AT THE FOLD (Joey, 2026-12-12: "can we make the pages about 10% wider for a bit more buffer, for instance, we have
+       filament names still overlapping the page fold"): a tenth more width, half by the spine and half at the edge; the spine
+       then never closer to a printed name than the fold's own width (G, at most 70 px) and 30 px more; and the page's top over
+       the FILAMENTS heading with 40 px to spare */
+    { const more = 0.1 * (page.z - page.x); page.x -= more / 2; page.z += more / 2; }
+    const names = spoolNameLayout(mmpx), fh = filamentsHead(names, mmpx);
+    for (const n of names) page.x = Math.min(page.x, n.left - 100 * mmpx);
+    if (fh) page.y = Math.min(page.y, fh.top - 40 * mmpx);
     if (trayBox) page.z = Math.max(page.z, trayBox.x1 + 290 * mmpx);   // room for the caption beside the hardware box
     if (keep) { page.z = Math.max(page.z, page.x + keep.W); page.w = Math.max(page.w, page.y + keep.D); }
     else if (!filtered) fullBook = { parts: whole, W: page.z - page.x, D: page.w - page.y, mmpx, stats };
@@ -2624,6 +2678,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     syncFlaps();
     inkBars(mmpx);
     paperU.uInk.value = printManual(both, mmpx, spine, page, bay, stats);
+    if (bookDbg) bookDbg.G = Math.max(1, G);
     paperU.uInkBox.value.copy(both);
     floor.material.opacity = 0;
     rim.intensity = CLAY_R; rim.color.set(0xdfe8ff);

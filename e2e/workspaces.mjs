@@ -12880,6 +12880,27 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
     return { light: light.length, outlined: light.filter((h) => F.world.children.some((o) => o.isLineSegments && o.userData.hair === h)).length };
   });
   assert.ok(hairOut.light > 0 && hairOut.outlined === hairOut.light, `every light hairline is outlined on the manual's page: ${JSON.stringify(hairOut)}`);
+  /* ROOM AT THE FOLD, THE NAMES STACKED, FILAMENTS (Joey, 2026-12-12: "we have filament names still overlapping the page fold",
+     "stack lock filament names right justified ... Panchroma / Orange / PLA", "a title about the filaments just like we do for
+     PRINTED PARTS"): every printed name clears the fold's valley; a colour stands a word to a line; the heading's rule lies over
+     every spool, beyond where the camera sees its top cover the page (the camera's own direction, projected to the page) */
+  const book = await on.page.evaluate(() => {
+    const F = window.__GEN2_FLOW3D__, b = F.book, V = F.camera.position.constructor, dir = F.camera.getWorldDirection(new V());
+    const tops = F.world.children.filter((o) => o.userData.spoolOf != null && o.userData.spool).map((o) => {
+      let x0 = Infinity, z0 = Infinity, y1 = -Infinity;
+      o.updateMatrixWorld(true);
+      o.traverse((m) => { if (!m.isMesh || !m.geometry) return; m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); x0 = Math.min(x0, bb.min.x); z0 = Math.min(z0, bb.min.z); y1 = Math.max(y1, bb.max.y); });
+      const t = (y1 - 0.2) / -dir.y;   // the top's far corner, carried along the view to the page
+      return { x0, z0, seen: z0 + dir.z * t };
+    });
+    return b && { spine: b.spine, G: b.G, names: b.names, head: b.head, tops };
+  });
+  assert.ok(book && book.names.length >= 2 && book.head, `the book reports its names and heading: ${JSON.stringify(book && { n: book.names.length, head: !!book.head })}`);
+  for (const n of book.names) assert.ok(n.x0 > book.spine + book.G, `"${n.lines.join(' ')}" clears the fold: its left ${n.x0.toFixed(0)} mm, the fold's edge ${(book.spine + book.G).toFixed(0)}`);
+  assert.ok(book.names.every((n) => n.lines.length <= 3 && n.lines.every((l) => l.split(' ').length <= 2)), `a colour a word to a line: ${JSON.stringify(book.names.map((n) => n.lines))}`);
+  assert.ok(book.names.some((n) => n.lines.length >= 2), `a two-word colour stands on two lines: ${JSON.stringify(book.names.map((n) => n.lines))}`);
+  for (const s of book.tops) assert.ok(book.head.rule < s.seen && book.head.rule < s.z0, `FILAMENTS' rule (${book.head.rule.toFixed(0)}) lies beyond a spool's top as seen (${s.seen.toFixed(0)})`);
+  assert.ok(book.names.every((n) => book.head.x0 <= n.x0 + 0.01), 'FILAMENTS starts at its names\' left');
   /* THE STAGE STANDS BACK while the flow plays in (main.js), and never stays held: by the time the flow says it is ready the play
      has let it go (a held stage would freeze Build's picture) */
   assert.equal(await on.page.evaluate(() => window.__GEN2_VIEWER__.backHeld), 0, 'the play let the stage go');

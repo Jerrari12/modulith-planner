@@ -8210,3 +8210,12 @@ Joey, of the manual look on weaker GPUs and phones: "Are we able to try to optim
 - **Measured** in software rendering (a stand-in for a weak GPU; noisy, single frames up to 8-10 s): a manual-look pan frame 2.1 s before, 1.0-1.3 s after (the classic look 0.77 s, unchanged). On the laptop's GPU every pan frame was already under 2 ms; this is for the GPUs that strain.
 - **Not done:** the pixel ratio (up to 2) and the page's paper shader are unchanged, and phones still get the Flow list, not the 3D flow.
 - **Review:** 🔵 TERRA (gpt-5.6-terra, medium effort) (plus), thread `01a268d8-e7d3-7410-ab17-7f40b494c1ee`, route routine: no findings.
+
+## 2026-12-12 - Parts flow: wider pages, the spools' names stacked, and a FILAMENTS heading
+
+Joey, of the manual look: "can we make the pages about 10% wider for a bit more buffer, for instance, we have filament names still overlapping the page fold", then "what if we had a title about the filaments just like we do for 'PRINTED PARTS'?" and "why don't we stack lock filament names right justified? like Panchroma Orange // Panchroma / Orange / PLA".
+
+- **Wider pages:** both pages are a tenth wider (the default kit's book 2183 to 2402 mm), half the extra by the spine and half at the outer edge. The spine also never comes closer to a printed name than the fold's own width (at most 70 px) plus 30 px, whatever the names. The camera frames the build as before, so nothing is drawn smaller.
+- **The names stacked:** a spool's colour is set a word to a line (two short words may share one, three lines at most) with its material under it, the whole block right-aligned to end at its spool and centred on it. One layout (`spoolNameLayout`) serves both the page's size and the print, so the page is sized from the names as printed. A click or a hover on the block is still its spool's chip.
+- **FILAMENTS:** the same type and rule as PRINTED PARTS (800 weight at 15 px, a 1.6 px rule 10 px over what it heads), over the spools' column from its names' left to its spools' right. It stands clear of the tallest spool stack's top, which the camera sees covering the page beyond it (a stack h tall covers the page h/1.05 further back), and the page's top grows if it needs to.
+- **Not changed:** PRINTED PARTS, the hardware box and the facing page stay where they are, measured from the spine. Phones still get the Flow list, not the book.
