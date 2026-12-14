@@ -26,6 +26,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { partPath } from '../js/config.js';   // a part's GLB: its collection's pool, or parts/faceplates/ for one held once
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { generateManifest } = await import(
@@ -34,7 +35,7 @@ const { generateManifest } = await import(
 
 const LENGTHS = [59, 115, 165, 185, 240, 270];
 const HH = [1, 2, 3, 4, 6]; // 05H 1H 15H 2H 3H
-const glbExists = (L, node) => existsSync(join(root, 'parts', String(L), node + '.lib.glb'));
+const glbExists = (L, node) => existsSync(join(root, partPath(String(L), node)));
 
 const mk = (len, o = {}) => ({
   mount: len === 59 ? 'wall' : 'tabletop', length: len, printer: 'any', // 59 is hanging-only
@@ -79,7 +80,7 @@ test('every legal drawer size resolves to real GLBs (or errors gracefully) in al
         `${L} ${w}W-3H classic should generate now: ${(g.errors || []).join(' ')}`);
       assert.ok(g.manifest.instances.some(i => i.node === node),
         `${L} ${w}W-3H classic must place ${node}`);
-      assert.ok(glbExists(L, node), `${node}.lib.glb is missing from parts/${L}/`);
+      assert.ok(glbExists(L, node), `${partPath(L, node)} is missing`);
     }
 });
 

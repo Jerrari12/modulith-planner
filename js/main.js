@@ -28,7 +28,7 @@ import { createSilkUniforms, applySilkAxis, silkTier } from './silk-axis.js';
 import { createGlitterUniforms, applyGlitter, glitterArm, glitterWanted, glitterTier, glitterTintOf } from './glitter.js';
 import { SKIN_MAP, createSkinMapUniforms, applySkinMap, packAtlas, showsFront, resampleMap, resampleFirstField, resampleField, decodePng, tableRows, firstRows, topRows, surfaceRows } from './skin-map.js';
 import { createDimCoverTest } from './dim-cover.js';
-import { ASSET_BASE, assetUrl } from './config.js';
+import { ASSET_BASE, assetUrl, SHARED_DIR, SHARED_PART } from './config.js';
 import { benchBuild, createOrbitBench } from './orbit-bench.js';
 import { createSettleBench } from './settle-bench.js';
 import { parseSeeInto, parseSeeIntoSkip, parseSeeIntoLattice, createSeeInto } from './see-into.js';
@@ -3582,6 +3582,10 @@ function updateViewInset() {
 // mutates it and regenerate() re-runs the generator + re-mounts the scene, so
 // most manifest-derived state below is (re)built inside mountManifest().
 let manifest, PARTS_BASE, build = null, originalBuild = null;
+/* a part's GLB (config.js partPath, 2026-12-14): from the build's pool, PARTS_BASE, except a part the parts host holds once
+   for every length (an Essential faceplate), which comes from that one shared folder whatever the collection. A static
+   kit's own parts/ folder (KIT_URL) keeps its own copies and is read as it is. */
+const partUrl = (node) => (PARTS_BASE.startsWith(ASSET_BASE) && SHARED_PART.test(node) ? ASSET_BASE + SHARED_DIR : PARTS_BASE) + node + '.lib.glb';
 // set when the ROOT's official kit could not be shown and the static demo took
 // over; read once below to report the degraded door
 let rootFailure = null;
@@ -5105,7 +5109,7 @@ async function loadTemplates() {
   const missing = [];
   await Promise.all(need.map(async node => {
     try {
-      const gltf = await loader.loadAsync(`${PARTS_BASE}${node}.lib.glb`);
+      const gltf = await loader.loadAsync(partUrl(node));
       templates[node] = adoptTemplate(gltf.scene, typeByNode[node], node);
     } catch (e) { missing.push(node); }
   }));
@@ -10330,7 +10334,7 @@ async function applyFaceplateStyle(style) {
     await Promise.all(codes.map(async code => {
       const node = style.node(code);
       if (templates[node]) return;
-      const gltf = await loader.loadAsync(`${PARTS_BASE}${node}.lib.glb`);
+      const gltf = await loader.loadAsync(partUrl(node));
       templates[node] = adoptTemplate(gltf.scene, 'Faceplate', node);
     }));
   } catch (e) {
@@ -11441,7 +11445,7 @@ async function drawThumb(s, { plain = false } = {}) {
   const nodes = [...new Set(keep.map(c => c.node).concat(handle ? [handle.node] : []))];
   const missing = [];
   await Promise.all(nodes.filter(n => !templates[n]).map(async node => {
-    try { const gltf = await loader.loadAsync(`${PARTS_BASE}${node}.lib.glb`); templates[node] = adoptTemplate(gltf.scene, typeByNode[node] || 'Handle', node); }
+    try { const gltf = await loader.loadAsync(partUrl(node)); templates[node] = adoptTemplate(gltf.scene, typeByNode[node] || 'Handle', node); }
     catch (e) { missing.push(node); }
   }));
   if (missing.length) throw new Error('part models missing: ' + missing.join(', '));

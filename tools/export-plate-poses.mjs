@@ -34,6 +34,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { resolvePartPreview } from '../js/generate.js';
+import { partPath } from '../js/config.js';
 import { worldExtents, worldSpans, glbJson, mat4FromTRS } from '../test/lib/glb-spans.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -182,7 +183,7 @@ for (const slug of slugs) {
   const node = inst[0].node;
   const rotation = inst[0].rot ?? [];
   const collection = String(r.manifest.collection || '185');
-  const rel = `parts/${collection}/${node}.lib.glb`;
+  const rel = partPath(collection, node);   // an Essential faceplate is parts/faceplates/ for every length (2026-12-14)
   const file = join(root, rel);
   if (!existsSync(file)) { skipped.push({ slug, reason: `GLB missing: ${rel}` }); continue; }
   const bytes = readFileSync(file);

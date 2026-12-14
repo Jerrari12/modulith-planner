@@ -15338,6 +15338,37 @@ test('Colors: a look’s details draw their picture at its shown size on a 2x sc
   await ctx.close();
 });
 
+/* THE ESSENTIAL FACEPLATES, HELD ONCE (Joey, 2026-12-14). The parts library keeps each Essential faceplate once, in
+   parts/faceplates/, not a copy per length folder (js/config.js partPath, main.js partUrl). A 115 and a 240 build ask for
+   the same file from there, never from parts/<length>/, and it arrives and is drawn. Until gen2-parts publishes that
+   folder this passes with GEN2_PARTS_LOCAL=1 only (the local checkout answers): the deploy order is parts first. */
+test('Essential faceplates: a 115 and a 240 build load the same faceplate file from parts/faceplates/, and none from a length folder', async () => {
+  const asked = {};
+  for (const L of [115, 240]) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }); contexts.add(context);
+    await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'dark'); localStorage.setItem('gen2-quality', 'fast'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-sheet-nudged', '1'); localStorage.setItem('gen2-showcase-hinted', '1'); } catch {} });
+    const seen = [];
+    context.on('response', (r) => { if (/Faceplate_Essential_/.test(r.url())) seen.push({ url: r.url(), status: r.status() }); });
+    const rec = { mount: 'tabletop', length: L, faceStyle: 'essential', gridW: 4, gridH: 4, nextId: 3, buildId: `e2efpshared${L}`, placed: [
+      { id: 1, x: 0, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2, y: 6, w: 1, hh: 2, fill: 'decor', shelves: 0 }] };
+    const { ctx, page, errors } = await open('build', { context, query: hashOfRec(rec) });
+    await page.waitForFunction(() => [...window.__GEN2_VIEWER__.instances.values()].filter((i) => /^Faceplate_Essential_/.test(i.cfg.node)).length >= 2, null, { timeout: 60_000 });
+    await settle(page, 800);
+    const drawn = await page.evaluate(() => [...window.__GEN2_VIEWER__.instances.values()].filter((i) => /^Faceplate_Essential_/.test(i.cfg.node))
+      .map((i) => { let m = 0; i.group.traverse((o) => { if (o.isMesh) m++; }); return { node: i.cfg.node, meshes: m }; }));
+    assert.deepEqual(drawn.map((d) => d.node).sort(), ['Faceplate_Essential_1W-1H', 'Faceplate_Essential_2W-1H'], `${L}: the build's two faceplates`);
+    assert.ok(drawn.every((d) => d.meshes > 0), `${L}: each faceplate is drawn (${JSON.stringify(drawn)})`);
+    const glbs = seen.filter((x) => /\.lib\.glb(\?|$)/.test(x.url));
+    assert.ok(glbs.length >= 2, `${L}: the faceplate GLBs were fetched (${JSON.stringify(seen)})`);
+    assert.deepEqual(glbs.filter((x) => !/\/parts\/faceplates\/Faceplate_Essential_\dW-\d+H\.lib\.glb/.test(x.url)), [], `${L}: every Essential faceplate from parts/faceplates/`);
+    assert.ok(glbs.every((x) => x.status === 200), `${L}: each arrived (${JSON.stringify(glbs)})`);
+    asked[L] = [...new Set(glbs.map((x) => x.url.replace(/^.*\/parts\//, 'parts/')))].sort();
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+  assert.deepEqual(asked[115], asked[240], 'both lengths asked for the very same files');
+});
+
 /* the shards (see the top of the file): this process's share of the cases above, in file order */
 registerShare(nodeTest, CASES, SHARD, { weightsFile: join(root, 'e2e', 'shard-weights.json'), pinsFile: join(root, 'e2e', 'shard-map.json'), reportFile: process.env.E2E_SHARD_REPORT, rebalance: process.env.E2E_REBALANCE === '1' });
 if (process.env.E2E_REBALANCE === '1') { await browser.close(); process.exit(0); }   // tools/e2e-rebalance.mjs: no case registered, so no hook will close anything

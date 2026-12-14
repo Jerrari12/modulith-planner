@@ -46,7 +46,7 @@ const SM = await import(pathToFileURL(join(root, 'js', 'skin-map.js')).href);
 
 const CATALOG_CSV = 'D:/MODULITH/ops/slicing/catalog/catalog-matrix.csv';
 const CORPUS = 'D:/Claude - Model Sharing';
-const POOLS = ['185', '115', '165', '240', '270', '59'];
+const POOLS = ['185', '115', '165', '240', '270', '59', 'faceplates'];   // + the parts held once for every length (js/config.js SHARED_DIR, 2026-12-14)
 const CORE_ONE = { profile: 'core-one-04hf-02speed-pla.ini', bed: [250, 220] };
 const XL = { profile: 'xl-5t-hf04-02speed-pla.ini', bed: [360, 360] };
 const BED_MARGIN_MM = 0;         // the slicer's own rule: a 4W part fits the XL's 360 with zero margin (catalog_slice.py); the bake records a refusal

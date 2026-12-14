@@ -36,6 +36,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { worldSpans } from './lib/glb-spans.mjs';
+import { partPath } from '../js/config.js';   // a part's GLB: its collection's pool, or parts/faceplates/ for one held once
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { resolvePartPreview, buildAxisForType, buildAxisFromEuler, plateRotForType } = await import(
@@ -69,7 +70,7 @@ for (const slug of SLUGS) {
     const key = r.manifest.collection + '/' + node;
     if (bodies.has(key)) continue;
     bodies.set(key, {
-      file: join(root, 'parts', r.manifest.collection, node + '.lib.glb'),
+      file: join(root, partPath(r.manifest.collection, node)),
       node, type: r.part.type, family: familyOf(node), rot,
     });
   }

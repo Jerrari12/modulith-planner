@@ -29,6 +29,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { worldSpans } from './lib/glb-spans.mjs';
+import { partPath } from '../js/config.js';   // a part's GLB: its collection's pool, or parts/faceplates/ for one held once
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { resolvePartPreview } = await import(
@@ -49,7 +50,7 @@ for (const s of SLUGS) {
   for (const node of r.part.set || [r.part.node, ...(r.part.assembled || [])]) {
     const key = r.manifest.collection + '/' + node;
     if (!plateSet.has(key)) {
-      const file = join(root, 'parts', r.manifest.collection, node + '.lib.glb');
+      const file = join(root, partPath(r.manifest.collection, node));
       plateSet.set(key, { file, slug: s });
     }
   }

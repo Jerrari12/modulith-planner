@@ -34,6 +34,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative, posix } from 'node:path';
 import { execSync } from 'node:child_process';
+import { partPath } from '../js/config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const V = join(root);
@@ -148,11 +149,11 @@ const nodes = [...new Set(JSON.parse(read(join(root, 'test', 'golden', `${KIT}.m
 const assets = {};
 let assetBytes = 0;
 for (const n of nodes) {
-  const f = join(V, 'parts', '185', `${n}.lib.glb`);
-  if (!existsSync(f)) fail(`part missing from the 185 pool: ${n}`);
+  const rel = partPath('185', n), f = join(V, rel);   // an Essential faceplate is parts/faceplates/ (js/config.js, 2026-12-14)
+  if (!existsSync(f)) fail(`part missing: ${rel}`);
   const buf = readFileSync(f);
   assetBytes += buf.length;
-  assets[`parts/185/${n}.lib.glb`] = buf.toString('base64');
+  assets[rel] = buf.toString('base64');
 }
 assets[`builds/${KIT}.json`] = Buffer.from(JSON.stringify(kitJson)).toString('base64');
 console.log(`assets: ${Object.keys(assets).length} (${(assetBytes / 1048576).toFixed(2)} MB raw)`);

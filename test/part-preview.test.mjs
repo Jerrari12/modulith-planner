@@ -27,6 +27,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { partPath } from '../js/config.js';   // a part's GLB: its collection's pool, or parts/faceplates/ for one held once
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { resolvePartPreview, generateManifest } = await import(
@@ -35,7 +36,7 @@ const { resolvePartPreview, generateManifest } = await import(
 
 const SLUGS = JSON.parse(readFileSync(join(root, 'test', 'site-slugs.json'), 'utf8')).slugs;
 const GOLDEN_PATH = join(root, 'test', 'golden', 'part-previews.json');
-const glbExists = (L, node) => existsSync(join(root, 'parts', String(L), node + '.lib.glb'));
+const glbExists = (L, node) => existsSync(join(root, partPath(String(L), node)));
 
 /* Families with no 3D model ON PURPOSE (the site keeps its static poster):
    QuickLock B and the 6x2 magnet insert.
@@ -192,7 +193,7 @@ test("a hinge's or latch's print view is its release STL's layout: each piece on
   const Rz = (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]];
   const mul = (A, B) => A.map((row) => B[0].map((_, j) => row.reduce((t, v, k) => t + v * B[k][j], 0)));
   const box = (node, rot, pos) => {
-    const { lo, hi } = worldExtents(join(root, 'parts', '185', node + '.lib.glb'));
+    const { lo, hi } = worldExtents(join(root, partPath('185', node)));
     const M = mul(mul(Rx(rad(rot[0])), Ry(rad(rot[1]))), Rz(rad(rot[2])));   // three's Euler 'XYZ' = Rx * Ry * Rz
     const out = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) {
@@ -203,7 +204,7 @@ test("a hinge's or latch's print view is its release STL's layout: each piece on
   };
   const { readGlbTriangles } = await import(new URL('file://' + join(root, 'tools', 'lib', 'skin-geometry.mjs').replace(/\\/g, '/')).href);
   const centroid = async (node, rot, pos) => {
-    const g = await readGlbTriangles(join(root, 'parts', '185', node + '.lib.glb'));
+    const g = await readGlbTriangles(join(root, partPath('185', node)));
     const M = mul(mul(Rx(rad(rot[0])), Ry(rad(rot[1]))), Rz(rad(rot[2])));
     const P = g.positions, I = g.indices, at = (v) => M.map((row, k) => row[0] * P[3 * v] + row[1] * P[3 * v + 1] + row[2] * P[3 * v + 2] + pos[k]);
     const sum = [0, 0, 0]; let area = 0;
@@ -254,7 +255,7 @@ test('every resolved preview references GLBs that exist in its collection pool',
     if (r.fail) continue;
     for (const i of r.manifest.instances)
       if (!glbExists(r.manifest.collection, i.node))
-        missing.push(`${s} → parts/${r.manifest.collection}/${i.node}.lib.glb`);
+        missing.push(`${s} → ${partPath(r.manifest.collection, i.node)}`);
   }
   assert.deepEqual(missing, [], 'preview GLBs missing from the library');
 });
@@ -553,7 +554,7 @@ test('hardware sets: exact membership, STL-authored layout, footprint law', asyn
     const pb = resolvePartPreview(slug, { plate: true });
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const inst of pb.manifest.instances) {
-      const ext = worldExtents(join(root, 'parts', '185', inst.node + '.lib.glb'));
+      const ext = worldExtents(join(root, partPath('185', inst.node)));
       const r = rotExtents(ext, inst.rot);
       x0 = Math.min(x0, inst.pos[0] + r.x[0]); x1 = Math.max(x1, inst.pos[0] + r.x[1]);
       z0 = Math.min(z0, inst.pos[2] + r.z[0]); z1 = Math.max(z1, inst.pos[2] + r.z[1]);

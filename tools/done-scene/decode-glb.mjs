@@ -10,8 +10,10 @@
  * present, is left alone: Blender reads it. Geometry only; these files carry no textures.
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SHARED_PART } from '../../js/config.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { MeshoptDecoder } = await import(pathToFileURL(join(here, '..', '..', 'vendor', 'three', 'addons', 'libs', 'meshopt_decoder.module.js')).href);
@@ -86,7 +88,10 @@ const m = JSON.parse(await readFile(manifestPath, 'utf8'));
 const nodes = [...new Set(m.instances.map((i) => i.node))].filter((n) => !n.startsWith('WoodScrew'));
 let done = 0;
 for (const node of nodes) {
-  const src = join(partsDir, node + '.lib.glb');
+  // a part held once for every length (an Essential faceplate, js/config.js SHARED_PART) sits beside the length folders
+  // in the parts library; a static kit's own parts/ folder still holds its copy, and that is read first
+  const own = join(partsDir, node + '.lib.glb');
+  const src = SHARED_PART.test(node) && !existsSync(own) ? join(partsDir, '..', 'faceplates', node + '.lib.glb') : own;
   let buf;
   try { buf = new Uint8Array(await readFile(src)); } catch { console.warn('missing ' + src); continue; }
   const out = decode(buf);
