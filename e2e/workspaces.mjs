@@ -7385,10 +7385,10 @@ test('the build menu: actions first, five recent builds told apart by their time
   m = await menu();
   const at = JSON.stringify(m);
   const first = (t) => m.order.indexOf(t);
-  assert.ok(first('New build') < first('Rename') && first('Rename') < first('Duplicate build') && first('Duplicate build') < first('Share link') && first('Share link') < first('Save build file') && first('Save build file') < first('Load build file…') && first('Load build file…') < first('Recent builds') && first('Recent builds') < first('recent') && m.order.lastIndexOf('recent') < m.order.findIndex((t) => /^All builds/.test(t)) && m.order.findIndex((t) => /^All builds/.test(t)) < first('Feedback & support'), 'the order: the build actions, the file actions, the recents, All builds, Feedback · ' + at);
+  assert.ok(first('New build') < first('Rename') && first('Rename') < first('Duplicate build') && first('Duplicate build') < first('Send this build to myself…') && first('Send this build to myself…') < first('Save build file') && first('Save build file') < first('Load build file…') && first('Load build file…') < first('Recent builds') && first('Recent builds') < first('recent') && m.order.lastIndexOf('recent') < m.order.findIndex((t) => /^All builds/.test(t)) && m.order.findIndex((t) => /^All builds/.test(t)) < first('Feedback & support'), 'the order: the build actions, the file actions, the recents, All builds, Feedback · ' + at);
   assert.equal(m.order.filter((t) => t === 'recent').length, 5, 'five recents before All builds · ' + at);
   assert.match(m.all, /^All builds…\s*17$/, 'All builds carries the total · ' + at);
-  for (const k of ['New build', 'Rename', 'Duplicate build', 'Share link', 'Save build file', 'Load build file…', 'Feedback & support']) assert.ok(m.seen[k], `${k} is in view without a scroll at 1280 x 655 · ` + at);
+  for (const k of ['New build', 'Rename', 'Duplicate build', 'Send this build to myself…', 'Save build file', 'Load build file…', 'Feedback & support']) assert.ok(m.seen[k], `${k} is in view without a scroll at 1280 x 655 · ` + at);
   assert.ok(!m.menuScrolls, 'the menu itself does not scroll: only the recents do · ' + at);
   const twins = m.whens.filter((w) => w[0] === 'Twin bench');
   assert.equal(twins.length, 2, 'both twins listed · ' + at);
@@ -7419,12 +7419,78 @@ test('the build menu: actions first, five recent builds told apart by their time
   await page.waitForFunction(() => { const x = document.querySelector('#ws-switch .menu'); return x && !x.hidden && x.contains(document.activeElement); }, null, { timeout: 15_000 });
   const walk = [];
   for (let i = 0; i < 9; i++) { walk.push(await page.evaluate(() => (document.activeElement.querySelector('span') || document.activeElement).textContent.trim())); await page.keyboard.press('ArrowDown'); }
-  assert.deepEqual(walk.slice(1, 8), ['New build', 'Rename', 'Duplicate build', 'Share link', 'Save build file', 'Load build file…', walk[7]], 'Down walks the actions in their order · ' + JSON.stringify(walk));
+  assert.deepEqual(walk.slice(1, 8), ['New build', 'Rename', 'Duplicate build', 'Send this build to myself…', 'Save build file', 'Load build file…', walk[7]], 'Down walks the actions in their order (Send in Share link\'s place since F4, 2026-12-13) · ' + JSON.stringify(walk));
   assert.ok(/Twin bench|Bench/.test(walk[7]), 'then the first recent build · ' + JSON.stringify(walk));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#ws-switch .menu').hidden && document.activeElement === document.querySelector('#ws-switch .chip-btn'), null, { timeout: 15_000 }).catch(() => assert.fail('Escape did not close the menu and return focus to the name'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
+});
+
+/* SAVED, AND TAKING IT WITH YOU (F4 of the full pass, 2026-12-13): every change is saved in this browser and nothing said so.
+   The build menu says "Saved in this browser" from the first save on (a kit link nobody changed is not saved), and "Send
+   this build to myself" opens a panel: the phone's code (Assemble's, js/ui/send-panel.js), Copy link, and the plain sentence
+   of what "saved in this browser" covers. The link opens the same build; a touch device gets no code. */
+test('the build menu says the build is saved in this browser once it is, and Send this build to myself gives a code and a link that opens the same build; no code on a touch device', async () => {
+  const c = await browser.newContext({ viewport: { width: 1400, height: 859 } }); contexts.add(c); await c.addInitScript(FAST);
+  const { page, errors } = await open('build', { context: c, query: '&build=185-wall-3w2h' });
+  await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-switch .chip-btn'), null, { timeout: 60_000 });
+  const openMenu = async () => { await page.click('#ws-switch .chip-btn'); await page.waitForSelector('#ws-switch .menu:not([hidden]) .item', { timeout: 30_000 }); await settle(page, 400); };
+  const closeMenu = async () => { await page.click('#ws-switch .chip-btn'); await page.waitForSelector('#ws-switch .menu[hidden]', { state: 'attached', timeout: 15_000 }); };
+  await openMenu();
+  assert.equal(await page.locator('#ws-switch .menu .saved').count(), 0, 'a kit link nobody changed is not saved yet, and says nothing');
+  await closeMenu();
+  // a change saves the build
+  const plate = await page.evaluate(async () => { const S = window.__GEN2_STORE__; const v = S.state.buildPlate === 'smooth' ? 'powder' : 'smooth'; S.commit((s) => { s.buildPlate = v; }, 'edit'); S.flush(); await window.__GEN2_CTX__().builds.settled(); return v; });
+  await openMenu();
+  assert.equal(await text(page, '#ws-switch .menu .item.current .saved'), 'Saved in this browser', 'saved, and said so on the build\'s own line');
+  await page.getByRole('menuitem', { name: 'Send this build to myself…' }).click();
+  await page.waitForSelector('#ws-send:not([hidden]) svg.qr', { timeout: 10_000 });
+  const look = await page.evaluate(() => { const s = document.getElementById('ws-send'), r = s.getBoundingClientRect(); return { link: s.dataset.link, images: s.querySelectorAll('svg.qr image').length, top: r.top, bottom: r.bottom, fine: s.querySelector('p.fine')?.textContent || '', focus: document.activeElement?.getAttribute('aria-label') }; });
+  assert.ok(await page.locator('#ws-switch .menu').isHidden(), 'the menu closes behind the panel');
+  assert.match(look.link, /#build=z2\./, 'the link carries the build, packed');
+  assert.equal(look.images, 0, 'the code has no logo');
+  assert.ok(look.top >= 0 && look.bottom <= 859, `the panel on screen (${Math.round(look.top)}..${Math.round(look.bottom)})`);
+  assert.match(look.fine, /saved in this browser only/, 'the plain sentence: what "saved" covers');
+  assert.equal(look.focus, 'Close', 'the panel takes the keyboard');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^send:open:[ML]$/.test(t)), 'the opening is counted with its level');
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
+  await btn(page, 'Copy link', '#ws-send').click();
+  await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
+  assert.equal(await page.evaluate(() => window.__copied), look.link, 'Copy link copies the code\'s link');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('ws-send').hidden && document.activeElement === document.querySelector('#ws-switch .chip-btn'), null, { timeout: 10_000 })
+    .catch(() => assert.fail('Escape closes the panel and gives the keyboard back to the name button'));
+  // a short window: the code gives up size so the whole panel stays on screen (send-panel.js fitCode), not below 240 px
+  await page.setViewportSize({ width: 1400, height: 620 }); await settle(page, 800);
+  await openMenu(); await page.getByRole('menuitem', { name: 'Send this build to myself…' }).click();
+  await page.waitForSelector('#ws-send:not([hidden]) svg.qr', { timeout: 10_000 });
+  const short = await page.evaluate(() => ({ bottom: document.getElementById('ws-send').getBoundingClientRect().bottom, code: document.querySelector('#ws-send svg.qr').getBoundingClientRect().width }));
+  assert.ok(short.bottom <= 620 && short.code < 360 && short.code >= 240, `at 620 px tall the code shrinks to keep the panel on screen (code ${Math.round(short.code)}, panel to ${Math.round(short.bottom)})`);
+  await page.keyboard.press('Escape');
+  // the link, in a browser of its own: the same build, the change included
+  const other = await browser.newContext({ viewport: { width: 1280, height: 800 } }); contexts.add(other);
+  const p2 = await other.newPage();
+  await p2.goto(look.link, { waitUntil: 'load', timeout: 90_000 });
+  await p2.waitForFunction(() => window.__GEN2_STORE__?.state?.placed?.length, null, { timeout: 90_000 });
+  assert.deepEqual(await p2.evaluate(() => ({ n: window.__GEN2_STORE__.state.placed.length, plate: window.__GEN2_STORE__.state.buildPlate })), { n: 5, plate }, 'the link opens the same five units, with the change');
+  await other.close();
+  assert.deepEqual(clean(errors), []);
+  await c.close();
+  // a touch device: no code (a phone cannot read its own screen), the link still offered
+  const t = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true }); contexts.add(t); await t.addInitScript(FAST);
+  await t.addInitScript(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*coarse/.test(q) ? { matches: true, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q)); });
+  const T = await open('build', { context: t, query: '&build=185-wall-3w2h' });
+  await T.page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-switch .chip-btn'), null, { timeout: 60_000 });
+  await T.page.click('#ws-switch .chip-btn'); await T.page.waitForSelector('#ws-switch .menu:not([hidden]) .item', { timeout: 30_000 });
+  await T.page.getByRole('menuitem', { name: 'Send this build to myself…' }).click();
+  await T.page.waitForSelector('#ws-send:not([hidden])', { timeout: 10_000 });
+  assert.equal(await T.page.locator('#ws-send svg.qr').count(), 0, 'no code on a touch device');
+  assert.match(await text(T.page, '#ws-send p'), /Send yourself the link/);
+  // this kit link was never changed: not saved, and the small print says so (Sol 01a271eb)
+  assert.match(await text(T.page, '#ws-send p.fine'), /not saved in this browser yet/, 'an unsaved build is not called saved');
+  assert.deepEqual(clean(T.errors), []);
+  await t.close();
 });
 
 test('the keyboard: the switcher menu walks with the arrows and closes on Escape, a modal keeps Tab inside, the setup sheet takes focus', async () => {

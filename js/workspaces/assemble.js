@@ -17,9 +17,8 @@ import { isPhone, phoneChrome } from '../ui/phone.js';
 import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
 import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
 import { filamentUse } from '../rules/filament-use.js';
-import { qrEncode, qrPath } from '../rules/qr.js';   // stage 9: continue on your phone; stamped in pages.yml
+import { packedLink, codeFor, codeSvg, fitCode, MAILTO_LINK_MAX } from '../ui/send-panel.js';   // stage 9's link and code, shared with the build menu's Send (F4, 2026-12-13); stamped in pages.yml
 import { buildName } from '../ui/names.js';   // the build's one name (re-test N3, 2026-12-13); stamped in pages.yml
-import { packJson, isPacked, unpackValue } from '../build-link.js';   // stage 9: the link the code carries, packed; stamped in pages.yml   // stage 8: the done card's filament figure, the Parts list's own sum; stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
    `?done=room` the end of the instructions puts the finished build on a desk in a lit room. ON FOR EVERYONE since Joey's
@@ -49,16 +48,8 @@ const PAYOFF_COPY = {
    board's #MyModulith - the hashtag is not chosen yet (handoff 3.8); one constant to change when Joey picks it. */
 const HASHTAG = '#MyModulith';
 /* CONTINUE ON YOUR PHONE (stage 9, ?qr=1). The code carries the planner link: this build (packed, as the address bar packs
-   it) and this step. The handoff's level H with the MODULITH logo in the middle first; a link too long for it steps down
-   to Q with the logo, then M and L without (a logo needs the spare correction). Joey's phone read all twelve codes of the
-   scan test (tools/qr-scan-test.html, 2026-12-11), up to version 39 at H at 300 px: a 60-unit build with labels and
-   colours. Past version 40 at L there is no code: the panel sends the link another way.
-   NO LOGO, AND LARGER (the chat's re-test N8, 2026-12-13, Joey's go): the logo needed the spare correction of H, which made
-   every code denser - a one-drawer build's 324-character link was 93 modules, 3 px each in 300 px; at M without the logo
-   it is 69, 4.7 px each in 360 px. Joey's phone read the dense ones; other phones, further from a laptop screen, get the
-   margin. The code is drawn up to 360 px, smaller only as far as a short window needs to keep the panel on screen. */
-const QR_LEVELS = ['M', 'L'];
-const QR_MAX_PX = 360, QR_MIN_PX = 240, MAILTO_LINK_MAX = 1800;
+   it) and this step. The link, the code (no logo, level M first: the chat's re-test N8) and its size live in
+   js/ui/send-panel.js, which the build menu's Send this build to myself shares (F4, 2026-12-13). */
 const NEXT_NOUN = { cases: ['case', 'cases'], drawers: ['drawer', 'drawers'], cabinets: ['cabinet', 'cabinets'], fronts: ['front', 'fronts'] };
 const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
@@ -565,29 +556,20 @@ export function mountAssemble(stage, ctx) {
   const closeQr = () => { qrAsk++; if (qrPanel && !qrPanel.hidden) { const had = qrPanel.contains(document.activeElement); qrPanel.hidden = true; qrPanel.replaceChildren(); if (had) list.querySelector('.phone')?.focus(); } };
   /* this page and beat, in an address that opens Assemble there; the build packed (the address may still hold its plain
      form while the store's pack runs) */
-  async function continueLink() {
-    const u = new URL(location.href), bi = stage.beatInfo ? stage.beatInfo() : null;
-    u.searchParams.set('ws', 'assemble');
-    u.searchParams.set('at', String(stage.cur) + (bi ? '.' + bi.k : ''));
-    const m = /(^#|&)build=([^&]*)/.exec(u.hash);
-    if (m && m[2] && !isPacked(m[2])) { try { const v = await packJson(unpackValue(m[2])); if (isPacked(v)) u.hash = u.hash.replace(m[0], m[1] + 'build=' + v); } catch { /* the plain link still opens */ } }
-    return u.toString();
+  function continueLink() {
+    const bi = stage.beatInfo ? stage.beatInfo() : null;
+    return packedLink(location.href, { ws: 'assemble', at: String(stage.cur) + (bi ? '.' + bi.k : '') });
   }
   async function openQr() {
     if (!qrPanel) return;
     const cur = stage.cur, step = steps[cur - 1], bi = stage.beatInfo ? stage.beatInfo() : null, ask = ++qrAsk;
     const link = await continueLink();
     if (ask !== qrAsk || stage.cur !== cur || (stage.beatInfo?.()?.k ?? null) !== (bi ? bi.k : null)) return;   // the visitor moved on while it packed
-    let code = null;
-    for (const ecc of QR_LEVELS) { const c = qrEncode(link, { ecc }); if (c) { code = c; break; } }
+    const code = codeFor(link);
     stage.track?.(`qr:open:${code ? code.ecc : 'nocode'}`);
     const where = cur === pageOf.overview || !step ? 'the overview' : `step ${cur - 1}${bi ? ` (${bi.unit || 'part'} ${bi.k + 1} of ${bi.n})` : ''}`;
     let pic = null;
-    if (code) {
-      const B = 4, W = code.size + 2 * B;
-      const svg = `<svg class="qr" width="${QR_MAX_PX}" height="${QR_MAX_PX}" viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges" role="img" aria-label="QR code for this build at ${where}"><rect width="${W}" height="${W}" fill="#fff"/><path fill="#000" d="${qrPath(code, B)}"/></svg>`;
-      pic = el('div.code'); pic.innerHTML = svg;
-    }
+    if (code) { pic = el('div.code'); pic.innerHTML = codeSvg(code, `QR code for this build at ${where}`); }
     const copy = async () => { stage.track?.('qr:copy'); try { await navigator.clipboard.writeText(link); say('Link copied. Open it on your phone.'); } catch { say('Copy did not work here: use Share, or the address bar.'); } };
     const share = typeof navigator.share === 'function' ? async () => { stage.track?.('qr:share'); try { await navigator.share({ title: 'My MODULITH build', url: link }); } catch { /* the visitor closed the sheet */ } } : null;
     const mail = link.length <= MAILTO_LINK_MAX ? `mailto:?subject=${encodeURIComponent('My MODULITH build')}&body=${encodeURIComponent(link)}` : null;
@@ -603,10 +585,7 @@ export function mountAssemble(stage, ctx) {
       ]),
     ].filter(Boolean));
     qrPanel.hidden = false;
-    // a short window: the code gives up size until the panel's top is on screen again (12 px clear), never below QR_MIN_PX
-    const pic2 = qrPanel.querySelector('svg.qr'), over = 12 - qrPanel.getBoundingClientRect().top;
-    // from the size it is DRAWN at: a narrow window's CSS may already have scaled it below its 360 px (Sol 01a271c8)
-    if (pic2 && over > 0) { const px = Math.max(QR_MIN_PX, Math.floor(pic2.getBoundingClientRect().width - over)); pic2.setAttribute('width', String(px)); pic2.setAttribute('height', String(px)); }
+    fitCode(qrPanel);   // a short window: the code gives up size until the panel is on screen
     qrPanel.querySelector('.x').focus({ preventScroll: true });
   }
 

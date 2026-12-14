@@ -144,6 +144,24 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-switch .notice p { margin: 0; }
 #ws-switch .notice .row { display: flex; flex-wrap: wrap; gap: 4px; }
 #ws-switch .menu[hidden] { display: none; }
+/* F4 (2026-12-13): the quiet "Saved in this browser" on the current build's second line (a row of its own overflowed the
+   1280 x 655 menu), and the Send panel under the chip - the code on white as Assemble's phone panel draws it, then the plain
+   sentence in the panel's small print */
+#ws-switch .item.current .sub { display: flex; align-items: baseline; max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; }
+#ws-switch .item.current .saved { overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--ink-2); }
+#ws-switch .item.current .saved::before { content: '\00b7'; margin: 0 5px; }
+#ws-send { position: absolute; top: 52px; left: 0; width: 400px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px 16px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 9; }
+#ws-send[hidden] { display: none; }
+#ws-send .head { display: flex; align-items: center; }
+#ws-send h3 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 17px; }
+#ws-send .x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 20px; cursor: pointer; }
+#ws-send .x:hover { background: var(--track); }
+#ws-send .code { align-self: center; padding: 8px; border-radius: 10px; background: #fff; line-height: 0; max-width: 100%; box-sizing: border-box; }
+#ws-send svg.qr { max-width: 100%; height: auto; }
+#ws-send p { margin: 0; font-size: 14px; line-height: 1.45; }
+#ws-send p.fine { font-size: 12px; color: var(--ink-3); }
+#ws-send .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#ws-send .acts .key { flex: 1 1 auto; height: 38px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 /* a short screen scrolls the menu; its rows keep their height (a phone on its side: seven 40 px rows squeezed to 17) */
 #ws-switch .menu > * { flex: none; }
 #ws-switch .item { height: 40px; padding: 0 10px; border-radius: 9px; border: none; background: transparent; text-align: left; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }

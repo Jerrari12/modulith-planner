@@ -5,6 +5,7 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { buildName } from './names.js';   // shown without GEN2; the stored name is untouched
+import { packedLink, codeFor, codeSvg, fitCode, MAILTO_LINK_MAX } from './send-panel.js';   // Send this build to myself (F4, 2026-12-13); stamped in pages.yml
 
 const MOUNT_NAME = { 'under-table': 'Under-Table', tabletop: 'Tabletop', wall: 'Wall Mount' };
 const MOUNT_ICON = { 'under-table': 'desk', tabletop: 'table', wall: 'wall' };
@@ -89,12 +90,17 @@ export function topbar(stage, ctx) {
           const done = async () => { const v = inp.value; renaming = false; if (await B.rename(v)) { nameEl.textContent = buildName(B.name); ctx.say('Renamed.'); } await render(); };
           inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') { e.stopPropagation(); renaming = false; render(); } });
           const row = el('div.renamerow', {}, [inp, el('button.key.sm', { text: 'Save', onclick: done })]); setTimeout(() => { inp.focus(); inp.select(); }, 0); return row; })()
-          : el('button.item.current', { role: 'menuitem', title: 'Rename', onclick: () => { renaming = true; render(); } }, [el('span', { text: buildName(B ? B.name : name) }), el('span.meta', { text: `${length} · ${units()}` })]),
+          : el('button.item.current', { role: 'menuitem', title: 'Rename', onclick: () => { renaming = true; render(); } }, [el('span', { text: buildName(B ? B.name : name) }),
+            // F4: "saved" said, from the first save on (a kit link nobody changed is not saved yet), on the build's own second
+            // line - a row of its own pushed Feedback & support out of a 1280 x 655 menu, which fits to the pixel
+            el('span.sub', {}, [el('span.meta', { text: `${length} · ${units()}` }),
+              cur ? el('span.saved', { text: 'Saved in this browser', title: `Saved in this browser at ${when(cur.savedAt)}. Every change is saved here; to have it anywhere else, send it to yourself or save the build file.` }) : null].filter(Boolean))]),
         el('div.divider'),
         item('New build', () => { set(false); B && B.newBuild(); }, 'A fresh copy of this kit; this build stays in Recent builds (the setup sheet for mount, length and printer comes later)'),
         item('Rename', () => { renaming = true; render(); }),
         item('Duplicate build', async () => { set(false); if (B && !(await B.duplicate())) { set(true); render(); } }, 'A copy of this build, with its colors, as a new Recent build'),
-        el('button.item', { role: 'menuitem', onclick: () => { set(false); share(); } }, [el('span', { text: 'Share link' }), icon('share-network', { size: 16 })]),
+        // in Share link's place (F4): its panel copies the link first, and the bar's Share button still copies it in one click
+        el('button.item', { role: 'menuitem', 'aria-haspopup': 'dialog', title: 'A code for your phone, or the link to copy, share or email', onclick: () => openSend() }, [el('span', { text: 'Send this build to myself…' }), icon('share-network', { size: 16 })]),
         el('div.divider'),
         item('Save build file', () => { set(false); B && B.saveFile(); }, 'A .json file of this build, to open anywhere with Load build file. This browser autosaves your builds; a file or a link keeps the ones that matter'),
         item('Load build file…', () => fileIn.click(), 'A build saved from this planner or the old one, or an official kit file'),
@@ -138,7 +144,51 @@ export function topbar(stage, ctx) {
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false); btn.focus(); }
     });
     document.addEventListener('pointerdown', (e) => { if (open && !wrap.contains(e.target)) set(false); }, { signal: ctx.signal });
-    wrap.append(btn, menu, fileIn);
+    /* SEND THIS BUILD TO MYSELF (F4 of the full pass, 2026-12-13). Every change is saved in this browser, and nothing said so
+       or offered a way to take the build along. The panel under the chip: the code for a phone (js/ui/send-panel.js, the
+       one Assemble's Continue on your phone draws), Copy link, Share, Email, and the plain sentence of what "saved in this
+       browser" covers. No code on a touch-first device: a phone cannot read its own screen */
+    const send = el('div.glass', { id: 'ws-send', role: 'dialog', 'aria-label': 'Send this build to yourself', hidden: true });
+    let sendAsk = 0;   // the latest opening: a close (or a second click) while the link is being packed retires an older one
+    const closeSend = (back = true) => { sendAsk++; if (send.hidden) return; const had = send.contains(document.activeElement); send.hidden = true; send.replaceChildren(); if (had && back) btn.focus(); };
+    async function openSend() {
+      const ask = ++sendAsk;
+      set(false);
+      const link = await packedLink(location.href);
+      if (ask !== sendAsk) return;
+      const scan = !matchMedia('(pointer: coarse)').matches;
+      const code = scan ? codeFor(link) : null;
+      stage.track?.(`send:open:${code ? code.ecc : scan ? 'nocode' : 'touch'}`);
+      const copy = async () => { stage.track?.('send:copy'); try { await navigator.clipboard.writeText(link); ctx.say('Link copied. Open it where you want the build.'); } catch { ctx.say('Copy did not work here: use Share, or the address bar.'); } };
+      const shareIt = typeof navigator.share === 'function' ? async () => { stage.track?.('send:share'); try { await navigator.share({ title: 'My MODULITH build', url: link }); } catch { /* the visitor closed the sheet */ } } : null;
+      const mail = link.length <= MAILTO_LINK_MAX ? `mailto:?subject=${encodeURIComponent('My MODULITH build')}&body=${encodeURIComponent(link)}` : null;
+      let pic = null;
+      if (code) { pic = el('div.code'); pic.innerHTML = codeSvg(code, 'QR code for this build'); }
+      send.dataset.link = link;
+      send.replaceChildren(...[   // no code, no picture: replaceChildren would write a null out as text
+        el('div.head', {}, [el('h3', { text: 'Send this build to yourself' }), el('button.x', { 'aria-label': 'Close', text: '×', onclick: () => closeSend() })]),
+        pic,
+        el('p', { text: code ? 'Point your phone’s camera at the code to open this build there, or send yourself the link.'
+          : scan ? 'This build is too big for a code a phone can read. Send yourself the link.' : 'Send yourself the link, to open this build on another device.' }),
+        el('div.acts', {}, [
+          el('button.key' + (code ? '' : '.on'), { text: 'Copy link', onclick: copy }),
+          shareIt ? el('button.key', { text: 'Share…', onclick: shareIt }) : null,
+          mail ? el('a.key', { href: mail, text: 'Email it to me', onclick: () => stage.track?.('send:mail') }) : null,
+        ].filter(Boolean)),
+        // what "saved" covers - and, before the first change, that it is not saved yet (a kit link nobody changed; Sol 01a271eb)
+        el('p.fine', { text: B && B.entry ? 'This build is saved in this browser only. Clearing this site’s data, another browser or another device will not have it: keep the link, or use Save build file.'
+          : 'This build is not saved in this browser yet: it saves itself at your first change. The link holds it as it is now.' }),
+      ].filter(Boolean));
+      send.hidden = false;
+      fitCode(send);
+      send.querySelector('.x').focus({ preventScroll: true });
+    }
+    send.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSend(); } });
+    // a press anywhere but the panel closes it - and retires an opening still packing its link (closeSend bumps sendAsk first;
+    // Sol 01a271eb: a click away during the pack let the panel appear after it)
+    document.addEventListener('pointerdown', (e) => { if (!send.contains(e.target)) closeSend(false); }, { signal: ctx.signal });
+    btn.addEventListener('click', () => closeSend(false));   // the chip opens the menu again: the panel goes
+    wrap.append(btn, menu, send, fileIn);
     return wrap;
   }
   function tabs() {
