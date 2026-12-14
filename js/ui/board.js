@@ -19,6 +19,25 @@ const svgEl = (name, attrs = {}, parent = null) => { const n = document.createEl
           canMove(id, x, y) -> { ok, y } (y: where gravity settles it - the ghost is drawn there), topRoom() -> half-rows
           drawn above the grid so a unit taller than the headroom can be dragged on top, sections() -> separate runs,
           onSelect(id|null), onPlace(x, y, spot), onMove(id, x, y), onGrid(op), labelOf(u) } */
+/* A unit's caption, fitted to its front (2026-12-13, Joey's S23: "1W·1H · M3 × 10" is ~90 px at 10 px, a 1W column on a
+   phone ~30 px, so the captions ran across their neighbours and over each other). The caption never leaves its unit: the
+   size and the label when both fit, else the label alone (what a drawer is FOR is what you look for), cut with "…" while
+   at least 3 of its letters show, else the size alone, else nothing. IBM Plex Mono's advance is 0.6 em; .62 leaves
+   room for the 600 weight and the outline. CAP_PX matches .b-cap's font-size in css/app.css. */
+const CAP_PX = 10, CHAR_PX = CAP_PX * 0.62;
+export function fitCap(size, label, availW, availH) {
+  if (availH < CAP_PX + 1) return '';
+  const fits = (t) => t.length * CHAR_PX <= availW;
+  if (label) {
+    const both = `${size} · ${label}`;
+    if (fits(both)) return both;
+    if (fits(label)) return label;
+    const n = Math.floor(availW / CHAR_PX) - 1;   // letters that fit beside the "…"
+    if (n >= 3) return label.slice(0, n).trimEnd() + '…';
+  }
+  return fits(size) ? size : '';
+}
+
 export function board(opts) {
   const host = el('div.glass', { id: 'ws-board', role: 'group', 'aria-label': '2D board' });
   const head = el('div.bhead');
@@ -48,7 +67,10 @@ export function board(opts) {
     const st = opts.state(); extent();
     const rows = st.gridH * 2; const cols = vR - vL;
     const availW = host.clientWidth - 2 * PAD, availH = host.clientHeight - head.offsetHeight - 2 * PAD - 8;
-    cell = Math.max(28, Math.min(96, Math.floor(Math.min(availW / cols, availH / ((rows + topR + botR) * 28 / 88)))));
+    /* the whole drawing always fits the panel (2026-12-13, Joey's S23 in landscape): the old 28 px floor drew a build
+       taller than a short panel, and overflow: hidden cut its floor off. Below 28 px a column the captions step down
+       (fitCap) rather than spill; 14 px is the last floor, past it a wide build would rather clip than vanish */
+    cell = Math.max(14, Math.min(96, Math.floor(Math.min(availW / cols, availH / ((rows + topR + botR) * 28 / 88)))));
     const W = cols * cell + 2 * PAD, H = (rows + topR + botR) * half() + 2 * PAD;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
   }
@@ -90,10 +112,11 @@ export function board(opts) {
     const { st, a, spots } = extent(); const rows = st.gridH * 2; const c = opts.colors();
     layout();
     const span = st.placed.length ? x1 - x0 : 0;
+    const hint = a ? (spots.length ? `${tapWord()} a + to place · past either edge widens the build${st.mount === 'tabletop' ? '' : ', below it adds height'}` : 'No spot for this size · the mount’s limits, or nothing free beside the build')
+      : (st.mount === 'tabletop' ? 'Stacks from the surface up · drag a unit to move it, past either edge too' : 'Hangs from the top row · drag a unit to move it, past either edge too');
     head.replaceChildren(...[   // (a tabletop has no height buttons: a null child would print as "null")
       el('span.bttl', { text: span ? `Board · ${span}W × ${st.gridH}H${opts.sections && opts.sections() > 1 ? ` · ${opts.sections()} separate sections` : ''}` : 'Board · empty' }),
-      el('span.bhint', { text: a ? (spots.length ? `${tapWord()} a + to place · past either edge widens the build${st.mount === 'tabletop' ? '' : ', below it adds height'}` : 'No spot for this size · the mount’s limits, or nothing free beside the build')
-        : (st.mount === 'tabletop' ? 'Stacks from the surface up · drag a unit to move it, past either edge too' : 'Hangs from the top row · drag a unit to move it, past either edge too') }),
+      el('span.bhint' + (a ? '' : '.rest'), { text: hint, title: hint }),
       st.mount === 'tabletop' ? null : el('div.bgrid', {}, [
         el('button.key.sm', { text: 'H−', title: 'Shorter grid', onclick: () => opts.onGrid('h-') }),
         el('button.key.sm', { text: 'H+', title: 'Taller grid', onclick: () => opts.onGrid('h+') }),
@@ -123,16 +146,19 @@ export function board(opts) {
       const front = u.fill === 'classic' ? c.front : u.fill === 'shelf' ? c.body : c.front;
       svgEl('rect', { x, y, width: w, height: h, rx: 5, fill: c.body, class: 'b-body' }, ug);
       const inset = Math.max(2, cell * 0.05);
+      const lbl = opts.labelOf ? opts.labelOf(u) : '';
+      const full = `${u.w}W·${u.hh / 2}H${lbl ? ' · ' + lbl : ''}`, cap = fitCap(`${u.w}W·${u.hh / 2}H`, lbl, w - 2 * inset - 4, h - 2 * inset);
+      const capMid = h < 30;   // a short front: the caption on its middle, in the handle's place (under 30 px a bottom caption runs into the handle)
       if (u.fill === 'shelf') {
         svgEl('rect', { x: x + inset, y: y + inset, width: w - 2 * inset, height: h - 2 * inset, rx: 3, fill: c.body, class: 'b-shelf' }, ug);
         svgEl('rect', { x: x + inset, y: y + h - inset - Math.max(3, h * 0.14), width: w - 2 * inset, height: Math.max(3, h * 0.14), rx: 1.5, fill: c.front }, ug);
       } else {
         svgEl('rect', { x: x + inset, y: y + inset, width: w - 2 * inset, height: h - 2 * inset, rx: 3, fill: front }, ug);
         if (u.fill === 'classic') svgEl('rect', { x: x + w * 0.3, y: y + inset + 1.5, width: w * 0.4, height: Math.max(3, h * 0.16), rx: 2, fill: c.body, opacity: .55 }, ug);
-        else svgEl('rect', { x: x + w * 0.3, y: y + h / 2 - 2, width: w * 0.4, height: 4, rx: 2, fill: c.handle }, ug);
+        else if (!(cap && capMid)) svgEl('rect', { x: x + w * 0.3, y: y + h / 2 - 2, width: w * 0.4, height: 4, rx: 2, fill: c.handle }, ug);
       }
-      const lbl = opts.labelOf ? opts.labelOf(u) : '';
-      svgEl('text', { x: x + w / 2, y: y + h - Math.max(6, h * 0.16), class: 'b-cap', 'text-anchor': 'middle' }, ug).textContent = `${u.w}W·${u.hh / 2}H${lbl ? ' · ' + lbl : ''}`;
+      if (cap) svgEl('text', { x: x + w / 2, y: capMid ? y + h / 2 + CAP_PX * 0.36 : y + h - Math.max(6, h * 0.16), class: 'b-cap', 'text-anchor': 'middle' }, ug).textContent = cap;
+      if (cap !== full && !(flex && flex.marks.some((m) => m.id === u.id))) svgEl('title', {}, ug).textContent = full;   // the whole caption on hover (a flex unit's title says its caution)
       if (flagged.has(u.id)) {
         svgEl('rect', { x: x - 1, y: y - 1, width: w + 2, height: h + 2, rx: 6, class: 'b-flag' }, ug);
         const bx = x + w - 2, by = y + 2;

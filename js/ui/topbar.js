@@ -22,7 +22,7 @@ export function topbar(stage, ctx) {
   const name = ctx.kitTitle || stage.manifest?.title || 'Workbench build';
   const top = el('header', { id: 'ws-top' });
   top.append(
-    el('a', { id: 'ws-logo', href: 'https://modulith.systems', title: 'MODULITH' }, [el('img', { src: 'img/modulith-logo.svg', alt: 'MODULITH' })]),
+    el('a', { id: 'ws-logo', href: 'https://modulith.systems', title: 'MODULITH' }, [el('img.full', { src: 'img/modulith-logo.svg', alt: 'MODULITH' }), el('img.mark', { src: 'img/modulith-square.svg', alt: 'MODULITH' })]),   // the square mark on a phone, so the build's name has the room (2026-12-13)
     switcher(),
     el('div.spacer'),
     tabs(),

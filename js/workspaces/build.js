@@ -1726,7 +1726,7 @@ export function mountBuild(stage, ctx) {
     canMove: (id, x, y) => { const u = S().placed.find((p) => p.id === id); if (!u) return { ok: false }; const f = dragFrame(u); const c = moveCheck(u, x, y + f.delta, f.sel); return c.g ? { ok: true, y: c.y - f.delta } : { ok: false, why: c.why }; },
     topRoom: () => { const s = S(); return s.mount === 'tabletop' && s.placed.length ? Math.max(0, Math.max(...s.placed.map((p) => p.hh)) - Math.min(...s.placed.map((p) => p.y))) : 0; },
     sections: () => sectionCount(),   // (defined further down, with the Dock: read at call time)
-    margin: () => { const s = S(); const span = s.placed.length ? Math.max(...s.placed.map((p) => p.x + p.w)) - Math.min(...s.placed.map((p) => p.x)) : 0; return Math.max(0, Math.min(R().capW() - span, Math.max(3, st.armed ? armedSize().w : 0))); },   // 3: a drag "three columns over" (Joey)
+    margin: () => { const s = S(); const span = s.placed.length ? Math.max(...s.placed.map((p) => p.x + p.w)) - Math.min(...s.placed.map((p) => p.x)) : 0; return Math.max(0, Math.min(R().capW() - span, Math.max(isPhone() ? 1 : 3, st.armed ? armedSize().w : 0))); },   // 3: a drag "three columns over" (Joey); 1 on a phone, where three each side shrank a 4W build to a third of the board (2026-12-13) - a drag one past the edge widens the build, and the margin comes again beside it
     onSelect: (id) => { if (st.eraser && id != null) { removeUnit(id); return; } select(id); },
     onPlace: (x, y, sp) => (sp && sp.kind === 'swap' ? replaceAt(sp) : placeAt(x, y)), onGrid: gridOp,
     // the same check as the preview, then the move in that frame (exact: moveTo gives the unit its headroom first)
