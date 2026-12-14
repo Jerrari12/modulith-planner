@@ -42,7 +42,8 @@ const mutate = (code, from, to) => {
 };
 
 const HELPERS = [takeAt('function markShadowDirty()', { fn: true }), takeAt('function setPartShadows(root, on)', { fn: true }),
-  'let sceneRev = 0;'].join('\n');   // the scene revision both swaps bump (the Colors plan's step 3): module state the lifted functions read
+  'let sceneRev = 0;',   // the scene revision both swaps bump (the Colors plan's step 3): module state the lifted functions read
+  'const fitExtras = { spots: null, door: null };'].join('\n');   // applyState drops the open door's camera room (main.js makeRoom, re-test N7 2026-12-13)
 const APPLY_STATE = takeAt('function applyState(i)', { fn: true });
 const APPLY_EXPLODED = takeAt('function applyExploded()', { fn: true });
 const COMPUTE_BOUNDS = takeAt('function computeBounds()', { fn: true });

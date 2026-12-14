@@ -884,7 +884,11 @@ const boardSpots = (page) => page.evaluate(() => [...document.querySelectorAll('
 const stageSpots = (page) => page.evaluate(() => (window.__spots || []).slice().sort());
 const watchStageSpots = (page) => page.evaluate(() => { const V = window.__GEN2_VIEWER__; if (V.__watched) return; V.__watched = 1; const o = V.setSpots; V.setSpots = (spec) => { window.__spots = spec ? spec.spots.filter((p) => p.kind !== 'need' && p.kind !== 'no').map((p) => `${p.x},${p.y}`) : []; window.__noSpots = spec ? spec.spots.filter((p) => p.kind === 'no').map((p) => `${p.x},${p.y}`) : []; return o(spec); }; });
 const brief = (page) => page.evaluate(() => { const s = window.__GEN2_STORE__.state; return { gridW: s.gridW, units: s.placed.map((p) => `${p.id}:${p.w}W@${p.x},${p.y}`).sort().join(' ') }; });
-const armSize = async (page, t) => { await page.locator('#ws-lib .size:not(.dis)', { hasText: t }).first().click(); await page.waitForSelector('#ws-lib .size.on', { timeout: 15_000 }); };
+/* the camera at rest: its position the same at two looks 150 ms apart. Arming a size can glide the camera to make room for the
+   "+" spots (main.js makeRoom, the chat's re-test N7, 2026-12-13), and a case that reads a spot's place on screen must read it
+   after the glide (the void case pointed at where its "+" had been) */
+const camRest = (page) => page.waitForFunction(() => { const p = window.__GEN2_VIEWER__.camera.position.toArray().map((v) => v.toFixed(2)).join(','); const was = window.__e2eCamAt; window.__e2eCamAt = p; return was === p; }, null, { timeout: 5_000, polling: 150 }).catch(() => {});
+const armSize = async (page, t) => { await page.locator('#ws-lib .size:not(.dis)', { hasText: t }).first().click(); await page.waitForSelector('#ws-lib .size.on', { timeout: 15_000 }); await camRest(page); };
 const view = async (page, v) => { await page.locator(`#ws-tools button:has-text("${v}")`).first().click(); await page.waitForTimeout(300); };
 async function startBuild(page, placed) {
   await page.evaluate((placed) => window.__GEN2_STORE__.commit((s) => { const y = s.gridH * 2 - 2; s.placed = placed.map((u) => ({ ...u, y: u.y ?? y, hh: u.hh || 2, fill: 'decor', shelves: 0 })); s.nextId = 100; s.gridW = Math.max(1, ...s.placed.map((p) => p.x + p.w)); }, 'edit'), placed);
@@ -1100,6 +1104,7 @@ test('Build: a void the armed size fills shows one "+" there, the hover holds on
   await armSize(page, '1W·3H');
   const spots = () => page.evaluate(() => { const out = []; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData.spot && o.userData.ghost) out.push({ ...o.userData.spot, ghost: o.userData.ghost.visible }); }); return out; });
   await page.waitForFunction(() => { let n = 0; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData.spot && !o.userData.spot.kind) n++; }); return n > 0; }, null, { timeout: 30_000 });
+  await camRest(page);   // the spots may glide the camera to make room for them (makeRoom)
   const all = await spots();
   const inVoid = all.filter((s) => s.x === 2 && s.y >= 8 && s.y < 14);
   assert.deepEqual(inVoid.map((s) => [s.kind || 'add', s.x, s.y]), [['add', 2, 8]], `one spot in the void, the shelf's (${JSON.stringify(inVoid)})`);
@@ -3372,7 +3377,12 @@ test('Assemble with ?qr=1: Continue on your phone - a code of the build at this 
   assert.equal(u.searchParams.get('at'), `${rowPage}.1`, 'this page and case');
   assert.match(u.hash, /build=z2\./, 'the build, packed');
   assert.match(await text(page, '#ws-qr p'), /at step \d+ \(case 2 of \d+\)/);
-  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^qr:open:[HQML]$/.test(t)), 'the opening is counted with its level');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^qr:open:[ML]$/.test(t)), 'the opening is counted with its level, M or L');
+  // no logo, drawn larger, the panel on screen (the chat's re-test N8, 2026-12-13): the logo forced level H, a denser code
+  const look = await page.evaluate(() => { const s = document.querySelector('#ws-qr svg.qr'), r = s.getBoundingClientRect(), p = document.getElementById('ws-qr').getBoundingClientRect(); return { images: s.querySelectorAll('image').length, w: Math.round(r.width), top: Math.round(p.top) }; });
+  assert.equal(look.images, 0, 'no logo over the code');
+  assert.ok(look.w > 300 && look.w <= 360, `the code is drawn larger than the old 300 px (${look.w})`);
+  assert.ok(look.top >= 0, `the panel's top is on screen (${look.top})`);
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
   await btn(page, 'Copy link', '#ws-qr').click();
   await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });
@@ -3554,6 +3564,107 @@ test('A kit link lands with the build in the free area - clear of Add units, the
   assert.ok(off <= 25, `Labels aims at the build's middle, not at Assemble's last parts (${off} mm off)`);
   assert.deepEqual(clean(errors), []);
   await c.close();
+});
+
+/* THE BUILD'S ONE NAME (the chat's re-test N3, 2026-12-13): the build store names a build at its first save, from the
+   generator's name for its shape then; the generator names it again from every new shape ("The Grand Stack Machine" for one
+   unit, "The Mighty Bit Bunker" for two), and Assemble's opening card showed that one beside the top bar's. Assemble shows
+   the stored name now, on its opening card and on the done card; a kit's (which its overview already carried) stays. */
+test('Assemble shows the build\'s one name - the top bar\'s - on its opening card and its done card, for a kit and for a build that grew after its first save', async () => {
+  const topName = (page) => page.evaluate(() => document.querySelector('#ws-switch button span').textContent.trim().replace(/ · Custom · \d+$/, ''));
+  const cardTitle = (page) => page.evaluate(() => document.querySelector('#ws-player .title')?.textContent.trim());
+  // a kit: its name, not the generator's
+  let { ctx, page, errors } = await open('assemble', { stages: true, query: '&build=185-wall-3w2h&done=off' });
+  await page.waitForSelector('#ws-player .title', { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1)); await settle(page, 800);
+  assert.equal(await topName(page), '185 Wall Kit 3W-2H');
+  assert.equal(await cardTitle(page), '185 Wall Kit 3W-2H', 'the overview card wears the kit\'s name');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // a new build of one unit, saved, then a second unit: the generator renames it, the build keeps its first name
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], sideCovers: true,
+    plateParts: {}, labelStyle: null, buildId: 'e2eonename', gridW: 4, gridH: 1, nextId: 2, placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }] };
+  ({ ctx, page, errors } = await open('build', { stages: true, query: `&done=off&payoff=1#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}` }));
+  await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  // beside the first, on its row (the store keeps a tabletop two rows tall, so that row is not 0)
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed.push({ id: 2, x: 2, y: s.placed[0].y, w: 2, hh: 2, fill: 'decor', shelves: 0 }); s.nextId = 3; }, 'edit'));
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.manifest.instances.length && !window.__GEN2_VIEWER__.regenBusy && window.__GEN2_STORE__.state.placed.length === 2, null, { timeout: 60_000 }); await settle(page, 1000);
+  const name = await topName(page);
+  await page.locator('nav button.tab[data-ws=assemble]').click(); await page.waitForSelector('#ws-player .title', { timeout: 60_000 });
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1)); await settle(page, 800);
+  const gen = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.steps[0].title);
+  assert.notEqual(gen, name, `the control: the generator named the grown build anew (${gen}; the build is ${name})`);
+  assert.equal(await cardTitle(page), name, 'the overview card wears the top bar\'s name');
+  // the done card
+  await btn(page, 'Skip to the finished build', '#ws-steps').click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === window.__GEN2_VIEWER__.pageCount - 2, null, { timeout: 30_000 });
+  await btn(page, 'Next', '#ws-player').click();
+  await page.waitForSelector('#ws-player .donecard h3', { timeout: 20_000 });
+  assert.equal(await text(page, '#ws-player .donecard h3'), name, 'the done card wears it too');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* ROOM FOR WHAT IS ABOUT TO SHOW (the chat's re-test N7, 2026-12-13): the camera framed the build alone, so the armed size's
+   "+" spots past its edges fell under Add units and off the window, and a cabinet door on the build's left end swung open
+   under Add units. Each makes room once (main.js makeRoom); a door that opens in plain view moves nothing. */
+test('Build makes room for the "+" spots past the build\'s edges and for a door swung open under Add units; a door already in view moves nothing', async () => {
+  const c = await browser.newContext({ viewport: { width: 1400, height: 859 } }); contexts.add(c); await c.addInitScript(FAST);
+  const rect = (page, sel) => page.evaluate((s) => { const q = document.querySelector(s).getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }, sel);
+  // the wall kit with the widest half-height armed: spots on both sides of the build, past its ends
+  let { page, errors } = await open('build', { context: c, stages: true, query: '&build=185-wall-3w2h' });
+  await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 }); await settle(page, 2000);
+  await page.evaluate(() => [...document.querySelectorAll('#ws-lib button.size.key')].find((x) => x.textContent.trim() === '4W·0.5H').click());
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().length > 0, null, { timeout: 15_000 }); await settle(page, 1500);
+  const lib = await rect(page, '#ws-lib'), dock = await rect(page, '#ws-dock');
+  const spots = await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().map((s) => [Math.round(s.sx), Math.round(s.sy)]));
+  assert.ok(spots.length >= 6, `the armed size's spots (${spots.length})`);
+  for (const [x, y] of spots) {
+    assert.ok(x > lib.r && x < 1400 && y > 0 && y < dock.t, `a "+" at ${x}, ${y} shows: clear of Add units (to ${Math.round(lib.r)}), inside the window, above the dock`);
+  }
+  // a later fit keeps them in: the room made for the spots holds while they show (Sol 01a271c8). Build draws the same spots
+  // again (the tile pressed again), and then Reset view fits the camera with no Build render after it
+  await page.evaluate(() => [...document.querySelectorAll('#ws-lib button.size.key')].find((x) => x.textContent.trim() === '4W·0.5H').click()); await settle(page, 800);
+  await page.locator('button.cam[aria-label="Reset view"]').click(); await settle(page, 1500);
+  for (const [x, y] of await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().map((s) => [Math.round(s.sx), Math.round(s.sy)]))) {
+    assert.ok(x > lib.r && x < 1400 && y > 0 && y < dock.t, `after Reset view, a "+" at ${x}, ${y} still shows (Add units to ${Math.round(lib.r)})`);
+  }
+  assert.deepEqual(clean(errors), []);
+  // a cabinet's door, swung open: its parts' vertices on screen
+  const doorOnScreen = () => page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, T = v.THREE, r = v.renderer.domElement.getBoundingClientRect(), q = new T.Vector3();
+    const door = [...v.instances.values()].find((i) => i.cfg.hinge && i.group.visible);
+    let x0 = 1e9, x1 = -1e9;
+    door.group.updateMatrixWorld(true);
+    door.group.traverse((o) => { if (!o.isMesh || !o.geometry?.attributes?.position) return; const pos = o.geometry.attributes.position; for (let k = 0; k < pos.count; k += Math.max(1, Math.floor(pos.count / 400))) { q.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld).project(v.camera); const x = r.left + (q.x + 1) / 2 * r.width; x0 = Math.min(x0, x); x1 = Math.max(x1, x); } });
+    return { l: x0, r: x1, cam: v.camera.position.toArray() };
+  });
+  const cabinetAt = (x) => ({ mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], gridW: 4, gridH: 2, nextId: 4,
+    sideCovers: true, plateParts: {}, labelStyle: null, buildId: `e2eroom${x}`,
+    placed: [{ id: 1, x: 2 - x, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 2 - x, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0 }, { id: 3, x, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0 }] });
+  await c.close();
+  for (const x of [0, 2]) {
+    // each cabinet in a browser of its own: a clean start, nothing kept from the case before
+    const cx = await browser.newContext({ viewport: { width: 1400, height: 859 } }); contexts.add(cx); await cx.addInitScript(FAST);
+    ({ page, errors } = await open('build', { context: cx, stages: true, query: `#build=${Buffer.from(JSON.stringify(cabinetAt(x)), 'utf8').toString('base64')}` }));
+    await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-lib'), null, { timeout: 90_000 }); await settle(page, 2000);
+    await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(3));
+    await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 10_000 }); await settle(page, 1500);
+    const before = await doorOnScreen();
+    // found before the click: the click re-renders the card at once, so the button is detached by the time it returns
+    const offered = await page.evaluate(() => [...document.querySelectorAll('#ws-insp button')].map((b) => b.textContent.trim()).filter((t) => /door/i.test(t)));
+    assert.deepEqual(offered, ['Open door'], 'the unit card offers Open door');
+    await page.evaluate(() => [...document.querySelectorAll('#ws-insp button')].find((x) => /^\W*Open door$/.test(x.textContent.trim())).click());
+    await page.waitForFunction(() => [...document.querySelectorAll('#ws-insp button')].some((x) => /^\W*Close door$/.test(x.textContent.trim())), null, { timeout: 10_000 });
+    await settle(page, 2000);
+    const after = await doorOnScreen(), lib2 = await rect(page, '#ws-lib');
+    assert.ok(after.l >= lib2.r - 6, `the cabinet at x ${x}: its open door clear of Add units (from ${Math.round(after.l)}, the panel to ${Math.round(lib2.r)})`);
+    const moved = before.cam.some((v, k) => Math.abs(v - after.cam[k]) > 1);
+    if (x === 0) assert.ok(moved, 'the control: the left cabinet\'s door would swing under Add units, so the camera made room');
+    else assert.ok(!moved, `the right cabinet's door opens in plain view: the camera stays (${before.cam.map(Math.round)} -> ${after.cam.map(Math.round)})`);
+    assert.deepEqual(clean(errors), []);
+    await cx.close();
+  }
 });
 
 /* ASSEMBLE ONLY (Joey, 2026-12-12: "The flow is happening in all tabs which it should only happen in assembly"): with every

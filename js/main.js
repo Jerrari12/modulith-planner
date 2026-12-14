@@ -3386,9 +3386,9 @@ let panArea = null;
 const sameArea = (a, b) => (!a && !b) || (!!a && !!b && ['left', 'right', 'top', 'bottom'].every(k => a[k] === b[k]));
 /* whether the build, as the picture shows it now, reaches into a panel's band of `area` by more than 8 px (its box's corners
    projected through the camera as it is, its pan included) */
-function buildUnder(area) {
-  if (!area || !manifest || assembledBox.isEmpty()) return false;
-  const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, v = new THREE.Vector3(), b = assembledBox, m = 8;
+function buildUnder(area, b = assembledBox) {
+  if (!area || !manifest || b.isEmpty()) return false;
+  const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, v = new THREE.Vector3(), m = 8;
   camera.updateMatrixWorld();
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < 8; i++) {
@@ -3398,6 +3398,30 @@ function buildUnder(area) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   return x0 < area.left - m || x1 > W - area.right + m || y0 < area.top - m || y1 > H - area.bottom + m;
+}
+/* ROOM FOR WHAT IS ABOUT TO SHOW (the chat's re-test N7, 2026-12-13). The armed size's "+" spots (one past the build's edge)
+   and a cabinet door swung open stand outside the build's box, and the camera frames the box: a spot sat half under Add
+   units, a door swung out of the picture. When the build with such a box would reach under a panel's band, or off the
+   canvas, the guided camera fits both, once (camPos reads fitExtras). A visitor who took the camera keeps it, Assemble frames
+   its own shots, a drag in progress is never moved under the pointer, and nothing pulls back when the spots or the door go:
+   the next fit is the build's alone. */
+const fitExtras = { spots: null, door: null };
+function fitExtraBox() { let b = null; for (const x of Object.values(fitExtras)) if (x) b = b ? b.union(x) : x.clone(); return b; }
+function makeRoom(kind, box) {
+  const was = fitExtras[kind];
+  fitExtras[kind] = null;
+  if (!box || box.isEmpty() || asmOpen || !safeArea || camOverride || !curCamPreset || !curCamPreset.fit || sceneHold.on || cinema.on || assembledBox.isEmpty()) return false;
+  // the box ITSELF against the panels on screen now: a box joined to the build's would stand out where neither is (a door
+  // swung out front made the joined box's front corners a full build wide, and they reached the dock's band)
+  if (!buildUnder(safeArea, box)) {
+    // in view - and, once room was made for it, still framed with the build: a later fit (a panel's change, a resize) must not
+    // put the spots it made room for back under a panel (Sol 01a271c8)
+    if (was) fitExtras[kind] = box.clone();
+    return false;
+  }
+  fitExtras[kind] = box.clone();
+  tweenCamera(curCamPreset, 500, true);
+  return true;
 }
 function setSafeArea(rect, { refit = true, pan = false } = {}) {
   const next = rect ? { left: +rect.left || 0, right: +rect.right || 0, top: +rect.top || 0, bottom: +rect.bottom || 0 } : null;
@@ -5744,7 +5768,7 @@ function buildAfterState() {
 }
 function applyState(i) { // instant snap to "after step i" (i = -1 for nothing), or to a state object (a beat's: beatState)
   killTweens();
-  openDoor = null;   // the child reset below closes any door the planner had swung open
+  openDoor = null; fitExtras.door = null;   // the child reset below closes any door the planner had swung open
   heldDrawer = null;   // and the drawer goes back to its seat below
   const st = typeof i === 'object' ? i : i < 0 ? { visible: new Set(), settled: new Set() } : afterState[i];
   for (const inst of instances.values()) {
@@ -6748,7 +6772,10 @@ function camPos(preset) {
      EXTENT as if it were centred on the aim: off-centre, the build sat high - an Under-Table kit filled the stage and ran under
      the toolbar and the top bar, a wall kit's top crossed the toolbar's band. In the planner's workspaces (a safe area, Assemble
      closed) the aim is the box's centre, so the fit holds; Assemble's own shots keep the generator's aim. */
-  if (preset.fit && safeArea && !asmOpen && !assembledBox.isEmpty()) target = assembledBox.getCenter(new THREE.Vector3());
+  // ...and a box that must show with it (makeRoom: the "+" spots, an open door) widens what is framed (re-test N7)
+  const extra = preset.fit && safeArea && !asmOpen && !assembledBox.isEmpty() ? fitExtraBox() : null;
+  const fitB = extra ? extra.union(assembledBox) : assembledBox;
+  if (preset.fit && safeArea && !asmOpen && !assembledBox.isEmpty()) target = fitB.getCenter(new THREE.Vector3());
   // whole-build presets carry `fit` (a margin) — frame to the actual bounds at
   // the current aspect; `fitR` frames a preset-supplied RADIUS in mm the same
   // aspect-aware way (the faceplate cinematic — a fixed r overfilled portrait
@@ -6761,7 +6788,7 @@ function camPos(preset) {
     : preset.fitR ? fitDistanceFor(preset.fitR, preset.fov || 40)
     : preset.fitBox ? fitDistanceFor(preset.fitBox.getSize(new THREE.Vector3()).length() / 2, preset.fov || 40)
     : preset.fit ? fitDistance(preset.fit, preset.fov || 40) : preset.r;
-  if (safeArea && preset.fit && !assembledBox.isEmpty()) r = fitProjected(r, t, p, target, preset.fov || 40);
+  if (safeArea && preset.fit && !assembledBox.isEmpty()) r = fitProjected(r, t, p, target, preset.fov || 40, fitB);
   else if (safeArea && preset.fitBox) r = fitProjected(r, t, p, target, preset.fov || 40, preset.fitBox);
   const pos = new THREE.Vector3(
     r * Math.sin(p) * Math.sin(t),
@@ -11086,6 +11113,10 @@ function setSpots(spec) {
     if (sp.kind === 'swap') { g.userData.ghost.material.depthTest = false; g.userData.ghost.material.opacity = 0.38; }
     g.userData.spot = sp; editGroup.add(g);
   }
+  // the armed size's spots, ghosts included, in the picture (makeRoom, re-test N7) - never while a drag shows its drop spots
+  const spotsBox = new THREE.Box3();
+  if (spec && !carry) for (const o of editGroup.children) if (o.userData.spot) spotsBox.expandByObject(o);
+  if (!spotsBox.isEmpty()) makeRoom('spots', spotsBox); else fitExtras.spots = null;
   invalidateFrame();
 }
 function spotStyle() {
@@ -11980,9 +12011,18 @@ function peekUnit(unitId, { pills = true, hold = false } = {}) {   // pills: fal
     heldDrawer = null;
     if (openDoor && openDoor.door !== door) { swingDoor(openDoor, 0); openDoor = null; }
     if (!openDoor) openDoor = doorRig(door);
+    // where the door will be, fully open (posed for a moment and put back), so the camera can make room for it (re-test N7)
+    const f0 = openDoor.f, swung = new THREE.Box3();
+    poseDoor(openDoor, 1);
+    // precise: the vertices, not the meshes' axis-aligned boxes, which a door turned 100 degrees overstates (it moved the
+    // camera for a door already clear of the dock)
+    for (const p of openDoor.parts) { p.child.updateMatrixWorld(true); swung.expandByObject(p.child, true); }
+    poseDoor(openDoor, f0);
     swingDoor(openDoor, 1);
+    makeRoom('door', swung);
     return true;
   }
+  fitExtras.door = null;
   if (openDoor) { swingDoor(openDoor, 0); openDoor = null; }   // and a door another unit had open swings shut
   if (openCarrier && openCarrier !== d) slideDrawer(openCarrier, false);
   openCarrier = d; slideDrawer(d, true, drawerStop());   // "Open the drawer": out to the stopper
@@ -11991,7 +12031,7 @@ function peekUnit(unitId, { pills = true, hold = false } = {}) {   // pills: fal
   invalidateFrame();
   return true;
 }
-function unpeek() { heldDrawer = null; if (openDoor) swingDoor(openDoor, 0); if (openCarrier) { slideDrawer(openCarrier, false); openCarrier = null; } if (dFocus.peek) exitDrawerFocus(); invalidateFrame(); }
+function unpeek() { heldDrawer = null; fitExtras.door = null; if (openDoor) swingDoor(openDoor, 0); if (openCarrier) { slideDrawer(openCarrier, false); openCarrier = null; } if (dFocus.peek) exitDrawerFocus(); invalidateFrame(); }
 /* The Done room's drawer moment (js/scenes/done.js, 2026-10-23): a unit's drawer slides out a FRACTION of its travel and
    back again - no focus, no dims, no selection (the room shows no callouts). unitHasDrawer says whether a unit has one. */
 function unitHasDrawer(unitId) { return unitInstances(unitId).some(i => typeByNode[i.cfg.node] === 'Drawer' && i.group.visible); }
@@ -13142,7 +13182,7 @@ async function mountManifest(m) {
      activeHex threw on their missing types (the e2e case measures both). No node changed type across a sweep of 72,480
      generated manifests (DECISIONS 2026-10-21), so maps that only grow answer for both builds, and a node in both takes
      the new build's row. drawThumb already adds its previews' parts to the same maps. */
-  openDoor = null;   // a remount brings new instances; Build re-opens what it was peeking at through peekUnit
+  openDoor = null; fitExtras.door = null;   // a remount brings new instances; Build re-opens what it was peeking at through peekUnit
   heldDrawer = null;
   Object.assign(typeByNode, Object.fromEntries(m.parts.map(p => [p.node, p.type])));
   for (const inst of m.instances) if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type;   // a model billed on another part's row (a hinge's claws)

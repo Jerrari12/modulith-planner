@@ -285,7 +285,7 @@ jobs:
           # the front door (cutover, 2026-10-17): app.js asks entry.js which workspace a bare address opens; main.js
           # imports it too (its own line below), one sed target per importer
           sed -i "s|'./entry.js'|'./entry.js?v=$V'|" js/app.js
-          sed -i "s|'../ui/names.js'|'../ui/names.js?v=$V'|" js/workspaces/parts.js js/workspaces/build.js
+          sed -i "s|'../ui/names.js'|'../ui/names.js?v=$V'|" js/workspaces/parts.js js/workspaces/build.js js/workspaces/assemble.js   # Assemble since the re-test's N3 (2026-12-13): the build's one name
           sed -i "s|js/catalog/data.js|js/catalog/data.js?v=$V|; s|css/tokens.css|css/tokens.css?v=$V|; s|css/app.css|css/app.css?v=$V|; s|css/fonts.css|css/fonts.css?v=$V|" index.html
           # ⚠ the vendored requirement-scope contract is a CLASSIC script tag,
           # not a module import, so the module-graph guard below cannot see it.

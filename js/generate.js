@@ -179,6 +179,9 @@ const UT = {
 };
 
 const H_LABEL = { 1: '05', 2: '1', 3: '15', 4: '2', 6: '3' };
+/* the same heights as a visitor reads them: H_LABEL is the files' spelling (Case 185-2W-15H), and the step titles printed it as
+   "2W-15H" (the chat's re-test N4, 2026-12-13) */
+const H_TEXT = { 1: '0.5', 2: '1', 3: '1.5', 4: '2', 6: '3' };
 
 /* ---- Gridfinity Decor drawers (v2609, 2026-09-18) ---------------------------
    A per-unit VARIANT of the Decor drawer, never a fill: `u.variant ===
@@ -1722,6 +1725,7 @@ export function generateManifest(build, opts = {}) {
     const isShelfUnit = u.fill === 'shelf' || isCabinet3D(u, build);   // a cabinet's shell stacks the same way
     const rings = isShelfUnit ? u.hh / 2 : 1;     // 1H rings; extenders = rings − 1
     const H = isShelfUnit ? '1' : H_LABEL[u.hh];
+    const HT = isShelfUnit ? '1' : H_TEXT[u.hh];   // for the step titles: 1.5, not the file name's 15
     const caseNode = `${L}-${u.w}W-${H}H_Case`;
     const bottom = row0 + u.rowIdx * PITCH_HALF_Y;
     const caseH = u.hh * PITCH_HALF_Y + 3;
@@ -2076,7 +2080,7 @@ export function generateManifest(build, opts = {}) {
       const steps = () => [
         {
           title: ring2 ? 'Cabinet hinges' : 'Cabinet hinge',
-          note: `The hinges go on the case first. Each prints as one part, body and claws together. Optional, but it makes the hinge stronger, smoother and quieter: push a length of 1.75 mm filament (PETG slides best) down the hole in its barrel, twisting it back and forth and swinging the hinge a little as you work it in, then cut it flush with the top. From inside the case, hold the hinge a little in from the ${side} wall, slide it back to the front of the wall, then out against it so its four pegs go into the mini-dovetail slots, and push it down to lock${ring2 ? ' · one near the bottom, one near the top' : ''}.`,
+          note: `Fit the hinges to the case first. Each prints as one part, body and claws together. Optional, but it makes the hinge stronger, smoother and quieter: push a length of 1.75 mm filament (PETG slides best) down the hole in its barrel, twisting it back and forth and swinging the hinge a little as you work it in, then cut it flush with the top. From inside the case, hold the hinge a little in from the ${side} wall, slide it back to the front of the wall, then out against it so its four pegs go into the mini-dovetail slots, and push it down to lock${ring2 ? ' · one near the bottom, one near the top' : ''}.`,
           camera: camPin(0),
           phases: rings3.flatMap((r, k) => {
             const hinge = [ids.body[k], ids.claws[k], ids.pin[k]];
@@ -2281,7 +2285,7 @@ export function generateManifest(build, opts = {}) {
           : `all ${extIds.length} case extenders`} on from the back, just as a case goes on, to bring the shelf up to ${rings}H · each ring gets its own QuickLock pair before the next one goes on.`
       : '';
     const step = {
-      title: isBase ? `Bench: bottom case · ${u.w}W-${H}H` : `Case ${i + 1} · ${u.w}W-${H}H`,
+      title: isBase ? `Bench: bottom case · ${u.w}W-${HT}H` : `Case ${i + 1} · ${u.w}W-${HT}H`,
       note: null,
       // wall lower rows — and every under-table case — are viewed from a
       // 3/4-below angle so you can watch them slide in under the surface/row
@@ -2299,7 +2303,7 @@ export function generateManifest(build, opts = {}) {
       const benchCam = { ...cam(0, flatTopY - 10, totalW, gridBottom), target: [0, flatTopY - 10, wallBench] };
       const n = topPlacements.length + 1;
       topPlacements.push({
-        title: `Top case ${n} · ${u.w}W-${H}H`,
+        title: `Top case ${n} · ${u.w}W-${HT}H`,
         note: 'On the bench, line this top case up with the rest of the top row: QuickLocks into the outer wall slots (L left, R right)'
           + (mcId ? ', magnet clip into the back slot' : '') + '. The cover slides on across the whole row next.'
           + (shId ? ' ' + (firstShelfDemo === null ? shelfText : 'Fit this case\'s shelf insert the same way.') + lipText(lipIds.length) : '')
@@ -2398,7 +2402,7 @@ export function generateManifest(build, opts = {}) {
         // the first top case shown is split into two steps (there's a lot going
         // on), and its hang ghosts the cover + zooms to reveal the pegs.
         const pegCam = { t: 24, p: 40, r: Math.max(380, caseR(u.w, caseH) * 0.7), target: [cx, flatTopY - 18, -30] };
-        const assembleStep = { title: `Cover the top case · ${u.w}W-${H}H`, note: benchNote, camera: benchCam, phases: bench };
+        const assembleStep = { title: `Cover the top case · ${u.w}W-${HT}H`, note: benchNote, camera: benchCam, phases: bench };
         const hangStep = {
           title: 'Hang the top case on the pegs',
           note: 'Now hang the covered case: push it straight back so the bracket pegs enter the case-back slots, then drop it 16 mm to lock. (The cover is ghosted so you can see the pegs.)',
@@ -2413,7 +2417,7 @@ export function generateManifest(build, opts = {}) {
         if (shId && firstShelfDemo === null) firstShelfDemo = i;
         return;
       }
-      step.title = `Hang the covered top case · ${u.w}W-${H}H`;
+      step.title = `Hang the covered top case · ${u.w}W-${HT}H`;
       step.camera = benchCam;                        // start framing the bench…
       step.phases = [...bench, { camera: base, move: back.move }, drop, land]; // …pan to the wall as it hangs
       step.note = benchNote + ' Then hang it: push it straight back onto the pegs and drop 16 mm to lock.';
@@ -2423,7 +2427,7 @@ export function generateManifest(build, opts = {}) {
       // under-table: EVERY case slides straight back from out front, one piece —
       // the top row's case tops ride into the rail channels; lower rows hang
       // under the row above (front→back, then the QuickLocks click).
-      step.title = isTop ? `Slide the case into the rails · ${u.w}W-${H}H` : `Hang case · ${u.w}W-${H}H`;
+      step.title = isTop ? `Slide the case into the rails · ${u.w}W-${HT}H` : `Hang case · ${u.w}W-${HT}H`;
       if (i === ghostTopIdx) {
         // the first case shown assembles out front (QuickLocks, clip) before it
         // slides home — enter `at` the forward offset; the move cancels it, so
@@ -2478,7 +2482,7 @@ export function generateManifest(build, opts = {}) {
     } else if (isWall) {
       // lower rows: the assembled case (with quicklocks + clip) slides straight
       // back from ~40 mm in front — no drop, so it can't clip the case above.
-      step.title = `Hang case · ${u.w}W-${H}H`;
+      step.title = `Hang case · ${u.w}W-${HT}H`;
       // sync: the case + its QuickLocks (+ clip) slide in together as one piece,
       // not staggered (they're pre-assembled, not arriving separately).
       step.phases = [
@@ -2496,7 +2500,8 @@ export function generateManifest(build, opts = {}) {
         { enter: [{ id: `case${i}`, from: [0, 60, 0] }] },
         { enter: [{ id: qlId(0, 'L'), from: [0, 55, 0] }, { id: qlId(0, 'R'), from: [0, 55, 0] }] },
       ];
-      if (isBase) step.note = 'A single bottom case needs no footrails · it takes the feet directly. Start at the bench: QuickLocks into the outer wall slots, L left, R right.';
+      // the action first: the step card shows the first sentence, the rest waits behind "Need a hand?" (the chat's re-test N5)
+      if (isBase) step.note = 'Start at the bench: QuickLocks into the outer wall slots, L left, R right. A single bottom case needs no footrails · it takes the feet directly.';
       if (mcId && firstClipDemo === null) {
         firstClipDemo = i;
         step.phases.push(
@@ -3082,7 +3087,8 @@ export function generateManifest(build, opts = {}) {
     preSteps.push(
     {
       title: rails.length > 1 ? 'Bench: lower footrails' : 'Bench: lower footrail',
-      note: 'Start at the bench · the rails are shown raised so you can see the foot slots on the undersides.',
+      // the action first (re-test N5): the card shows one sentence, and "Start at the bench" told no one what to do
+      note: `Lay out the lower footrail${rails.length > 1 ? 's' : ''} on the bench · ${rails.length > 1 ? 'they are' : 'it is'} shown raised so you can see the foot slots on the underside${rails.length > 1 ? 's' : ''}.`,
       camera: cam(0, 115, totalW, gridBottom, FIT),
       phases: [{ enter: frlIds.map(id => ({ id, from: [0, 90, 0] })) }],
     },
@@ -3199,7 +3205,8 @@ export function generateManifest(build, opts = {}) {
     postSteps.push({
       title: 'Drawers',
       note: (anyMagnet
-        ? 'Before a magnet-closure drawer goes in: snap a clip into its back-wall slot and press in the magnet, front to back. Then slide each drawer in from the front.'
+        // one sentence, the action first (re-test N5): the card shows only the first, and the clip must still come before its drawer
+        ? 'Slide each drawer in from the front - a magnet-closure drawer once its clip is in: snap a clip into its back-wall slot and press in the magnet, front to back.'
         : 'Slide each drawer in from the front.') +
         (units.some(u => insertOf(L, u)) ? ' A drawer with an insert gets it first: drop the insert in, holes up, then stand the cups in it.' : '') +
         // classic-only builds end here — no faceplate step follows
@@ -3243,15 +3250,17 @@ export function generateManifest(build, opts = {}) {
       : "take the drawer's tear-away front out and clip the back cover in from behind") +
       (gridBc ? ' (not on the Gridfinity drawers - leave their tear-away front in instead)' : '') +
       (chipBc ? ' (not on the chip drawers - their front is closed)' : '') : '';
-    const prep = dress || bcClause
-      ? `Assemble the faceplate first: ${dress}${bcClause}. `
-      : "The faceplate prints complete - its grip is part of the faceplate, so there's nothing to bolt on and no hardware to buy. ";
+    // with nothing to assemble, the slide-on leads and the remark follows it (re-test N5: the card shows the first sentence,
+    // and "The faceplate prints complete" told no one what to do)
+    const prep = dress || bcClause ? `Assemble the faceplate first: ${dress}${bcClause}. ` : '';
+    const complete = prep ? '' : " The faceplate prints complete - its grip is part of the faceplate, so there's nothing to bolt on and no hardware to buy.";
     postSteps.push({
       title: face.hasHandle ? 'Faceplates & handles' : 'Faceplates',
       // assembly-first (Joey): build the plate unit, THEN slide it onto the
       // drawer — the note follows each family's dressing in demo order
       note: prep +
         `Pop a drawer out about 40 mm, slide the ${dress || bcClause ? 'assembled ' : ''}faceplate DOWN onto the drawer front until it snaps, then push the drawer home.` +
+        complete +
         ` Repeat for every ${classicCount ? 'Decor drawer' : 'drawer'} · the build is done. Tap any part to see its name and download links.`,
       camera: fpStepCam,
       phases: [

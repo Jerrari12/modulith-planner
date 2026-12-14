@@ -18,6 +18,7 @@ import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFin
 import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
 import { filamentUse } from '../rules/filament-use.js';
 import { qrEncode, qrPath } from '../rules/qr.js';   // stage 9: continue on your phone; stamped in pages.yml
+import { buildName } from '../ui/names.js';   // the build's one name (re-test N3, 2026-12-13); stamped in pages.yml
 import { packJson, isPacked, unpackValue } from '../build-link.js';   // stage 9: the link the code carries, packed; stamped in pages.yml   // stage 8: the done card's filament figure, the Parts list's own sum; stamped in pages.yml
 
 /* THE DONE SCENE (5b's first slice, 2026-10-23, DESIGN.md in D:/Claude - Output/done-scene-2026-10-23): with
@@ -51,9 +52,13 @@ const HASHTAG = '#MyModulith';
    it) and this step. The handoff's level H with the MODULITH logo in the middle first; a link too long for it steps down
    to Q with the logo, then M and L without (a logo needs the spare correction). Joey's phone read all twelve codes of the
    scan test (tools/qr-scan-test.html, 2026-12-11), up to version 39 at H at 300 px: a 60-unit build with labels and
-   colours. Past version 40 at L there is no code: the panel sends the link another way. */
-const QR_LEVELS = [['H', true], ['Q', true], ['M', false], ['L', false]];
-const QR_PX = 300, MAILTO_LINK_MAX = 1800;
+   colours. Past version 40 at L there is no code: the panel sends the link another way.
+   NO LOGO, AND LARGER (the chat's re-test N8, 2026-12-13, Joey's go): the logo needed the spare correction of H, which made
+   every code denser - a one-drawer build's 324-character link was 93 modules, 3 px each in 300 px; at M without the logo
+   it is 69, 4.7 px each in 360 px. Joey's phone read the dense ones; other phones, further from a laptop screen, get the
+   margin. The code is drawn up to 360 px, smaller only as far as a short window needs to keep the panel on screen. */
+const QR_LEVELS = ['M', 'L'];
+const QR_MAX_PX = 360, QR_MIN_PX = 240, MAILTO_LINK_MAX = 1800;
 const NEXT_NOUN = { cases: ['case', 'cases'], drawers: ['drawer', 'drawers'], cabinets: ['cabinet', 'cabinets'], fronts: ['front', 'fronts'] };
 const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog's address (js/vendor/modulith-feedback.js), put together the same way
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
@@ -71,6 +76,15 @@ export function mountAssemble(stage, ctx) {
   const steps = stage.manifest?.steps || [];          // steps[0] is the exploded overview page, 1.. the numbered steps
   const last = stage.pageCount - 1;                     // the outro
   const pageOf = { overview: 1, first: 2, finished: last - 1 };
+  /* THE BUILD'S ONE NAME (the chat's re-test N3, 2026-12-13): the build store's, as the top bar and the build menu show it.
+     The generator names a custom build from its shape ("The Steady Stack Machine", generate.js funName), so the opening card
+     said another name than the top bar as soon as a unit was added; a kit's overview already carried the kit's name. A stored
+     generated name loses the " · Custom · 185" the top bar adds context with */
+  const nameOf = () => {
+    const n = ctx && ctx.builds ? ctx.builds.name : null;
+    const s = n ? buildName(n).replace(/ · Custom · \d+$/, '').trim() : '';
+    return s || String(stage.manifest?.title || 'Your build').split(' · ')[0];
+  };
   /* "Done" is the end of the instructions on the finished step's own fitted view, not the viewer's outro cinema
      (Astra: finish on a fitted front three-quarter view of the whole assembly; reaching Done means "End of
      instructions"). The outro page is never entered from here. */
@@ -483,8 +497,9 @@ export function mountAssemble(stage, ctx) {
      card leads, carrying the hashtag. Save share card draws a 1200x630 picture of the build as it stands, with its numbers. */
   const kgOf = () => { try { const g = filamentUse(bomOf()).grams; return g > 0 ? g / 1000 : null; } catch { return null; } };
   function doneCardEl() {
-    const d = stage.doneInfo ? stage.doneInfo() : null;
-    if (!d) return null;
+    const got = stage.doneInfo ? stage.doneInfo() : null;
+    if (!got) return null;
+    const d = { ...got, name: nameOf() };   // the card, its picture and its file name carry the build's own name (N3)
     const kg = kgOf();
     const stat = (n, l) => el('div.stat', {}, [el('b', { text: String(n) }), el('span', { text: l })]);
     return el('div.donecard', {}, [
@@ -563,14 +578,14 @@ export function mountAssemble(stage, ctx) {
     const cur = stage.cur, step = steps[cur - 1], bi = stage.beatInfo ? stage.beatInfo() : null, ask = ++qrAsk;
     const link = await continueLink();
     if (ask !== qrAsk || stage.cur !== cur || (stage.beatInfo?.()?.k ?? null) !== (bi ? bi.k : null)) return;   // the visitor moved on while it packed
-    let code = null, logo = false;
-    for (const [ecc, withLogo] of QR_LEVELS) { const c = qrEncode(link, { ecc }); if (c) { code = c; logo = withLogo; break; } }
+    let code = null;
+    for (const ecc of QR_LEVELS) { const c = qrEncode(link, { ecc }); if (c) { code = c; break; } }
     stage.track?.(`qr:open:${code ? code.ecc : 'nocode'}`);
     const where = cur === pageOf.overview || !step ? 'the overview' : `step ${cur - 1}${bi ? ` (${bi.unit || 'part'} ${bi.k + 1} of ${bi.n})` : ''}`;
     let pic = null;
     if (code) {
-      const B = 4, W = code.size + 2 * B, lw = W * 0.26, lh = lw * 357.75 / 1648.55, pad = W * 0.02;
-      const svg = `<svg class="qr" width="${QR_PX}" height="${QR_PX}" viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges" role="img" aria-label="QR code for this build at ${where}"><rect width="${W}" height="${W}" fill="#fff"/><path fill="#000" d="${qrPath(code, B)}"/>${logo ? `<rect x="${(W - lw) / 2 - pad}" y="${(W - lh) / 2 - pad}" width="${lw + 2 * pad}" height="${lh + 2 * pad}" rx="${pad}" fill="#fff"/><image href="img/modulith-logo.svg" x="${(W - lw) / 2}" y="${(W - lh) / 2}" width="${lw}" height="${lh}"/>` : ''}</svg>`;
+      const B = 4, W = code.size + 2 * B;
+      const svg = `<svg class="qr" width="${QR_MAX_PX}" height="${QR_MAX_PX}" viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges" role="img" aria-label="QR code for this build at ${where}"><rect width="${W}" height="${W}" fill="#fff"/><path fill="#000" d="${qrPath(code, B)}"/></svg>`;
       pic = el('div.code'); pic.innerHTML = svg;
     }
     const copy = async () => { stage.track?.('qr:copy'); try { await navigator.clipboard.writeText(link); say('Link copied. Open it on your phone.'); } catch { say('Copy did not work here: use Share, or the address bar.'); } };
@@ -588,6 +603,10 @@ export function mountAssemble(stage, ctx) {
       ]),
     ].filter(Boolean));
     qrPanel.hidden = false;
+    // a short window: the code gives up size until the panel's top is on screen again (12 px clear), never below QR_MIN_PX
+    const pic2 = qrPanel.querySelector('svg.qr'), over = 12 - qrPanel.getBoundingClientRect().top;
+    // from the size it is DRAWN at: a narrow window's CSS may already have scaled it below its 360 px (Sol 01a271c8)
+    if (pic2 && over > 0) { const px = Math.max(QR_MIN_PX, Math.floor(pic2.getBoundingClientRect().width - over)); pic2.setAttribute('width', String(px)); pic2.setAttribute('height', String(px)); }
     qrPanel.querySelector('.x').focus({ preventScroll: true });
   }
 
@@ -634,7 +653,7 @@ export function mountAssemble(stage, ctx) {
     const isDone = done, onCover = cur === 0;
     const step = cur >= 1 && cur <= pageOf.finished ? steps[cur - 1] : null;
     const num = isDone ? '■' : cur >= pageOf.first && cur <= pageOf.finished ? String(cur - 1) : 'i';
-    const title = isDone ? 'End of instructions' : onCover ? (stage.manifest?.title || 'Your build') : (step?.title || '');
+    const title = isDone ? 'End of instructions' : onCover || cur === pageOf.overview ? nameOf() : (step?.title || '');
     const canScene = DONE_SCENE === 'room';
     // a folded step's beat (?fold=1, stage 2 of the redesign): "Case 2 of 4", that case's size and note, and the way to finish the step at once
     const bi = !isDone && !onCover && stage.beatInfo ? stage.beatInfo() : null;
