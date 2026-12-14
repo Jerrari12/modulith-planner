@@ -165,6 +165,7 @@ export function topbar(stage, ctx) {
       let pic = null;
       if (code) { pic = el('div.code'); pic.innerHTML = codeSvg(code, 'QR code for this build'); }
       send.dataset.link = link;
+      if (code) send.dataset.code = code.text; else delete send.dataset.code;   // what the code itself holds (send-panel.js codeText)
       send.replaceChildren(...[   // no code, no picture: replaceChildren would write a null out as text
         el('div.head', {}, [el('h3', { text: 'Send this build to yourself' }), el('button.x', { 'aria-label': 'Close', text: '×', onclick: () => closeSend() })]),
         pic,

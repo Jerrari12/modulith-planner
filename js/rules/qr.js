@@ -1,12 +1,12 @@
 /* QR CODES (stage 9 of the Assemble redesign, 2026-12-11: "Continue on your phone" - a QR code that carries the build and
-   the step). A QR Code Model 2 encoder, byte mode only, error correction L / M / Q / H, versions 1 to 40, with the mask chosen
+   the step). A QR Code Model 2 encoder, byte and alphanumeric segments (below), error correction L / M / Q / H, versions 1 to 40, with the mask chosen
    by the standard's penalty rules (ISO/IEC 18004). No dependencies, no DOM: it runs under plain node for the unit tests (the
    deploy's unit job has no node_modules) and in the page. Every code it makes was checked by decoding it with OpenCV's
    QRCodeDetector across versions and levels (test/qr.test.mjs keeps the structure honest; the decode check is the tool in
    tools/qr-decode-check.mjs + .py, run by hand).
 
    qrEncode(text, { ecc, minVersion, maxVersion }) -> { version, size, ecc, mask, dark(x, y) } or null when the text does not
-   fit in maxVersion (40 at most). Byte mode with no ECI: made for ASCII (a planner link is a URL with the build in base64url);
+   fit in maxVersion (40 at most). text is a string, or a list of segments [{ mode: 'byte' | 'alnum', text }]. Byte mode with no ECI: made for ASCII (a planner link is a URL with the build in base64url);
    other text goes in as UTF-8 bytes, which most readers guess right but none are told (Sol 01a26819). qrPath(code, border) -> an SVG path of the dark modules, one subpath per horizontal run. */
 
 const LEVELS = ['L', 'M', 'Q', 'H'];
@@ -71,6 +71,17 @@ function rsRemainder(data, div) {
   return r;
 }
 
+/* where each interleaved codeword comes from (interleave's order): its block, each block's length, and the codewords a block
+   can correct (half its error-correction codewords, positions unknown). What covers part of a code (a logo) costs every
+   codeword it touches; js/ui/send-panel.js reads what that leaves free */
+export function wordBlocks(ver, ecc) {
+  const nb = BLOCKS[ecc][ver], el = ECC_PER_BLOCK[ecc][ver], raw = Math.floor(rawModules(ver) / 8);
+  const short = nb - raw % nb, shortLen = Math.floor(raw / nb), of = new Int16Array(raw);
+  let o = 0;
+  for (let i = 0; i <= shortLen; i++) for (let j = 0; j < nb; j++) if (i !== shortLen - el || j >= short) of[o++] = j;
+  return { of, lengths: Array.from({ length: nb }, (_, j) => (j < short ? shortLen : shortLen + 1)), correct: Math.floor(el / 2) };
+}
+
 /* the data codewords with their error correction, split into blocks and interleaved */
 function interleave(data, ver, ecc) {
   const nb = BLOCKS[ecc][ver], el = ECC_PER_BLOCK[ecc][ver], raw = Math.floor(rawModules(ver) / 8);
@@ -129,26 +140,70 @@ function penalty(m, size) {
   return p;
 }
 
-export function qrEncode(text, { ecc = 'M', minVersion = 1, maxVersion = 40 } = {}) {
-  if (!LEVELS.includes(ecc)) throw new Error(`qr: unknown level ${ecc}`);
-  const bytes = Array.from(new TextEncoder().encode(String(text)));
-  const top = Math.min(40, maxVersion | 0);   // the standard stops at 40 (Sol 01a26819)
-  let ver = Math.max(1, minVersion | 0);
-  while (ver <= top && byteCapacity(ver, ecc) < bytes.length) ver++;
-  if (ver > top) return null;
+/* ALPHANUMERIC SEGMENTS (2026-12-14, the logo on every code): 45 characters at 11 bits a pair, where a byte costs 8. A
+   planner link packs its build as base64url, 6 bits in 8; the code's own copy of the link writes the same bytes in this
+   alphabet instead (js/build-link.js, q1./q2.: 16 bits in 16.5), which is what pays for the logo (js/ui/send-panel.js). Those
+   codes, logo and all, were read by ZXing after a camera's blur, tilt, noise and glare: tools/qr-logo-check.py. */
+export const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+const countBits = (mode, ver) => (mode === 'alnum' ? (ver < 10 ? 9 : ver < 27 ? 11 : 13) : (ver < 10 ? 8 : 16));
+function segmentsOf(input) {
+  const list = Array.isArray(input) ? input : [{ mode: 'byte', text: input }];
+  return list.map((s) => {
+    const text = String(s.text);
+    if (s.mode === 'alnum') {
+      for (const ch of text) if (!ALNUM.includes(ch)) throw new Error(`qr: ${JSON.stringify(ch)} is not alphanumeric`);
+      return { mode: 'alnum', text, n: text.length };
+    }
+    if (s.mode !== 'byte') throw new Error(`qr: unknown mode ${s.mode}`);
+    const bytes = Array.from(new TextEncoder().encode(text));
+    return { mode: 'byte', bytes, n: bytes.length };
+  });
+}
+/* the bits the segments take at a version, or Infinity when a segment's count does not fit its count field there */
+function segmentBits(segs, ver) {
+  let n = 0;
+  for (const s of segs) {
+    const cc = countBits(s.mode, ver);
+    if (s.n >= 2 ** cc) return Infinity;
+    n += 4 + cc + (s.mode === 'alnum' ? 11 * Math.floor(s.n / 2) + 6 * (s.n % 2) : 8 * s.n);
+  }
+  return n;
+}
 
-  // the bit stream: mode, count, data, terminator, padding
+/* the data codewords for the input at a version and level, before the error correction: each segment's mode, count and
+   data, then the terminator and the padding. Null when it does not fit */
+export function codewordsFor(input, ver, ecc) {
+  const segs = segmentsOf(input), cap = dataCodewords(ver, ecc) * 8;
+  if (segmentBits(segs, ver) > cap) return null;
   const bits = [];
   const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
-  put(4, 4); put(bytes.length, ver < 10 ? 8 : 16);
-  for (const b of bytes) put(b, 8);
-  const cap = dataCodewords(ver, ecc) * 8;
+  for (const s of segs) {
+    if (s.mode === 'alnum') {
+      put(2, 4); put(s.n, countBits('alnum', ver));
+      for (let i = 0; i + 1 < s.n; i += 2) put(45 * ALNUM.indexOf(s.text[i]) + ALNUM.indexOf(s.text[i + 1]), 11);
+      if (s.n % 2) put(ALNUM.indexOf(s.text[s.n - 1]), 6);
+    } else {
+      put(4, 4); put(s.n, countBits('byte', ver));
+      for (const b of s.bytes) put(b, 8);
+    }
+  }
   put(0, Math.min(4, cap - bits.length));
   put(0, (8 - bits.length % 8) % 8);
   for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) put(pad, 8);
   const data = [];
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((v, b) => (v << 1) | b, 0));
-  const words = interleave(data, ver, ecc);
+  return data;
+}
+
+/* text: a string (byte mode, as before) or a list of segments [{ mode: 'byte' | 'alnum', text }] */
+export function qrEncode(text, { ecc = 'M', minVersion = 1, maxVersion = 40 } = {}) {
+  if (!LEVELS.includes(ecc)) throw new Error(`qr: unknown level ${ecc}`);
+  const segs = segmentsOf(text);
+  const top = Math.min(40, maxVersion | 0);   // the standard stops at 40 (Sol 01a26819)
+  let ver = Math.max(1, minVersion | 0);
+  while (ver <= top && segmentBits(segs, ver) > dataCodewords(ver, ecc) * 8) ver++;
+  if (ver > top) return null;
+  const words = interleave(codewordsFor(text, ver, ecc), ver, ecc);
 
   const size = ver * 4 + 17, mod = new Uint8Array(size * size), fn = new Uint8Array(size * size);
   const set = (x, y, d) => { mod[y * size + x] = d ? 1 : 0; fn[y * size + x] = 1; };
@@ -184,11 +239,12 @@ export function qrEncode(text, { ecc = 'M', minVersion = 1, maxVersion = 40 } = 
 
   // the codewords, in the zigzag from the bottom right, skipping the vertical timing column
   let k = 0;
+  const word = new Int32Array(size * size).fill(-1);   // which interleaved codeword each module carries (-1: none)
   for (let right = size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
     for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) {
       const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - v : v;
-      if (!fn[y * size + x] && k < words.length * 8) { mod[y * size + x] = (words[k >>> 3] >>> (7 - (k & 7))) & 1; k++; }
+      if (!fn[y * size + x] && k < words.length * 8) { mod[y * size + x] = (words[k >>> 3] >>> (7 - (k & 7))) & 1; word[y * size + x] = k >>> 3; k++; }
     }
   }
 
@@ -204,7 +260,7 @@ export function qrEncode(text, { ecc = 'M', minVersion = 1, maxVersion = 40 } = 
     if (!best || score < best.score) best = { mask, score, m: mod.slice() };
   }
   const final = best.m;
-  return { version: ver, size, ecc, mask: best.mask, dark: (x, y) => x >= 0 && y >= 0 && x < size && y < size && final[y * size + x] === 1, modules: final };
+  return { version: ver, size, ecc, mask: best.mask, dark: (x, y) => x >= 0 && y >= 0 && x < size && y < size && final[y * size + x] === 1, modules: final, word: (x, y) => word[y * size + x] };
 }
 
 /* an SVG path for the dark modules, one subpath per horizontal run, offset by a quiet-zone border (in modules) */

@@ -14276,16 +14276,6 @@ for (const m of ['toDataURL', 'toBlob']) {
       }
       return out;
     },
-    async assemblyThumb(width = 240, height = 170) {
-      const card = await lookCard({}, { width, height });
-      if (!card) return null;
-      const pose = lookCam.clone();   // the camera the card was drawn from (lookCardDraw set it)
-      const cv = document.createElement('canvas'); cv.width = width; cv.height = height;
-      const g = cv.getContext('2d'), img = g.createImageData(width, height);
-      for (let y = 0; y < height; y++) img.data.set(card.pixels.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);   // the target's rows are bottom-up
-      g.putImageData(img, 0, 0);
-      return { url: cv.toDataURL('image/png'), mark: () => { if (!curAction) return null; const q = curAction.getCenter(new THREE.Vector3()).project(pose); return [(q.x + 1) / 2, (1 - q.y) / 2]; } };
-    },
     skipToEnd() { goTo(PAGES.length - 2, { animate: false }); },
     // the filament palette: the presets, the active colour of a part key, and the saved-palette switch
     applyPreset, PRESETS, activeHex, applyPalette,

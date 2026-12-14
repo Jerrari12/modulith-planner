@@ -3075,9 +3075,9 @@ test('Assemble with ?checks=1: Done, next saves the check-off, a reload resumes 
 });
 
 /* FRAMING THE ACTION (stage 4 of the Assemble redesign, 2026-12-11, behind ?frame=1): a row's case beat is shot closer than the
-   whole-build camera shoots it without the flag (never further out than the step's own camera), and a corner thumbnail of the
-   whole build carries a dot where the step happens, inside the picture; on the overview there is no one place, so it hides. */
-test('Assemble with ?frame=1: a case beat is framed closer than without, and the corner thumbnail marks it and hides on the overview', async () => {
+   whole-build camera shoots it without the flag (never further out than the step's own camera). The corner thumbnail of the
+   whole build with its dot came out on Joey's word (2026-12-14): none at a beat, none on the overview. */
+test('Assemble with ?frame=1: a case beat is framed closer than without, and there is no corner thumbnail of the whole build', async () => {
   const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
     removedStoppers: [], gridW: 8, gridH: 2, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eframe1',
     placed: Array.from({ length: 8 }, (_, k) => ({ id: k + 1, x: (k % 4) * 2, y: Math.floor(k / 4) * 2, w: 2, hh: 2, fill: 'decor', shelves: 0 })) };
@@ -3097,12 +3097,10 @@ test('Assemble with ?frame=1: a case beat is framed closer than without, and the
   const framed = await distAtRow('&fold=1&frame=1');
   assert.ok(framed.d < plain.d * 0.9, `framed closer: ${Math.round(framed.d)} mm against ${Math.round(plain.d)} mm`);
   const page = framed.page;
-  await page.waitForFunction(() => { const t = document.getElementById('ws-thumb'); return t && !t.hidden && t.querySelector('img').naturalWidth > 0; }, null, { timeout: 30_000 })
-    .catch(() => assert.fail('the corner thumbnail never showed'));
-  const dot = await page.evaluate(() => { const im = document.querySelector('#ws-thumb img').getBoundingClientRect(), d = document.querySelector('#ws-thumb .dot').getBoundingClientRect(); const cx = d.left + d.width / 2, cy = d.top + d.height / 2; return { inside: cx >= im.left && cx <= im.right && cy >= im.top && cy <= im.bottom }; });
-  assert.ok(dot.inside, 'the dot sits on the picture');
-  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1));
-  await page.waitForFunction(() => document.getElementById('ws-thumb').hidden, null, { timeout: 15_000 }).catch(() => assert.fail('the thumbnail stayed on the overview'));
+  await settle(page, 1500);   // the old thumbnail drew within a second of the beat
+  assert.equal(await page.locator('#ws-thumb, [aria-label="Where this step is on the whole build"]').count(), 0, 'no corner thumbnail, and so no dot, at a beat');
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(1)); await settle(page, 600);
+  assert.equal(await page.locator('#ws-thumb').count(), 0, 'none on the overview');
   assert.deepEqual(clean(framed.errors), []);
   await framed.ctx.close();
 });
@@ -3358,8 +3356,9 @@ test('Assemble: in the Done room a Classic drawer (no faceplate) stays drawn, it
 });
 
 /* CONTINUE ON YOUR PHONE (stage 9 of the Assemble redesign, 2026-12-11, behind ?qr=1): the step list's button opens a code
-   that carries this build (packed) and this step and case; Copy link copies the same link; the link opens Assemble there, once
-   (the address loses its ?at=, so a reload goes on from wherever the visitor got to). Escape closes the panel. */
+   that carries this build (packed) and this step and case; Copy link copies the link; the code's own text (the build in the
+   QR alphabet, q2, 2026-12-14) opens Assemble there on the phone, once (the address loses its ?at=, so a reload goes on from
+   wherever the visitor got to). The code wears the MODULITH logo. Escape closes the panel. */
 test('Assemble with ?qr=1: Continue on your phone - a code of the build at this step and case; its link opens there and forgets ?at=', async () => {
   const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'edgelabel', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
     removedStoppers: [], gridW: 8, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2eqr9',
@@ -3377,10 +3376,16 @@ test('Assemble with ?qr=1: Continue on your phone - a code of the build at this 
   assert.equal(u.searchParams.get('at'), `${rowPage}.1`, 'this page and case');
   assert.match(u.hash, /build=z2\./, 'the build, packed');
   assert.match(await text(page, '#ws-qr p'), /at step \d+ \(case 2 of \d+\)/);
-  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^qr:open:[ML]$/.test(t)), 'the opening is counted with its level, M or L');
-  // no logo, drawn larger, the panel on screen (the chat's re-test N8, 2026-12-13): the logo forced level H, a denser code
-  const look = await page.evaluate(() => { const s = document.querySelector('#ws-qr svg.qr'), r = s.getBoundingClientRect(), p = document.getElementById('ws-qr').getBoundingClientRect(); return { images: s.querySelectorAll('image').length, w: Math.round(r.width), top: Math.round(p.top) }; });
-  assert.equal(look.images, 0, 'no logo over the code');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^qr:open:M$/.test(t)), 'the opening is counted with its level, M');
+  // the logo in the middle (Joey 2026-12-14), drawn larger than the old 300 px, the panel on screen (the chat's re-test N8)
+  const look = await page.evaluate(() => { const s = document.querySelector('#ws-qr svg.qr'), r = s.getBoundingClientRect(), p = document.getElementById('ws-qr').getBoundingClientRect(), im = s.querySelector('image'), b = im ? im.getBoundingClientRect() : null;
+    return { images: s.querySelectorAll('image').length, href: im?.getAttribute('href'), off: b ? Math.round(Math.hypot(b.left + b.width / 2 - (r.left + r.width / 2), b.top + b.height / 2 - (r.top + r.height / 2))) : null, share: b ? b.width / r.width : 0, w: Math.round(r.width), top: Math.round(p.top) }; });
+  assert.equal(look.images, 1, 'the MODULITH logo over the code');
+  assert.equal(look.href, 'img/modulith-logo.svg');
+  assert.ok(look.off <= 1 && look.share > 0.155 && look.share < 0.165, `the logo small and in the middle (${look.off} px off, ${look.share.toFixed(3)} of the width)`);
+  const codeLink = await page.evaluate(() => document.getElementById('ws-qr').dataset.code);
+  assert.match(codeLink, /#build=q2\.[0-9A-Z$*\-./:]+$/, 'the code holds the build in the QR alphabet');
+  assert.equal(new URL(codeLink).search, u.search, 'with the same page and case');
   assert.ok(look.w > 300 && look.w <= 360, `the code is drawn larger than the old 300 px (${look.w})`);
   assert.ok(look.top >= 0, `the panel's top is on screen (${look.top})`);
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
@@ -3389,10 +3394,10 @@ test('Assemble with ?qr=1: Continue on your phone - a code of the build at this 
   assert.equal(await page.evaluate(() => window.__copied), link, 'Copy link copies the code\'s link');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#ws-qr', { state: 'hidden', timeout: 5_000 });
-  // the phone's side: the link opens at that page and case, and the address forgets ?at=
+  // the phone's side: what the code holds opens at that page and case, and the address forgets ?at=
   const phone = await ctx.newPage();
   const errs2 = []; phone.on('pageerror', (e) => errs2.push(e.message));
-  await phone.goto(link, { waitUntil: 'load' });
+  await phone.goto(codeLink, { waitUntil: 'load' });
   await phone.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length && document.querySelector('#ws-player'), null, { timeout: 120_000 });
   await phone.waitForFunction((p) => window.__GEN2_VIEWER__.cur === p && window.__GEN2_VIEWER__.beatInfo()?.k === 1, rowPage, { timeout: 15_000 }).catch(() => assert.fail('the link did not open at its page and case'));
   assert.ok(!new URL(await phone.evaluate(() => location.href)).searchParams.has('at'), 'the address forgets ?at=');
@@ -7449,11 +7454,13 @@ test('the build menu says the build is saved in this browser once it is, and Sen
   const look = await page.evaluate(() => { const s = document.getElementById('ws-send'), r = s.getBoundingClientRect(); return { link: s.dataset.link, images: s.querySelectorAll('svg.qr image').length, top: r.top, bottom: r.bottom, fine: s.querySelector('p.fine')?.textContent || '', focus: document.activeElement?.getAttribute('aria-label') }; });
   assert.ok(await page.locator('#ws-switch .menu').isHidden(), 'the menu closes behind the panel');
   assert.match(look.link, /#build=z2\./, 'the link carries the build, packed');
-  assert.equal(look.images, 0, 'the code has no logo');
+  assert.equal(look.images, 1, 'the code wears the MODULITH logo');
+  const same = await page.evaluate(() => { const s = document.getElementById('ws-send'), L = window.__GEN2_LINK__; return { q: /#build=q2\./.test(s.dataset.code), same: JSON.stringify(L.record(new URL(s.dataset.code).hash)) === JSON.stringify(L.record(new URL(s.dataset.link).hash)) }; });
+  assert.deepEqual(same, { q: true, same: true }, 'the code holds the same build, in the QR alphabet');
   assert.ok(look.top >= 0 && look.bottom <= 859, `the panel on screen (${Math.round(look.top)}..${Math.round(look.bottom)})`);
   assert.match(look.fine, /saved in this browser only/, 'the plain sentence: what "saved" covers');
   assert.equal(look.focus, 'Close', 'the panel takes the keyboard');
-  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^send:open:[ML]$/.test(t)), 'the opening is counted with its level');
+  assert.ok((await page.evaluate(() => window.__GEN2_VIEWER__.trackLog)).some((t) => /^send:open:M$/.test(t)), 'the opening is counted with its level');
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = String(t); }; });
   await btn(page, 'Copy link', '#ws-send').click();
   await page.waitForFunction(() => window.__copied, null, { timeout: 5_000 });

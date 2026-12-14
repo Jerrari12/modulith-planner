@@ -46,3 +46,41 @@ test('the path draws every dark module once, inside the quiet zone', () => {
   assert.equal(area, dark);
   assert.ok(/^M4 4h7/.test(d), 'starts at the top-left finder, four modules in');
 });
+
+/* ALPHANUMERIC SEGMENTS (2026-12-14): the phone code writes its build in the QR alphabet (js/build-link.js q2). The known
+   answer is the standard worked example, "HELLO WORLD" at 1-Q: mode 0010, count 9 bits, 11 bits a pair, 6 for the last. */
+import { codewordsFor, ALNUM, wordBlocks } from '../js/rules/qr.js';
+test('alphanumeric: HELLO WORLD at 1-Q gives the worked example\'s data codewords; byte mode is unchanged', () => {
+  assert.deepEqual(codewordsFor([{ mode: 'alnum', text: 'HELLO WORLD' }], 1, 'Q'), [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236]);
+  const t = 'https://planner.modulith.systems/?ws=build#build=z2.' + 'a'.repeat(100);
+  assert.deepEqual(codewordsFor(t, 9, 'M'), codewordsFor([{ mode: 'byte', text: t }], 9, 'M'), 'a string is one byte segment');
+  assert.equal(qrEncode(t, { ecc: 'M' }).modules.join(''), qrEncode([{ mode: 'byte', text: t }], { ecc: 'M' }).modules.join(''));
+  assert.equal(ALNUM.length, 45);
+  assert.throws(() => qrEncode([{ mode: 'alnum', text: 'abc' }]), /not alphanumeric/);
+  assert.throws(() => qrEncode([{ mode: 'kanji', text: 'x' }]), /unknown mode/);
+});
+
+test('mixed segments cost what the standard says, so the version is the smallest that holds them', () => {
+  const head = 'https://planner.modulith.systems/#build=q2.', body = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*-./:'.repeat(20);
+  const segs = [{ mode: 'byte', text: head }, { mode: 'alnum', text: body }];
+  const c = qrEncode(segs, { ecc: 'Q' });
+  const bits = (v) => 4 + (v < 10 ? 8 : 16) + 8 * head.length + 4 + (v < 10 ? 9 : v < 27 ? 11 : 13) + 11 * Math.floor(body.length / 2) + 6 * (body.length % 2);
+  for (let v = 1; v <= 40; v++) {
+    const fits = codewordsFor(segs, v, 'Q') !== null;
+    assert.equal(fits, v >= c.version, `v${v}`);
+  }
+  assert.ok(bits(c.version) <= codewordsFor(segs, c.version, 'Q').length * 8 && codewordsFor(segs, c.version - 1, 'Q') === null);
+  assert.ok(c.version < qrEncode(head + body, { ecc: 'Q' }).version, 'shorter than the same text as bytes');
+});
+
+test('every codeword sits in eight modules of the code, and the blocks hold every codeword once', () => {
+  for (const [v, e] of [[1, 'M'], [7, 'Q'], [14, 'Q'], [25, 'Q'], [40, 'L']]) {
+    const c = qrEncode('x'.repeat(5), { ecc: e, minVersion: v });
+    const { of, lengths, correct } = wordBlocks(v, e), raw = Math.floor(rawModules(v) / 8), count = new Array(raw).fill(0);
+    for (let y = 0; y < c.size; y++) for (let x = 0; x < c.size; x++) { const k = c.word(x, y); if (k >= 0) count[k]++; }
+    assert.ok(count.every((n) => n === 8), `v${v} ${e}: eight modules a codeword`);
+    assert.equal(of.length, raw); assert.equal(lengths.reduce((a, b) => a + b, 0), raw);
+    lengths.forEach((n, j) => assert.equal(Array.from(of).filter((b) => b === j).length, n, `v${v} ${e} block ${j}`));
+    assert.ok(correct >= 1);
+  }
+});

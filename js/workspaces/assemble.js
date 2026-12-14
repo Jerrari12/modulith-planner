@@ -574,6 +574,7 @@ export function mountAssemble(stage, ctx) {
     const share = typeof navigator.share === 'function' ? async () => { stage.track?.('qr:share'); try { await navigator.share({ title: 'My MODULITH build', url: link }); } catch { /* the visitor closed the sheet */ } } : null;
     const mail = link.length <= MAILTO_LINK_MAX ? `mailto:?subject=${encodeURIComponent('My MODULITH build')}&body=${encodeURIComponent(link)}` : null;
     qrPanel.dataset.link = link;
+    if (code) qrPanel.dataset.code = code.text; else delete qrPanel.dataset.code;   // what the code itself holds: the build in the QR alphabet (send-panel.js)
     qrPanel.replaceChildren(...[   // no code, no picture: replaceChildren would write a null out as text
       el('div.head', {}, [el('h3', { text: 'Continue on your phone' }), el('button.x', { 'aria-label': 'Close', text: '\u00d7', onclick: closeQr })]),
       pic,
@@ -593,21 +594,7 @@ export function mountAssemble(stage, ctx) {
   const player = el('div.glass.glass-edge', { id: 'ws-player', role: 'region', 'aria-label': 'Step player' });
   root.appendChild(player);
   trackHeight(player);
-  /* THE CORNER THUMBNAIL (stage 4 of the redesign, behind ?frame=1): with the camera on the action, the whole build drawn
-     once in a corner and a dot where this step or beat happens ("a small thumbnail of the whole build in the corner marks
-     where the action is"); hidden where there is no one place (the overview, Done) */
-  const thumb = stage.framed ? el('div.glass', { id: 'ws-thumb', role: 'img', 'aria-label': 'Where this step is on the whole build', hidden: true }, [el('div.pic', {}, [el('img', { alt: '' }), el('span.dot')])]) : null;
-  let thumbApi = null;
-  const placeThumb = () => {
-    if (!thumb) return;
-    const m = thumbApi && !done ? thumbApi.mark() : null;
-    thumb.hidden = !m;
-    if (m) { const d = thumb.querySelector('.dot'); d.style.left = `${(m[0] * 100).toFixed(1)}%`; d.style.top = `${(m[1] * 100).toFixed(1)}%`; }
-  };
-  if (thumb) {
-    root.appendChild(thumb);
-    stage.assemblyThumb().then((t) => { if (!t || signal.aborted) return; thumbApi = t; thumb.querySelector('img').src = t.url; placeThumb(); }).catch(() => {});
-  }
+  /* (the corner thumbnail of stage 4 - the whole build with a dot where the step happens - came out on Joey's word, 2026-12-14) */
   /* the payoff card (stage 8): shown in the player in place of the step when a stage's last step is done; its one button goes on */
   let payoff = null;   // { list: stage.stagesInfo(), k: the stage just done }
   function renderPayoff() {
@@ -649,7 +636,7 @@ export function mountAssemble(stage, ctx) {
       if (k >= 0 && k < list.length - 1 && list.some((x) => x.firstPage === cur + 1)) {
         payoff = { list, k };
         stage.track?.(`payoff:${list[k].stage}`);
-        renderPlayer(); safe(); stage.payoffShow(); placeThumb();   // no action to mark: the corner thumbnail goes with it
+        renderPlayer(); safe(); stage.payoffShow();
         return;
       }
       stage.next();
@@ -693,7 +680,6 @@ export function mountAssemble(stage, ctx) {
             : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
     );
-    placeThumb();
     // the opening's slider: Together - Apart, driven by the visitor (no explode plays by itself)
     if (isOpening) {
       const range = el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round((stage.openingT || 0) * 100)), 'aria-label': 'Pull the build apart into its stages' });

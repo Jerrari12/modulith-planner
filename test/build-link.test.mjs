@@ -332,3 +332,37 @@ test('the page unpacks before app.js loads, packs after each address write, and 
   assert.match(wf, /'\.\/inflate-raw\.js\?v=\$V'\|" js\/build-link\.js/);
   assert.match(wf, /'\.\.\/build-link\.js\?v=\$V'\|" js\/scenes\/done\.js/);
 });
+
+/* THE CODE'S FORM (2026-12-14): q1/q2 are z1/z2's bytes in base 42, every character in the QR alphabet and legal in a
+   fragment as it is; only the phone code holds them (js/ui/send-panel.js), and every reader takes them like z1 and z2. */
+test('q2: every kit\'s z2 link, rewritten for the code, opens to the identical record; its alphabet is frozen and fragment-safe', async () => {
+  const L = await fresh();
+  const { ALNUM } = await import('../js/rules/qr.js');
+  assert.equal(L.B42, '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*-./:', 'B42 is frozen: codes already scanned read by it');
+  for (const ch of L.B42) { assert.ok(ALNUM.includes(ch), `${ch} is in the QR alphabet`); assert.equal(encodeURI('#' + ch), '#' + ch, `${ch} needs no escape in a fragment`); }
+  for (const k of kits) {
+    const json = JSON.stringify(k.rec), z = await L.packJson(json);
+    if (!z.startsWith(L.PACKED2) && !z.startsWith(L.PACKED)) continue;
+    const q = L.codeValue(z), bytes = Math.floor((z.length - 3) * 6 / 8);
+    assert.ok(q.startsWith(z.startsWith(L.PACKED2) ? L.QR2 : L.QR1), k.f);
+    assert.match(q.slice(3), /^[0-9A-Z$*\-./:]+$/, k.f);
+    assert.equal(q.length - 3, Math.floor(bytes / 2) * 3 + (bytes % 2) * 2, `${k.f}: three characters for two bytes`);
+    assert.ok(L.isPacked(q));
+    assert.equal((await fresh()).unpackValue(q), json, `${k.f} opens to the same record`);
+  }
+  assert.equal(L.codeValue(oldEncode('{"placed":[]}')), null, 'a plain value has no code form');
+});
+
+test('q2: the boot unpacks a code\'s link to the plain form, keeping the other parameters; a damaged one is left as it came', async () => {
+  const L = await fresh();
+  const json = JSON.stringify(bigBuild()), q = L.codeValue(await L.packJson(json));
+  const p = page('#build=' + q + '&look=1', '?ws=assemble&at=5.1');
+  assert.equal(L.unpackAddress(p.loc, p.hist), true);
+  assert.equal(p.writes[0], '/?ws=assemble&at=5.1#build=' + oldEncode(json) + '&look=1');
+  for (const bad of [q.slice(0, -1), q.slice(0, -2) + 'aa', q.slice(0, 3) + ':::' + q.slice(6), q.slice(0, -40), q.slice(0, 3) + '%' + q.slice(4)]) {
+    const d = page('#build=' + bad);
+    assert.equal(L.unpackAddress(d.loc, d.hist), false, `left as it came: ${bad.slice(-12)}`);
+    assert.deepEqual(d.writes, []);
+    assert.throws(() => L.unpackValue(bad));
+  }
+});

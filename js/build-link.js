@@ -26,8 +26,19 @@ export const PACKED = 'z1.';    // the record's JSON, deflated
 export const PACKED2 = 'z2.';   // the record laid out compactly (below), then deflated: about half of z1 on a large build
 export const MAX_JSON = 2 * 1024 * 1024;
 
+/* THE CODE'S FORM (2026-12-14, the MODULITH logo on every phone code). q1. and q2. are z1. and z2. with the same deflated
+   bytes written in base 42 instead of base64url: two bytes in three characters of B42, every one of them in the QR code's
+   alphanumeric set (js/rules/qr.js ALNUM) and legal as it is in an address's fragment (no space, no %, no +). A code holds
+   those characters at 5.5 bits each where base64url costs 8 bits for 6, so the build takes about a fifth fewer of the
+   code's bits; that pays for the level a logo needs. Only the phone code is written this way (js/ui/send-panel.js): the
+   link copied, shared or mailed stays z2. Every reader below takes them as it takes z1 and z2, so the boot turns the
+   code's link into the plain form like any other.
+   ⚠ B42 IS FROZEN: a code already scanned reads by it. */
+export const QR1 = 'q1.', QR2 = 'q2.';
+export const B42 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*-./:';
+
 const BUILD_RE = /(^#|&)build=([^&]*)/;   // the build parameter of a hash, first in it or after another parameter
-export const isPacked = (v) => typeof v === 'string' && (v.startsWith(PACKED) || v.startsWith(PACKED2));
+export const isPacked = (v) => typeof v === 'string' && [PACKED, PACKED2, QR1, QR2].some((p) => v.startsWith(p));
 
 /* THE z2 LAYOUT (2026-11-30). Every key of the record spelled out on every unit is what z1 still carries after deflate
    (two thirds of a 56-unit link was its units). z2 writes the same record as one JSON array:
@@ -116,6 +127,31 @@ const unplain = (v) => decodeURIComponent(escape(atob(decodeURIComponent(v))));
 
 const b64url = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64url = (s) => { if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('not base64url'); const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); const out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
+/* base 42: each two bytes n = b0 * 256 + b1 as n % 42, (n / 42) % 42, n / 1764 (42^3 = 74088 > 65535); a last lone byte as two */
+const b42 = (bytes) => {
+  let s = '';
+  for (let i = 0; i + 1 < bytes.length; i += 2) { const n = bytes[i] * 256 + bytes[i + 1]; s += B42[n % 42] + B42[Math.floor(n / 42) % 42] + B42[Math.floor(n / 1764)]; }
+  if (bytes.length % 2) { const n = bytes[bytes.length - 1]; s += B42[n % 42] + B42[Math.floor(n / 42)]; }
+  return s;
+};
+const unb42 = (s) => {
+  if (s.length % 3 === 1) throw new Error('not base 42: a lone character');
+  const out = new Uint8Array(Math.floor(s.length / 3) * 2 + (s.length % 3 ? 1 : 0));
+  const at = (i) => { const k = B42.indexOf(s[i]); if (k < 0) throw new Error('not base 42'); return k; };
+  let o = 0;
+  for (let i = 0; i < s.length; i += 3) {
+    if (i + 2 < s.length) { const n = at(i) + at(i + 1) * 42 + at(i + 2) * 1764; if (n > 65535) throw new Error('not base 42: past two bytes'); out[o++] = n >> 8; out[o++] = n & 255; }
+    else { const n = at(i) + at(i + 1) * 42; if (n > 255) throw new Error('not base 42: past one byte'); out[o++] = n; }
+  }
+  return out;
+};
+/* a z1 or z2 value -> the same build in the code's form (q1 or q2); null for a plain value */
+export function codeValue(value) {
+  if (typeof value !== 'string') return null;
+  if (value.startsWith(PACKED)) return QR1 + b42(unb64url(value.slice(PACKED.length)));
+  if (value.startsWith(PACKED2)) return QR2 + b42(unb64url(value.slice(PACKED2.length)));
+  return null;
+}
 
 /* JSON -> the shortest value for the address: packed when the browser can, the record is not over the cap, and packing
    makes it shorter; else plain */
@@ -142,13 +178,13 @@ export async function packJson(json) {
   return best;
 }
 
-/* a value from the address, plain, z1 or z2 -> JSON. Throws on a value that is cut short, damaged or too large */
+/* a value from the address, plain, z1, z2, q1 or q2 -> JSON. Throws on a value that is cut short, damaged or too large */
 export function unpackValue(value) {
   if (!isPacked(value)) return unplain(value);
-  const two = value.startsWith(PACKED2);
+  const two = value.startsWith(PACKED2) || value.startsWith(QR2), code = value.startsWith(QR1) || value.startsWith(QR2);
   let v = value.slice(PACKED.length);
   try { v = decodeURIComponent(v); } catch { /* not percent-encoded */ }
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(inflateRaw(unb64url(v), MAX_JSON));
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(inflateRaw(code ? unb42(v) : unb64url(v), MAX_JSON));
   const json = two ? JSON.stringify(unlayout(JSON.parse(text))) : text;
   if (json.length > MAX_JSON) throw new Error('build link too large');
   JSON.parse(json);   // the whole record or nothing: a value that inflates to something else is damaged
