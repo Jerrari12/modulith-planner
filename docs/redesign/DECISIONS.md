@@ -8261,3 +8261,16 @@ From the overwhelm review's top bar findings; Joey saw a mockup drawn on the liv
 - Share says "Link to this build copied." (it said "Link copied.").
 - While Remove units is on, the placing bar's place on the stage says "Removing units · click a unit to remove it · Undo puts it back" with Done (the toolbar button's color was the only sign, and visitors could not find how to remove a unit). Done ends it and hands the keyboard to the toolbar's button.
 - The docks (Build, Labels, Parts) show the build's size with a letter on each number, "181 W × 140 H × 214 D mm", and "Width × height × depth" as the group's title.
+
+## 2026-12-15 - Parts: a picture for every bought row
+
+Joey, looking at the Parts sheet on his phone: "I notice the hardware is missing images?". The Parts list had renders for only three of the bought items: the M3 button heads, the magnets and the wood screws. The M3×6 and M3×12 socket head screws, the M3 hex nut and the adhesive rubber feet showed only their cart, on every device. They had been left blank deliberately while nothing of them had been rendered. Since 2026-11-25 the website's purchased-hardware cards have studio renders of all nine items.
+
+- **The tiles:** four new 256 px tiles on the parts host (gen2-parts `img/parts/`): `SocketHeadScrew_M3-6.png`, `SocketHeadScrew_M3-12.png`, `HexNut_M3.png` and `AdhesiveFeet.png`. They are cut from the same masters as the site's cards, with the same crop around the subject as the site's `-sq` shape (`export_masters.py`), and saved as palette PNGs like the host's other tiles.
+  - The screws and the nut come from the hardware library's stainless masters (`masters_hw2/`: ISO 4762 socket caps M3×6 and M3×12, the ISO 4032 nut), so each screw shows its own length.
+  - The feet come from `D:\Claude - Output\bom-studio-2026-11-25\buy-masters\`.
+- **The planner:** `js/workspaces/parts.js` `HW_THUMB` names the four files. The Parts list, the phone sheet and the phone's printed Flow page all take them from there. The tests now hold every bought row to a loaded render (`test/parts-thumbs.test.mjs`, the e2e case "a part render beside every row's chip").
+- **Not changed:**
+  - The three older hardware renders stay; the site's newer ones are Joey's call.
+  - The old planner's map in `js/catalog/data.js` (`IMAGE_OVERRIDES`, which still names a missing `Screw.png`, `Nut.png` and `Wood Screw.png`) is the vendored catalog's, and the Parts list does not read it.
+  - Assemble's identify card still shows no picture for the adhesive foot (`generate.js` `imgFor`).

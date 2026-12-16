@@ -2898,10 +2898,10 @@ test('Parts: Print puts the whole list on paper, alone and black on white, on a 
 
 /* PART RENDERS IN THE LIST (Joey 2026-10-27: "why not include BOM thumbnail images for each part, we should have them?"):
    every row has a frame beside its chip, 8 px or more from it; a row with a render shows it loaded from the parts host, and
-   the only rows without one are the bought parts nobody has photographed (parts.js partThumb). The phone sheet takes the
+   the only rows without one are the Essential faceplates - every bought part has its render since 2026-12-15 (parts.js
+   HW_THUMB: Joey, "I notice the hardware is missing images?"). The phone sheet takes the
    frame without running wider than itself, at Joey's S23 sizes, and paper leaves the renders off */
 test('Parts: a part render beside every row\'s chip, loaded; the phone sheet holds it; paper is a checklist with it small', async () => {
-  const NO_RENDER = /socket head screw|hex nut|Adhesive rubber feet/;
   const look = async (page, paper = false) => {
     if (!paper) for (const img of await page.locator('#ws-parts .thumb img').all()) await img.scrollIntoViewIfNeeded();   // the renders load lazily
     await page.waitForFunction(() => [...document.querySelectorAll('#ws-parts .thumb img')].every((i) => i.complete), null, { timeout: 30_000 }).catch(() => {});
@@ -2918,9 +2918,9 @@ test('Parts: a part render beside every row\'s chip, loaded; the phone sheet hol
   };
   const check = (v, size, where) => {
     assert.ok(v.rows.length >= 5, `${where}: rows listed`);
-    const bad = v.rows.filter((r) => !r.thumb || r.w !== size || r.gap < 8 || !r.inside || (r.img ? !r.loaded : !((r.buy && NO_RENDER.test(r.name)) || /^Essential Decor Faceplate - /.test(r.name))));
-    assert.deepEqual(bad, [], `${where}: a ${size} px frame on every row, 8 px from the chip, inside the row; a render loaded on every row but the unphotographed bought parts`);
-    assert.ok(v.rows.filter((r) => r.loaded).length >= v.rows.length - 4, `${where}: renders on all but a few bought parts (${v.rows.filter((r) => !r.loaded).map((r) => r.name)})`);
+    const bad = v.rows.filter((r) => !r.thumb || r.w !== size || r.gap < 8 || !r.inside || (r.img ? !r.loaded : !/^Essential Decor Faceplate - /.test(r.name)));
+    assert.deepEqual(bad, [], `${where}: a ${size} px frame on every row, 8 px from the chip, inside the row; a render loaded on every row but an Essential faceplate's`);
+    assert.ok(v.rows.filter((r) => r.loaded).length >= v.rows.length - 4, `${where}: renders on all but a few rows (${v.rows.filter((r) => !r.loaded).map((r) => r.name)})`);
     assert.ok(v.overflow <= 1, `${where}: the list no wider than its panel (${v.overflow} px over)`);
   };
   const { ctx, page, errors } = await open('parts');

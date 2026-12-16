@@ -1,8 +1,9 @@
 /* A RENDER ON EVERY PARTS ROW (Joey, 2026-10-27: "why not include BOM thumbnail images for each part, we should have them?").
  * The browser-free half: every row name the BOM can bill, over every mount, length, faceplate and handle style, drawer kind
  * and size, maps through parts.js partThumb to a file the parts host has (img/parts/ here is that pool: a junction locally,
- * CI's checkout of Jerrari12/gen2-parts), except the bought parts nobody has photographed and the render batches' known
- * gaps - which this test also keeps honest: a gap that gets its render fails until it leaves the list. The e2e suite
+ * CI's checkout of Jerrari12/gen2-parts), except the Essential faceplates and the render batches' known gaps - which this
+ * test also keeps honest: a gap that gets its render fails until it leaves the list. Every bought part has its render since
+ * 2026-12-15 (the socket screws, the nut and the adhesive feet: parts.js HW_THUMB). The e2e suite
  * (e2e/workspaces.mjs) proves the renders load in the page, on a desktop and in the phone sheet. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,8 +20,7 @@ const ctx = vm.createContext({ console });
 for (const f of ['js/vendor/requirement-scope.js', 'js/catalog/data.js']) vm.runInContext(readFileSync(join(root, f), 'utf8'), ctx, { filename: f });
 const GEN2 = vm.runInContext('GEN2', ctx);
 
-/* the bought parts with no photograph (generate.js imgFor: no stand-in for a bought part), and the renders the host lacks */
-const NO_PHOTO = new Set(['M3×6mm socket head screw', 'M3×12mm socket head screw', 'M3 hex nut', 'Adhesive rubber feet']);
+/* the renders the host lacks */
 /* the 59's 2H and 3H side covers left this list 2026-11-08: no such cover is made, and a tall 59 shelf now bills a 1H per level */
 const KNOWN_GAPS = new Set(['img/parts/Decor Drawer 270-4W-1H.png']);
 
@@ -58,13 +58,13 @@ function allRows() {
   return [...out.values()];
 }
 
-test('every BOM row maps to a render the parts host has, but the unphotographed bought parts and the known gaps', () => {
+test('every BOM row maps to a render the parts host has, but the Essential faceplates and the known gaps', () => {
   const rows = allRows();
   assert.ok(rows.length > 500, `the enumeration reaches the catalog (${rows.length} rows)`);
   const unmapped = rows.filter((r) => !partThumb(r.name, r.variant)).map((r) => r.name);
   const essential = unmapped.filter((n) => /^GEN2 Essential Decor Faceplate - /.test(n));
   assert.equal(new Set(essential).size, 18, 'the 18 Essential faceplates have no render (their card art is a photograph of a drawer)');
-  assert.deepEqual([...new Set(unmapped.filter((n) => !essential.includes(n)))].sort(), [...NO_PHOTO].sort(), 'else only the bought parts without a photograph have no render');
+  assert.deepEqual([...new Set(unmapped.filter((n) => !essential.includes(n)))], [], 'every other row has a render, the bought parts too');
   const absent = [...new Set(rows.map((r) => partThumb(r.name, r.variant)).filter(Boolean).filter((p) => !existsSync(join(root, p))))].sort();
   assert.deepEqual(absent, [...KNOWN_GAPS].sort(), 'every mapped file is on the host, but the known gaps (a gap that got its render leaves the list)');
 });
@@ -77,7 +77,11 @@ test('the names map as the host spells its files', () => {
   assert.equal(partThumb('GEN2 Under Table Rails - 270', '3W section'), 'img/parts/Rails 270-3W.png', 'the section picks the width');
   assert.equal(partThumb('GEN2 Wall Mount Kit - Lite - 185', '2W section'), 'img/parts/WallMount_Lite_2W.png');
   assert.equal(partThumb('GEN2 Decor Handles - BlockBar Series'), 'img/parts/Handle_BlockBar_A.png');
-  assert.equal(partThumb('M3 hex nut'), null);
+  // the bought parts (2026-12-15): each socket screw its own length, the nut, the adhesive feet
+  assert.equal(partThumb('M3×6mm socket head screw'), 'img/parts/SocketHeadScrew_M3-6.png');
+  assert.equal(partThumb('M3×12mm socket head screw'), 'img/parts/SocketHeadScrew_M3-12.png');
+  assert.equal(partThumb('M3 hex nut'), 'img/parts/HexNut_M3.png');
+  assert.equal(partThumb('Adhesive rubber feet'), 'img/parts/AdhesiveFeet.png');
   assert.equal(partThumb('GEN2 Essential Decor Faceplate - 1W-1H'), null, 'never the Essential photograph');
   // the cabinets (2026-11-20): the door by style, size and hand; a latch row is the set; a left-hinged door's hinge is marked L
   assert.equal(partThumb('GEN2 Chevron Door - 2W-4H - Right-Hinged'), 'img/parts/Door_Chevron_2W-4H_RH.png');

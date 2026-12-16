@@ -279,17 +279,20 @@ const remaining = (r, p) => Math.max(0, r.qty - (p?.had || 0) - (p?.made || 0));
    renders are the parts host's flat img/parts/ set (js/config.js assetUrl), the files the Assemble checklist shows by node
    (generate.js imgFor). The vendored catalog's partImage() is the OLD planner's map - img/parts/185/..., GEN2_..._256p -
    a layout the host does not have, so this maps the BOM's own names onto the host's files instead. Dots drop from a size
-   (0.5H -> 05H) as in every render name. A row with no render answers null and keeps an empty frame: the M3 socket screws,
-   the hex nut and the adhesive feet have no photograph (generate.js: no stand-in for a bought part), nor does the
-   Essential faceplate (below), and a few render
-   batches have gaps (the img onerror empties the frame). BlockBar and Crystal show their A style, the series' own
-   render in the generator. */
+   (0.5H -> 05H) as in every render name. A row with no render answers null and keeps an empty frame: the Essential
+   faceplate has none (below), and a few render batches have gaps (the img onerror empties the frame). BlockBar and
+   Crystal show their A style, the series' own render in the generator. */
 /* the cabinet doors' M3 x 8 / x 10 (and a style with no recorded length) are the same button head screw: one render (2026-11-20) */
 const HW_THUMB = { 'M3×6mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3×8mm button head screw': 'ButtonHeadScrew_M3-6.png',
   'M3×10mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3 button head screw': 'ButtonHeadScrew_M3-6.png',
   'Magnets 10×2mm or 6×2mm': 'Magnets.png', 'Countersunk wood screws (#6/#8)': 'WoodScrew_No6-19mm.png',
   // Push-Click's bought latch (2026-12-19): a studio render of the planner's own model, assembled, in a dark grey, not a photograph
-  'PR-001 push-to-open latch': 'PR-001 Latch.png' };
+  'PR-001 push-to-open latch': 'PR-001 Latch.png',
+  /* THE REST OF WHAT IS BOUGHT (Joey, 2026-12-15: "I notice the hardware is missing images?"): tiles cut from the hardware
+     library's masters the site's purchased-hardware cards were cut from (2026-11-25) - ISO 4762 socket caps, the ISO 4032
+     nut, the adhesive foot - each screw its own length */
+  'M3×6mm socket head screw': 'SocketHeadScrew_M3-6.png', 'M3×12mm socket head screw': 'SocketHeadScrew_M3-12.png',
+  'M3 hex nut': 'HexNut_M3.png', 'Adhesive rubber feet': 'AdhesiveFeet.png' };
 export function partThumb(name, variant) {
   const d = (s) => s.replace(/\./g, '');
   const file = (() => {
