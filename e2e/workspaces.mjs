@@ -13528,10 +13528,72 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   assert.deepEqual(clean(glass.errors), []);
   await glass.ctx.close();
 
+  /* THE BOOK ON A PHONE (Joey, 2026-12-14: "get the 3d parts flow book view to work on mobile"): the 3D book is the tab's
+     background on a phone too, the Parts sheet folded down over it. A pinch zooms about the fingers and a drag pans, neither
+     opening a card nor scrolling the page; a part tapped opens its card docked along the bottom, the part moved up out from
+     under it, and Show in list opens the sheet on its row. The sheet keeps its List | Flow switch and the printed page (Joey,
+     2026-12-15: keep it). parts-flow.js phoneArea / dockCard / makeRoom, flow-3d.js THE TOUCHES */
   const ph = await open('parts', { phone: true });
   await ph.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 })
     .catch(() => assert.fail('no List | Flow switch on the phone'));
-  assert.equal(await ph.page.locator('#ws-flow').count(), 0, 'the phone has no 3D pane: the Flow list instead');
+  await ph.page.waitForFunction(() => window.__GEN2_FLOW3D__ && window.__GEN2_FLOW3D__.ready && window.__GEN2_FLOW3D__.parts.length > 0, null, { timeout: 90_000 })
+    .catch(() => assert.fail('the phone drew no 3D book'));
+  const phBook = await ph.page.evaluate(() => { const c = document.querySelector('#ws-flow .pf3-canvas').getBoundingClientRect();
+    return { phone: document.querySelector('#ws-flow').classList.contains('pf-phone'), wide: Math.round(c.width) === innerWidth, folded: !document.querySelector('#ws-parts').classList.contains('open') }; });
+  assert.deepEqual(phBook, { phone: true, wide: true, folded: true }, 'the book, the width of the phone, behind a folded Parts sheet');
+  // a part tapped low on the page: its card docks along the bottom, and the part moves up out from under it
+  const low = await ph.page.evaluate(() => { let best = null;
+    for (const n of document.querySelectorAll('#ws-flow .pf3-pill.qty:not(.off):not([data-hw])')) { const r = n.getBoundingClientRect(); if (r.bottom < innerHeight * 0.8 && (!best || r.bottom > best.bottom)) best = { part: n.dataset.part, bottom: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return best; });
+  assert.ok(low, 'the control: a part\'s tag on the page');
+  await ph.page.touchscreen.tap(low.x, low.y);
+  await ph.page.waitForSelector('#ws-flow .pf-pop.docked', { timeout: 15_000 }).catch(() => assert.fail('a part tapped opened no docked card'));
+  await settle(ph.page, 400);
+  const dock = await ph.page.evaluate((part) => { const c = document.querySelector('#ws-flow .pf-pop.docked'), r = c.getBoundingClientRect(), t = document.querySelector(`#ws-flow .pf3-pill.qty[data-part="${part}"]`), h = document.querySelector('#ws-parts .sheet-handle').getBoundingClientRect();
+    return { top: r.top, edges: r.left <= 12 && r.right >= innerWidth - 12, above: r.bottom <= h.top + 1, tag: t ? t.getBoundingClientRect().bottom : null,
+      show: [...c.querySelectorAll('button')].some((b) => b.textContent === 'Show in list') }; }, low.part);
+  assert.deepEqual([dock.edges, dock.above, dock.show], [true, true, true], 'the card docked across the bottom, above the sheet\'s handle, with Show in list: ' + JSON.stringify(dock));
+  assert.ok(low.bottom > dock.top, `the control: the tag sat where the card now is (${Math.round(low.bottom)} > ${Math.round(dock.top)})`);
+  assert.ok(dock.tag != null && dock.tag <= dock.top, `the part moved up out from under the card (its tag ends at ${dock.tag}, the card starts at ${Math.round(dock.top)})`);
+  await ph.page.keyboard.press('Escape');
+  await ph.page.waitForFunction(() => !document.querySelector('#ws-flow .pf-pop:not([hidden])'), null, { timeout: 10_000 }).catch(() => assert.fail('Escape left the card open'));
+  /* a pinch out zooms in, and a one-finger drag pans - each begun with a finger on a part's tag, as a phone's dense page has
+     it (2026-12-15: a finger on a label took no part, the pinch was a drag) - with no card and no page scroll */
+  const cdp = await ph.ctx.newCDPSession(ph.page);
+  const tagInView = () => ph.page.evaluate(() => { const top = document.querySelector('#ws-flow .pf-head')?.getBoundingClientRect().bottom || 0, foot = document.querySelector('#ws-parts .sheet-handle').getBoundingClientRect().top;
+    const at = (p) => { const r = p.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r }; };
+    const n = [...document.querySelectorAll('#ws-flow .pf3-pill.qty:not(.off):not([data-hw])')].map(at).find((q) => q.r.top > top + 20 && q.r.bottom < foot - 20 && q.x > 100 && q.x < innerWidth - 100);
+    return n ? { x: n.x, y: n.y, label: !!document.elementFromPoint(n.x, n.y)?.closest('.pf3-labels'), right: n.x < innerWidth / 2, down: n.y < innerHeight / 2 } : null; });
+  const viewOf = () => ph.page.evaluate(() => { const v = window.__GEN2_FLOW3D__.view; return { zoom: v.zoom, t: v.target.toArray(), card: !!document.querySelector('#ws-flow .pf-pop:not([hidden])'), scrolled: scrollY }; });
+  const v0 = await viewOf(), p0 = await tagInView();
+  assert.ok(p0 && p0.label, 'the control: the pinch\'s first finger lands on a part\'s tag: ' + JSON.stringify(p0));
+  const s0 = p0.right ? 1 : -1, m0 = p0.x + s0 * 35;   // the second finger 70 px off, toward the middle of the screen
+  const two = (d) => [{ x: m0 - s0 * d, y: p0.y, id: 1 }, { x: m0 + s0 * d, y: p0.y, id: 2 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(35) });
+  for (let k = 1; k <= 10; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(35 + k * 6) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settle(ph.page, 300);
+  const v1 = await viewOf();
+  assert.ok(v1.zoom > v0.zoom * 1.5 && !v1.card && v1.scrolled === 0, `a pinch begun on a tag zoomed in, no card, no scroll: ${JSON.stringify([v0.zoom, v1])}`);
+  const p1 = await tagInView();
+  assert.ok(p1 && p1.label, 'the control: the drag begins on a part\'s tag: ' + JSON.stringify(p1));
+  const step = (k) => [{ x: p1.x + (p1.right ? 15 : -15) * k, y: p1.y + (p1.down ? 10 : -10) * k, id: 3 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: step(0) });
+  for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: step(k) });
+  // the finger comes to rest before it lifts: lifted moving, Chrome flings, and a tap during a fling only stops it (no click)
+  await settle(ph.page, 200); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: step(8) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settle(ph.page, 300);
+  const v2 = await viewOf();
+  assert.ok(Math.hypot(...v2.t.map((x, i) => x - v1.t[i])) > 1 && Math.abs(v2.zoom - v1.zoom) < 1e-9 && !v2.card && v2.scrolled === 0, `a drag begun on a tag panned, no zoom, no card (the tag not tapped), no scroll: ${JSON.stringify([v1, v2])}`);
+  // a tag tapped still opens its card; Show in list on it opens the sheet on its row
+  const seen = await tagInView();
+  assert.ok(seen && seen.label, 'the control: a part\'s tag in view after the pinch: ' + JSON.stringify(seen));
+  await ph.page.touchscreen.tap(seen.x, seen.y);
+  await ph.page.waitForSelector('#ws-flow .pf-pop.docked', { timeout: 15_000 }).catch(async () => assert.fail('a part tapped after the pinch opened no card: ' + JSON.stringify([seen, await tagInView(), await viewOf()])));
+  await ph.page.locator('#ws-flow .pf-pop.docked button', { hasText: 'Show in list' }).tap();
+  await ph.page.waitForFunction(() => document.querySelector('#ws-parts').classList.contains('open') && !!document.querySelector('#ws-parts .pf-flash'), null, { timeout: 15_000 })
+    .catch(() => assert.fail('Show in list did not open the sheet on the part\'s row'));
   await ph.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
   await ph.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
   const list = await ph.page.evaluate(() => ({ rows: document.querySelectorAll('.pfl-row').length, chips: document.querySelectorAll('.pfl-chip').length,
@@ -13570,11 +13632,15 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   assert.deepEqual(hwD, { link: 'Amazon ↗', sponsored: true, disclose: true, show: true, named: true, partOpen: 0 }, 'a bought row opens its details: the Amazon link, its one line, Show in list (and the part closes)');
   assert.deepEqual(clean(ph.errors), []);
   await ph.ctx.close();
-  // ?flowlook=classic, the desktop's way back to the old look, keeps the phone's plain list
-  const phc = await open('parts', { phone: true, query: '&flowlook=classic' });
+  // ?flowlook=classic, the desktop's way back to the old look, keeps the phone's plain list; and ?phonebook=0 the phone as it
+  // was before the book: no 3D pane, the build behind the Parts sheet, which starts open
+  const phc = await open('parts', { phone: true, query: '&flowlook=classic&phonebook=0' });
   await phc.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 });
+  assert.ok(await phc.page.evaluate(() => document.querySelector('#ws-parts').classList.contains('open')), '?phonebook=0: the sheet starts open');
   await phc.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
   await phc.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
+  // the Flow list draws once the flow's modules are in, the moment the book would have mounted (parts.js flowReady)
+  assert.equal(await phc.page.locator('#ws-flow').count(), 0, '?phonebook=0: no 3D book');
   assert.deepEqual(await phc.page.evaluate(() => [document.querySelectorAll('#ws-parts .pfl.paper, #ws-parts .pfl-hw').length, !!document.querySelector('#ws-parts .pfl > .pfl-bar'), !!document.querySelector('#ws-parts .pfl-note')]),
     [0, true, true], 'classic: the plain list, its Filter chip inside, its note');
   assert.deepEqual(clean(phc.errors), []);
@@ -13675,6 +13741,9 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
 
   const ph = await open('parts', { phone: true });
   await ph.page.waitForSelector('#ws-parts .flowlistseg button', { state: 'attached', timeout: 30_000 });
+  // the Parts sheet starts folded down over the 3D book (2026-12-14): its handle opens it
+  await ph.page.locator('#ws-parts .sheet-handle').tap();
+  await ph.page.waitForFunction(() => document.querySelector('#ws-parts').classList.contains('open'), null, { timeout: 10_000 });
   await ph.page.locator('#ws-parts .flowlistseg button', { hasText: 'Flow' }).click();
   await ph.page.waitForSelector('#ws-parts .pfl .pfl-row', { state: 'attached', timeout: 30_000 });
   const all = await ph.page.locator('#ws-parts .pfl-row').count();

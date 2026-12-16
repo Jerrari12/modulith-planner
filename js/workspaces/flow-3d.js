@@ -2970,18 +2970,88 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   /* ---------- pan, zoom, pick ---------- */
   const axes = () => [new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)];
   let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false, t: view.target.clone() }; canvas.setPointerCapture(e.pointerId); });
+  /* TOUCH (Joey, 2026-12-14: "get the 3d parts flow book view to work on mobile"): one finger moves the view as the mouse does,
+     two pinch it - the zoom about the point between them, the view following them as they move - and a tap may wobble a
+     finger's width (10 px) and still pick. Only a tap with no second finger picks: lifting from a pinch picks nothing */
+  const touches = new Map();   // pointerId -> { x, y }, the fingers down on the canvas (or on a label: below)
+  let pinch = null;            // { d, mx, my, zoom, t }: the two fingers' spread and middle, the zoom and view, when it began
+  const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  const take = (id) => { try { if (!canvas.hasPointerCapture(id)) canvas.setPointerCapture(id); } catch { /* the finger already lifted */ } };
+  // both fingers are the view's from here: a finger that landed on a label is taken from it (its tap will not fire)
+  const startPinch = () => { const s = spread(); pinch = { ...s, zoom: view.zoom, t: view.target.clone() }; if (drag) drag.moved = true; for (const id of touches.keys()) take(id); };
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      if (touches.size >= 2) return;   // a third finger
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) { startPinch(); return; }
+    }
+    drag = { x: e.clientX, y: e.clientY, moved: false, t: view.target.clone(), slop: e.pointerType === 'touch' ? 10 : 3 };
+  });
+  function pinchMove() {
+    const s = spread(), rect = canvas.getBoundingClientRect(), ca = clearArea(), [right, up] = axes();
+    const per0 = (view.frameH / pinch.zoom) / ca.h;
+    view.zoom = Math.min(8, Math.max(zoomMin(), pinch.zoom * (s.d / pinch.d)));
+    const per = (view.frameH / view.zoom) / ca.h;
+    // the point of the plan that was between the fingers stays between them: its offset from the clear area's centre, before and now
+    const ax = pinch.mx - rect.left - ca.cx, ay = pinch.my - rect.top - ca.cy, bx = s.mx - rect.left - ca.cx, by = s.my - rect.top - ca.cy;
+    view.target.copy(pinch.t).addScaledVector(right, ax * per0 - bx * per).addScaledVector(up, -(ay * per0 - by * per));
+    moving(); clampView(); draw();
+  }
+  const lift = (e) => {
+    if (!touches.delete(e.pointerId)) return false;
+    if (touches.size < 2 && pinch) {
+      pinch = null;
+      // the finger left down carries on moving the view, from where it is now; it never picks
+      const [rest] = [...touches.values()];
+      drag = rest ? { x: rest.x, y: rest.y, moved: true, t: view.target.clone(), slop: 10 } : null;
+      return true;
+    }
+    return false;
+  };
+  canvas.addEventListener('pointercancel', (e) => { lift(e); if (!touches.size) drag = null; });
+  /* A FINGER ON A LABEL (2026-12-15: a pinch with one finger on a spool's name was only a drag of the other, and a drag that
+     began on a part's tag moved nothing). A phone's page is dense with tags and names, so a finger that lands on one still
+     counts: a second finger makes the two a pinch, and the finger moved past a tap's wobble moves the view. Either way the
+     view takes the finger (pointer capture) and the label's tap does not fire; lifted where it landed, it is the label's tap */
+  const onLabel = (e) => e.pointerType === 'touch' && e.target !== canvas && overlay.contains(e.target);
+  host.addEventListener('pointerdown', (e) => {
+    if (!onLabel(e) || touches.size >= 2) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, label: true });
+    if (touches.size === 2) startPinch();
+  }, true);
+  host.addEventListener('pointermove', (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t || !t.label || e.target === canvas) return;   // the view's already: the canvas's own listener has it
+    t.x = e.clientX; t.y = e.clientY;
+    if (!pinch && Math.abs(t.x - t.x0) + Math.abs(t.y - t.y0) > 10) {
+      take(e.pointerId); t.label = false;
+      drag = { x: t.x0, y: t.y0, moved: true, t: view.target.clone(), slop: 10 };
+    }
+  }, true);
+  /* lifted on the label it landed on (a tap, the label's), or cancelled there. Heard on the window: labels are rebuilt each
+     draw, and a finger whose label went from under it can lift anywhere - a finger never heard lifting would stay "down" and
+     make every later touch half a pinch (Sol 01a27c8b) */
+  const offLabel = (e) => { const t = touches.get(e.pointerId); if (t && t.label && e.target !== canvas) touches.delete(e.pointerId); };
+  const labelLift = new AbortController();
+  addEventListener('pointerup', offLabel, { capture: true, signal: labelLift.signal });
+  addEventListener('pointercancel', offLabel, { capture: true, signal: labelLift.signal });
   /* a part under the pointer names itself (design review: the parts carry no names, so without this a part was a puzzle until
      clicked); one raycast a frame at most, only while not dragging */
   let hoverQueued = false, hoverEv = null;
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      if (!touches.has(e.pointerId)) return;   // a third finger moves nothing
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch) { pinchMove(); return; }
+    }
     if (!drag) {
       hoverEv = e;
       if (!hoverQueued) { hoverQueued = true; requestAnimationFrame(() => { hoverQueued = false; hover(hoverEv); }); }
       return;
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > (drag.slop || 3)) drag.moved = true;
     if (!drag.moved) return;
     const per = (view.frameH / view.zoom) / clearArea().h, [right, up] = axes();
     view.target.copy(drag.t).addScaledVector(right, -dx * per).addScaledVector(up, dy * per);
@@ -3001,6 +3071,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     canvas.title = pi && input.nameOf ? `${input.nameOf(input.flow.parts[i])} ×${input.flow.parts[i].qty}${pi.display > 1.01 ? ` (shown ${pi.display.toFixed(1)}× life size; actual ${displayInfo(pi).dims.join(' × ')} mm)` : ''}` : '';
   }
   canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch' && lift(e)) return;   // the end of a pinch
+    if (e.pointerType === 'touch' && touches.size) return;   // a third finger, or one of a pinch already ended
     const d = drag; drag = null;
     if (!d || d.moved) return;
     const rect = canvas.getBoundingClientRect();
@@ -3143,6 +3215,13 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       if (plan) { clampView(); draw(); }
     },
     focus: (sel) => focusOn(sel),
-    destroy() { gone = true; if (anim) anim.stop(); if (unstand) unstand(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) { clearTimeout(fadeT); fade.remove(); } clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
+    /* move the picture by dx, dy screen px, as a drag does (a phone's card made room for its part: parts-flow.js dockCard) */
+    panBy(dx, dy) {
+      if (!plan) return;
+      const per = (view.frameH / view.zoom) / clearArea().h, [right, up] = axes();
+      view.target.addScaledVector(right, -dx * per).addScaledVector(up, dy * per);
+      clampView(); draw();
+    },
+    destroy() { gone = true; labelLift.abort(); if (anim) anim.stop(); if (unstand) unstand(); playState = null; loading.remove(); if (paperNote) paperNote.remove(); if (fade) { clearTimeout(fadeT); fade.remove(); } clearFlaps(); if (inkTex) { inkTex.dispose(); inkTex = null; } mat.material.dispose(); mat.geometry.dispose(); if (contact.a) { contact.a.dispose(); contact.b.dispose(); contact.depth.dispose(); contact.blur.dispose(); contact.quad.geometry.dispose(); contact.plane.geometry.dispose(); contact.plane.material.dispose(); } clear(); flushRetired(); for (const d of dimCache.values()) d.dispose(); for (const eg of edgeCache.values()) eg.dispose(); popEl.remove(); renderer.dispose(); canvas.remove(); overlay.remove(); leaders.remove(); input = null; },
   };
 }

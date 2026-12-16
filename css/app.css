@@ -2653,6 +2653,12 @@ html.ws-flow-top #ws-tools > * { display: none; }
 /* the 3D flow (js/workspaces/flow-3d.js): the canvas fills the pane's drawing area; pills over it in the dimension labels' style */
 #ws-flow .pf3 { position: absolute; inset: 0; overflow: hidden; }
 #ws-flow .pf3[hidden] { display: none; }
+/* THE BOOK ON A PHONE (parts-flow.js phoneArea, 2026-12-14): fingers pinch and move the picture, never the page; a card lies
+   across the foot of the room, its buttons a finger's height; the filter's panel spans the room's width */
+#ws-flow .pf3 { touch-action: none; }
+#ws-flow .pf-pop.docked { border-radius: 14px; padding: 12px 14px 14px; font-size: 13px; max-height: 60%; overflow-y: auto; }
+#ws-flow .pf-pop.docked .acts > * { min-height: 40px; }
+#ws-flow.pf-phone .pf-side { width: auto; }
 #ws-flow .pf3-canvas { position: absolute; inset: 0; display: block; cursor: grab; touch-action: none; }
 #ws-flow .pf3-canvas:active { cursor: grabbing; }
 #ws-flow .pf3-leaders { position: absolute; inset: 0; pointer-events: none; }

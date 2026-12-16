@@ -1028,11 +1028,16 @@ export function mountParts(stage, ctx) {
   }
 
   /* ---------------- stage ---------------- */
+  /* THE BOOK ON A PHONE (Joey, 2026-12-14: "I was actually hoping we could find a way to get the 3d parts flow book view to work
+     on mobile"): a phone's Parts tab has the 3D flow behind its sheet, as a desktop has it beside its list, framed in the room
+     the chrome leaves; the sheet starts down so the book is seen, its handle a tap from the list. ?phonebook=0 keeps the
+     build behind the sheet instead, as before */
+  const PHONE_BOOK = FLOW_ON && isPhone() && new URLSearchParams(location.search).get('phonebook') !== '0';
   const phone = isPhone() ? phoneChrome(root, { ...ctx, active: 'parts', soon }, { panels: [
-    { el: panel, title: () => { const c = counts(); return `Parts · ${c.printCount} to print`; }, open: true },
+    { el: panel, title: () => { const c = counts(); return `Parts · ${c.printCount} to print`; }, open: !PHONE_BOOK },
     { el: insp, title: 'This unit · parts' },
   ] }) : null;
-  const safe = () => { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); return; } stage.setSafeArea({ left: (st.wide ? 820 : 440) + 20 + 8, right: 324 + 20 + 8, top: innerWidth < 1280 ? 134 : 90, bottom: 118 }); if (flowView) flowView.layout(); };
+  const safe = () => { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phone.bottom() }); if (flowView) flowView.layout(); return; } stage.setSafeArea({ left: (st.wide ? 820 : 440) + 20 + 8, right: 324 + 20 + 8, top: innerWidth < 1280 ? 134 : 90, bottom: 118 }); if (flowView) flowView.layout(); };
   if (phone) phone.onLayout(safe);
   addEventListener('resize', safe, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === '\\') root.hidden = !root.hidden; }, { signal });
@@ -1065,7 +1070,8 @@ export function mountParts(stage, ctx) {
        render, img/parts/..., the same file partThumb names), so every printed row of a kit finds the part the build shows */
     stage,
     nodeOf: flowNode,
-    onLocate: locateRow,
+    // Show in list: on a phone the sheet comes up on the list first
+    onLocate: phone ? (key) => { if (st.view === 'flow') { st.view = 'list'; renderPanel(); } phone.open(panel); phone.refresh(); safe(); requestAnimationFrame(() => locateRow(key)); } : locateRow,
     linkOf: cardLinkOf,   // a card's link to download or buy, the row's own (cardLinkOf)
     trackOf: cardTrackOf,   // a card's counter, with Track my build on (cardTrackOf)
     // the bought rows, for the tray of what is bought: each as the list names it, with its photo and, where the stage has one, its model
@@ -1084,6 +1090,8 @@ export function mountParts(stage, ctx) {
     // the picker, while it is open, takes the right side: the picture is framed beside it
     rightLimit: () => (pickerOpen() ? picker.picker.getBoundingClientRect().left : null),
     isPhone,
+    // on a phone (THE BOOK ON A PHONE): the room under the top bar and over the sheets and the tab bar, as the build's own
+    phoneArea: PHONE_BOOK ? () => ({ left: phone.left(), top: phone.top(), right: innerWidth - phone.right(), bottom: innerHeight - phone.bottom() - 8 }) : null,
   });
   if (!phone && FLOW_ON && ctx.store) {
     picker = createPicker({
@@ -1131,7 +1139,8 @@ export function mountParts(stage, ctx) {
   // the flow's modules arrive after the first draw: the 3D pane mounts then (desktop), the Flow list redraws (phone)
   if (flowReady) flowReady.then(() => {
     if (signal.aborted) return;
-    if (!phone) {
+    if (!phone || PHONE_BOOK) {
+      if (phone && st.view === 'flow') renderPanel();
       flowView = mountFlow(); flowView.update(); safe();
       /* the tips wait for the 3D flow to finish coming in (Joey, 2026-12-11: "maybe the tool tips appear after the load,
          otherwise i try to click them but they are frozen until loaded"); a window too small for it starts them at once */

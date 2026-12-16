@@ -98,12 +98,16 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
 
 /* the pane. opts: { root, toolbarEl, panel, dock, getInput() -> { rows, regionsOf, filaments }, labelOf, nameOf,
    isPhone() }. Returns { update(), layout(), destroy() } */
-export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, linkOf = () => null, trackOf = () => null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null }) {
+export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf, nameOf, nodeOf = () => null, stage = null, onLocate = null, linkOf = () => null, trackOf = () => null, cardActions = () => [], spoolActions = () => [], spoolPicked = () => false, hardwareOf = () => [], isPhone = () => false, filter = null, rightLimit = () => null, titleOf = () => null, phoneArea = null }) {
   /* hardwareOf(rows) -> [{ key, name, qty, section, thumb, node }]: the bought rows, for the tray of what is bought.
      spoolActions(filament) -> [{ text, title, run }]: a spool's own actions, in its card.
      spoolPicked(filament, on) -> true when the tab took the selection itself (the Parts tab opens its color picker on the spool) */
   /* rightLimit(): the x where something of the tab's own begins on the right (its color picker, open), or null: the clear
      area ends 12 px before it */
+  /* phoneArea() -> { left, top, right, bottom } (window px): ON A PHONE (Joey, 2026-12-14: "get the 3d parts flow book view to
+     work on mobile"), the room the phone's chrome leaves - under its top bar, over its sheets and tab bar. Given, the flow
+     shows on a phone too, framed in it; a card and the filter's panel lie across the room's foot and width (no room beside
+     a part on a phone's width) */
   /* filter (THE FILTER, above): { get() -> f, facets() -> { types, liveColors, shown }, toggle(kind, id), clear(), clearColors() }, kept by the Parts tab,
      which filters its own list by it and calls refilter() here when it changes */
   let fits = false;
@@ -194,10 +198,29 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      pop-up from somewhere else (Joey: "when i select a part to change a color i get the pop-up showing in the top left") */
   function placeCard(tr) {
     pane.appendChild(card);
+    if (phoneArea) { dockCard(); if (lastOpen) lastOpen.tr = makeRoom(tr); return; }
     const pr = pane.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight, c = clear();
     const clampX = (x) => Math.max(c.left + 8, Math.min(x, c.right - cw - 8));
     const beside = tr.right - pr.left + 14 + cw <= c.right - 8 ? tr.right - pr.left + 14 : tr.left - pr.left - cw - 14;
     Object.assign(card.style, { left: `${clampX(beside)}px`, top: `${Math.min(Math.max(c.top + 8, tr.top - pr.top - 8), c.bottom - ch - 8)}px` });
+  }
+  // on a phone: across the foot of the clear area, over the picture
+  function dockCard() {
+    const c = clear();
+    card.classList.add('docked');
+    Object.assign(card.style, { left: `${c.left}px`, width: `${Math.max(0, c.right - c.left)}px`, top: '', bottom: `${Math.max(0, pane.clientHeight - c.bottom)}px` });
+  }
+  /* the part a docked card names stays in sight: a part the card would cover slides up over it, never past the room's top.
+     Returns its rectangle where it now is (a tick's reopen docks the card again from there, and moves nothing) */
+  function makeRoom(tr) {
+    if (!flow3d || !card) return tr;
+    const pr = pane.getBoundingClientRect(), roomTop = pr.top + clear().top + 8, cardTop = card.getBoundingClientRect().top - 12;
+    let dy = cardTop - tr.bottom;
+    if (dy >= 0) return tr;
+    dy = Math.min(0, Math.max(dy, roomTop - tr.top));
+    if (!dy) return tr;
+    flow3d.panBy(0, dy);
+    return { left: tr.left, right: tr.right, top: tr.top + dy, bottom: tr.bottom + dy };
   }
   /* A SPOOL, SELECTED (Joey, 2026-12-08: "make the spool chip the color filter", and "if you select the spool can we get an
      option to change the color there as well?"). A click on a spool's chip turns that filament's
@@ -232,7 +255,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     pane.appendChild(card);
     // in the clear area's top-RIGHT corner: the spools stand at the left, and the card must not cover the one it names
     const c = clear();
-    Object.assign(card.style, { left: `${Math.max(c.left + 12, c.right - card.offsetWidth - 12)}px`, top: `${c.top + 12}px` });
+    if (phoneArea) dockCard();
+    else Object.assign(card.style, { left: `${Math.max(c.left + 12, c.right - card.offsetWidth - 12)}px`, top: `${c.top + 12}px` });
     const b = card.querySelector('button'); if (b) b.focus({ preventScroll: true });
   }
   /* a bought part's card (THE TRAY): what it is, how many, its link to buy it and its row in the list */
@@ -265,6 +289,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
      list wide), in the pane's own px. The row of chips sits at its top; the picture is framed in what is
      left between them (clear()) and runs on under everything */
   function rect() {
+    if (phoneArea) { const a = phoneArea(), left = Math.round(a.left), top = Math.round(a.top), right = Math.round(a.right), bottom = Math.round(a.bottom); return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }; }
     // the row sits where the tab's toolbar is (it is empty on this tab while the flow shows: css html.ws-flow-top)
     const pr = panel.getBoundingClientRect(), tr = toolbarEl ? toolbarEl.getBoundingClientRect() : { top: 90 }, dr = dock.getBoundingClientRect();
     const lim = rightLimit();
@@ -274,16 +299,18 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   function clear() {
     const r = rect();
     // the filter's panel, while it is open, takes the clear area's right side: the picture and its labels stay beside it
-    return { left: r.left, right: r.right - (filterOpen && !side.hidden ? side.offsetWidth + 10 : 0), top: r.top + (head.offsetHeight || 0) + 8, bottom: r.bottom };
+    return { left: r.left, right: r.right - (filterOpen && !side.hidden && !phoneArea ? side.offsetWidth + 10 : 0), top: r.top + (head.offsetHeight || 0) + 8, bottom: r.bottom };   // a phone's panel lies over the picture
   }
   function layout() {
     const r = rect();
-    fits = !isPhone();
+    fits = !isPhone() || !!phoneArea;
+    pane.classList.toggle('pf-phone', !!phoneArea);
     sync();
     if (!fits) return false;
     Object.assign(head.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
     { const top = r.top + (head.offsetHeight || 0) + 8, bottom = r.bottom;
-      Object.assign(side.style, { right: `${Math.max(0, innerWidth - r.right)}px`, top: `${top}px`, maxHeight: `${Math.max(120, bottom - top)}px` }); }
+      Object.assign(side.style, { right: `${Math.max(0, innerWidth - r.right)}px`, left: phoneArea ? `${r.left}px` : '', top: `${top}px`, maxHeight: `${Math.max(120, bottom - top)}px` }); }
+    if (card && card.classList.contains('docked')) dockCard();   // the phone's sheet moved: the card keeps to the room's foot
     const c = clear();
     Object.assign(none.style, { left: `${c.left}px`, top: `${c.top}px`, width: `${Math.max(0, c.right - c.left)}px`, height: `${Math.max(0, c.bottom - c.top)}px` });
     if (flow3d) { flow3d.setInsets({ left: c.left, top: c.top, right: innerWidth - c.right, bottom: innerHeight - c.bottom }); flow3d.resize(); }
