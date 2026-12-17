@@ -10,7 +10,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
   gridfinitySizeOk, CHIPS } from './generate.js';
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
-import { resolveEntry, shellWorkspace } from './entry.js';
+import { resolveEntry, shellWorkspace, entryStore, STORE_PICKED_KEY } from './entry.js';
 import { assemblyPlan, foldSteps, quickLockClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
@@ -7199,27 +7199,29 @@ const STORE_STORE_KEY = 'gen2-store'; // preference is a VIEWER-wide pref, not p
   const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase();
   if (STORE_BY_ID[f]) track('from:' + f);
 }
-// Which store did the visitor come from? `?from=` is authoritative (we control
-// the links printed in each platform's description, and it survives any
-// referrer policy); document.referrer is the fallback for links we didn't
-// author. Either only SEEDS an empty preference — it must never overwrite a
-// deliberate pick.
+// Which store did the visitor come from? entry.js entryStore reads `?from=`
+// (ours), then `?utm_source=` (the Thangs and Cults descriptions), then the old
+// address's forwarded `?ref=`, then document.referrer. Since 2026-12-17 the
+// listing WINS FOR THAT VISIT, over a saved pick (Joey's phone: a Thangs link
+// opened on Printables), until the visitor picks a store in this tab
+// (STORE_PICKED_KEY, set by a local setStorePref and by the Parts list's
+// switch). It is never written to the saved preference, so the next untagged
+// visit opens on the visitor's own pick.
 function storeFromEntry() {
-  const from = (new URLSearchParams(location.search).get('from') || '').toLowerCase();
-  if (STORE_BY_ID[from]) return from;
-  try {
-    const host = new URL(document.referrer).hostname;
-    const hit = STORES.find(s => host === s.host || host.endsWith('.' + s.host));
-    if (hit) return hit.id;
-  } catch (e) { /* no/opaque referrer — fine */ }
-  return null;
+  return entryStore(location.search, document.referrer);
+}
+function storePickedOver(entry) {   // a pick this tab made over THIS listing (entry.js STORE_PICKED_KEY)
+  try { return sessionStorage.getItem(STORE_PICKED_KEY) === entry; } catch (e) { return false; }
 }
 let storePref = (() => {
+  const arrived = storeFromEntry();
+  if (arrived && SHOWN_STORES.has(arrived) && !storePickedOver(arrived)) return arrived;
   let saved = null;
   try { saved = localStorage.getItem(STORE_STORE_KEY); } catch (e) { /* private mode */ }
   if (saved && STORE_BY_ID[saved] && SHOWN_STORES.has(saved)) return saved;
-  const entry = storeFromEntry();   // a visitor from a hidden store is still counted (`from:`), but prefers the first shown store
-  return entry && SHOWN_STORES.has(entry) ? entry : STORES[0].id;
+  // nothing saved: the listing even after a pick this visit (a pick writes the saved key, so this is private mode);
+  // a visitor from a hidden store is still counted (`from:`), but prefers the first shown store
+  return arrived && SHOWN_STORES.has(arrived) ? arrived : STORES[0].id;
 })();
 let storePrefT = 0; // stamp for the planner relay (newest-wins, like colors)
 try { storePrefT = +(localStorage.getItem(STORE_STORE_KEY + ':t') || 0) || 0; } catch (e) {}
@@ -7236,7 +7238,7 @@ function setStorePref(id, { relay = true } = {}) {
   // single decision would make the store split look twice as busy as it is)
   if (relay) track('store-pref:' + id);
   storePref = id;
-  if (relay) { storePrefT = Date.now(); postStorePrefToPlanner(); }
+  if (relay) { storePrefT = Date.now(); postStorePrefToPlanner(); try { sessionStorage.setItem(STORE_PICKED_KEY, storeFromEntry() || 'none'); } catch (e) { /* private mode */ } }   // a local pick outranks the listing for the rest of the visit
   persistStorePref();
   renderChecklist();                                  // BOM rows re-label
   if (selectedId && instances.has(selectedId)) {      // and so does the open card

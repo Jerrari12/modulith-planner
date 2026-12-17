@@ -28,6 +28,7 @@ import { createPicker } from './color-picker.js';   // the Colors tab's filament
 import { ZONE_LABEL, isPaid, disclosureFor, short, buyFilament, regionWords } from './colors.js';   // the Colors tab's words for a zone, a filament and a paid link's disclosure, and its click event
 // the parts drawer (M3, 2026-11-05): a row of its own with the download, through ctx.partsDrawer (app.js loads it only with the flag, 2026-11-08)
 import { unitName } from '../rules/schema.js';
+import { entryStore, STORE_PICKED_KEY } from '../entry.js';   // the listing a visit came from (2026-12-17); stamped in pages.yml
 /* the filament flow (Joey, 2026-12-07; on for everyone 2026-12-08): its modules (parts-flow.js, flow-list.js,
    rules/filament-flow.js) load with dynamic imports below when the Parts tab mounts, not at boot (the merge review, Sol
    01a256dd: parts.js is in app.js's static graph, so static imports cost every visitor ~26 KB gzip up front) */
@@ -63,12 +64,26 @@ const VIEWER_STORE_KEY = 'gen2-store';   // the viewer's own key (main.js STORE_
 const INSIDE = { 59: 45, 115: 101, 165: 151, 185: 171, 240: 226, 270: 256 };
 const CLUB = { edgelabel: 1, classicpro: 1, chevron: 1 };
 
-/* the store the list links to, in the viewer's own order (main.js storePref): a saved choice, else the listing the visitor
-   came from, else Printables. The planner's own choice (the switch above the list writes STORE_KEY) always wins, a hidden
-   store included, which reads as Printables. With none saved, the viewer's `gen2-store` counts, then the address's `?from=`:
+/* the store the list links to, in the viewer's own order (main.js storePref): the listing the visitor came from this visit
+   (below), else a saved choice, else Printables. Of the saved choices the planner's own (the switch above the list writes
+   STORE_KEY) wins, a hidden store included, which reads as Printables. With none saved, the viewer's `gen2-store` counts, then the address's `?from=`:
    main.js seeds its preference from `?from=` in memory only and writes `gen2-store` on a pick or a relay, neither of which
    happens on arrival, so without reading the address here a visitor from Thangs got Printables links. */
+/* A MARKETPLACE LINK WINS FOR THAT VISIT (2026-12-17): a visitor who arrives from a store's listing (entry.js entryStore:
+   ?from=, ?utm_source=, the old address's ?ref=, the referrer) gets that store's links even over a saved choice, until they
+   pick a store in this tab (the switch below and main.js setStorePref set STORE_PICKED_KEY in sessionStorage). Joey's
+   phone, 2026-12-17: a Thangs listing's ?utm_source=thangs opened the list on Printables. A hidden store's listing
+   (MakerWorld) falls through to the saved choice. The saved keys are not written on arrival, so the next untagged visit
+   opens on the visitor's own choice again. */
+function pickedOver(entry) {
+  try { return sessionStorage.getItem(STORE_PICKED_KEY) === entry; } catch { return false; }
+}
+function arrivedFrom() {
+  try { return entryStore(location.search, typeof document !== 'undefined' ? document.referrer : ''); } catch { return null; }
+}
 export function readStore() {
+  const entry = arrivedFrom();
+  if (entry && SHOWN.has(entry) && !pickedOver(entry)) return entry;
   try {
     const own = localStorage.getItem(STORE_KEY);
     if (own !== null) return SHOWN.has(own) ? own : 'printables';
@@ -722,7 +737,7 @@ export function mountParts(stage, ctx) {
         el('span.lbl', { id: 'ws-parts-sites', text: 'Print files from' }),
         el('div.set', {}, [
           el('div.track.sites', { role: 'group', 'aria-labelledby': 'ws-parts-sites' }, STORES.map(([id, name]) =>
-            el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} renderPanel(); } }))),
+            el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} try { sessionStorage.setItem(STORE_PICKED_KEY, arrivedFrom() || 'none'); } catch {} renderPanel(); } }))),
           el('span.say', { text: `Each part’s link opens its page on ${(STORES.find(([id]) => id === st.site) || STORES[0])[1]}.` }),
         ]),
         el('span.lbl', { text: 'Progress' }),

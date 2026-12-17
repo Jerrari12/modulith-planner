@@ -127,3 +127,36 @@ export function shellWorkspace(search = '', hash = '') {
   if (ws) return ws;
   return resolveEntry(search, hash).isRoot ? 'build' : null;
 }
+
+/* WHICH STORE'S LISTING THE VISITOR CAME FROM (2026-12-17), or null: the Parts list (parts.js readStore) and the viewer
+ * (main.js storePref) both open their part links on it for that visit, over a saved choice, until the visitor picks a store
+ * in that tab (STORE_PICKED_KEY). Read in order:
+ *   1. ?from=<store>         our own rider, printed in the Printables descriptions
+ *   2. ?utm_source=<store>   the Thangs and Cults descriptions' links (Joey's phone, 2026-12-17: a Thangs visitor got
+ *                            Printables, because only ?from= was read)
+ *   3. ?ref=<host>           the old address's forward (gen2planner.jerrari3d.com) puts the visitor's referrer host here,
+ *                            since the forward makes the old address this page's document.referrer
+ *   4. the referrer's host   a link nobody tagged
+ * A value names a store by its id, its host (any subdomain, a scheme allowed), Thangs' short domain than.gs, or "cults3d". A
+ * value that names no store falls through to the next; MakerWorld is answered too, and the callers drop it (hidden). */
+/* sessionStorage: once the visitor picks a store in this tab, the listing that pick overrode (an entryStore id, or 'none').
+   A pick outranks THAT listing only: a later link from another listing, in this tab or in a duplicate of it (which copies
+   sessionStorage), wins again (Sol 01a28656). */
+export const STORE_PICKED_KEY = 'gen2-store-picked';
+const STORE_NAMES = [
+  ['printables', /(^|\.)printables\.com$/],
+  ['thangs', /(^|\.)(thangs\.com|than\.gs)$/],
+  ['makerworld', /(^|\.)makerworld\.com$/],
+  ['cults', /(^|\.)cults3d\.com$|^cults3d$/],
+];
+function storeNamed(value) {
+  const v = String(value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0];
+  if (!v) return null;
+  for (const [id, re] of STORE_NAMES) if (v === id || re.test(v)) return id;
+  return null;
+}
+export function entryStore(search = '', referrer = '') {
+  const q = new URLSearchParams(search);
+  for (const k of ['from', 'utm_source', 'ref']) { const id = storeNamed(q.get(k)); if (id) return id; }
+  try { return storeNamed(new URL(referrer).hostname); } catch { return null; }
+}
