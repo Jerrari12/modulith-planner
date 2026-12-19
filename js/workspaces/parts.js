@@ -110,6 +110,7 @@ export function typeOf(name) {
   if (/Cabinet Hinge/.test(name)) return 'CabinetHinge';   // chosen apart from the QuickLocks since 2026-11-23 (generate.js PALETTE_PARENT)
   if (/Door Latch/.test(name)) return 'CabinetLatch';
   if (/Magnet Clip/.test(name)) return 'MagnetClip';
+  if (/Push-Click/.test(name)) return 'PushClick';   // the printed set; the bought PR-001 latch says push-to-open, so it never matches
   if (/Cover Upper/.test(name)) return 'CoverU';
   if (/Cover Lower/.test(name)) return 'CoverL';
   if (/Glass Top Cover/.test(name)) return 'CoverGlass';

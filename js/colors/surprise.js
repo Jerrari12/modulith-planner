@@ -13,7 +13,7 @@
      accent      Accent   (≠ FACE: the EdgeLabel family's accent sits on the face, Joey 2026-10-18)
      handle      Handle
      label/text  Label, Label:TEXT   (4.5:1 between them, so the text reads)
-     small       QuickLock, MagnetClip, Stopper
+     small       QuickLock, MagnetClip, PushClick, Stopper
      deck        ShelfInsert   (≥ 4.5:1 against the shell, from a colour INSIDE the look: Joey 2026-08-30)
      feet        Foot            (TPU, always PolyFlex TPU95 Black: the feet's material, never a look's colour, and not counted
                                   against the cap; Joey, 2026-10-21)
@@ -50,12 +50,12 @@ export const ROLE_KEYS = {
   handle: ['Handle'],
   label: ['Label'],
   text: ['Label:TEXT'],
-  small: ['QuickLock', 'MagnetClip', 'Stopper'],
+  small: ['QuickLock', 'MagnetClip', 'PushClick', 'Stopper'],
   deck: ['ShelfInsert'],
   feet: ['Foot'],
   hardware: ['Magnet', 'Screw'],
 };
-export const PALETTE_KEYS = Object.values(ROLE_KEYS).flat();   // the 28 keys every preset sets
+export const PALETTE_KEYS = Object.values(ROLE_KEYS).flat();   // the 29 keys every preset sets (29th: PushClick, 2026-12-18)
 /* the regions a visitor can lock (a chip each, when the build has the region): the palette key, the role it fixes, its name */
 export const LOCKS = [['Case', 'shell', 'Case'], ['Drawer', 'drawer', 'Drawer body'], ['Faceplate:FACE', 'face', 'Face'], ['Accent', 'accent', 'Accent'], ['Handle', 'handle', 'Handle'], ['Label', 'label', 'Label'], ['ShelfInsert', 'deck', 'Shelf deck']];
 export const CAPS = [2, 3, 4];

@@ -122,11 +122,11 @@ export const SUMMARY = [
   ['Case', ['Case', 'CaseExtender', 'SideCover', 'ShelfLip', 'CoverL', 'CoverU', 'FootrailL', 'FootrailU', 'Rail', 'Bracket', 'BackCover']],
   // the visible, recognisable surfaces first (Astra, 2026-10-19: fronts, grips, then the faceplate bodies)
   ['drawers', ['Drawer']], ['fronts', ['Faceplate:FACE', 'SideCover:FACE']], ['strips', STRIP_SLOTS], ['grips', ['Faceplate:GRIP']], ['grip accents', ['Faceplate:GRIP ACCENT']], ['faceplate bodies', ['Faceplate']],
-  ['accents', ['Accent']], ['handles', ['Handle']], ['labels', ['Label']], ['label text', ['Label:TEXT']], ['deck', ['ShelfInsert']], ['small parts', ['QuickLock', 'CabinetHinge', 'CabinetLatch', 'MagnetClip', 'Stopper']],
+  ['accents', ['Accent']], ['handles', ['Handle']], ['labels', ['Label']], ['label text', ['Label:TEXT']], ['deck', ['ShelfInsert']], ['small parts', ['QuickLock', 'CabinetHinge', 'CabinetLatch', 'MagnetClip', 'PushClick', 'Stopper']],
   ['feet', ['Foot']],   // TPU, their own filament always (Joey, 2026-10-21)
 ];
 /* a key's own word, for a group whose keys wear more than one filament (Sol 01a151f0: "Case: Black" hid orange feet) */
-const KEY_WORD = { Case: 'case', CaseExtender: 'extenders', SideCover: 'side covers', ShelfLip: 'lips', CoverL: 'covers', CoverU: 'covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'foot rails', FootrailU: 'foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'brackets', BackCover: 'back covers', 'Faceplate:FACE': 'fronts', Faceplate: 'faceplate bodies', 'SideCover:FACE': 'side-cover faces', QuickLock: 'QuickLocks', CabinetHinge: 'hinges', CabinetLatch: 'door latches', MagnetClip: 'magnet clips', Stopper: 'stoppers', ...Object.fromEntries(STRIP_SLOTS.map((k) => [k, 'strips'])) };
+const KEY_WORD = { Case: 'case', CaseExtender: 'extenders', SideCover: 'side covers', ShelfLip: 'lips', CoverL: 'covers', CoverU: 'covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'foot rails', FootrailU: 'foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'brackets', BackCover: 'back covers', 'Faceplate:FACE': 'fronts', Faceplate: 'faceplate bodies', 'SideCover:FACE': 'side-cover faces', QuickLock: 'QuickLocks', CabinetHinge: 'hinges', CabinetLatch: 'door latches', MagnetClip: 'magnet clips', PushClick: 'Push-Click pieces', Stopper: 'stoppers', ...Object.fromEntries(STRIP_SLOTS.map((k) => [k, 'strips'])) };
 /* "Case, drawers: Black · Fronts, grips: Orange · Handles: Silk Silver" for a look as worn ([] when nothing is picked); a
    group whose keys wear two filaments splits by key ("Case: Black · feet: Orange"); a unit's own picks are counted by
    the caller, not listed */

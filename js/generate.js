@@ -852,6 +852,7 @@ const COLORS = {
   Stopper: '#d84fb0',     // magenta (L & R share)
   MagnetClip: '#b06a3c',  // brown
   Magnet: '#b8bcc4',      // silver
+  PushClick: '#c2772e',   // amber — the three printed Push-Click pieces share one colour
   BackCover: '#5b6ee1',   // indigo — faceplate back cover (optional)
   Accent: '#25316e',      // deep navy — EdgeLabel/Classic Pro accent panel
   Label: '#eef0f4',       // near-white — the universal swap-in label card
@@ -1832,12 +1833,14 @@ export function generateManifest(build, opts = {}) {
 
     const isDrawer = u.fill === 'decor' || u.fill === 'classic';
     const hasMagnet = isDrawer && u.closure === 'magnet'; // planner "Drawer close = Magnets"
+    const hasPushClick = isDrawer && u.closure === 'pushclick'; // planner "Drawer close = Push-Click"
     // move together during a wall hang / under-table slide. Extenders are part
     // of the enclosure, so they ride with it wherever the whole unit travels —
     // and so does EVERY ring's QuickLock pair, not just the topmost.
     const members = [`case${i}`, ...extIds, ...qlIds];
     const clipText = 'Magnet closure: snap the clip into the back-wall slot (magnet pressed in back-to-front, clip lowered) · unreachable after assembly, so now is the time.';
-    let mcId, mgId;
+    const pushText = 'Push-Click closure: the PR-001 latch goes through the case\u2019s back hole and the retainer caps it in the same back-wall slot the magnet clip uses · unreachable after assembly, so now is the time. The carrier and its folded striker go on the drawer, not in here.';
+    let mcId, mgId, prId;
     if (hasMagnet) {
       // magnet clip in the case back: one per drawer bay, LEFT slot on 2W,
       // center on 3W, left-center on 4W (Joey's rule). TUNED y/z for 1H,
@@ -1859,7 +1862,41 @@ export function generateManifest(build, opts = {}) {
       add('MagnetClip_10x2mm', 'Magnet Clip 10×2', 'MagnetClip', links.hw, 2, false, false, magReq);
       add('Magnet_10x2mm', 'Magnet 10×2 mm', 'Magnet', { buy: BUY.magnets }, 2, true, false, magReq);
       members.push(mcId, mgId);
+    } else if (hasPushClick) {
+      /* Push-Click puts its RETAINER where the magnet clip's case-side half goes - the same
+         back-wall slot, same column rule - because that is where the bought PR-001 latch sits,
+         through the case's back hole, and the retainer is what holds it there. The carrier and
+         the striker are NOT in here: they ride the drawer (see the drawer loop below). That is
+         the opposite of what this file would have assumed from the part names, and it comes
+         from Joey's own assembly of the three pieces, 2026-12-18.
+         Z: the magnet clip is 2.4 deep centred on -85.7, so its front face is -84.5. The
+         retainer is 1.8 deep and shares that face, which puts its centre at -85.4. */
+      const slotCol = u.w <= 2 ? 0 : 1;
+      const px = colCenter(u.col + slotCol);
+      const py = bottom + caseH - 23.2;      // the same seat the magnet clip uses
+      prId = `pr${i}`;
+      inst.push({ id: prId, node: 'PushClick_Retainer', pos: [px, py, -85.4 + dz], owner: u.id, ...stg });
+      // one printed SET per drawer, unlike the magnet's pair - the shared BOM bills it that way
+      const pcReq = {
+        requirement: REQ.option('drawer.closure', 'drawer.closure.pushclick'),
+        basis: REQ.basis('drawer.closure', 'pushclick', 'unit', 1),
+      };
+      // ⚠ no store links: the hardware is not published yet, and main.js renders no link block
+      // when `links` is absent. The bought PR-001 latch is billed by the shared BOM and has no
+      // library node, so it cannot be instanced or listed here.
+      add('PushClick_Retainer', 'Push-Click Retainer', 'PushClick', null, 1, false, false, pcReq);
+      add('PushClick_Carrier', 'Push-Click Carrier', 'PushClick', null, 1, false, false, pcReq);
+      add('PushClick_Striker', 'Push-Click Striker', 'PushClick', null, 1, false, false, pcReq);
+      members.push(prId);
     }
+    // the closure that this drawer actually chose, for the assembly step notes below
+    const closureId = mcId || prId;
+    const closureText = hasPushClick ? pushText : clipText;
+    // what the closure actually put in the CASE: the magnet's clip+magnet pair, or Push-Click's
+    // single retainer. The step animations below iterate this instead of naming a pair, so a
+    // closure with a different number of case-side pieces does not need its own branch.
+    const closureIds = hasMagnet ? [mcId, mgId] : hasPushClick ? [prId] : [];
+    const closureWord = hasPushClick ? 'retainer' : 'magnet clip';
     /* ---- shelf insert (+ its optional lip) --------------------------------
        CORE on `unit.fill`, exactly as the planner bills it: there is no "empty"
        fill, so the insert IS how a shelf unit is filled, not an addition to a
@@ -2305,7 +2342,7 @@ export function generateManifest(build, opts = {}) {
       topPlacements.push({
         title: `Top case ${n} · ${u.w}W-${HT}H`,
         note: 'On the bench, line this top case up with the rest of the top row: QuickLocks into the outer wall slots (L left, R right)'
-          + (mcId ? ', magnet clip into the back slot' : '') + '. The cover slides on across the whole row next.'
+          + (closureId ? `, ${closureWord} into the back slot` : '') + '. The cover slides on across the whole row next.'
           + (shId ? ' ' + (firstShelfDemo === null ? shelfText : 'Fit this case\'s shelf insert the same way.') + lipText(lipIds.length) : '')
           + extText
           + (scIds.length ? sideText(scIds.length, i === firstSide) : ''),
@@ -2313,7 +2350,7 @@ export function generateManifest(build, opts = {}) {
         phases: [
           { enter: [{ id: `case${i}`, from: [0, 45, 0] }] },
           { enter: [{ id: qlId(0, 'L'), from: [0, 45, 0] }, { id: qlId(0, 'R'), from: [0, 45, 0] }] },
-          ...(mcId ? [{ enter: [{ id: mcId, from: [0, 35, 0] }, { id: mgId, from: [0, 0, -30] }] }] : []),
+          ...(closureId ? [{ enter: closureIds.map((id, k) => ({ id, from: k ? [0, 0, -30] : [0, 35, 0] })) }] : []),
           // ⚠ the shelf fit had been MISSING here entirely — see shelfFit
           ...shelfFit({ restore: benchCam }),
           // the side covers before anything caps the case (the release rule: after the case, before what stacks on top)
@@ -2323,7 +2360,7 @@ export function generateManifest(build, opts = {}) {
       if (shId && firstShelfDemo === null) firstShelfDemo = i;
       topMembers.push(...members);
       caseSteps.push(stagHang); // floor stoppers (row below) drop in after the whole row hangs
-      if (mcId && firstClipDemo === null) firstClipDemo = i;
+      if (closureId && firstClipDemo === null) firstClipDemo = i;
       return;
     }
     if (isWall && isTop) {
@@ -2370,7 +2407,7 @@ export function generateManifest(build, opts = {}) {
         { enter: [{ id: `case${i}`, from: [0, 45, 0] }] },
         { enter: [{ id: qlId(0, 'L'), from: [0, 45, 0] }, { id: qlId(0, 'R'), from: [0, 45, 0] }] },
       ];
-      if (mcId) bench.push({ enter: [{ id: mcId, from: [0, 35, 0] }, { id: mgId, from: [0, 0, -30] }] });
+      if (closureId) bench.push({ enter: closureIds.map((id, k) => ({ id, from: k ? [0, 0, -30] : [0, 35, 0] })) });
       // the shelf drops in BEFORE the Cover Lower — the CL caps the case top,
       // so this is the last moment the insert can be lowered in
       // back out before the cover — the CL caps the case top, so this is the
@@ -2394,7 +2431,7 @@ export function generateManifest(build, opts = {}) {
         + (scIds.length ? `${sideWords(scIds.length)} on (optional), ` : '')
         + 'slide the Cover Lower on'
         + (isDrawer ? ', drop the drawer stoppers into it,' : ',') + ' then cap it with the Cover Upper · the cover can only slide on now, not once the case is on the wall.'
-        + (mcId && firstClipDemo === null ? ' ' + clipText : '')
+        + (closureId && firstClipDemo === null ? ' ' + closureText : '')
         + (shId && firstShelfDemo === null ? ' ' + shelfWhy : '')
         + (scIds.length && i === firstSide ? ` A side cover goes on like this: ${sideHow(1)}.` : '');
 
@@ -2413,7 +2450,7 @@ export function generateManifest(build, opts = {}) {
         // land assemble→hang in the final sequence.
         steps.push(hangStep, assembleStep);
         caseSteps.push(hangStep); // one caseSteps entry per unit; floor stoppers (row below) merge into the hang
-        if (mcId && firstClipDemo === null) firstClipDemo = i;
+        if (closureId && firstClipDemo === null) firstClipDemo = i;
         if (shId && firstShelfDemo === null) firstShelfDemo = i;
         return;
       }
@@ -2421,7 +2458,7 @@ export function generateManifest(build, opts = {}) {
       step.camera = benchCam;                        // start framing the bench…
       step.phases = [...bench, { camera: base, move: back.move }, drop, land]; // …pan to the wall as it hangs
       step.note = benchNote + ' Then hang it: push it straight back onto the pegs and drop 16 mm to lock.';
-      if (mcId && firstClipDemo === null) firstClipDemo = i;
+      if (closureId && firstClipDemo === null) firstClipDemo = i;
       if (shId && firstShelfDemo === null) firstShelfDemo = i;
     } else if (isUT) {
       // under-table: EVERY case slides straight back from out front, one piece —
@@ -2446,7 +2483,7 @@ export function generateManifest(build, opts = {}) {
           { enter: [{ id: `case${i}`, at: [0, 0, F], from: [0, 0, 60] }] },
           { camera: above },                                   // rise above the bench
           { enter: [{ id: qlId(0, 'L'), at: [0, 0, F], from: [0, 45, 0] }, { id: qlId(0, 'R'), at: [0, 0, F], from: [0, 45, 0] }] },
-          ...(mcId ? [{ enter: [{ id: mcId, at: [0, 0, F], from: [0, 30, 0] }, { id: mgId, at: [0, 0, F], from: [0, 0, -30] }] }] : []),
+          ...(closureId ? [{ enter: closureIds.map((id, k) => ({ id, at: [0, 0, F], from: k ? [0, 0, -30] : [0, 30, 0] })) }] : []),
           // the shelf drops in while the camera is still overhead and the case
           // is out front — the `at` is cancelled by the shared move below, so
           // the step's net offset still comes back to zero. Extenders take the
@@ -2458,7 +2495,7 @@ export function generateManifest(build, opts = {}) {
           { move: members.map(id => ({ id, by: [0, 0, -F] })), dip: dipItems([`ql${i}L`, `ql${i}R`], F) },
           { pop: popItems([`ql${i}L`, `ql${i}R`]) },
         ];
-        step.note = 'Fit the QuickLocks first (L left, R right)' + (mcId ? ', snap in the magnet clip,' : ',')
+        step.note = 'Fit the QuickLocks first (L left, R right)' + (closureId ? `, snap in the ${closureWord},` : ',')
           + ' then slide the case straight back under the surface · its top rails ride into the rail channels until it stops.';
         if (shId) {
           step.note += ' ' + shelfText + lipText(lipIds.length);
@@ -2477,7 +2514,7 @@ export function generateManifest(build, opts = {}) {
         if (scIds.length) step.note += preFittedSide(scIds.length, i === firstSide, !isTop);
       }
       if (isTop && isDrawer) step.note += ' (No drawer stoppers needed up here · the rail has them built in.)';
-      if (mcId && firstClipDemo === null) { firstClipDemo = i; if (i !== ghostTopIdx) step.note += ' ' + clipText; }
+      if (closureId && firstClipDemo === null) { firstClipDemo = i; if (i !== ghostTopIdx) step.note += ' ' + closureText; }
       if (shId && firstShelfDemo !== i) step.note += ' ' + preFittedShelf(lipIds.length);
     } else if (isWall) {
       // lower rows: the assembled case (with quicklocks + clip) slides straight
@@ -2490,7 +2527,7 @@ export function generateManifest(build, opts = {}) {
         { pop: popItems([`ql${i}L`, `ql${i}R`]) },
       ];
       step.note = 'Slide the case straight back toward the wall from just in front · its top rails engage the case above and the QuickLocks click home.';
-      if (mcId && firstClipDemo === null) { firstClipDemo = i; step.note += ' ' + clipText; }
+      if (closureId && firstClipDemo === null) { firstClipDemo = i; step.note += ' ' + closureText; }
       if (shId) step.note += ' ' + preFittedShelf(lipIds.length);
       if (scIds.length) step.note += preFittedSide(scIds.length, i === firstSide, true);
     } else {
@@ -2502,18 +2539,18 @@ export function generateManifest(build, opts = {}) {
       ];
       // the action first: the step card shows the first sentence, the rest waits behind "Need a hand?" (the chat's re-test N5)
       if (isBase) step.note = 'Start at the bench: QuickLocks into the outer wall slots, L left, R right. A single bottom case needs no footrails · it takes the feet directly.';
-      if (mcId && firstClipDemo === null) {
+      if (closureId && firstClipDemo === null) {
         firstClipDemo = i;
+        // each case-side piece drops in on its own beat, then they settle together
         step.phases.push(
-          { enter: [{ id: mcId, at: [0, 35, 0], from: [0, 30, 0] }] },
-          { enter: [{ id: mgId, at: [0, 35, 0], from: [0, 0, -30] }] },
-          { move: [{ id: mcId, by: [0, -35, 0] }, { id: mgId, by: [0, -35, 0] }] },
+          ...closureIds.map((id, k) => ({ enter: [{ id, at: [0, 35, 0], from: k ? [0, 0, -30] : [0, 30, 0] }] })),
+          { move: closureIds.map(id => ({ id, by: [0, -35, 0] })) },
         );
         step.note = isBase
-          ? step.note + ' ' + clipText
-          : `QuickLocks go in the outer wall slots: L left, R right. ${clipText} Then slide the case on from the back until it clicks.`;
-      } else if (mcId) {
-        step.phases.push({ fade: [{ id: mcId }, { id: mgId }] });
+          ? step.note + ' ' + closureText
+          : `QuickLocks go in the outer wall slots: L left, R right. ${closureText} Then slide the case on from the back until it clicks.`;
+      } else if (closureId) {
+        step.phases.push({ fade: closureIds.map(id => ({ id })) });
       }
       if (shId) {
         // its own phase, not folded into the enter: the UT peg demo sets the
@@ -2737,6 +2774,7 @@ export function generateManifest(build, opts = {}) {
     const slotCol = u.w <= 2 ? 0 : 1;
     const dx = colCenter(u.col + slotCol) + 0.16;
     const hasMag = u.closure === 'magnet'; // per-drawer magnet clip only when chosen
+    const hasPush = u.closure === 'pushclick'; // Push-Click's drawer half: the carrier and its folded striker
     // The 2H DecorDrawer model seats its body 2mm too deep (z-center 5.24 is
     // ground-truth at 1H) — leaving a gap behind the correctly-placed faceplate.
     // Push the 2H drawer (and its back-wall clip/magnet) forward 2mm to close it
@@ -2785,8 +2823,25 @@ export function generateManifest(build, opts = {}) {
       // Backs align across both fills, so the clip Z holds for the classic too.
       inst.push({ id: `dc${i}`, node: 'MagnetClip_10x2mm', pos: [dx, bottom + 5.72 + drwH - 20, -83 + dz + drwFwd], yaw: 180, rides: `drw${i}`, owner: u.id });
       inst.push({ id: `dm${i}`, node: 'Magnet_10x2mm', pos: [dx, bottom + 5.72 + drwH - 15, -84 + dz + drwFwd], rides: `drw${i}`, owner: u.id });
+    } else if (hasPush) {
+      /* Push-Click's drawer half. The CARRIER is a drop-in for the drawer-side magnet clip -
+         same 19.82 x 20.00 x 2.4 envelope, confirmed against MagnetClip_10x2mm's own world
+         bounds - so it takes that position unchanged, yaw and all.
+         The STRIKER bolts to its front face and projects back toward the latch: 9.9 deep, with
+         its front face flush to the carrier's, which puts its centre 4.95 behind that face.
+         HEIGHT: it is centred on the LATCH, not on the carrier - it has to hit the latch. The
+         latch sits in the case aperture, whose centre (z 42.6) is 6.76 above the seat both
+         20-tall plates share (z 35.84; vault measurements.md, the push-click fit check). The
+         striker is 9.75 tall with its origin at its bottom, so it starts 6.76 - 9.75/2 = 1.885
+         above the carrier's bottom. (First written as +5.1, which centred it on the CARRIER and
+         left it 3.1 mm high at every height; the stage test now pins it to the latch.)
+         Both are billed once per drawer in the case loop above; no add here. */
+      const dcy = bottom + 5.72 + drwH - 20;
+      inst.push({ id: `dc${i}`, node: 'PushClick_Carrier', pos: [dx, dcy, -83 + dz + drwFwd], yaw: 180, rides: `drw${i}`, owner: u.id });
+      inst.push({ id: `dm${i}`, node: 'PushClick_Striker', pos: [dx, dcy + 1.885, -86.75 + dz + drwFwd], rides: `drw${i}`, owner: u.id });
     }
-    const magIds = hasMag ? [{ id: `dc${i}` }, { id: `dm${i}` }] : []; // clip+magnet riders, or none
+    // whatever the chosen closure parked on this drawer, so every drawer move carries it along
+    const magIds = hasMag || hasPush ? [{ id: `dc${i}` }, { id: `dm${i}` }] : [];
     // a drawer insert drops onto the drawer's floor and rides it; a few cups stand in it for illustration
     const ins = insertOf(L, u), insIds = [];
     if (ins) {
@@ -2807,7 +2862,7 @@ export function generateManifest(build, opts = {}) {
     if (firstDrawerDemo === null) {
       firstDrawerDemo = i;
       drawerPhases.push({ enter: [{ id: `drw${i}`, at: [0, 0, drwPop], from: [0, 0, 60] }] });
-      if (hasMag) drawerPhases.push(
+      if (hasMag || hasPush) drawerPhases.push(
         { enter: [{ id: `dc${i}`, at: [0, 35, drwPop], from: [0, 30, 0] }] },
         { enter: [{ id: `dm${i}`, at: [0, 35, drwPop], from: [0, 0, 30] }] },
         { move: [{ id: `dc${i}`, by: [0, -35, 0] }, { id: `dm${i}`, by: [0, -35, 0] }] },
@@ -2818,7 +2873,7 @@ export function generateManifest(build, opts = {}) {
       );
       drawerPhases.push({ move: [{ id: `drw${i}`, by: [0, 0, -drwPop] }, ...[...magIds.map(m => m.id), ...insIds].map(id => ({ id, by: [0, 0, -drwPop] }))] });
     } else {
-      if (hasMag) drawerFades.push({ id: `dc${i}` }, { id: `dm${i}` });
+      if (hasMag || hasPush) drawerFades.push({ id: `dc${i}` }, { id: `dm${i}` });
       insIds.forEach(id => drawerFades.push({ id }));
       drawerPhases._laterDrawers = (drawerPhases._laterDrawers || []).concat({ id: `drw${i}`, from: [0, 0, drwPop + 10] });
     }
@@ -3537,7 +3592,7 @@ function previewColors(L) {
     BackCover: '#c25c28', Label: '#eef0f4',
     // hardware wears the poster orange too (the site's card art) — the K'nex
     // identification palette is an instructions affordance, not a product shot
-    QuickLock: '#ff6f1b', Stopper: '#ff6f1b', MagnetClip: '#ff6f1b', Foot: '#ff6f1b', CabinetHinge: '#ff6f1b', CabinetLatch: '#ff6f1b',
+    QuickLock: '#ff6f1b', Stopper: '#ff6f1b', MagnetClip: '#ff6f1b', PushClick: '#ff6f1b', Foot: '#ff6f1b', CabinetHinge: '#ff6f1b', CabinetLatch: '#ff6f1b',
     // the handle is the SUBJECT of its own product page and previews mounted on a plate, so it
     // takes the poster orange and leaves the Faceplate above in its dark hue: the eye finds the
     // part being sold without a caption. In a build it stays identification yellow.

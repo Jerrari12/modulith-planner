@@ -63,6 +63,16 @@ const LIP_MODES = (() => {
   return [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
 })();
 
+/* The closure helpers main.js routes every closure through on BOTH halves of the relay (Push-Click,
+   2026-12-18 - before it, three sites tested `=== 'magnet'` and a third closure crossed as "none").
+   Read from main.js itself, like LIP_MODES above, so a fourth closure added there reaches these
+   tests without anyone editing them. Their absence here broke all 14 cases that run currentOpts or
+   the incoming block, with `closureMode is not defined` - the harness hands each extracted function
+   its module-level free names, and these three were new. */
+const { CLOSURE_MODES, NO_WALL_CLOSURES, closureMode } = new Function(
+  `${declAt(viewerSrc, 'const CLOSURE_MODES =')} ${declAt(viewerSrc, 'const NO_WALL_CLOSURES =')} ` +
+  `${declAt(viewerSrc, 'const closureMode =')} return { CLOSURE_MODES, NO_WALL_CLOSURES, closureMode };`)();
+
 // the real layoutKey, executable; the drawers' uploaded-icon digest it reads is label-panel.js's own (main.js imports it)
 const { uploadsKey } = await import(new URL('../js/label-panel.js', import.meta.url).href);
 // ...and the drawers' part labels / colour stripes (label-look.js labelLooksKey, imported by main.js too)
@@ -74,8 +84,8 @@ const { plateFinishOf, PLATE_FINISHES } = await import(new URL('../js/bed-finish
 // the label half of the post (label plan step 2) lives in label-panel.js, which node imports directly; main.js's
 // currentOpts calls it by name, so the extracted function is handed the same real export
 const { labelOptsOf, labelOptsChanges, applyLabelOpts, labelOnlyDiff, copyLabelFields } = await import(new URL('../js/label-panel.js', import.meta.url).href);
-const currentOptsWith = new Function('build', 'plateFinishOf', 'labelOptsOf', `${declAt(viewerSrc, 'function currentOpts()')} return currentOpts();`);
-const currentOpts = (b) => currentOptsWith(b, plateFinishOf, labelOptsOf);
+const currentOptsWith = new Function('build', 'plateFinishOf', 'labelOptsOf', 'closureMode', `${declAt(viewerSrc, 'function currentOpts()')} return currentOpts();`);
+const currentOpts = (b) => currentOptsWith(b, plateFinishOf, labelOptsOf, closureMode);
 
 const buildWith = (lip) => ({
   mount: 'tabletop', length: 185, gridW: 4, gridH: 4,
@@ -222,6 +232,7 @@ const applyOpts = (() => {
   const fn = new AsyncFunction('d', 'build', 'regenerate', 'LIP_MODES', 'VARIANT_MODES', 'PLATE_FINISHES', 'plateFinishOf',
     'labelOptsChanges', 'applyLabelOpts', 'refreshLabelTexts', 'renderLabelEditorState', 'renderOptions', 'noteBuildMismatch',
     'regenBusy', 'dispatchEvent', 'setTimeout', 'clearTimeout', 'MessageEvent', 'onPlannerMessage',
+    'CLOSURE_MODES', 'NO_WALL_CLOSURES', 'closureMode',
     `let applyingRemote = false; let optsRetryTimer = 0; ${viewerSrc.slice(a, b + endMark.length)}`);
   const run = async (b0, opts, busy = false) => {
     const n = { regens: 0, refreshes: 0, mismatches: 0, retried: [] };
@@ -232,7 +243,7 @@ const applyOpts = (() => {
       PLATE_FINISHES, plateFinishOf, labelOptsChanges, applyLabelOpts, () => { n.refreshes++; order.push('refresh'); },
       (o) => { order.push({ remote: (o && o.remote) || [] }); }, () => {}, () => { n.mismatches++; },
       busy, (ev) => { n.redispatched.push(ev.data); }, (f) => { f(); return 1; }, () => {}, globalThis.MessageEvent,
-      (data) => { n.retried.push(data); });
+      (data) => { n.retried.push(data); }, CLOSURE_MODES, NO_WALL_CLOSURES, closureMode);
     if (n.redispatched.length) n.retried.push(...n.redispatched.map(() => 'RE-DISPATCHED (no origin/source: the trust gate drops it)'));
     if (!busy) delete n.retried;
     return n;
@@ -872,4 +883,48 @@ test('relay auth: every outgoing relay post (options, palette, store preference)
   const posts = [...viewerSrc.matchAll(/\.postMessage\(/g)].map((m) => viewerSrc.slice(viewerSrc.lastIndexOf('\n', m.index) + 1, viewerSrc.indexOf('\n', m.index)).trim());
   assert.deepEqual(posts, ["window.parent.postMessage({ ...msg, part: PART_SLUG, ...(PART_RID ? { rid: PART_RID } : {}), v: 1 }, '*');"],
     `a postMessage outside plannerRelay.post: ${JSON.stringify(posts)}`);
+});
+
+/* ---- PUSH-CLICK ACROSS THE RELAY (2026-12-18) ----------------------------------------------
+   The release found three sites in main.js testing `=== 'magnet'`, so a third closure crossed the
+   relay as "none" in both directions. They now go through CLOSURE_MODES / closureMode, and the
+   incoming half also refuses a noWall closure on a wall build and any string outside the whitelist.
+   NOTHING tested any of that until these cases: the harness could not run currentOpts or the
+   incoming block at all (see the closure helpers near the top), and a mutant that put the bug
+   straight back passed all 58 relay and push-click cases. Each case below names the mutant it kills. */
+
+test('currentOpts relays Push-Click as itself - never flattened to "none"', () => {
+  // kills: 'pushclick' dropped from CLOSURE_MODES (the original bug, on the way OUT)
+  const b = labelledBuild();
+  b.placed[0].closure = 'pushclick'; b.placed[1].closure = 'magnet';
+  const o = currentOpts(b);
+  assert.equal(o.closures[1], 'pushclick', 'a push-click drawer crossed the relay as something else');
+  assert.equal(o.closures[2], 'magnet', 'the control: magnet still crosses as itself');
+  assert.equal(o.closures[3], 'none', 'and a drawer with no closure still crosses as none');
+  assert.ok(!(5 in o.closures), 'and a shelf still gets no key');
+});
+
+test('incoming: a Push-Click closure lands as itself on a tabletop build', async () => {
+  // kills: 'pushclick' dropped from CLOSURE_MODES (the original bug, on the way IN)
+  const b = labelledBuild();
+  await applyOpts(b, { buildId: ID, closures: { 1: 'pushclick' } });
+  assert.equal(b.placed[0].closure, 'pushclick', 'the incoming block dropped a push-click closure');
+});
+
+test('incoming: a WALL build refuses Push-Click and keeps what the drawer had, while magnet still lands', async () => {
+  // kills: the NO_WALL_CLOSURES guard removed from the incoming apply
+  const b = labelledBuild({ mount: 'wall' });
+  b.placed[0].closure = 'magnet';
+  await applyOpts(b, { buildId: ID, closures: { 1: 'pushclick', 2: 'magnet' } });
+  assert.equal(b.placed[0].closure, 'magnet', 'a wall build took push-click over the relay - its latch cannot be fitted there');
+  assert.equal(b.placed[1].closure, 'magnet', 'the control: magnet is not noWall, so it still lands on a wall build');
+});
+
+test('incoming: a closure string outside the whitelist is ignored, not stored', async () => {
+  // kills: the whitelist reverted to the old `else if (c)`, which stored any string the other side sent
+  const b = labelledBuild();
+  b.placed[0].closure = 'magnet';
+  await applyOpts(b, { buildId: ID, closures: { 1: 'velcro', 2: 'pushclick' } });
+  assert.equal(b.placed[0].closure, 'magnet', 'an unknown closure overwrote the drawer');
+  assert.equal(b.placed[1].closure, 'pushclick', 'the control: a real closure in the same message still lands');
 });

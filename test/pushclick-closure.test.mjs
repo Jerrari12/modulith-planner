@@ -2,11 +2,15 @@
  *
  * The third drawer closure, `soon` since the planner was written. It is NOT a printed mechanism: a
  * BOUGHT push-to-open latch (sold as PR-001, and as PR-002 - the maker's drawing covers both) held
- * by three printed pieces. The case's back-wall hole takes the latch as it is; measured 2026-12-18
- * and recorded in the vault (measurements.md, "Push-Click: the share file is a carrier for a bought
- * latch"): the hole's 8.00 mm channel and 7.20 mm aperture match the latch's required 8 x 7 panel
- * cutout, and the printed carrier seats in the magnet-insert pocket on the same snap barbs as the
- * magnet insert, in all 95 case STLs.
+ * by three printed pieces. The case's back-wall hole takes the latch as it is: measured 2026-12-18
+ * and recorded in the vault (measurements.md), the hole's 8.00 mm channel and 7.20 mm aperture pass
+ * the latch's 7.9 x 6.9 body free the whole way.
+ *
+ * ⚠ WHICH PIECE GOES WHERE was got wrong first time, and the geometry did not catch it: both flat
+ * plates are 19.82 x 20.00, so BOTH fit the magnet-insert pocket, and "it fits" was read as "it
+ * goes there". Joey's assembly of the real parts (2026-12-18) settled it - the RETAINER is the one
+ * in the case's back-wall pocket, holding the latch; the CARRIER clips to the drawer back and
+ * carries the striker. The stage cases at the bottom of this file pin that round the right way.
  *
  * What this file holds:
  *   - the BOM bills one printed set and one bought latch PER OPTED-IN DRAWER (not a facing pair,
@@ -27,6 +31,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
 import { computeBom, bomRows } from '../js/rules/bom.js';
 import { sanitizeBuild } from '../js/rules/schema.js';
 
@@ -139,4 +144,76 @@ test('the magnet closure is unchanged by the BOM edit beside it', () => {
      test/parity/bom-parity.test.mjs compares them deep-equal, so writing `unreleased: false` on
      every closure row broke parity on every magnet build (caught 2026-12-18, before commit). */
   assert.ok(!('unreleased' in row(b, 'GEN2 Magnet Clip')), 'no key at all on a released closure part');
+});
+
+/* ---- THE STAGE (js/generate.js) --------------------------------------------------------
+   Until 2026-12-18 the manifest had no push-click branch at all, so a push-click drawer
+   rendered exactly like a "None" one: billed, pickable, and invisible. These cases are what
+   stop that regressing. The placement itself comes from Joey's Blender assembly of the three
+   printed pieces plus the bought latch, exported to
+   D:\Claude - Output\pushclick-assembly-2026-12-18\poses.json. */
+const { generateManifest } = await import(pathToFileURL(join(root, 'js', 'generate.js')).href);
+const stage = (b) => {
+  const g = generateManifest(b);
+  assert.deepEqual(g.errors || [], [], `stage errors: ${(g.errors || []).join(' ')}`);
+  return g.manifest;
+};
+const nodes = (m, re) => m.instances.filter((i) => re.test(i.node));
+
+test('stage: a push-click drawer places all three printed pieces, not none', () => {
+  const m = stage(build());
+  assert.equal(nodes(m, /^PushClick_Retainer$/).length, 2, 'one retainer per drawer, in the case');
+  assert.equal(nodes(m, /^PushClick_Carrier$/).length, 2, 'one carrier per drawer, on the drawer');
+  assert.equal(nodes(m, /^PushClick_Striker$/).length, 2, 'one striker per drawer, on the drawer');
+  assert.equal(nodes(m, /^MagnetClip/).length, 0, 'and nothing from the magnet closure');
+});
+
+test('stage: the carrier and striker RIDE the drawer; the retainer stays in the case', () => {
+  const m = stage(build());
+  for (const n of nodes(m, /^PushClick_(Carrier|Striker)$/)) {
+    assert.ok(n.rides && /^drw/.test(n.rides), `${n.node} must ride its drawer, got ${n.rides}`);
+  }
+  for (const n of nodes(m, /^PushClick_Retainer$/)) {
+    assert.ok(!n.rides, 'the retainer is fixed in the case, so it must not ride the drawer');
+  }
+});
+
+test('stage: the striker reaches BACK from the carrier, toward the latch', () => {
+  const m = stage(build());
+  const c = nodes(m, /^PushClick_Carrier$/)[0];
+  const s = nodes(m, /^PushClick_Striker$/)[0];
+  assert.equal(s.pos[0], c.pos[0], 'same column as its carrier');
+  // z runs negative toward the case back, so the striker's centre sits BEHIND the carrier's
+  assert.ok(s.pos[2] < c.pos[2], `striker z ${s.pos[2]} should be behind carrier z ${c.pos[2]}`);
+});
+
+test('stage: a magnet build is untouched by the push-click branch beside it', () => {
+  const m = stage(build({}, 'magnet'));
+  assert.equal(nodes(m, /^MagnetClip_10x2mm$/).length, 4, 'case-side + drawer-side, both drawers');
+  assert.equal(nodes(m, /^PushClick_/).length, 0);
+});
+
+test('stage: a wall build bills and places NOTHING for push-click', () => {
+  const m = stage(build({ mount: 'wall' }));
+  assert.equal(nodes(m, /^PushClick_/).length, 0, 'noWall is enforced on decode, so nothing reaches the stage');
+});
+
+test('stage: the striker is centred on the LATCH, not on its carrier, at every height', () => {
+  /* The latch sits in the case aperture, whose centre is 6.76 above the seat the two 20-tall plates
+     share (aperture z 42.6, seat z 35.84 - vault measurements.md, the push-click fit check). The
+     striker has to hit it. Its GLB is 9.75 tall with its origin at its bottom - pinned on the
+     gen2-parts side by derive_pushclick.py's `want` guard. First written centred on the carrier,
+     which left it 3.1 mm high; this is the case that would have caught it. */
+  for (const hh of [2, 4]) {
+    const b = {
+      mount: 'tabletop', length: 185, gridH: hh, gridW: 1, nextId: 9,
+      placed: [{ id: 1, x: 0, y: hh, w: 1, hh, fill: 'decor', shelves: 0, closure: 'pushclick' }],
+    };
+    sanitizeBuild(b, GEN2);
+    const m = stage(b);
+    const ret = nodes(m, /^PushClick_Retainer$/)[0], str = nodes(m, /^PushClick_Striker$/)[0];
+    const latch = ret.pos[1] + 6.76, centre = str.pos[1] + 9.75 / 2;
+    assert.ok(Math.abs(centre - latch) < 0.2,
+      `${hh / 2}H: striker centre ${centre.toFixed(2)} should sit on the latch centre ${latch.toFixed(2)}`);
+  }
 });

@@ -5868,7 +5868,7 @@ function buildExploded() {
   const SPREAD = new V(0.3, 0.45, 0);   // of a block's offset from the middle: x parts the columns, y the rows (QuickLocks sit between them)
   const GAP = 70;                       // mm between the units and a shared block above, below or behind them
   const PUSH = {
-    QuickLock: [0, 22, 0], Stopper: [0, 22, 0], MagnetClip: [0, 0, -70], Magnet: [0, 0, -100],
+    QuickLock: [0, 22, 0], Stopper: [0, 22, 0], MagnetClip: [0, 0, -70], PushClick: [0, 0, -70], Magnet: [0, 0, -100],
     CabinetHinge: [0, 30, 0], CabinetLatch: [0, 30, 0],   // as when they were QuickLock rows (generate.js PALETTE_PARENT)
     Foot: [0, -25, 0], FootAdhesive: [0, -25, 0], Drawer: [0, 0, 170], CoverU: [0, 45, 0], FootrailU: [0, 25, 0],
     Faceplate: [0, 0, 120],   // a cabinet door (its BOM type is Faceplate; a drawer's faceplate rides the drawer instead)
@@ -8714,12 +8714,12 @@ function setSelected(id) {
   } else {
     $('identify-style').classList.add('hidden');
   }
-  // Remove button: ONLY the optional hardware — a magnet clip/magnet (removes
-  // that drawer's magnet closure) or a drawer stopper (removes the L+R pair for
+  // Remove button: ONLY the optional hardware — a magnet clip/magnet or a Push-Click piece
+  // (removes that drawer's closure) or a drawer stopper (removes the L+R pair for
   // that 1W). Generated builds only; never cases/drawers/rails/etc.
   const rmType = typeByNode[inst.cfg.node];
   const removable = build && (
-    ((rmType === 'MagnetClip' || rmType === 'Magnet') && inst.cfg.owner != null) ||
+    ((rmType === 'MagnetClip' || rmType === 'Magnet' || rmType === 'PushClick') && inst.cfg.owner != null) ||
     (rmType === 'Stopper' && inst.cfg.stopperKey));
   const rmBtn = $('identify-remove');
   rmBtn.classList.toggle('hidden', !removable);
@@ -9315,7 +9315,7 @@ const PRESETS = [
     Accent: _db('ERYONE Burnt Titanium'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Panchroma Silk Silver'),
-    QuickLock: _db('Polymaker PETG Orange'), MagnetClip: _db('Polymaker PETG Orange'),
+    QuickLock: _db('Polymaker PETG Orange'), MagnetClip: _db('Polymaker PETG Orange'), PushClick: _db('Polymaker PETG Orange'),
     Stopper: _db('Polymaker PETG Orange'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9336,7 +9336,7 @@ const PRESETS = [
     Accent: _db('Panchroma Black'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Panchroma Black'),
     BackCover: _db('Panchroma Black'),
     Handle: _db('Panchroma Silk Silver'),
-    QuickLock: _db('Panchroma Dark Grey'), MagnetClip: _db('Panchroma Dark Grey'),
+    QuickLock: _db('Panchroma Dark Grey'), MagnetClip: _db('Panchroma Dark Grey'), PushClick: _db('Panchroma Dark Grey'),
     Stopper: _db('Panchroma Dark Grey'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9353,7 +9353,7 @@ const PRESETS = [
     Accent: _db('Panchroma Aqua Blue'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Panchroma Black'),
     BackCover: _db('Panchroma Steel Grey'),
     Handle: _db('Panchroma Yellow'),
-    QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Brown'),
+    QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Brown'), PushClick: _db('Panchroma Brown'),
     Stopper: _db('Panchroma Magenta'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9370,7 +9370,7 @@ const PRESETS = [
     Accent: _db('Panchroma Tan'), Label: _db('Panchroma Cream'), 'Label:TEXT': _db('Panchroma Black'),
     BackCover: _db('Panchroma Brown'),
     Handle: _db('Panchroma Steel Grey'),
-    QuickLock: _db('Panchroma Tan'), MagnetClip: _db('Panchroma Brown'),
+    QuickLock: _db('Panchroma Tan'), MagnetClip: _db('Panchroma Brown'), PushClick: _db('Panchroma Brown'),
     Stopper: _db('Panchroma Tan'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9401,7 +9401,7 @@ const PRESETS = [
     Accent: _db('Panchroma Polymaker Teal'), Label: _db('Panchroma Silk Silver'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Panchroma Silk Silver'),
     Handle: _db('Panchroma Silk Silver'),
-    QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Polymaker Teal'),
+    QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Polymaker Teal'), PushClick: _db('Panchroma Polymaker Teal'),
     Stopper: _db('Panchroma Polymaker Teal'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9420,7 +9420,7 @@ const PRESETS = [
     Accent: _db('Panchroma Black'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Panchroma Black'),
     BackCover: _db('Panchroma Grey'),
     Handle: _db('Panchroma Black'),
-    QuickLock: _db('Panchroma Lemon Yellow'), MagnetClip: _db('Panchroma Lemon Yellow'),
+    QuickLock: _db('Panchroma Lemon Yellow'), MagnetClip: _db('Panchroma Lemon Yellow'), PushClick: _db('Panchroma Lemon Yellow'),
     Stopper: _db('Panchroma Lemon Yellow'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9438,7 +9438,7 @@ const PRESETS = [
     Accent: _db('Polymaker PETG Yellow'), Label: _db('Polymaker PETG Yellow'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Polymaker PETG Yellow'),
     Handle: _db('Elegoo PLA Black'),
-    QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'),
+    QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'), PushClick: _db('Elegoo PLA Black'),
     Stopper: _db('Elegoo PLA Black'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9456,7 +9456,7 @@ const PRESETS = [
     Accent: _db('Elegoo PLA Black'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Elegoo PLA Black'),
-    QuickLock: _db('Printed Solid PS Red'), MagnetClip: _db('Printed Solid PS Red'),
+    QuickLock: _db('Printed Solid PS Red'), MagnetClip: _db('Printed Solid PS Red'), PushClick: _db('Printed Solid PS Red'),
     Stopper: _db('Printed Solid PS Red'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9474,7 +9474,7 @@ const PRESETS = [
     Accent: _db('Printed Solid PS Red'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Polymaker PETG Dark Blue'),
     BackCover: _db('Panchroma Cold White'),
     Handle: _db('Panchroma Aqua Blue'),
-    QuickLock: _db('Polymaker PETG Dark Blue'), MagnetClip: _db('Polymaker PETG Dark Blue'),
+    QuickLock: _db('Polymaker PETG Dark Blue'), MagnetClip: _db('Polymaker PETG Dark Blue'), PushClick: _db('Polymaker PETG Dark Blue'),
     Stopper: _db('Polymaker PETG Dark Blue'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9492,7 +9492,7 @@ const PRESETS = [
     Accent: _db('Panchroma Silk Brass'), Label: _db('Panchroma Silk Brass'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Panchroma Silk Brass'),
-    QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'),
+    QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'), PushClick: _db('Elegoo PLA Black'),
     Stopper: _db('Elegoo PLA Black'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9510,7 +9510,7 @@ const PRESETS = [
     Accent: _db('Polymaker PETG Dark Blue'), Label: _db('Panchroma Cold White'), 'Label:TEXT': _db('Polymaker PETG Dark Blue'),   // navy on the yellow face: white faded into it (Terra 01a15087)
     BackCover: _db('Polymaker PETG Dark Blue'),
     Handle: _db('Polymaker PETG Dark Blue'),
-    QuickLock: _db('Printed Solid Yellow Bird'), MagnetClip: _db('Printed Solid Yellow Bird'),
+    QuickLock: _db('Printed Solid Yellow Bird'), MagnetClip: _db('Printed Solid Yellow Bird'), PushClick: _db('Printed Solid Yellow Bird'),
     Stopper: _db('Printed Solid Yellow Bird'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -9534,7 +9534,7 @@ const PRESETS = [
     Accent: _db('Printed Solid Neon Yellow'), Label: _db('Printed Solid Neon Yellow'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Elegoo PLA Black'),
-    QuickLock: _db('Printed Solid Neon Yellow'), MagnetClip: _db('Printed Solid Neon Yellow'),
+    QuickLock: _db('Printed Solid Neon Yellow'), MagnetClip: _db('Printed Solid Neon Yellow'), PushClick: _db('Printed Solid Neon Yellow'),
     Stopper: _db('Printed Solid Neon Yellow'),
     Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
   } },
@@ -10519,10 +10519,10 @@ $('identify-remove').onclick = async () => {
   if (type === 'Stopper' && inst.cfg.stopperKey) {
     track('opt:remove-stopper');
     build.removedStoppers = [...new Set([...(build.removedStoppers || []), inst.cfg.stopperKey])];
-  } else if ((type === 'MagnetClip' || type === 'Magnet') && inst.cfg.owner != null) {
-    track('opt:remove-magnet');
+  } else if ((type === 'MagnetClip' || type === 'Magnet' || type === 'PushClick') && inst.cfg.owner != null) {
+    track(type === 'PushClick' ? 'opt:remove-pushclick' : 'opt:remove-magnet');
     const d = build.placed.find(u => u.id === inst.cfg.owner);
-    if (d) delete d.closure; else return;   // "none" = absence, the planner's rule (the generator reads only === 'magnet')
+    if (d) delete d.closure; else return;   // "none" = absence, the planner's rule, whichever closure it was
   } else return;
   setSelected(null);
   await regenerate();
@@ -11929,7 +11929,7 @@ function keysInBuild() {
   let mixing = 0, slots = null;
   for (const inst of instances.values()) { if (!inst.group) continue; const s = liveStrips(inst); if (s) { mixing++; slots = s.slots; } }
   if (mixing) for (let i = 2; i <= slots.length; i++) out.set(slotKey(i), { key: slotKey(i), type: 'Faceplate', zone: `FACE/${i}`, follows: null, count: mixing, locked: false, own: 0, ownColor: true, slot: i });
-  const order = ['Case', 'CaseExtender', 'SideCover', 'Drawer', 'Faceplate', 'Accent', 'Label', 'Handle', 'ShelfInsert', 'ShelfLip', 'BackCover', 'CoverU', 'CoverL', 'CoverGlass', 'Insert', 'FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'Stopper', 'MagnetClip', 'Magnet', 'Screw'];
+  const order = ['Case', 'CaseExtender', 'SideCover', 'Drawer', 'Faceplate', 'Accent', 'Label', 'Handle', 'ShelfInsert', 'ShelfLip', 'BackCover', 'CoverU', 'CoverL', 'CoverGlass', 'Insert', 'FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'Stopper', 'MagnetClip', 'PushClick', 'Magnet', 'Screw'];
   const rank = k => { const i = order.indexOf(k.split(':')[0]); return (i < 0 ? 99 : i) * 10 + (k.includes(':') ? 1 : 0); };
   return [...out.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key));
 }
@@ -12125,7 +12125,7 @@ function slideUnitDrawer(unitId, open, fraction = 0.4, pull = null) {
    probe measured at 0 px (Terra 01a16dbb). Each change is one shadow-map render (markShadowDirty),
    not a per-frame cost. The scene turns it on at entry and off at leave; the Colors stage, with its free orbit, does
    not use it (that check is still to do). */
-const INTERIOR_TYPES = new Set(['Drawer', 'Stopper', 'QuickLock', 'MagnetClip', 'Magnet']);
+const INTERIOR_TYPES = new Set(['Drawer', 'Stopper', 'QuickLock', 'MagnetClip', 'PushClick', 'Magnet']);
 /* ...and a cabinet's hinges and latches are not in it: they sit on the case's front beside the door, in plain sight. They
    were QuickLock rows until 2026-11-23, when this rule hid them and the final scene drew Joey's Essential cabinet with no
    hinges; they are 'CabinetHinge' and 'CabinetLatch' now (generate.js PALETTE_PARENT). Their magnets keep the rule. */
@@ -13370,7 +13370,7 @@ const PART_CAM = {
   // hardware (2026-08-20): stoppers lie flat — the default 3/4 box angle reads
   // too grazing; the clip stands like a small plate. QuickLock + Foot keep the
   // default box angle.
-  Stopper: { t: 30, p: 52 }, MagnetClip: { t: 24, p: 72 },
+  Stopper: { t: 30, p: 52 }, MagnetClip: { t: 24, p: 72 }, PushClick: { t: 24, p: 72 },
   // a handle is a horizontal bar, so it takes the tile angle rather than the 3/4 box - and it
   // previews MOUNTED, where the extra height matters twice: it is what shows the bar standing
   // OFF its plate. Picked off rendered sheets across the four shape extremes (2026-09-19), not

@@ -626,7 +626,7 @@ const GEN2 = {
            the day that page exists. It no longer points at the universal
            hardware pack, which will not carry these three pieces. */
         { name: () => "GEN2 Push-Click Hardware", qtyPerDrawer: 1, linkAs: "MODULITH Push-Click Hardware", unreleased: true,
-          note: "One printed set per drawer: the carrier that seats in the case's back-wall pocket, its retainer, and the striker that folds at its living hinge onto the drawer back." },
+          note: "One printed set per drawer: the retainer that holds the latch in the case's back-wall slot, the carrier that clips to the drawer back, and the striker that folds at its living hinge and reaches back from the carrier to meet the latch." },
         { name: () => "PR-001 push-to-open latch", qtyPerDrawer: 1, hardware: true,
           note: "Bought, not printed · one per drawer. Sold as PR-001, and as PR-002 — the same part. Far cheaper by the ten or twenty than singly." },
       ],
