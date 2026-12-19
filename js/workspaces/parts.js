@@ -272,7 +272,9 @@ const remaining = (r, p) => Math.max(0, r.qty - (p?.had || 0) - (p?.made || 0));
 /* the cabinet doors' M3 x 8 / x 10 (and a style with no recorded length) are the same button head screw: one render (2026-11-20) */
 const HW_THUMB = { 'M3×6mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3×8mm button head screw': 'ButtonHeadScrew_M3-6.png',
   'M3×10mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3 button head screw': 'ButtonHeadScrew_M3-6.png',
-  'Magnets 10×2mm or 6×2mm': 'Magnets.png', 'Countersunk wood screws (#6/#8)': 'WoodScrew_No6-19mm.png' };
+  'Magnets 10×2mm or 6×2mm': 'Magnets.png', 'Countersunk wood screws (#6/#8)': 'WoodScrew_No6-19mm.png',
+  // Push-Click's bought latch (2026-12-19): a studio render of the planner's own model, assembled, in a dark grey, not a photograph
+  'PR-001 push-to-open latch': 'PR-001 Latch.png' };
 export function partThumb(name, variant) {
   const d = (s) => s.replace(/\./g, '');
   const file = (() => {
@@ -311,7 +313,8 @@ export function partThumb(name, variant) {
     if ((m = /^GEN2 Under Table Rails - (\d+)$/.exec(name)) && w) return `Rails ${m[1]}-${w[1]}.png`;
     if (/^GEN2 Wall Mount Kit - Lite - \d+$/.test(name) && w) return `WallMount_Lite_${w[1]}.png`;
     return { 'GEN2 QuickLock - Left': 'QuickLock.png', 'GEN2 QuickLock - Right': 'QuickLock-R.png', 'GEN2 Magnet Clip': 'Magnet Clip.png',
-      'GEN2 Drawer Stopper - Left': 'Drawer Stopper.png', 'GEN2 Drawer Stopper - Right': 'Drawer Stopper.png', 'GEN2 Foot (TPU)': 'TPU Foot.png' }[name] || null;
+      'GEN2 Drawer Stopper - Left': 'Drawer Stopper.png', 'GEN2 Drawer Stopper - Right': 'Drawer Stopper.png', 'GEN2 Foot (TPU)': 'TPU Foot.png',
+      'GEN2 Push-Click Hardware': 'Push-Click Hardware.png' }[name] || null;   // the printed set: retainer, carrier, folded striker (2026-12-19)
   })();
   return file ? `img/parts/${file}` : null;
 }

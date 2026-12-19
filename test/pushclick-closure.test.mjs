@@ -448,7 +448,7 @@ test('cycle: the gaps are Joey\u2019s - 0 at the bottom, 2.75 latched, 7.00 rele
     // where the plunger moves WITH the drawer it is in contact: same move, same timing, so it cannot drift through
     for (const ph of c.phases) {
       const pm = (ph.move || []).find((mv) => mv.id === lp.id), dm = (ph.move || []).find((mv) => mv.id === drw);
-      if (pm && dm) for (const k of ['ease', 'duration', 'hold']) assert.equal(pm[k], dm[k], `${k} differs between the plunger and the drawer`);
+      if (pm && dm) for (const k of ['ease', 'dur', 'hold']) assert.equal(pm[k], dm[k], `${k} differs between the plunger and the drawer`);
     }
   }
 });
@@ -591,7 +591,29 @@ test('cycle: the claws close round the striker as it drives the plunger in, hold
     // the turn keeps time with the move it rides
     for (const [x, mvK] of [[shut, shut.k], [open, open.k]]) {
       const mv = c.phases[mvK].move.find((q) => q.id === lp.id);
-      for (const t of x.h) assert.deepEqual([t.ease, t.duration || 600, t.hold ?? 0], [mv.ease, mv.duration || 600, mv.hold || 0], 'in step with its move');
+      // each side with the PLAYER's own default length (main.js DUR: a move 600, an eased move 900, a hinge 600 x 1.6), so a turn
+      // and a move that both leave `dur` out are not read as equal (Sol 01a29015: they run 960 and 600 ms)
+      const hingeMs = (t) => t.dur || 960, moveMs = (m) => m.dur || (m.ease ? 900 : 600);
+      for (const t of x.h) assert.deepEqual([t.ease, hingeMs(t), t.hold ?? 0], [mv.ease, moveMs(mv), mv.hold || 0], 'in step with its move');
     }
   }
+});
+
+/* THE DEMO DRAWER'S INSERT (2026-12-19, found rebasing onto main's K-cup inserts). The push-click demo drawer skips the
+   ordinary drawer demo, where an insert and its cups drop in, so a K-cup insert in that drawer was entered by no step at
+   all. The fold step now brings it in with the drawer, popped out, and takes it home with the drawer. */
+test('fold step: a K-cup insert in the demo drawer comes in with the drawer and goes home with it', () => {
+  const b = { mount: 'tabletop', length: 240, gridW: 4, gridH: 1, nextId: 9,
+    placed: [{ id: 1, x: 0, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0, closure: 'pushclick', insert: 'kcup' },
+             { id: 2, x: 2, y: 0, w: 2, hh: 2, fill: 'decor', shelves: 0, closure: 'pushclick', insert: 'kcup' }] };
+  sanitizeBuild(b, GEN2);
+  const m = stage(b), fold = foldStep(m);
+  const ins = m.instances.filter((x) => /^(ins|kc)0(_|$)/.test(x.id)).map((x) => x.id);
+  assert.ok(ins.length >= 2, `the demo drawer carries an insert and cups (${ins.join(' ')})`);
+  const entered = new Set(m.steps.flatMap((s) => (s.phases || []).flatMap((ph) => (ph.enter || []).map((e) => e.id))));
+  for (const id of ins) assert.ok(entered.has(id), `${id} is entered by some step`);
+  const inFold = new Set(fold.phases.flatMap((ph) => (ph.enter || []).map((e) => e.id)));
+  for (const id of ins) assert.ok(inFold.has(id), `${id} comes in with the fold step's drawer`);
+  const net = netOf(fold);
+  for (const id of ins) assert.deepEqual(net[id].map((v) => Math.round(v * 100) / 100), [0, 0, 0], `${id} ends where it started`);
 });

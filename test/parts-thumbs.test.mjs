@@ -28,11 +28,11 @@ const KNOWN_GAPS = new Set(['img/parts/Decor Drawer 270-4W-1H.png']);
    size on every mount and length; every faceplate style at every size; every style, handle and foot on every mount and length */
 function allRows() {
   const out = new Map();
-  const bill = (mount, length, w, h, kind, { faceStyle = 'edgelabel', handleStyle = 'deco', feet = 'tpu', doorStyle = 'essential', hinge = 'left' } = {}) => {
+  const bill = (mount, length, w, h, kind, { faceStyle = 'edgelabel', handleStyle = 'deco', feet = 'tpu', doorStyle = 'essential', hinge = 'left', closure = 'magnet' } = {}) => {
     // 'chips-classic' / 'chips-decor' (2026-11-07): the chip drawer variant on either fill, which also bills the chip's own row
     // 'openBin' (2026-12-04): the Classic Open Bin drawer variant, a classic unit
     const chips = kind.startsWith('chips-');
-    const unit = { id: 1, x: 0, y: 2, w, hh: h * 2, fill: kind === 'gridfinity' ? 'decor' : chips ? kind.slice(6) : kind === 'openBin' ? 'classic' : kind, closure: 'magnet',
+    const unit = { id: 1, x: 0, y: 2, w, hh: h * 2, fill: kind === 'gridfinity' ? 'decor' : chips ? kind.slice(6) : kind === 'openBin' ? 'classic' : kind, closure,
       ...(kind === 'gridfinity' ? { variant: 'gridfinity' } : chips ? { variant: 'chips' } : kind === 'openBin' ? { variant: 'openBin' } : {}), ...(kind === 'shelf' ? { lip: 'both' } : {}),
       ...(kind === 'cabinet' ? { hinge } : {}) };
     const b = { mount, length, fill: unit.fill, faceStyle, handleStyle, doorStyle, feet, backCover: true, sideCovers: true, gridH: 14, gridW: 5, nextId: 50,
@@ -53,6 +53,8 @@ function allRows() {
      a taller one the handle. The door and its hardware are universal, so one length shows them all */
   for (const doorStyle of ['essential', 'chevron']) for (const hinge of ['left', 'right']) for (const w of W) for (const h of [1, 2, 3, 4, 5, 6])
     for (const handleStyle of h === 1 ? GEN2.doorHardware.knobSeries : ['deco']) bill('tabletop', 185, w, h, 'cabinet', { doorStyle, hinge, handleStyle });
+  // Push-Click (2026-12-19): its printed set and its bought PR-001 latch, universal like the magnet clip, so one drawer shows both
+  bill('tabletop', 185, 1, 1, 'decor', { closure: 'pushclick' });
   return [...out.values()];
 }
 
@@ -80,6 +82,9 @@ test('the names map as the host spells its files', () => {
   // the cabinets (2026-11-20): the door by style, size and hand; a latch row is the set; a left-hinged door's hinge is marked L
   assert.equal(partThumb('GEN2 Chevron Door - 2W-4H - Right-Hinged'), 'img/parts/Door_Chevron_2W-4H_RH.png');
   assert.equal(partThumb('GEN2 Essential Door - 1W-1H'), 'img/parts/Door_Essential_1W-1H.png');
+  // Push-Click (2026-12-19): the printed set by its row's name, the bought latch by its own
+  assert.equal(partThumb('GEN2 Push-Click Hardware'), 'img/parts/Push-Click Hardware.png');
+  assert.equal(partThumb('PR-001 push-to-open latch'), 'img/parts/PR-001 Latch.png');
   assert.equal(partThumb('GEN2 Cabinet Hinge (1H) - Left-Hinged Door'), 'img/parts/CabinetHinge_L.png');
   assert.equal(partThumb('GEN2 Door Latch (1H) - Left-Hinged Door'), 'img/parts/CabinetLatch_Set_R.png', 'a left-hinged door takes the R clips');
   assert.equal(partThumb('GEN2 BlockBar Knob'), 'img/parts/Knob_BlockBar.png');

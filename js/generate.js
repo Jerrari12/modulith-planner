@@ -2978,6 +2978,9 @@ export function generateManifest(build, opts = {}) {
       });
     }
     const cupIds = insIds.slice(1);
+    // the push-click demo drawer skips the drawer demo below, so its fold step brings its insert in with it (2026-12-19:
+    // a K-cup insert in that drawer was never entered, once main's inserts met Push-Click)
+    if (isPushDemo) pushDemo.inserts = insIds;
     if (isPushDemo) {
       /* nothing here: the fold step enters this drawer and its riders */
     } else if (firstDrawerDemo === null) {
@@ -3380,7 +3383,7 @@ export function generateManifest(build, opts = {}) {
        the two halves arrive FLAT above its back, the far half folds over at the hinge, the carrier
        joins them, all three drop onto the drawer back, and the drawer slides home. The fold turns
        about X, so the close camera looks along X (t 90) to see the arc face-on. */
-    const { dx: px, sPos, drwPop: pop, drw, carrier, halves } = pushDemo;
+    const { dx: px, sPos, drwPop: pop, drw, carrier, halves, inserts = [] } = pushDemo;
     /* where the parts are shown: LIFT above the popped drawer's back, and FWD out over the drawer so the case's
        front edge is not in the close shot (the first capture had the case top filling half the frame) */
     const LIFT = 35, FWD = 40, PC_SLIDE = 20;
@@ -3395,7 +3398,8 @@ export function generateManifest(build, opts = {}) {
         'down into the slot in the drawer\u2019s back. Every push-click drawer gets one.',
       camera: { t: 100, p: 62, r: 220, target: [px, sPos[1] + LIFT / 2, sPos[2] + pop + FWD / 2] },
       phases: [
-        { enter: [{ id: drw, at: [0, 0, pop], from: [0, 0, 60] }] },
+        // the drawer comes in popped out, with whatever insert it carries already in it
+        { enter: [drw, ...inserts].map(id => ({ id, at: [0, 0, pop], from: [0, 0, 60] })) },
         { camera: { t: 90, p: 74, r: 58, target: sAt } },        // close, side on: the fold reads as an arc
         { enter: [
           { id: halves[0], at, from: [0, 30, 0] },
@@ -3413,7 +3417,7 @@ export function generateManifest(build, opts = {}) {
         { move: riders.map(id => ({ id, by: [0, 0, -FWD] })) },
         { move: riders.map(id => ({ id, by: [0, -LIFT, 0], ease: 'detent' })) },  // clip onto the drawer back
         { camera: { t: 30, p: 64, r: 420, target: [px, sPos[1], 0] } },
-        { move: [drw, ...riders].map(id => ({ id, by: [0, 0, -pop] })) },           // and home
+        { move: [drw, ...riders, ...inserts].map(id => ({ id, by: [0, 0, -pop] })) },   // and home
       ],
     });
     /* PUSH-CLICK, STEP 2 - THE CYCLE (Joey 2026-12-19: "show the full cycle, latch then release"), timed off his
@@ -3462,7 +3466,7 @@ export function generateManifest(build, opts = {}) {
         // then see through the case AND the retainer: pushed in, the closed claws sit behind the retainer's plate
         { ghost: [{ id: caseId }, { id: retainer }] },                         // ...claws open
         { move: drawerBy(MEET - OPEN) },                                       // in, until the striker meets it
-        { move: together(BOTTOM - MEET), hinge: clawsClose({ hold: 0, duration: 600 }) },   // push: to the bottom, claws close
+        { move: together(BOTTOM - MEET), hinge: clawsClose({ hold: 0, dur: 600 }) },   // push: to the bottom, claws close
         { move: together(LATCHED - BOTTOM, { ...snap, hold: 250 }) },          // let go: back a little, LATCHED
         { move: together(BOTTOM - LATCHED, { hold: 1100 }) },                  // push again
         { move: [...drawerBy(POPPED - BOTTOM, { ...snap, hold: 250 }), ...plungerBy(MEET - BOTTOM, { ...snap, hold: 250 })],
@@ -3704,6 +3708,10 @@ function imgFor(node, type) {
   if (node.startsWith('QuickLock')) return 'img/parts/QuickLock.png';
   if (node.startsWith('Drawer_Stoppers')) return 'img/parts/Drawer Stopper.png';
   if (node === 'MagnetClip_10x2mm') return 'img/parts/Magnet Clip.png';
+  // Push-Click (2026-12-19): each printed piece by node, for the identify card; the bought PR-001 latch assembled. The fold
+  // halves take the striker's through nodeAlias, the plunger and its claw arms the housing's
+  if (/^PushClick_(Retainer|Carrier|Striker)$/.test(node)) return `img/parts/${node}.png`;
+  if (node === 'PR001_Latch_Housing') return 'img/parts/PR-001 Latch.png';
   if (node === 'Magnet_10x2mm') return 'img/parts/Magnets.png';
   // TPU foot — ONE universal render: the foot is length-agnostic (it seats in
   // the foot rail / case underside slots, which are the same on every

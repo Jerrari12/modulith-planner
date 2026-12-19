@@ -12091,6 +12091,9 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
    takes it (measured; vault measurements.md). Here: the segment is live on a tabletop build, a click puts the closure
    on every drawer, and None takes it off again. The `noWall` refusal is a decode rule, so it is held by
    test/pushclick-closure.test.mjs rather than a second browser.
+   Since the rebase onto main's per-unit closures (2026-12-19): the pick is the BUILD's closure, which every drawer
+   follows unless it set its own on its card; the card offers Push-Click too, a drawer set to Magnets there keeps them
+   when the build goes back to None, and Apply to all units brings it back to the build's.
    The stage draws the hardware too since af64a2f (and the bought latch since 2026-12-19): one retainer and one latch,
    housing and plunger, in each drawer's case, one carrier on each drawer - all of it gone again with None. Its GLBs
    live in gen2-parts (GEN2_PARTS_LOCAL=1 reads them from this checkout before they are published). */
@@ -12114,13 +12117,33 @@ test('Build style: Push-Click is live, a click puts it on every drawer and None 
     return [n(/^PushClick_Retainer$/), n(/^PR001_Latch_Housing$/), n(/^PR001_Latch_Plunger$/), n(/^PushClick_Carrier$/)]; });
   const n = before.length;
   assert.deepEqual(await hardware(), [n, n, n, n], 'each drawer: a retainer, a latch (housing + plunger) and a carrier on the stage');
+  assert.equal(await page.evaluate(() => window.__GEN2_STORE__.state.closure), 'pushclick', 'the build’s own closure: a drawer added later follows it');
+  assert.equal(await section.locator('p.cost').textContent(), `To buy: ${n} PR-001 push-to-open latch${n === 1 ? '' : 'es'} (1 per drawer)`, 'what it adds to buy, where it is chosen');
+  // one drawer's card: it follows the build (Push-Click lit), then takes Magnets as its own
+  const did = await page.evaluate(() => window.__GEN2_STORE__.state.placed.find((p) => p.fill === 'decor' || p.fill === 'classic').id);
+  await page.locator('#ws-lib button[role="tab"]:has-text("Add units")').click();
+  await page.locator('#ws-tools button:has-text("2D")').first().click();
+  await page.locator(`#ws-board .b-unit[data-id="${did}"]`).click({ timeout: 30_000 });
+  const card = page.locator('#ws-insp [aria-label="This drawer’s closure"]');
+  await card.waitFor({ timeout: 30_000 });
+  assert.ok(await card.locator('button:has-text("Push-Click")').evaluate((b) => b.classList.contains('on') && !b.disabled), 'the card offers Push-Click, lit while the drawer follows the build');
+  await card.locator('button:has-text("Magnets")').click();
+  await page.waitForFunction((id) => { const p = window.__GEN2_STORE__.state.placed.find((q) => q.id === id); return p.closure === 'magnet' && (p.own || []).includes('closure') && !window.__GEN2_VIEWER__.regenBusy; }, did, { timeout: 60_000 })
+    .catch(async () => assert.fail(`the card's Magnets did not take: ${JSON.stringify(await closures())}`));
+  assert.deepEqual(await hardware(), [n - 1, n - 1, n - 1, n - 1], 'that drawer gives up its push-click set');
+  await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click();
   await section.locator('button.seg:has-text("None")').click({ timeout: 30_000 });
   /* "none" is stored as the field's ABSENCE, not as null - the planner's own rule, which the relay's
      layoutKey depends on (js/main.js, the incoming buildOptions handler). So this asserts the key is
      GONE, not merely nullish: `closure: null` would satisfy `== null` and still break the echo check. */
-  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => !('closure' in p)) && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
+  await page.waitForFunction((id) => window.__GEN2_STORE__.state.placed.filter((p) => (p.fill === 'decor' || p.fill === 'classic') && p.id !== id).every((p) => !('closure' in p)) && !window.__GEN2_VIEWER__.regenBusy, did, { timeout: 60_000 })
     .catch(async () => assert.fail(`None did not clear it: ${JSON.stringify(await closures())}`));
   assert.deepEqual(await hardware(), [0, 0, 0, 0], 'and None takes the hardware off the stage');
+  assert.equal(await page.evaluate((id) => window.__GEN2_STORE__.state.placed.find((p) => p.id === id).closure, did), 'magnet', 'the drawer that chose Magnets keeps them');
+  // Apply to all units: that drawer follows the build again
+  await section.locator('.applyall button:has-text("Apply to all units")').click({ timeout: 30_000 });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => !('closure' in p) && !(p.own || []).includes('closure')) && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`Apply to all units did not take: ${JSON.stringify(await closures())}`));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -14359,7 +14382,7 @@ test('Build style: plain lines, costs where they are chosen, the Club with its w
   assert.match(v.line, /^CLUB designs are paid\. How to get them$/);
   assert.equal(v.card, null, 'no card while a free faceplate is worn');
   assert.deepEqual(v.cost, ['To buy: 6 disc magnets (2 per drawer), 10×2 or 6×2 mm'], 'the magnets of the example build, counted, in plain words');
-  assert.equal(v.soon, 'Push-ClickSoon', 'the unreleased closure wears Soon, as an unreleased door does');
+  assert.equal(v.soon, undefined, 'no closure wears Soon since Push-Click was released (2026-12-18; it did, as an unreleased door does)');
   assert.deepEqual([v.expanded, v.bodyShown, v.stoppers], ['false', false, false], 'More options starts closed');
   assert.deepEqual(v.more, ['Stoppers: All', 'Back cover: Off', 'Decor drawers: Standard', 'Side covers: On', 'Feet: Printed in TPU'], 'the closed fold lists every choice, and the filament the feet need');
   // the line opens the card; a Club faceplate shows it by itself, with the stores that sell the series

@@ -6665,7 +6665,7 @@ async function playStep(i) {
       if (!child) return;
       const a0 = h.from || 0, a1 = h.to || 0, ease = MOVE_EASE[h.ease];
       jobs.push(tween({
-        duration: h.duration || DUR.move * 1.6, delay: h.hold ?? n3 * DUR.stagger, raw: !!ease,
+        duration: h.dur || DUR.move * 1.6, delay: h.hold ?? n3 * DUR.stagger, raw: !!ease,   // `dur`: its own length in ms, as a move's
         onUpdate: k => {
           if (k >= 1 && a1 === 0) { child.position.set(0, 0, 0); child.rotation.set(0, 0, 0); return; }
           const e = ease ? ease(Math.min(1, k)) : Math.min(1, k);
@@ -9602,9 +9602,9 @@ const PRESETS = [
     Accent: _db('Prusament rPLA Corn'), Label: _db('Prusament rPLA Risotto'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Elegoo PLA Black'),
-    QuickLock: _db('Prusament rPLA Corn'), MagnetClip: _db('Prusament rPLA Corn'),
+    QuickLock: _db('Prusament rPLA Corn'), MagnetClip: _db('Prusament rPLA Corn'), PushClick: _db('Prusament rPLA Corn'),
     Stopper: _db('Prusament rPLA Corn'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Teal & orange: Joey's teal / orange / cream / grey Chevron photo as named filaments (the renders' "retro" palette,
   // nearest by CIEDE2000: colors.js STRIP_PALETTES); its brown handle in Prusament rPLA Wine (7.8 from #6B5B4A)
@@ -9624,9 +9624,9 @@ const PRESETS = [
     Accent: _db('Panchroma Orange'), Label: _db('Panchroma Beige'), 'Label:TEXT': _db('Elegoo PLA Black'),
     BackCover: _db('Elegoo PLA Black'),
     Handle: _db('Prusament rPLA Wine'),
-    QuickLock: _db('Panchroma Orange'), MagnetClip: _db('Panchroma Orange'),
+    QuickLock: _db('Panchroma Orange'), MagnetClip: _db('Panchroma Orange'), PushClick: _db('Panchroma Orange'),
     Stopper: _db('Panchroma Orange'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
 ];
 

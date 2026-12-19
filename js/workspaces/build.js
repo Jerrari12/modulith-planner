@@ -1302,6 +1302,9 @@ export function mountBuild(stage, ctx) {
     const mags = closures.filter((c) => c === 'magnet').length * 2;
     // a mixed build says which drawers it counts (Terra 01a25753: "(2 per drawer)" read as every drawer)
     if (mags) cl.appendChild(el('p.cost', {}, [el('b', { text: 'To buy:' }), ` ${mags} disc magnets (${mags / 2 === closures.length ? '2 per drawer' : `2 for each of the ${n(mags / 2, 'drawer')} with magnets`}), 10×2 or 6×2 mm`]));
+    // Push-Click's bought part, the same way (2026-12-19): one PR-001 latch per drawer that has it; its printed set is on the parts list
+    const latches = closures.filter((c) => c === 'pushclick').length;
+    if (latches) cl.appendChild(el('p.cost', {}, [el('b', { text: 'To buy:' }), ` ${n(latches, 'PR-001 push-to-open latch', 'PR-001 push-to-open latches')} (${latches === closures.length ? '1 per drawer' : `1 for each of the ${n(latches, 'drawer')} with Push-Click`})`]));
     lib.appendChild(cl);
 
     /* MORE OPTIONS (2026-12-08): the choices a first build can leave alone, folded. Closed, the row says what each is set
