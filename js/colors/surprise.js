@@ -17,7 +17,7 @@
      deck        ShelfInsert   (≥ 4.5:1 against the shell, from a colour INSIDE the look: Joey 2026-08-30)
      feet        Foot            (TPU, always PolyFlex TPU95 Black: the feet's material, never a look's colour, and not counted
                                   against the cap; Joey, 2026-10-21)
-     hardware    Magnet, Screw   (bought, never printed, never counted: Panchroma Silk Silver, as the presets have it)
+     hardware    Magnet, Screw, Latch   (bought, never printed, never counted: Panchroma Silk Silver, as the presets have it)
 
    Every candidate carries ONE ACCENT COLOUR from the style's accents, on more or fewer parts: the three candidates of a
    roll are three INTERPRETATIONS of the style (Astra: "one mostly neutral, one balanced, one with a stronger accent"),
@@ -53,9 +53,9 @@ export const ROLE_KEYS = {
   small: ['QuickLock', 'MagnetClip', 'PushClick', 'Stopper'],
   deck: ['ShelfInsert'],
   feet: ['Foot'],
-  hardware: ['Magnet', 'Screw'],
+  hardware: ['Magnet', 'Screw', 'Latch'],
 };
-export const PALETTE_KEYS = Object.values(ROLE_KEYS).flat();   // the 29 keys every preset sets (29th: PushClick, 2026-12-18)
+export const PALETTE_KEYS = Object.values(ROLE_KEYS).flat();   // the 30 keys every preset sets (29th: PushClick, 2026-12-18; 30th: Latch, the bought PR-001, 2026-12-19)
 /* the regions a visitor can lock (a chip each, when the build has the region): the palette key, the role it fixes, its name */
 export const LOCKS = [['Case', 'shell', 'Case'], ['Drawer', 'drawer', 'Drawer body'], ['Faceplate:FACE', 'face', 'Face'], ['Accent', 'accent', 'Accent'], ['Handle', 'handle', 'Handle'], ['Label', 'label', 'Label'], ['ShelfInsert', 'deck', 'Shelf deck']];
 export const CAPS = [2, 3, 4];
@@ -182,7 +182,7 @@ export function checkLook(colors, { cap = 4, owned = null, locks = {}, db = FILA
     const f = c(k); const real = f && cat.byName.get(f.name);
     if (!real) { p.push(`${k}: not a catalog colour`); continue; }
     if (real.hex !== f.hex || real.url !== f.url || !/^https?:\/\//.test(f.url)) p.push(`${k}: ${f.name} differs from the catalog`);
-    if (real.translucent && k !== 'Magnet' && k !== 'Screw') p.push(`${k}: ${f.name} is translucent`);
+    if (real.translucent && !ROLE_KEYS.hardware.includes(k)) p.push(`${k}: ${f.name} is translucent`);
   }
   if (p.length) return p;
   for (const k of ['CaseExtender', 'ShelfLip', 'SideCover']) if (c(k).name !== c('Case').name) p.push(`${k} is not the case colour`);

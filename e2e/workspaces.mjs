@@ -12091,8 +12091,9 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
    takes it (measured; vault measurements.md). Here: the segment is live on a tabletop build, a click puts the closure
    on every drawer, and None takes it off again. The `noWall` refusal is a decode rule, so it is held by
    test/pushclick-closure.test.mjs rather than a second browser.
-   ⚠ The stage draws NO push-click hardware - there are no GLBs for the three pieces in gen2-parts - so this case
-   asserts the RECORD, not the model. The day the GLBs land, assert the instances too. */
+   The stage draws the hardware too since af64a2f (and the bought latch since 2026-12-19): one retainer and one latch,
+   housing and plunger, in each drawer's case, one carrier on each drawer - all of it gone again with None. Its GLBs
+   live in gen2-parts (GEN2_PARTS_LOCAL=1 reads them from this checkout before they are published). */
 test('Build style: Push-Click is live, a click puts it on every drawer and None takes it off', async () => {
   const { ctx, page, errors } = await open('build');
   const closures = () => page.evaluate(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').map((p) => p.closure ?? null));
@@ -12109,12 +12110,121 @@ test('Build style: Push-Click is live, a click puts it on every drawer and None 
   await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => p.closure === 'pushclick') && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
     .catch(async () => assert.fail(`Push-Click did not take: ${JSON.stringify(await closures())}`));
   assert.ok(await seg.evaluate((b) => b.classList.contains('on')), 'and the segment reads as chosen');
+  const hardware = () => page.evaluate(() => { const m = window.__GEN2_VIEWER__.manifest; const n = (re) => m.instances.filter((i) => re.test(i.node)).length;
+    return [n(/^PushClick_Retainer$/), n(/^PR001_Latch_Housing$/), n(/^PR001_Latch_Plunger$/), n(/^PushClick_Carrier$/)]; });
+  const n = before.length;
+  assert.deepEqual(await hardware(), [n, n, n, n], 'each drawer: a retainer, a latch (housing + plunger) and a carrier on the stage');
   await section.locator('button.seg:has-text("None")').click({ timeout: 30_000 });
   /* "none" is stored as the field's ABSENCE, not as null - the planner's own rule, which the relay's
      layoutKey depends on (js/main.js, the incoming buildOptions handler). So this asserts the key is
      GONE, not merely nullish: `closure: null` would satisfy `== null` and still break the echo check. */
   await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => !('closure' in p)) && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
     .catch(async () => assert.fail(`None did not clear it: ${JSON.stringify(await closures())}`));
+  assert.deepEqual(await hardware(), [0, 0, 0, 0], 'and None takes the hardware off the stage');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* PUSH-CLICK'S CYCLE STEP (2026-12-19, Joey: "show the full cycle, latch then release"). The latch sits inside a closed
+   case, so the step fades the world away but for its own unit's pieces (the player's `vanish: { keep }`), ghosts the
+   case, plays push - latch - push - release, and puts it all back. The cycle's numbers are pinned in
+   test/pushclick-closure.test.mjs; what node cannot reach is the PLAYER, so this plays the step and watches it. */
+test('Assemble: the Push-Click cycle shows only its own unit, ghosts the case, and puts the world back where it was', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'classic', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu',
+    buildPlate: 'powder', removedStoppers: [], gridW: 2, gridH: 2, nextId: 9, labelStyle: null, buildId: 'pccycle00001', sideCovers: true, plateParts: {},
+    placed: [{ id: 1, x: 0, y: 2, w: 1, hh: 2, fill: 'decor', shelves: 0, closure: 'pushclick' }, { id: 2, x: 1, y: 2, w: 1, hh: 2, fill: 'decor', shelves: 0 }] };
+  const { ctx, page, errors } = await open('assemble', { query: `&done=off${hashOfRec(rec)}` });
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v?.manifest?.steps?.some((s) => /push to latch/i.test(s.title)) && !v.regenBusy; }, null, { timeout: 90_000 });
+  const ids = await page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, m = v.manifest;
+    const lp = m.instances.find((i) => i.node === 'PR001_Latch_Plunger').id, i = lp.slice(2);
+    const other = m.instances.find((x) => /^case\d+$/.test(x.id) && x.id !== `case${i}`).id;
+    return { k: m.steps.findIndex((s) => /push to latch/i.test(s.title)), mine: [`case${i}`, `lh${i}`, lp, `pr${i}`, `drw${i}`], drw: `drw${i}`, lp, caseId: `case${i}`, other };
+  });
+  const where = () => page.evaluate((x) => [x.drw, x.lp].map((id) => window.__GEN2_VIEWER__.instances.get(id).group.position.toArray().map((n) => +n.toFixed(4))), ids);
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k, { animate: false }), ids.k);
+  const start = await where();
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k), ids.k + 1);
+  // mid-step: this unit's own pieces stand, the neighbour's case is gone, and the case has gone see-through
+  await page.waitForFunction((x) => { const v = window.__GEN2_VIEWER__; const vis = (id) => v.instances.get(id).group.visible;
+    let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
+    return x.mine.every(vis) && !vis(x.other) && op < 0.5; }, ids, { timeout: 60_000 })
+    .catch(async () => assert.fail(`the step did not isolate its unit: ${JSON.stringify(await page.evaluate((x) => { const v = window.__GEN2_VIEWER__; return Object.fromEntries([...x.mine, x.other].map((id) => [id, v.instances.get(id).group.visible])); }, ids))}`));
+  // the end: the neighbour is back, the case is solid again, and the drawer and plunger stand where the step found them
+  await page.waitForFunction((x) => { const v = window.__GEN2_VIEWER__; let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
+    return v.instances.get(x.other).group.visible && op >= 0.999; }, ids, { timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await where(), start, 'every move of the step nets to zero in the player too');
+  /* ABORTED mid-cycle (Sol 01a28ee6): play it again and jump on while the world is away and the case ghosted. The
+     next page must look exactly as a direct jump to it does: every instance's visibility, the case's materials back
+     to the shared opaque ones, the drawer and plunger where they belong. */
+  const snap = () => page.evaluate((x) => { const v = window.__GEN2_VIEWER__; let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
+    // every instance's lowest mesh opacity, not only the case's: a neighbour shown again on a stale transparent clone counts
+    const ops = [...v.instances.values()].map((i) => { let m = 1; i.group.traverse((o) => { if (o.isMesh) m = Math.min(m, o.material.opacity); }); return +m.toFixed(3); });
+    return { vis: [...v.instances.values()].map((i) => i.group.visible), op, ops, at: [x.drw, x.lp].map((id) => v.instances.get(id).group.position.toArray().map((n) => +n.toFixed(4))) }; }, ids);
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k + 2, { animate: false }), ids.k);
+  const direct = await snap();
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k, { animate: false }), ids.k);
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k), ids.k + 1);
+  await page.waitForFunction((x) => { const v = window.__GEN2_VIEWER__; let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
+    return !v.instances.get(x.other).group.visible && op < 0.5; }, ids, { timeout: 60_000 });
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k + 2, { animate: false }), ids.k);
+  assert.deepEqual(await snap(), direct, 'an aborted cycle leaves the next page exactly as a direct jump does');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* The fold, the latch's colour and its Remove, in the live player (Sol 01a28ee6: the manifest checks would pass with
+   the far half already folded or turning about the wrong point, a preset recolouring the bought latch, or Remove
+   missing on the aliased plunger). */
+test('Push-Click in the player: the striker folds about its hinge, the bought latch keeps its colour through presets, and Remove on its plunger clears the closure', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'classic', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu',
+    buildPlate: 'powder', removedStoppers: [], gridW: 1, gridH: 2, nextId: 9, labelStyle: null, buildId: 'pcfold000001', sideCovers: true, plateParts: {},
+    placed: [{ id: 1, x: 0, y: 2, w: 1, hh: 2, fill: 'decor', shelves: 0, closure: 'pushclick' }] };
+  const { ctx, page, errors } = await open('assemble', { query: `&done=off${hashOfRec(rec)}` });
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v?.manifest?.steps?.some((s) => /fold the striker/i.test(s.title)) && !v.regenBusy; }, null, { timeout: 90_000 });
+  const f = await page.evaluate(() => { const m = window.__GEN2_VIEWER__.manifest; const b = m.instances.find((i) => i.node === 'PushClick_Striker_FoldB');
+    const turn = m.steps.flatMap((s) => s.phases || []).flatMap((ph) => ph.hinge || []).find((h) => h.id === b.id);
+    return { k: m.steps.findIndex((s) => /fold the striker/i.test(s.title)), id: b.id, pivot: turn.pivot }; });
+  // the child's turn about X, and how far the hinge point has strayed from where it started
+  const hingeState = `(x) => { const c = window.__GEN2_VIEWER__.instances.get(x.id).group.children[0]; const T = window.__GEN2_VIEWER__.THREE;
+    const ang = 2 * Math.acos(Math.min(1, Math.abs(c.quaternion.w)));
+    const p = new T.Vector3(...x.pivot), drift = p.clone().applyQuaternion(c.quaternion).add(c.position).sub(p).length();
+    return { visible: window.__GEN2_VIEWER__.instances.get(x.id).group.visible, ang, drift, home: c.position.length() };
+  }`;
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k, { animate: false }), f.k);
+  await page.evaluate((k) => window.__GEN2_VIEWER__.goTo(k), f.k + 1);
+  await page.waitForFunction(`(${hingeState})(${JSON.stringify(f)}).visible && (${hingeState})(${JSON.stringify(f)}).ang > 3.1`, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`the far half did not arrive flat: ${JSON.stringify(await page.evaluate(`(${hingeState})(${JSON.stringify(f)})`))}`));
+  // any frame inside the turn (the whole fold, not a narrow band, so a slow software frame cannot step over it)
+  await page.waitForFunction(`(() => { const s = (${hingeState})(${JSON.stringify(f)}); return s.ang > 0.05 && s.ang < 3.1; })()`, null, { timeout: 30_000, polling: 'raf' });
+  const mid = await page.evaluate(`(${hingeState})(${JSON.stringify(f)})`);
+  assert.ok(mid.drift < 1e-4, `mid-fold the hinge point stays put (drift ${mid.drift})`);
+  await page.waitForFunction(`(() => { const s = (${hingeState})(${JSON.stringify(f)}); return s.ang < 1e-6 && s.home < 1e-9; })()`, null, { timeout: 30_000 });
+  // colour-locked: the printed retainer follows the preset, the bought latch (housing and aliased plunger) never does
+  const colours = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; const c = (node) => { const i = [...v.instances.values()].find((x) => x.cfg.node === node); let h = null; i.group.traverse((o) => { if (o.isMesh && !h) h = o.material.color.getHexString(); }); return h; };
+    return { retainer: c('PushClick_Retainer'), housing: c('PR001_Latch_Housing'), plunger: c('PR001_Latch_Plunger') }; });
+  await page.evaluate(() => window.__GEN2_VIEWER__.goTo(window.__GEN2_VIEWER__.manifest.steps.length, { animate: false }));
+  const ident = await colours();
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.applyPreset(v.PRESETS[0]); });
+  const p0 = await colours();
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.applyPreset(v.PRESETS[1]); });
+  const p1 = await colours();
+  assert.notEqual(p0.retainer, p1.retainer, 'the control: two presets give the printed retainer two colours');
+  for (const s of [p0, p1]) assert.deepEqual([s.housing, s.plunger], [ident.housing, ident.housing], 'the latch, housing and plunger, keeps its own colour');
+  // and it is the manifest's own near-black, #18191b, within a step of rounding per channel
+  const ch = (h) => [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
+  assert.ok(ch(ident.housing).every((v, k) => Math.abs(v - ch('18191b')[k]) <= 1), `the latch renders #18191b, not #${ident.housing}`);
+  // Remove on the PLUNGER (named through nodeAlias) offers the push-click wording and clears the drawer's closure
+  const lp = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.instances.find((i) => i.node === 'PR001_Latch_Plunger').id);
+  await page.evaluate((id) => window.__GEN2_VIEWER__.setSelected(id), lp);
+  // the button's own state (the card around it is not on screen on Assemble's last page, so its handler is called directly)
+  await page.waitForFunction(() => { const b = document.getElementById('identify-remove'); return b && !b.classList.contains('hidden') && /Remove push-click closure/.test(b.textContent); }, null, { timeout: 15_000 })
+    .catch(async () => assert.fail(`no push-click Remove on the plunger: ${await page.evaluate(() => document.getElementById('identify-remove')?.outerHTML)}`));
+  await page.evaluate(() => document.getElementById('identify-remove').click());
+  // the handler edits the viewer's own build record and regenerates (identify-remove's onclick)
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return !('closure' in v.build.placed[0]) && !v.regenBusy && !v.manifest.instances.some((i) => /^PR001_|^PushClick_/.test(i.node)); }, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`Remove did not clear it: ${JSON.stringify(await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { closure: v.build.placed[0].closure, store: window.__GEN2_STORE__?.state.placed[0].closure, busy: v.regenBusy, sel: v.selectedId, latch: v.manifest.instances.filter((i) => /^PR001_/.test(i.node)).length }; }))}`));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

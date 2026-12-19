@@ -83,9 +83,13 @@ const ZONE_KEYS = ['Faceplate:FACE', 'Faceplate:GRIP', 'Faceplate:GRIP ACCENT', 
    filament: the row is `purchased`, so colorLocked always renders its real
    finish and a preset entry could never apply. Giving it one would contradict
    the "shown in its real finish" promise its own tooltip makes. */
-const TYPES = [...Object.keys(COLORS || {}), ...Object.keys(SHELF_COLORS), ...Object.keys(SIDE_COVER_COLOR),
+// conditional like the two above: emitted only when a drawer chose push-click, themed by every preset regardless
+const PUSHCLICK_COLOR = objAt('const PUSHCLICK_COLOR') || {};
+const TYPES = [...Object.keys(COLORS || {}), ...Object.keys(SHELF_COLORS), ...Object.keys(SIDE_COVER_COLOR), ...Object.keys(PUSHCLICK_COLOR),
                ...(extHex ? ['CaseExtender'] : []), ...ZONE_KEYS]
   .filter((t) => t !== 'FootAdhesive');
+// the conditional palettes are found BY NAME above, and a renamed const would drop its types silently (`|| {}`)
+for (const t of ['ShelfInsert', 'SideCover', 'PushClick', 'Latch']) assert.ok(TYPES.includes(t), `${t} is not in the type list: its palette const was not found`);
 
 test('the extraction actually found the catalog and the presets', () => {
   assert.ok(Array.isArray(FILAMENT_DB) && FILAMENT_DB.length >= 4, 'FILAMENT_DB looks wrong');

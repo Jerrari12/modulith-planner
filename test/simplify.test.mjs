@@ -165,9 +165,10 @@ test('M28: a 27-key look to every target, timed (the laptop mark is median ≤ 5
   ms.sort((a, b) => a - b);
   console.log(`  M28: median ${ms[150].toFixed(2)} ms, max ${ms[299].toFixed(2)} ms over 300 calls`);
   assert.ok(ms[150] <= 25 && ms[299] <= 250, `median ${ms[150].toFixed(1)}, max ${ms[299].toFixed(1)}`);
-  // 29 since PushClick joined the small parts (2026-12-18). A census, not a limit: it is here so a new palette key is a
-  // decision someone notices. Every use of PALETTE_KEYS reads it by name, so a new key shifts no saved look.
-  assert.equal(Object.keys(AREA).length, 11); assert.equal(PALETTE_KEYS.length, 29); assert.ok(ROLE_KEYS.hardware.includes('Screw'));
+  // 29 since PushClick joined the small parts (2026-12-18), 30 since Latch, the bought PR-001, joined the hardware
+  // (2026-12-19). A census, not a limit: it is here so a new palette key is a decision someone notices. Every use of
+  // PALETTE_KEYS reads it by name, so a new key shifts no saved look.
+  assert.equal(Object.keys(AREA).length, 11); assert.equal(PALETTE_KEYS.length, 30); assert.ok(ROLE_KEYS.hardware.includes('Screw'));
   assert.deepEqual(problemsOn({}), []);
 });
 

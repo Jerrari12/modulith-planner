@@ -5868,7 +5868,7 @@ function buildExploded() {
   const SPREAD = new V(0.3, 0.45, 0);   // of a block's offset from the middle: x parts the columns, y the rows (QuickLocks sit between them)
   const GAP = 70;                       // mm between the units and a shared block above, below or behind them
   const PUSH = {
-    QuickLock: [0, 22, 0], Stopper: [0, 22, 0], MagnetClip: [0, 0, -70], PushClick: [0, 0, -70], Magnet: [0, 0, -100],
+    QuickLock: [0, 22, 0], Stopper: [0, 22, 0], MagnetClip: [0, 0, -70], PushClick: [0, 0, -70], Magnet: [0, 0, -100], Latch: [0, 0, -100],
     CabinetHinge: [0, 30, 0], CabinetLatch: [0, 30, 0],   // as when they were QuickLock rows (generate.js PALETTE_PARENT)
     Foot: [0, -25, 0], FootAdhesive: [0, -25, 0], Drawer: [0, 0, 170], CoverU: [0, 45, 0], FootrailU: [0, 25, 0],
     Faceplate: [0, 0, 120],   // a cabinet door (its BOM type is Faceplate; a drawer's faceplate rides the drawer instead)
@@ -6124,8 +6124,23 @@ const MOVE_EASE = {
     const u = (k - 0.45) / 0.55;
     return 1 + 0.15 * (1 - u) * Math.exp(-3 * u) * Math.cos(3 * Math.PI * u);
   },
+  /* snap: a spring letting go - full speed off the mark, settling into the stop. p(k) = 1 - (1-k)^3: monotone,
+     p(0)=0, p(1)=1 exactly. Give it a short `dur`: the Push-Click latch's spring-backs (2026-12-19). */
+  snap: k => 1 - (1 - k) ** 3,
 };
 const QL_DIP = 3;   // mm a pressed QuickLock tab travels (ground truth: the 2026-08-24 spring video)
+/* hinge: turn an instance's INNER CHILD about `axis` through `pivot` - both in the part's own (canonical
+   GLB) frame, which is the child's frame because templates keep their root at identity and the
+   quantization scale sits on the mesh node below it. Rides the child exactly like `spin`/`dip`, so
+   applyState's child-zeroing restores rest, and a part is authored with REST as the hinge's end pose:
+   the Push-Click striker's far half is stored FOLDED and animated from +180 (flat) back to 0
+   (derive_pushclick.py fold_halves, Joey 2026-12-18). Right-handed, degrees. */
+const setHinge = (child, h, deg) => {
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...h.axis).normalize(), deg * Math.PI / 180);
+  const p = new THREE.Vector3(...h.pivot);
+  child.quaternion.copy(q);
+  child.position.copy(p).sub(p.clone().applyQuaternion(q));   // keep the pivot where it was
+};
 let animToken = 0;
 
 const HL_ORANGE = 0xff6a13, HL_CYAN = 0x22d3ee;
@@ -6462,8 +6477,10 @@ async function playStep(i) {
     if (ph.room !== undefined) fpEnv.target = ph.room;
     if (ph.vanish) {
       setDims(false); // the W/H/L callouts would float over the clean stage
+      // `vanish: { keep: [ids] }` leaves those standing: the Push-Click cycle isolates one unit's own pieces
+      const keep = new Set(ph.vanish.keep || []);
       for (const inst of instances.values()) {
-        if (!inst.group.visible) continue;
+        if (!inst.group.visible || keep.has(inst.cfg.id)) continue;
         const mats = [];
         inst.group.traverse(o => {
           if (!o.isMesh) return;
@@ -6536,6 +6553,9 @@ async function playStep(i) {
       const fromV = to.clone().add(new THREE.Vector3(...e.from));
       inst.group.visible = !inst.styleHidden;
       inst.group.position.copy(fromV);
+      // `hinge`: arrive HELD at a hinge pose (a part stored at its end pose, shown first at its start) and
+      // stay there until a `hinge` phase turns it home - the striker's far half lands flat, then folds
+      if (e.hinge && inst.group.children[0]) setHinge(inst.group.children[0], e.hinge, e.hinge.from);
       // `via`: cumulative deltas from the landing point, glided through as ONE
       // arc-length-continuous motion — an approach + press-on reads as a single
       // swoop instead of easing to a dead stop at every phase boundary (the
@@ -6630,6 +6650,20 @@ async function playStep(i) {
         duration: 320, delay: n2 * 45,
         onUpdate: k => {
           child.position.y = k >= 1 ? 0 : -QL_DIP * (1 - k) * (1 - k) * Math.cos(5.2 * k);
+        }
+      }));
+    });
+    // hinge: turn an inner child from `from` degrees home to 0 about its hinge (see setHinge). Lands EXACTLY
+    // on identity (k>=1), so the after-state is rest and needs no bookkeeping, like `pop`.
+    (ph.hinge || []).forEach((h, n3) => {
+      const inst = instances.get(h.id);
+      const child = inst && inst.group.children[0];
+      if (!child) return;
+      jobs.push(tween({
+        duration: h.duration || DUR.move * 1.6, delay: h.hold || n3 * DUR.stagger,
+        onUpdate: k => {
+          if (k >= 1) { child.position.set(0, 0, 0); child.rotation.set(0, 0, 0); return; }
+          setHinge(child, h, h.from * (1 - k));
         }
       }));
     });
@@ -8719,11 +8753,13 @@ function setSelected(id) {
   // that 1W). Generated builds only; never cases/drawers/rails/etc.
   const rmType = typeByNode[inst.cfg.node];
   const removable = build && (
-    ((rmType === 'MagnetClip' || rmType === 'Magnet' || rmType === 'PushClick') && inst.cfg.owner != null) ||
+    ((rmType === 'MagnetClip' || rmType === 'Magnet' || rmType === 'PushClick' || rmType === 'Latch') && inst.cfg.owner != null) ||
     (rmType === 'Stopper' && inst.cfg.stopperKey));
   const rmBtn = $('identify-remove');
   rmBtn.classList.toggle('hidden', !removable);
-  if (removable) rmBtn.textContent = rmType === 'Stopper' ? '✕ Remove this stopper' : '✕ Remove magnet closure';
+  // (af64a2f let a push-click piece say "magnet closure" here)
+  if (removable) rmBtn.textContent = rmType === 'Stopper' ? '✕ Remove this stopper'
+    : rmType === 'PushClick' || rmType === 'Latch' ? '✕ Remove push-click closure' : '✕ Remove magnet closure';
   /* Shelf lip ◀▶ — offered on the insert AND on a lip itself, because the lip
      is the thing you tap when you want rid of it. Generated builds only: a
      static kit has no `build` to mutate. */
@@ -9279,7 +9315,7 @@ const CLASSIC_FACE = {
 // ':GRIP ACCENT' the Classic Pro rod) + the dressing (Accent/Label/BackCover)
 // + Rail. L/U pairs (covers, footrails) share ONE color per preset — the
 // two-tone look belongs to the instruction palette only (see applyPalette's
-// alt-shade gate). NB Magnet/Screw entries are inert (colorLocked purchased
+// alt-shade gate). NB Magnet/Screw/Latch entries are inert (colorLocked purchased
 // hardware always renders its manifest colour) — kept for completeness.
 // LABEL TEXT (the Colors plan's decision D2, Joey 2026-10-18): the text is printed, so every preset names its filament.
 // It was the manifest's black #1a1a1a; each preset takes its own black, and Sandstone, which had none, gains Panchroma
@@ -9317,7 +9353,7 @@ const PRESETS = [
     Handle: _db('Panchroma Silk Silver'),
     QuickLock: _db('Polymaker PETG Orange'), MagnetClip: _db('Polymaker PETG Orange'), PushClick: _db('Polymaker PETG Orange'),
     Stopper: _db('Polymaker PETG Orange'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   { name: 'Stealth', swatches: ['#2b2b2e', '#4a4c51', '#6e7178'], colors: {
     Case: _db('Panchroma Black'), Drawer: _db('Panchroma Dark Grey'),
@@ -9338,7 +9374,7 @@ const PRESETS = [
     Handle: _db('Panchroma Silk Silver'),
     QuickLock: _db('Panchroma Dark Grey'), MagnetClip: _db('Panchroma Dark Grey'), PushClick: _db('Panchroma Dark Grey'),
     Stopper: _db('Panchroma Dark Grey'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   { name: 'Signal', swatches: ['#2b2b2e', '#d23a2e', '#00a5a5'], colors: {
     Case: _db('Panchroma Black'), Drawer: _db('Panchroma Red'),
@@ -9355,7 +9391,7 @@ const PRESETS = [
     Handle: _db('Panchroma Yellow'),
     QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Brown'), PushClick: _db('Panchroma Brown'),
     Stopper: _db('Panchroma Magenta'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   { name: 'Sandstone', swatches: ['#7a5236', '#c8a97e', '#f1e7cf'], colors: {
     Case: _db('Panchroma Brown'), Drawer: _db('Panchroma Tan'),
@@ -9372,7 +9408,7 @@ const PRESETS = [
     Handle: _db('Panchroma Steel Grey'),
     QuickLock: _db('Panchroma Tan'), MagnetClip: _db('Panchroma Brown'), PushClick: _db('Panchroma Brown'),
     Stopper: _db('Panchroma Tan'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   /* THE PALETTE STUDY'S SEVEN (the Colors plan §2, 2026-10-17; landed with the gallery in step 3, 2026-10-18). Each is a
      real-world palette whose every colour sits within dE00 6 of a catalog filament, and each passes the preset rules above
@@ -9403,7 +9439,7 @@ const PRESETS = [
     Handle: _db('Panchroma Silk Silver'),
     QuickLock: _db('Panchroma Polymaker Teal'), MagnetClip: _db('Panchroma Polymaker Teal'), PushClick: _db('Panchroma Polymaker Teal'),
     Stopper: _db('Panchroma Polymaker Teal'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Gray & sunlight yellow: a gray shell with a bright yellow face. Renamed from "Grey" for US spelling (Joey, 2026-12-09);
   // `event` keeps its analytics name, so its GoatCounter count stays one row (applyPreset)
@@ -9422,7 +9458,7 @@ const PRESETS = [
     Handle: _db('Panchroma Black'),
     QuickLock: _db('Panchroma Lemon Yellow'), MagnetClip: _db('Panchroma Lemon Yellow'), PushClick: _db('Panchroma Lemon Yellow'),
     Stopper: _db('Panchroma Lemon Yellow'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Safety yellow & black: the caution colours, a flammables-cabinet yellow with black marks
   { name: 'Safety yellow & black', swatches: ['#F2C73B', '#1C1D20'], colors: {
@@ -9440,7 +9476,7 @@ const PRESETS = [
     Handle: _db('Elegoo PLA Black'),
     QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'), PushClick: _db('Elegoo PLA Black'),
     Stopper: _db('Elegoo PLA Black'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Printer black & red: black printed parts with red accents, the open-source printer look
   { name: 'Printer black & red', swatches: ['#1C1D20', '#EC2F26', '#EEF1F4'], colors: {
@@ -9458,7 +9494,7 @@ const PRESETS = [
     Handle: _db('Elegoo PLA Black'),
     QuickLock: _db('Printed Solid PS Red'), MagnetClip: _db('Printed Solid PS Red'), PushClick: _db('Printed Solid PS Red'),
     Stopper: _db('Printed Solid PS Red'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Tri-stripe racing white: a white body with dark blue, light blue and red stripes
   { name: 'Tri-stripe racing white', swatches: ['#EEF1F4', '#23407F', '#5CC6E0'], colors: {
@@ -9476,7 +9512,7 @@ const PRESETS = [
     Handle: _db('Panchroma Aqua Blue'),
     QuickLock: _db('Polymaker PETG Dark Blue'), MagnetClip: _db('Polymaker PETG Dark Blue'), PushClick: _db('Polymaker PETG Dark Blue'),
     Stopper: _db('Polymaker PETG Dark Blue'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Black & gold: deep black with gold pinstripes and lettering
   { name: 'Black & gold', swatches: ['#1C1D20', '#C9A545'], colors: {
@@ -9494,7 +9530,7 @@ const PRESETS = [
     Handle: _db('Panchroma Silk Brass'),
     QuickLock: _db('Elegoo PLA Black'), MagnetClip: _db('Elegoo PLA Black'), PushClick: _db('Elegoo PLA Black'),
     Stopper: _db('Elegoo PLA Black'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   // Flight-team navy & gold: a navy shell with yellow trim and white lettering
   { name: 'Flight-team navy & gold', swatches: ['#23407F', '#FDC230', '#EEF1F4'], colors: {
@@ -9512,7 +9548,7 @@ const PRESETS = [
     Handle: _db('Polymaker PETG Dark Blue'),
     QuickLock: _db('Printed Solid Yellow Bird'), MagnetClip: _db('Printed Solid Yellow Bird'), PushClick: _db('Printed Solid Yellow Bird'),
     Stopper: _db('Printed Solid Yellow Bird'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   /* JOEY'S NEON COMBO, the 2026-10-19 version (replacing the 10-18 one drawn from his 3D Printopia photo, which put the
      neon on the shell): "the body is black like The Jerrari, but the face(s) are silk black, the faceplate body is neon
@@ -9536,7 +9572,7 @@ const PRESETS = [
     Handle: _db('Elegoo PLA Black'),
     QuickLock: _db('Printed Solid Neon Yellow'), MagnetClip: _db('Printed Solid Neon Yellow'), PushClick: _db('Printed Solid Neon Yellow'),
     Stopper: _db('Printed Solid Neon Yellow'),
-    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'),
+    Magnet: _db('Panchroma Silk Silver'), Screw: _db('Panchroma Silk Silver'), Latch: _db('Panchroma Silk Silver'),
   } },
   /* THE CHEVRON STRIP-MIX LOOKS (2026-11-23, Joey: "can we make these presets that have this multi color mode toggled
      on?"). Each carries strip colours 2..5 (`Faceplate:FACE/2`..`/5`, js/chevron-mix.js), so a build with Chevron
@@ -10519,8 +10555,8 @@ $('identify-remove').onclick = async () => {
   if (type === 'Stopper' && inst.cfg.stopperKey) {
     track('opt:remove-stopper');
     build.removedStoppers = [...new Set([...(build.removedStoppers || []), inst.cfg.stopperKey])];
-  } else if ((type === 'MagnetClip' || type === 'Magnet' || type === 'PushClick') && inst.cfg.owner != null) {
-    track(type === 'PushClick' ? 'opt:remove-pushclick' : 'opt:remove-magnet');
+  } else if ((type === 'MagnetClip' || type === 'Magnet' || type === 'PushClick' || type === 'Latch') && inst.cfg.owner != null) {
+    track(type === 'PushClick' || type === 'Latch' ? 'opt:remove-pushclick' : 'opt:remove-magnet');
     const d = build.placed.find(u => u.id === inst.cfg.owner);
     if (d) delete d.closure; else return;   // "none" = absence, the planner's rule, whichever closure it was
   } else return;
@@ -11462,6 +11498,13 @@ async function drawThumb(s, { plain = false } = {}) {
   for (const part of m.parts) { if (!typeByNode[part.node]) typeByNode[part.node] = part.type; if (!partInfoByNode[part.node]) partInfoByNode[part.node] = part; }
   // a model with no parts-list row of its own names its type on the instance (a cabinet hinge's claws: the hinge prints as one part, billed on its body)
   for (const inst of m.instances) if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type;
+  /* nodeAlias (generate.js): a node drawn as PART of a billed one takes that part's type and info. Without it an
+     unbilled node has no type, adoptTemplate throws inside loadTemplates' catch, and the mount fails reporting the
+     model "missing from the library" - which is exactly how the Push-Click fold halves first failed (2026-12-18). */
+  for (const [node, target] of Object.entries(m.nodeAlias || {})) {
+    if (!typeByNode[node] && typeByNode[target]) typeByNode[node] = typeByNode[target];
+    if (!partInfoByNode[node] && partInfoByNode[target]) partInfoByNode[node] = partInfoByNode[target];
+  }
   const keep = m.instances.filter(c => THUMB_TYPES.has(typeByNode[c.node]));
   if (handle && !typeByNode[handle.node]) typeByNode[handle.node] = 'Handle';   // a variant the build has never worn (applyHandleStyle does the same)
   const nodes = [...new Set(keep.map(c => c.node).concat(handle ? [handle.node] : []))];
@@ -11929,7 +11972,7 @@ function keysInBuild() {
   let mixing = 0, slots = null;
   for (const inst of instances.values()) { if (!inst.group) continue; const s = liveStrips(inst); if (s) { mixing++; slots = s.slots; } }
   if (mixing) for (let i = 2; i <= slots.length; i++) out.set(slotKey(i), { key: slotKey(i), type: 'Faceplate', zone: `FACE/${i}`, follows: null, count: mixing, locked: false, own: 0, ownColor: true, slot: i });
-  const order = ['Case', 'CaseExtender', 'SideCover', 'Drawer', 'Faceplate', 'Accent', 'Label', 'Handle', 'ShelfInsert', 'ShelfLip', 'BackCover', 'CoverU', 'CoverL', 'CoverGlass', 'Insert', 'FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'Stopper', 'MagnetClip', 'PushClick', 'Magnet', 'Screw'];
+  const order = ['Case', 'CaseExtender', 'SideCover', 'Drawer', 'Faceplate', 'Accent', 'Label', 'Handle', 'ShelfInsert', 'ShelfLip', 'BackCover', 'CoverU', 'CoverL', 'CoverGlass', 'Insert', 'FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'Stopper', 'MagnetClip', 'PushClick', 'Magnet', 'Screw', 'Latch'];
   const rank = k => { const i = order.indexOf(k.split(':')[0]); return (i < 0 ? 99 : i) * 10 + (k.includes(':') ? 1 : 0); };
   return [...out.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key));
 }
@@ -13277,6 +13320,11 @@ async function mountManifest(m) {
   Object.assign(typeByNode, Object.fromEntries(m.parts.map(p => [p.node, p.type])));
   for (const inst of m.instances) if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type;   // a model billed on another part's row (a hinge's claws)
   Object.assign(partInfoByNode, Object.fromEntries(m.parts.map(p => [p.node, p])));
+  // nodeAlias (generate.js), here too: this is the fill loadTemplates below depends on (see the preview twin above)
+  for (const [node, target] of Object.entries(m.nodeAlias || {})) {
+    if (typeByNode[target]) typeByNode[node] = typeByNode[target];
+    if (partInfoByNode[target]) partInfoByNode[node] = partInfoByNode[target];
+  }
   syncBedFinish();   // before any material is built: the plate decides which program they get
   dropStaleAxisMaterials();   // and a faceplate or handle FAMILY change decides which way their layers run
   ensureMaterials();
