@@ -3335,15 +3335,16 @@ export function generateManifest(build, opts = {}) {
     const { dx: px, sPos, drwPop: pop, drw, carrier, halves } = pushDemo;
     /* where the parts are shown: LIFT above the popped drawer's back, and FWD out over the drawer so the case's
        front edge is not in the close shot (the first capture had the case top filling half the frame) */
-    const LIFT = 35, FWD = 40;
+    const LIFT = 35, FWD = 40, PC_SLIDE = 20;
     const at = [0, LIFT, pop + FWD];
     // aim at the HINGE, which stays put while the far half turns: the striker's mid-height, its apex end
     const sAt = [px, sPos[1] + LIFT + PC_HINGE.pivot[1], sPos[2] + pop + FWD + PC_HINGE.pivot[2]];
     const riders = [carrier, ...halves];
     postSteps.push({
       title: 'Push-Click · fold the striker',
-      note: 'Fold the striker at its thin hinge so it folds over onto itself into a point. Clip it into the ' +
-        'carrier, then clip the carrier into the slot in the drawer\u2019s back. Every push-click drawer gets one.',
+      note: 'Fold the striker at its thin hinge so it folds over onto itself into a point. Slide the carrier onto it ' +
+        'from behind, point first, until the striker\u2019s flat end sits flush in it. Then press the carrier straight ' +
+        'down into the slot in the drawer\u2019s back. Every push-click drawer gets one.',
       camera: { t: 100, p: 62, r: 220, target: [px, sPos[1] + LIFT / 2, sPos[2] + pop + FWD / 2] },
       phases: [
         { enter: [{ id: drw, at: [0, 0, pop], from: [0, 0, 60] }] },
@@ -3353,8 +3354,12 @@ export function generateManifest(build, opts = {}) {
           { id: halves[1], at, from: [0, 30, 0], hinge: { ...PC_HINGE, from: 180 } },   // arrives FLAT
         ], sync: true },
         { hinge: [{ id: halves[1], ...PC_HINGE, from: 180, hold: 250 }] },          // ...and folds over
+        /* the carrier slides onto the folded striker BACK TO FRONT, still in the close side-on shot (Joey 2026-12-19: "have
+           the striker clip slide onto it back to front"): it starts behind the striker's point and comes forward, so
+           the point passes through its window until the striker's flat end sits flush in it. SLIDE clears the folded
+           striker's 10.1 depth plus the carrier's 2.4, with room to see the gap. (It first dropped in from above.) */
+        { enter: [{ id: carrier, at, from: [0, 0, -PC_SLIDE] }] },
         { camera: { t: 115, p: 60, r: 150, target: [px, sPos[1] + LIFT / 2, sPos[2] + pop + FWD / 2] } },
-        { enter: [{ id: carrier, at, from: [0, 30, 0] }] },
         // over the slot first, high enough to clear the drawer's walls, THEN straight down into the drawer's back. One
         // diagonal move cut the carrier and striker through the drawer body (Joey 2026-12-19)
         { move: riders.map(id => ({ id, by: [0, 0, -FWD] })) },

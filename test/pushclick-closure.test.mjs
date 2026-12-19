@@ -490,3 +490,24 @@ test('fold step: the carrier and striker go STRAIGHT DOWN into the drawer back, 
     assert.ok(lowest - backTop >= 10, `the slide clears the drawer's back by ${(lowest - backTop).toFixed(2)} mm`);
   }
 });
+
+test('fold step: the carrier slides onto the FOLDED striker back to front, point first', () => {
+  /* Joey 2026-12-19: "after folding the striker, have the striker clip slide onto it back to front". The carrier starts
+     behind the striker's point (-Z, toward the case) and comes forward along Z alone, so the point passes through its
+     window until the striker's flat end sits flush in it. It first dropped in from above. */
+  const m = stage(build());
+  const f = foldStep(m);
+  const halves = nodes(m, /^PushClick_Striker_Fold[AB]$/), drw = halves[0].rides;
+  const carrier = m.instances.find((i) => i.node === 'PushClick_Carrier' && i.rides === drw).id;
+  const iFold = f.phases.findIndex((ph) => (ph.hinge || []).length);
+  const iCarrier = f.phases.findIndex((ph) => (ph.enter || []).some((e) => e.id === carrier));
+  const iFirstMove = f.phases.findIndex((ph) => (ph.move || []).some((mv) => mv.id === carrier));
+  assert.ok(iFold >= 0 && iCarrier > iFold && iCarrier < iFirstMove, `after the fold (${iFold}) and before it moves (${iFirstMove}): ${iCarrier}`);
+  const e = f.phases[iCarrier].enter.find((x) => x.id === carrier);
+  assert.deepEqual([e.from[0], e.from[1]], [0, 0], `along Z only, not dropped in: ${JSON.stringify(e.from)}`);
+  // behind the whole striker: its folded depth (GLB z -5.15..4.95) plus the carrier's own 2.4
+  assert.ok(e.from[2] <= -(10.1 + 2.4), `it starts ${e.from[2]} behind, which does not clear the striker's point`);
+  // and it lands exactly where the halves were shown, so it slides ON to them
+  const h = f.phases.flatMap((ph) => ph.enter || []).find((x) => x.id === halves[0].id);
+  assert.deepEqual(e.at, h.at, 'onto the folded striker where it was shown');
+});
