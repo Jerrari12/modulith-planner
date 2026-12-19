@@ -790,6 +790,10 @@ html.ws-phone #ws-tools .icon-btn.flex { display: none; }
 #ws-insp .stepper b { min-width: 34px; text-align: center; font-size: 12px; }
 #ws-insp .track.mini { padding: 3px; gap: 3px; border-radius: 9px; min-width: 150px; }
 #ws-insp .track.mini .seg { height: 28px; font-size: 11px; }
+/* a drawer's own closure (2026-12-19): three choices, and "Push-Click" filled its lit third edge to edge at the two-way row's
+   width; wider, and each pill sized to its own word, so the long word is not the tight one */
+#ws-insp .track.seg3.mini { min-width: 216px; grid-template-columns: repeat(3, auto); }   /* the spare width shared, not the columns */
+#ws-insp .track.seg3.mini .seg { padding: 0 6px; }
 #ws-insp .seg[disabled] { opacity: .45; }
 /* the Type row (2026-12-03): a type this unit can't become stays tappable, so a touch hears why (aria-disabled, as the
    library's unit tiles); a type that grows or splits the unit says so on its face, not only in a hover title */
