@@ -7309,7 +7309,13 @@ function optSeg(label, options, activeVal, onPick) {
     const b = document.createElement('button');
     b.textContent = o.label;
     if (o.val === activeVal) b.classList.add('on');
-    b.onclick = () => onPick(o.val);
+    /* An option can be OFFERED BUT REFUSED here (2026-12-18, Push-Click on a wall build): it is a
+       real choice on other builds, so it stays in the row with its reason rather than vanishing -
+       a missing control teaches nothing. `title` carries the reason on hover and `aria-disabled`
+       to a screen reader; the click is simply not wired. */
+    if (o.title) b.title = o.title;
+    if (o.disabled) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+    else b.onclick = () => onPick(o.val);
     grp.appendChild(b);
   }
   row.append(lab, grp);
@@ -7318,7 +7324,14 @@ function optSeg(label, options, activeVal, onPick) {
 // These three are wired ONLY to the Build options panel — the planner's remote
 // sync mutates `build` directly — so tracking here counts local decisions only.
 // "none" = the field deleted, as the planner stores it (see the incoming buildOptions handler)
-async function setAllClosure(val) { track('opt:closure:' + val); drawersInBuild().forEach(u => { if (val === 'none') delete u.closure; else u.closure = val; }); await regenerate(); }
+/* ⚠ The third fence on `noWall` (2026-12-18). The pickers grey Push-Click out on a wall build and
+   schema.js refuses it on decode; this one sits at the mutation itself, so no later caller can put a
+   noWall closure onto a live wall record between decodes. Silent by design - every path that can
+   reach it has already told the user why, and a toast from a programmatic setter would surprise. */
+async function setAllClosure(val) {
+  if (NO_WALL_CLOSURES.has(val) && build?.mount === 'wall') return;
+  track('opt:closure:' + val); drawersInBuild().forEach(u => { if (val === 'none') delete u.closure; else u.closure = val; }); await regenerate();
+}
 async function setAllStoppers(on) { track('opt:stoppers:' + (on ? 'all' : 'none')); build.removedStoppers = on ? [] : allStopperKeys(); await regenerate(); }
 // the Decor drawers that have a Gridfinity version; absence of `variant` is the standard drawer
 const gridfinityDrawers = () => drawersInBuild().filter(u => gridfinitySizeOk(+build.length, u));
@@ -7389,9 +7402,18 @@ function renderOptions() {
   box.appendChild(title);
   const drawers = drawersInBuild();
   if (drawers.length) {
-    const closures = drawers.map(u => u.closure === 'magnet' ? 'magnet' : 'none');
-    const closureActive = closures.every(c => c === 'magnet') ? 'magnet' : closures.every(c => c === 'none') ? 'none' : null;
-    box.appendChild(optSeg('Drawer close', [{ label: 'None', val: 'none' }, { label: 'Magnets', val: 'magnet' }], closureActive, setAllClosure));
+    /* Push-Click released 2026-12-18. `noWall` (js/catalog/data.js): its bought latch runs out
+       through the case's back hole and stands proud behind the case, so a WALL build cannot take
+       it. Shown with the reason rather than hidden. The gate is schema.js's decode, not this. */
+    const closureNoWall = build.mount === 'wall';
+    const closures = drawers.map(u => (u.closure === 'magnet' || u.closure === 'pushclick') ? u.closure : 'none');
+    const closureActive = closures.every(c => c === closures[0]) ? closures[0] : null;
+    box.appendChild(optSeg('Drawer close', [
+      { label: 'None', val: 'none' },
+      { label: 'Magnets', val: 'magnet' },
+      { label: 'Push-Click', val: 'pushclick', disabled: closureNoWall,
+        title: closureNoWall ? 'Not for wall builds · the latch stands proud behind the case' : 'Push to open · a bought PR-001 latch in a printed carrier, one per drawer' },
+    ], closureActive, setAllClosure));
     const removed = new Set(build.removedStoppers || []), keys = allStopperKeys();
     const stopActive = removed.size === 0 ? 'all' : (keys.length && keys.every(k => removed.has(k))) ? 'none' : null;
     box.appendChild(optSeg('Drawer stoppers', [{ label: 'All', val: 'all' }, { label: 'None', val: 'none' }], stopActive, v => setAllStoppers(v === 'all')));
@@ -12893,10 +12915,23 @@ let applyingRemote = false;
 const LIP_MODES = new Set(['none', 'front', 'both']);
 // the only drawer-body values that may cross the relay (absence of `variant` = 'standard')
 const VARIANT_MODES = new Set(['standard', 'gridfinity']);
+/* The only drawer-CLOSURE values that may cross the relay (absence of `closure` = 'none').
+   ⚠ Added 2026-12-18 with Push-Click. Until then every one of these three places tested
+   `=== 'magnet'`, which was the whole truth while magnets were the only released closure; with a
+   third value that test SILENTLY FLATTENED Push-Click to "none" on the way out, and made a
+   push-click/none change invisible to the echo check. Mirrors js/catalog/data.js's closure list
+   the way LIP_MODES and VARIANT_MODES above mirror theirs: the viewer is build-free and has no
+   GEN2 to read. A fourth closure goes here too. */
+const CLOSURE_MODES = new Set(['magnet', 'pushclick']);
+/* Which of them a WALL build cannot take, mirroring `noWall` in js/catalog/data.js: the push-click
+   latch runs out through the case's back hole and stands proud behind it. schema.js's decode is the
+   real gate; this is the fence at the mutation, so no caller can write one onto a live wall record. */
+const NO_WALL_CLOSURES = new Set(['pushclick']);
+const closureMode = (u) => CLOSURE_MODES.has(u.closure) ? u.closure : 'none';
 function currentOpts() {
   if (!build) return null;
   const closures = {};
-  for (const u of build.placed) if (u.fill === 'decor' || u.fill === 'classic') closures[u.id] = u.closure === 'magnet' ? 'magnet' : 'none';
+  for (const u of build.placed) if (u.fill === 'decor' || u.fill === 'classic') closures[u.id] = closureMode(u);
   // shelf lips ride the same per-unit-map shape as closures, keyed by unit id.
   // Every SHELF gets an entry (true or false) so the receiver can tell "lip
   // turned off" from "this unit is not a shelf" - the map's own absence of a
@@ -13127,7 +13162,9 @@ async function onPlannerMessage(d) {
   // ignore a message that matches our current state — this is what breaks the
   // planner↔viewer echo loop (an applied change bounces back identical → dropped)
   let changed = false;
-  if (o.closures) for (const u of build.placed) if (o.closures[u.id] && (o.closures[u.id] === 'magnet') !== (u.closure === 'magnet')) changed = true;
+  // compares the WHOLE value, not just magnet-ness (2026-12-18): with Push-Click released, a
+  // magnet-only test called a push-click/none swap "unchanged" and dropped the message
+  if (o.closures) for (const u of build.placed) if (o.closures[u.id] && o.closures[u.id] !== closureMode(u)) changed = true;
   if (Array.isArray(o.removedStoppers) && [...o.removedStoppers].sort().join(',') !== [...(build.removedStoppers || [])].sort().join(',')) changed = true;
   if (typeof o.wallStagger === 'boolean' && o.wallStagger !== !!build.wallStagger) changed = true;
   if (o.handleStyle && o.handleStyle !== build.handleStyle) changed = true;
@@ -13151,7 +13188,14 @@ async function onPlannerMessage(d) {
     // "none" is stored as ABSENCE, the planner's own rule (it deletes the field; its layouts never carry "none") - storing
     // the resolved "none" here left layoutKey reading 'none' against the planner's '', so the next layout was never an echo
     // and the label-only path never taken: one planner keystroke regenerated the build and closed the card (e2e, 2026-10-03)
-    if (o.closures) for (const u of build.placed) { const c = o.closures[u.id]; if (c === 'none') delete u.closure; else if (c) u.closure = c; }
+    /* whitelisted on the way IN too (2026-12-18): `else if (c)` took any string the other side sent.
+       A wall build refuses a noWall closure here as well - schema.js would strip it on the next
+       decode, but a live record should never hold one in between. */
+    if (o.closures) for (const u of build.placed) {
+      const c = o.closures[u.id];
+      if (c === 'none') delete u.closure;
+      else if (CLOSURE_MODES.has(c) && !(NO_WALL_CLOSURES.has(c) && build.mount === 'wall')) u.closure = c;
+    }
     if (Array.isArray(o.removedStoppers)) build.removedStoppers = o.removedStoppers;
     if (typeof o.wallStagger === 'boolean') build.wallStagger = o.wallStagger;
     if (o.handleStyle) build.handleStyle = o.handleStyle;

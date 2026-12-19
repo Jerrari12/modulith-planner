@@ -645,6 +645,15 @@ export function computeBom(build, GEN2) {
           qty: x.qtyPerDrawer * n,
           note: x.note,
           hardware: x.hardware,
+          /* A closure part can be PRINTED but not yet PUBLISHED - Push-Click's three-piece set is,
+             as of 2026-12-18. Carried through from the part row so the BOM shows a "coming soon" tag
+             rather than a dead link. The other `unreleased` rows in this file read GEN2.unreleased by
+             part KEY; a closure part has no key, so it carries the flag itself. Drop the flag in
+             data.js - not here - the day the listing exists.
+             ⚠ ADDED ONLY WHEN TRUE, never as `unreleased: false`. The old planner's closure rows
+             carry no such key, and bom-parity compares the rows deep-equal: writing the key on every
+             closure row broke parity on every magnet build (2026-12-18). */
+          ...(x.unreleased ? { unreleased: true } : {}),
           linkAs: x.linkAs,
           requirement: GEN2.req.option('drawer.closure', `drawer.closure.${c.id}`),
           basis: GEN2.req.basis('drawer.closure', c.id, 'unit', n),

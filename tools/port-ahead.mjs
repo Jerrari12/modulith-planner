@@ -111,6 +111,56 @@ export const AHEAD = [
         `        if (p.fill === "cabinet" || stackedCovers(p)) count(sideCovers, 1, exposedSides * (p.hh / 2));`],
     ],
   },
+  {
+    id: 'pushclick-part-unreleased',
+    file: 'js/rules/bom.js',
+    since: '2026-12-18',
+    why: 'Push-Click released: its three-piece printed set has no Printables or Thangs listing yet, so its BOM row must show the "coming soon" tag instead of a link that resolves to a search for a listing nobody has made',
+    upstream: 'the planner\'s own feature: the old planner still has the closure flagged `soon`, so nothing of its ever reaches this row',
+    edits: [
+      [lines(
+        `          hardware: x.hardware,`,
+        `          linkAs: x.linkAs,`,
+      ), lines(
+        `          hardware: x.hardware,`,
+        `          /* A closure part can be PRINTED but not yet PUBLISHED - Push-Click's three-piece set is,`,
+        `             as of 2026-12-18. Carried through from the part row so the BOM shows a "coming soon" tag`,
+        `             rather than a dead link. The other \`unreleased\` rows in this file read GEN2.unreleased by`,
+        `             part KEY; a closure part has no key, so it carries the flag itself. Drop the flag in`,
+        `             data.js - not here - the day the listing exists.`,
+        `             ⚠ ADDED ONLY WHEN TRUE, never as \`unreleased: false\`. The old planner's closure rows`,
+        `             carry no such key, and bom-parity compares the rows deep-equal: writing the key on every`,
+        `             closure row broke parity on every magnet build (2026-12-18). */`,
+        `          ...(x.unreleased ? { unreleased: true } : {}),`,
+        `          linkAs: x.linkAs,`,
+      )],
+    ],
+  },
+  {
+    id: 'pushclick-nowall',
+    file: 'js/rules/schema.js',
+    since: '2026-12-18',
+    why: 'Push-Click released with noWall: the latch runs out through the case\'s back hole and stands proud behind it, so a wall build has nowhere to put it and must not carry the closure',
+    upstream: 'the planner\'s own feature: the old planner has the closure flagged `soon`, so nothing of its can reach a wall build',
+    edits: [
+      [lines(
+        `    if ((u.fill === "classic" || u.fill === "decor") &&`,
+        `        GEN2.closures.some((c) => c.id === u.closure && c.parts && !c.soon))`,
+        `      unit.closure = u.closure;`,
+      ), lines(
+        `    /* ⚠ A \`noWall\` closure is REFUSED on a wall build (2026-12-18, Push-Click): its latch runs out`,
+        `       through the case's back hole and stands proud behind the case, which a wall does not allow.`,
+        `       THIS decode is the gate that matters. Mount is fixed for the life of the page, so changing it`,
+        `       reloads and comes back through here, and a share link planned on a tabletop and reopened as a`,
+        `       wall build drops the closure instead of billing hardware that cannot be fitted. The two pickers`,
+        `       grey the option out as well; this is what makes it true of a record nobody clicked. */`,
+        `    if ((u.fill === "classic" || u.fill === "decor") &&`,
+        `        GEN2.closures.some((c) => c.id === u.closure && c.parts && !c.soon &&`,
+        `                                  !(c.noWall && d.mount === "wall")))`,
+        `      unit.closure = u.closure;`,
+      )],
+    ],
+  },
 ];
 
 const count = (text, s) => text.split(s).length - 1;

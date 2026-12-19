@@ -99,7 +99,7 @@ const HINTS = {
 const STYLE_HINTS = {
   drawertype: { title: 'Drawer type', text: 'Classic drawers have their handle printed in place: no assembly, no extra parts. Decor drawers take a separate faceplate and a handle or knob, so they can be restyled. A choice here converts every drawer; one that can’t change says why.' },
   faceplate: { title: 'Decor faceplate', text: 'The front of every Decor drawer. A faceplate fits the same size of Decor drawer in every collection. EdgeLabel and Classic Pro take printed labels.' },
-  closures: { title: 'Closures', text: 'Magnets hold each drawer shut: two disc magnets per drawer (10×2 or 6×2 mm), bought separately. Push-Click is coming.' },
+  closures: { title: 'Closures', text: 'Magnets hold each drawer shut: two disc magnets per drawer (10×2 or 6×2 mm), bought separately. Push-Click opens a drawer with a push: a bought PR-001 latch in the case’s back wall and a printed set, one per drawer. Not for wall builds.' },
   stoppers: { title: 'Stoppers', text: 'A Left and Right pair for each 1W of drawer width stops a drawer from pulling all the way out. They snap into the base of the case above. Optional, but recommended.' },
   backcover: { title: 'Back cover', text: 'An optional plate that clips in behind each Decor faceplate to close the open front of the drawer. Take the drawer’s tear-away front out first. Included in the faceplate download.' },
   decordrawers: { title: 'Decor drawers', text: 'Standard is the plain Decor drawer. Gridfinity gives it a base for Gridfinity bins, in the 115 to 270 collections at 1H, 1.5H and 2H. A choice here sets every Decor drawer.' },
@@ -846,7 +846,9 @@ export function mountBuild(stage, ctx) {
   /* THE BUILD'S OWN CLOSURE AND STOPPERS (2026-12-11): a pick in Build style sets the build's value, and the store gives it to
      every drawer that follows the build (schema.js followBuild); Apply to all units makes every drawer follow it again */
   const MIXED_OWN = 'Some drawers set their own on their card · a choice below changes only the drawers that follow the build';
-  const CLOSURE_WORD = { none: 'None', magnet: 'Magnets' };
+  const CLOSURE_WORD = { none: 'None', magnet: 'Magnets', pushclick: 'Push-Click' };
+  // a closure as the controls know it: a released id, anything else None ("none" is the field's absence on a drawer)
+  const closureWord = (c) => (c === 'magnet' || c === 'pushclick') ? c : 'none';
   const dropOwn = (p, key) => { if (!p.own) return; p.own = p.own.filter((k) => k !== key); if (!p.own.length) delete p.own; };
   function setBuildOpt(key, v) {
     try { stage.track?.(`opt:${key}:${v}`); } catch { /* counting only */ }
@@ -1271,9 +1273,14 @@ export function mountBuild(stage, ctx) {
 
     /* THE BUILD'S CLOSURE (2026-12-11, Joey: "units keep their own setting"): the lit button is the build's own choice; a
        pick changes the drawers that follow the build, never one that set its own on its card. Mixed says some differ, and
-       Apply to all units under it gives every drawer the build's choice, the old behavior */
-    const closures = drawers.map((u) => unitClosure(u) === 'magnet' ? 'magnet' : 'none');
-    const closureOn = s.closure === 'magnet' ? 'magnet' : 'none';
+       Apply to all units under it gives every drawer the build's choice, the old behavior.
+       Push-Click released 2026-12-18 (rebased onto this control 2026-12-19). It is `noWall` (js/catalog/data.js): the
+       bought latch runs out through the case's back hole and stands proud behind the case, so a WALL build has nowhere to
+       put it and the button is disabled with that as its reason. Greying it here is the courtesy; schema.js's decode is the
+       gate, for the build's closure and every drawer's. */
+    const noWall = s.mount === 'wall';
+    const closures = drawers.map((u) => closureWord(unitClosure(u)));
+    const closureOn = closureWord(s.closure);
     // Mixed: some drawer differs from the build's choice (followers never do, so only an own one can); Apply to all units
     // shows while any drawer owns the setting, even one equal to the build's (Sol 01a26734)
     const clMixed = closures.some((c) => c !== closureOn), clOwn = drawers.filter((u) => ownsSetting(u, 'closure')).length;
@@ -1282,7 +1289,13 @@ export function mountBuild(stage, ctx) {
     cl.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'The build’s closure' }, [
       el('button.seg' + (closureOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(closureOn === 'none'), onclick: () => setBuildOpt('closure', 'none') }),
       el('button.seg' + (closureOn === 'magnet' ? '.on' : ''), { text: 'Magnets', 'aria-pressed': String(closureOn === 'magnet'), title: 'Every drawer that follows the build, and each one you add · 2 disc magnets per drawer (10×2 or 6×2 mm) · hardware store', onclick: () => setBuildOpt('closure', 'magnet') }),
-      el('button.seg.soonseg', { disabled: true, title: 'Not released yet · not for wall builds' }, ['Push-Click', el('span.soon', { text: 'Soon' })]),
+      el('button.seg' + (closureOn === 'pushclick' ? '.on' : ''), {
+        text: 'Push-Click', 'aria-pressed': String(closureOn === 'pushclick'),
+        disabled: noWall || null,
+        'aria-disabled': noWall ? 'true' : null,
+        title: noWall ? 'Not for wall builds · the latch stands proud behind the case' : 'Push to open · every drawer that follows the build, and each one you add · a bought PR-001 latch and a printed set, one per drawer',
+        onclick: noWall ? null : () => setBuildOpt('closure', 'pushclick'),
+      }),
     ]));
     if (clOwn) cl.appendChild(applyAll('closure', clOwn));
     // what the choice adds to buy, where it is chosen: a pack of magnets matters more to a newcomer than a part count
@@ -1549,10 +1562,15 @@ export function mountBuild(stage, ctx) {
       box.appendChild(el('div.grp', { text: 'Follows the build unless changed' }));
       const pick = (key, apply, isBuilds) => setUnitOption(unit.id, (p, s2) => { apply(p, s2); const own = new Set(p.own || []);
         if (isBuilds(s2)) own.delete(key); else own.add(key); if (own.size) p.own = OWNABLE.filter((k) => own.has(k)); else delete p.own; });
-      const cOn = unitClosure(unit) === 'magnet' ? 'magnet' : 'none';
-      box.appendChild(el('div.row', {}, [el('span.rlab', {}, ['Closure', ownsSetting(unit, 'closure') ? ownTag(unit, 'closure', CLOSURE_WORD[s.closure] || 'None') : null]), el('div.track.seg2.mini', { role: 'group', 'aria-label': 'This drawer’s closure' }, [
-        el('button.seg.sm' + (cOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(cOn === 'none'), onclick: () => pick('closure', (p) => { delete p.closure; }, (s2) => s2.closure !== 'magnet') }),
+      const cOn = closureWord(unitClosure(unit));
+      // a pick equal to the build's own closure follows the build again; Push-Click is refused on a wall build here too (noWall)
+      const cWall = s.mount === 'wall';
+      box.appendChild(el('div.row', {}, [el('span.rlab', {}, ['Closure', ownsSetting(unit, 'closure') ? ownTag(unit, 'closure', CLOSURE_WORD[closureWord(s.closure)]) : null]), el('div.track.seg3.mini', { role: 'group', 'aria-label': 'This drawer’s closure' }, [
+        el('button.seg.sm' + (cOn === 'none' ? '.on' : ''), { text: 'None', 'aria-pressed': String(cOn === 'none'), onclick: () => pick('closure', (p) => { delete p.closure; }, (s2) => closureWord(s2.closure) === 'none') }),
         el('button.seg.sm' + (cOn === 'magnet' ? '.on' : ''), { text: 'Magnets', 'aria-pressed': String(cOn === 'magnet'), onclick: () => pick('closure', (p) => { p.closure = 'magnet'; }, (s2) => s2.closure === 'magnet') }),
+        el('button.seg.sm' + (cOn === 'pushclick' ? '.on' : ''), { text: 'Push-Click', 'aria-pressed': String(cOn === 'pushclick'), disabled: cWall || null, 'aria-disabled': cWall ? 'true' : null,
+          title: cWall ? 'Not for wall builds · the latch stands proud behind the case' : 'Push to open · a bought PR-001 latch and a printed set',
+          onclick: cWall ? null : () => pick('closure', (p) => { p.closure = 'pushclick'; }, (s2) => s2.closure === 'pushclick') }),
       ])]));
       const keys = Array.from({ length: unit.w }, (_, k) => `${unit.id}:${k}`);
       const sOn = unitStoppers(s, unit);

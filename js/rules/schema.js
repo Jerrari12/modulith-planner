@@ -403,8 +403,15 @@ export function sanitizeBuild(d, GEN2) {
     if (u.top === "glass" || u.top === "standard") unit.top = u.top;
     // closures: drawers only, whitelisted to released options ("none" is
     // simply the field's absence)
+    /* ⚠ A `noWall` closure is REFUSED on a wall build (2026-12-18, Push-Click): its latch runs out
+       through the case's back hole and stands proud behind the case, which a wall does not allow.
+       THIS decode is the gate that matters. Mount is fixed for the life of the page, so changing it
+       reloads and comes back through here, and a share link planned on a tabletop and reopened as a
+       wall build drops the closure instead of billing hardware that cannot be fitted. The two pickers
+       grey the option out as well; this is what makes it true of a record nobody clicked. */
     if ((u.fill === "classic" || u.fill === "decor") &&
-        GEN2.closures.some((c) => c.id === u.closure && c.parts && !c.soon))
+        GEN2.closures.some((c) => c.id === u.closure && c.parts && !c.soon &&
+                                  !(c.noWall && d.mount === "wall")))
       unit.closure = u.closure;
     // the settings this drawer chose for itself (2026-12-11): drawers only, the known names, written only when there are any
     if (drawerFill(u.fill) && Array.isArray(u.own)) { const own = OWNABLE.filter((k) => u.own.includes(k)); if (own.length) unit.own = own; }
@@ -475,7 +482,8 @@ export function sanitizeBuild(d, GEN2) {
      differs from the build is marked as its own, so loading never changes what any drawer has */
   const drawers = kept.filter((k) => drawerFill(k.fill));
   const most = (vals, dflt) => { const n = new Map(); vals.forEach((v) => n.set(v, (n.get(v) || 0) + 1)); let best = dflt, c = n.get(dflt) || 0; n.forEach((m, v) => { if (m > c) { best = v; c = m; } }); return best; };
-  const released = (id) => (GEN2.closures || []).some((c) => c.id === id && c.parts && !c.soon);
+  // a `noWall` closure (Push-Click) is not the build's on a wall build, as it is no drawer's above (2026-12-19)
+  const released = (id) => (GEN2.closures || []).some((c) => c.id === id && c.parts && !c.soon && !(c.noWall && d.mount === 'wall'));
   d.closure = d.closure === 'none' || released(d.closure) ? d.closure : most(drawers.map(unitClosure), 'none');
   d.stoppers = d.stoppers === 'all' || d.stoppers === 'none' ? d.stoppers : most(drawers.map((k) => unitStoppers(d, k)).filter((v) => v !== 'some'), 'all');
   for (const k of drawers) {

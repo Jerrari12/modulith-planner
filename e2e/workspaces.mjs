@@ -12086,6 +12086,39 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
   await ctx.close();
 });
 
+/* PUSH-CLICK (released 2026-12-18). The third closure was `soon` and its segment inert since the planner was written.
+   It is a BOUGHT push-to-open latch (PR-001) in a three-piece printed carrier, and the case's back-wall hole already
+   takes it (measured; vault measurements.md). Here: the segment is live on a tabletop build, a click puts the closure
+   on every drawer, and None takes it off again. The `noWall` refusal is a decode rule, so it is held by
+   test/pushclick-closure.test.mjs rather than a second browser.
+   ⚠ The stage draws NO push-click hardware - there are no GLBs for the three pieces in gen2-parts - so this case
+   asserts the RECORD, not the model. The day the GLBs land, assert the instances too. */
+test('Build style: Push-Click is live, a click puts it on every drawer and None takes it off', async () => {
+  const { ctx, page, errors } = await open('build');
+  const closures = () => page.evaluate(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').map((p) => p.closure ?? null));
+  const before = await closures();
+  assert.ok(before.length > 0, `the control: the kit has drawers (${JSON.stringify(before)})`);
+  await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click({ timeout: 30_000 });
+  const section = page.locator('#ws-lib section', { has: page.locator('h2:has-text("Closures")') });
+  const seg = section.locator('button.seg:has-text("Push-Click")');
+  // live, not the old inert segment: enabled, and its title is the invitation rather than "Soon"
+  assert.equal(await seg.isDisabled(), false, 'a tabletop build may choose Push-Click');
+  const title = await seg.getAttribute('title');
+  assert.ok(/push to open/i.test(title) && !/soon/i.test(title), `the segment invites rather than defers: "${title}"`);
+  await seg.click({ timeout: 30_000 });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => p.closure === 'pushclick') && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`Push-Click did not take: ${JSON.stringify(await closures())}`));
+  assert.ok(await seg.evaluate((b) => b.classList.contains('on')), 'and the segment reads as chosen');
+  await section.locator('button.seg:has-text("None")').click({ timeout: 30_000 });
+  /* "none" is stored as the field's ABSENCE, not as null - the planner's own rule, which the relay's
+     layoutKey depends on (js/main.js, the incoming buildOptions handler). So this asserts the key is
+     GONE, not merely nullish: `closure: null` would satisfy `== null` and still break the echo check. */
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.placed.filter((p) => p.fill === 'decor' || p.fill === 'classic').every((p) => !('closure' in p)) && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`None did not clear it: ${JSON.stringify(await closures())}`));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* FEEDBACK & SUPPORT (the cutover parity check's I1, 2026-10-22): the old planner offers the shared MODULITH dialog in its
    nav and its phone menu; the new one had no way in. The top bar has a button on every desktop (1280-1365 since 2026-12-10;
    the bar was full there before), and the build menu has the entry on every layout - the phone's only one. The desktop is 1366x768,
