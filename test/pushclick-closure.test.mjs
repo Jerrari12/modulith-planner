@@ -333,15 +333,16 @@ test('latch: every push-click case holds a PR-001, housing and plunger, behind i
   }
 });
 
-test('latch: the plunger RESTS against its drawer\u2019s striker - never through it - at 1H and at the nudged 2H', () => {
-  for (const hh of [2, 4]) {
+test('latch: the plunger rests OUT, claws open - and with the drawer home the striker sits MEET inside them, 1H and 2H', () => {
+  /* Joey 2026-12-19: pushed back to the striker, the plunger's jaws sank into the housing and the latch "looks like it's
+     missing the claw part". It rests at full extension, the latch as it comes. The cost is a state with the drawer
+     home in which the striker's apex sits inside the open claws; the cycle test below proves it is never on screen. */
+  for (const [hh, meet] of [[2, 6.26], [4, 4.26]]) {
     const m = stage(oneUnit(hh));
     const lp = one(m, /^PR001_Latch_Plunger$/), lh = one(m, /^PR001_Latch_Housing$/), s = strikers(m)[0];
+    assert.deepEqual(lp.pos, lh.pos, `${hh / 2}H: the plunger at full extension, in the housing's own frame`);
     const tongue = lp.pos[2] + TONGUE, apex = s.pos[2] + APEX;
-    assert.ok(Math.abs(tongue - apex) < 0.02, `${hh / 2}H: tongue ${tongue.toFixed(2)} vs the apex ${apex.toFixed(2)}`);
-    // and inside its 7.0 of travel: its back end (frame z -3.563) never past the housing's (frame z -10.563)
-    const back = lh.pos[2] - lp.pos[2];
-    assert.ok(back > 0 && back <= 7.0, `${hh / 2}H: pushed ${back.toFixed(2)} back of full extension`);
+    assert.ok(Math.abs((tongue - apex) - meet) < 0.02, `${hh / 2}H: with the drawer home the apex is ${(tongue - apex).toFixed(2)} inside the claws, not ${meet}`);
   }
 });
 
@@ -359,18 +360,40 @@ test('latch: billed ONCE as bought hardware of its own type; the plunger is name
   assert.ok(!stage(build({}, 'magnet')).colors.Latch, 'and only with a push-click build');
 });
 
-test('latch: the case step fits the latch FIRST, pushed in from inside, then drops the retainer over it', () => {
-  const m = stage(build());
-  const step = m.steps.find((s) => (s.phases || []).some((ph) => (ph.enter || []).some((e) => /^lh\d/.test(e.id))));
-  assert.ok(step, 'a case step brings the latch in');
-  const iLatch = step.phases.findIndex((ph) => (ph.enter || []).some((e) => /^lh\d/.test(e.id)));
-  const iRet = step.phases.findIndex((ph) => (ph.enter || []).some((e) => /^pr\d/.test(e.id)));
-  assert.ok(iLatch >= 0 && iRet > iLatch, 'the retainer comes after the latch it caps');
-  const ph = step.phases[iLatch];
-  const ids = ph.enter.map((e) => e.id).sort();
-  assert.deepEqual(ids.map((id) => id.replace(/\d+$/, '')), ['lh', 'lp'], 'housing and plunger together');
-  assert.equal(ph.sync, true, 'as one piece');
-  for (const e of ph.enter) assert.ok(e.from[2] > 0 && e.from[0] === 0 && e.from[1] === 0, 'from the case\u2019s front, body first');
+test('latch: the case step snaps it in CLOSE UP - body first through the hole, then the retainer pressed over it', () => {
+  /* Joey 2026-12-19: "what about assembly into the case, snapping in the parts". On both mounts that take push-click:
+     a close camera on the latch's seat; the latch (housing + plunger as one piece) lands IN FRONT of the hole and is
+     pushed straight back with a detent click; the retainer lands ABOVE its slot and is pressed straight down with a
+     click; the step's camera comes back; and every offset nets to zero within the step. */
+  for (const mount of ['tabletop', 'under-table']) {
+    const m = stage(build({ mount }));
+    const step = m.steps.find((s) => (s.phases || []).some((ph) => (ph.enter || []).some((e) => /^lh\d/.test(e.id))));
+    assert.ok(step, `${mount}: a case step brings the latch in`);
+    const P = step.phases;
+    const iLatch = P.findIndex((ph) => (ph.enter || []).some((e) => /^lh\d/.test(e.id)));
+    const latch = P[iLatch].enter;
+    assert.deepEqual(latch.map((e) => e.id.replace(/\d+$/, '')).sort(), ['lh', 'lja', 'ljb', 'lp'], `${mount}: housing, plunger and its two claws together`);
+    assert.equal(P[iLatch].sync, true, `${mount}: as one piece`);
+    const id = latch[0].id, i = id.slice(2), lh = m.instances.find((x) => x.id === id);
+    // the close camera just before, on the seat (plus the step's own offset: the bench stage, or the out-front `at`)
+    const cam = P[iLatch - 1].camera;
+    assert.ok(cam && cam.r <= 150, `${mount}: a close camera before the latch (r ${cam && cam.r})`);
+    const off = (lh.stage ? m.stages[lh.stage] : [0, 0, 0]).map((v, k) => v + (latch[0].at[k] - (k === 2 ? 30 : 0)));
+    const seat = [lh.pos[0], lh.pos[1] + 3.45, -84.5 + (lh.pos[2] - -91.04)];
+    cam.target.forEach((v, k) => assert.ok(Math.abs(v - (seat[k] + off[k])) < 0.5, `${mount}: the camera aims at the seat (axis ${k}: ${v} vs ${seat[k] + off[k]})`));
+    // in front of the hole, then straight back with a click
+    const push = P[iLatch + 1].move;
+    assert.ok(push && push.length === 4 && push.every((mv) => mv.ease === 'detent' && mv.by[0] === 0 && mv.by[1] === 0 && mv.by[2] < 0), `${mount}: pushed straight back, with a click`);
+    assert.ok(latch.every((e) => e.at[2] + push[0].by[2] === (latch[0].at[2] + push[0].by[2])), 'both pieces alike');
+    // then the retainer: above its slot, pressed straight down with a click
+    const iRet = P.findIndex((ph) => (ph.enter || []).some((e) => e.id === `pr${i}`));
+    assert.equal(iRet, iLatch + 2, `${mount}: the retainer right after the latch is home`);
+    const press = P[iRet + 1].move;
+    assert.ok(press && press.length === 1 && press[0].id === `pr${i}` && press[0].ease === 'detent' && press[0].by[0] === 0 && press[0].by[2] === 0 && press[0].by[1] < 0, `${mount}: pressed straight down, with a click`);
+    assert.ok(P[iRet + 2].camera, `${mount}: the step's camera comes back`);
+    // nets to zero (the under-table step cancels its own out-front offset with its shared move)
+    for (const [nid, v] of Object.entries(netOf(step))) if (/^(lh|lp|pr)\d/.test(nid)) assert.ok(v.every((d) => Math.abs(d) < 1e-9), `${mount}: ${nid} ends ${JSON.stringify(v)} from its base`);
+  }
 });
 
 const cycleStep = (m) => m.steps.find((s) => /push to latch/i.test(s.title));
@@ -407,12 +430,18 @@ test('cycle: the gaps are Joey\u2019s - 0 at the bottom, 2.75 latched, 7.00 rele
     assert.ok(gaps.includes(2.75), `${hh / 2}H: latched at 2.75`);
     assert.ok(gaps.includes(7), `${hh / 2}H: released at 7.00`);
     assert.ok(Math.min(...gaps) >= -1e-9, 'the carrier never enters the retainer');
-    // the plunger's tongue against the striker's apex after every phase: behind it or touching, never through
+    /* WHILE THE LATCH IS ON SCREEN - from the phase that turns the case see-through to the one that makes it solid again -
+       the plunger's tongue is behind the striker's apex or touching it, never through. (With the drawer home the apex sits
+       inside the open claws, out of sight; the drawer goes out before the case clears and home only after it is solid.) */
     const tongue0 = lp.pos[2] + TONGUE, apex0 = s.pos[2] + APEX;
     const full = one(m, /^PR001_Latch_Housing$/).pos[2] - lp.pos[2];   // the plunger's offset at full extension
+    const iGhost = c.phases.findIndex((ph) => ph.ghost), iSolid = c.phases.findIndex((ph) => ph.solid);
+    assert.ok(iGhost > 0 && iSolid > iGhost, 'the case goes see-through and comes back solid');
+    for (const k of [iGhost - 1, iSolid]) assert.ok(tongue0 + q[k] <= apex0 + d[k] + 1e-9, `${hh / 2}H: the striker is clear of the claws as the case ${k < iSolid ? 'clears' : 'goes solid'} (phase ${k})`);
+    assert.ok(!c.phases.slice(iGhost, iSolid + 1).some((ph) => ph.ghost && ph.move) && !c.phases[iSolid].move, 'no move rides the see-through or solid change itself');
     d.forEach((dv, k) => {
       const t = tongue0 + q[k], a = apex0 + dv;
-      assert.ok(t <= a + 1e-9, `${hh / 2}H phase ${k}: tongue ${t.toFixed(2)} is past the apex ${a.toFixed(2)}`);
+      if (k >= iGhost && k <= iSolid) assert.ok(t <= a + 1e-9, `${hh / 2}H phase ${k}: tongue ${t.toFixed(2)} is past the apex ${a.toFixed(2)} while on screen`);
       assert.ok(q[k] <= full + 1e-9, `${hh / 2}H phase ${k}: the plunger is ${(q[k] - full).toFixed(2)} beyond full extension`);
       assert.ok(q[k] >= full - 7.0 - 1e-9, `${hh / 2}H phase ${k}: the plunger is past the bottom of its 7.0 travel`);
     });
@@ -430,12 +459,12 @@ test('cycle: the world steps aside for it and comes back - vanish/appear, ghost/
   const v = c.phases.find((ph) => ph.vanish), a = c.phases.findIndex((ph) => ph.appear);
   assert.ok(v && a === c.phases.length - 1, 'vanish, and appear last');
   const keep = new Set(v.vanish.keep);
-  for (const re of [/^case0$/, /^pr0$/, /^lh0$/, /^lp0$/, /^drw0$/, /^dc0$/, /^dsa0$/, /^dsb0$/]) {
+  for (const re of [/^case0$/, /^pr0$/, /^lh0$/, /^lp0$/, /^lja0$/, /^ljb0$/, /^drw0$/, /^dc0$/, /^dsa0$/, /^dsb0$/]) {
     assert.ok([...keep].some((id) => re.test(id)), `${re} stays in view`);
   }
   const ghosted = c.phases.flatMap((ph) => ph.ghost || []).map((g) => g.id);
   const solid = c.phases.flatMap((ph) => ph.solid || []).map((g) => g.id);
-  assert.deepEqual(ghosted, ['case0'], 'the case goes see-through');
+  assert.deepEqual(ghosted, ['case0', 'pr0'], 'the case and the retainer go see-through (the closed claws sit behind the retainer)');
   assert.deepEqual(solid, ghosted, 'and comes back solid');
 });
 
@@ -510,4 +539,59 @@ test('fold step: the carrier slides onto the FOLDED striker back to front, point
   // and it lands exactly where the halves were shown, so it slides ON to them
   const h = f.phases.flatMap((ph) => ph.enter || []).find((x) => x.id === halves[0].id);
   assert.deepEqual(e.at, h.at, 'onto the folded striker where it was shown');
+});
+
+test('a MIXED build shows both closures\u2019 case sides: magnet first, push-click after, and the other way round', () => {
+  /* Terra 01a28f48 (tabletop) and Sol 01a28f58 (under-table): with a magnet case shown first, the push-click latch was
+     never seen going in. The latch's INSERTION must play - its close camera and its clicked push - not merely appear. */
+  for (const mount of ['tabletop', 'under-table']) for (const order of [['magnet', 'pushclick'], ['pushclick', 'magnet']]) {
+    const b = { mount, length: 185, gridH: 2, gridW: 2, nextId: 9,
+      placed: order.map((closure, k) => ({ id: k + 1, x: k, y: 2, w: 1, hh: 2, fill: 'decor', shelves: 0, closure })) };
+    sanitizeBuild(b, GEN2);
+    const m = stage(b);
+    const what = `${mount}, ${order.join(' then ')}`;
+    const inserts = m.steps.filter((s) => (s.phases || []).some((ph) => (ph.move || []).some((mv) => /^lh\d/.test(mv.id) && mv.ease === 'detent' && mv.by[2] < 0)));
+    assert.equal(inserts.length, 1, `${what}: the latch is pushed in, with its click, exactly once`);
+    const P = inserts[0].phases, iPush = P.findIndex((ph) => (ph.move || []).some((mv) => /^lh\d/.test(mv.id)));
+    assert.ok(P[iPush - 2] && P[iPush - 2].camera && P[iPush - 2].camera.r <= 150, `${what}: under its close camera`);
+    // the magnet clip is shown going in on the tabletop either way (under-table shows only the first case's, as before)
+    if (mount === 'tabletop') assert.ok(m.steps.some((s) => (s.phases || []).some((ph) => (ph.enter || []).some((e) => /^mc\d/.test(e.id)))), `${what}: the magnet clip is shown going in`);
+  }
+});
+
+test('cycle: the claws close round the striker as it drives the plunger in, hold through the latch, and spring open on release', () => {
+  /* Joey 2026-12-19: "animate the claw part flexing and closing around the striker when it is plugged in". The plunger's two
+     claw arms are separate parts in its frame (derive_pushclick.py), turned about Y through the middle of each root. */
+  for (const hh of [2, 4]) {
+    const m = stage(oneUnit(hh));
+    const c = cycleStep(m);
+    const lp = one(m, /^PR001_Latch_Plunger$/), ja = one(m, /^PR001_Latch_JawL$/), jb = one(m, /^PR001_Latch_JawR$/);
+    assert.deepEqual([ja.pos, jb.pos], [lp.pos, lp.pos], `${hh / 2}H: the claws share the plunger's frame`);
+    // they ride every plunger move exactly
+    for (const ph of c.phases) {
+      const pm = (ph.move || []).find((mv) => mv.id === lp.id);
+      for (const j of [ja, jb]) {
+        const jm = (ph.move || []).find((mv) => mv.id === j.id);
+        assert.deepEqual(jm || null, pm ? { ...pm, id: j.id } : null, `${hh / 2}H: ${j.id} moves exactly with the plunger`);
+      }
+    }
+    // closing in the push to the bottom, with the push; opening on the release, with the release
+    const turns = c.phases.map((ph, k) => ({ k, h: ph.hinge || [] })).filter((x) => x.h.length);
+    assert.equal(turns.length, 2, `${hh / 2}H: one close and one open`);
+    const [shut, open] = turns;
+    const pushK = shut.k, pushMove = c.phases[pushK].move.find((mv) => mv.id === lp.id);
+    assert.ok(pushMove && pushMove.by[2] < 0, `${hh / 2}H: the claws close in the phase that drives the plunger in`);
+    assert.ok(c.phases[open.k].move.find((mv) => mv.id === lp.id).by[2] > 0, `${hh / 2}H: and open in the one that lets it out`);
+    const byId = (x, id) => x.h.find((t) => t.id === id);
+    assert.deepEqual([byId(shut, ja.id).from, byId(shut, ja.id).to, byId(shut, jb.id).from, byId(shut, jb.id).to], [0, 20, 0, -20], 'the left claw closes +20, the right -20');
+    assert.deepEqual([byId(open, ja.id).from, byId(open, ja.id).to, byId(open, jb.id).from, byId(open, jb.id).to], [20, 0, -20, 0], 'and both go home: the step ends at rest');
+    for (const t of [...shut.h, ...open.h]) assert.deepEqual(t.axis, [0, 1, 0]);
+    // derive_pushclick.py PR001_JAW_PIVOT_X / _CUT_Z - the planner and the derive must agree
+    assert.deepEqual([byId(shut, ja.id).pivot, byId(shut, jb.id).pivot], [[-2.508, 0, 5.02], [2.508, 0, 5.02]]);
+    // the turn keeps time with the move it rides
+    for (const [x, mvK] of [[shut, shut.k], [open, open.k]]) {
+      const mv = c.phases[mvK].move.find((q) => q.id === lp.id);
+      for (const t of x.h) assert.deepEqual([t.ease, t.duration || 600, t.hold ?? 0], [mv.ease, mv.duration || 600, mv.hold || 0], 'in step with its move');
+    }
+  }
 });

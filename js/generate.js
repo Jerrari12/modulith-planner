@@ -909,14 +909,23 @@ const PUSHCLICK_COLOR = { PushClick: '#c2772e', Latch: '#18191b' };
      (-86.30), so the retainer caps it; and the body stands 9 mm proud of the back face, as in Joey's photos.
    - y: centred on the aperture, 6.76 above the seat the retainer and carrier share (z 42.6 vs 35.84 on a 1H, the
      vault's fit check). The housing is 6.9 tall with its origin at its bottom.
-   - the PLUNGER's rest: Joey's caliper (2026-12-19) reads the carrier-to-retainer gap at 0 pushed fully in, 2.75
-     latched and 7.00 released. The stage's drawer-home gap is 0.30, so the plunger's tongue (z 5.40) meets the
-     folded striker's apex 6.26 out from home, and with the drawer home the plunger sits 6.26 back from full
-     extension. That is its rest here: behind the striker, never through it. Its 7.0 of room in the housing is
-     also what the caliper measured end to end. */
-const PC_LATCH = { z: -91.04, dy: 6.76 - 3.45, home: 6.26 };
-// the 2H Decor drawer's 2 mm forward nudge (the drawer loop's drwFwd, Joey-verified 2026-07-06). The case loop needs it
-// too: a latch's plunger rests against ITS drawer's striker, which that nudge brings 2 mm nearer
+   - the PLUNGER rests at FULL extension, claws out: the latch as it comes, and as it stands whenever the drawer is
+     out (Joey 2026-12-19: pushed back it "looks like it's missing the claw part" - its jaws sank into the housing).
+     Joey's caliper reads the carrier-to-retainer gap at 0 pushed fully in, 2.75 latched and 7.00 released; the
+     stage's drawer-home gap is 0.30, so the plunger's tongue (z 5.40) meets the folded striker's apex 6.26 out from
+     home (`meet`). With the drawer home the apex therefore sits inside the open claws - a state nobody can see, inside
+     a closed case; the cycle step, which shows the latch through a see-through case, opens the drawer before the
+     case clears and closes it only after the case is solid again. The plunger's 7.0 of room in the housing is also
+     what the caliper measured end to end. */
+const PC_LATCH = { z: -91.04, dy: 6.76 - 3.45, meet: 6.26 };
+/* The PR-001's two CLAW ARMS, cut free of the plunger's core (derive_pushclick.py PR001_JAW_CUT_Z / _PIVOT_X: change both
+   together) so the cycle can close them on the striker (Joey 2026-12-19: "animate the claw part flexing and closing around
+   the striker"). Each turns about Y through the middle of its root. CLOSE 20 deg brings the claws' outside in to
+   +-4.03, about the 7.9 body - the latch's closed look in Joey's photo - and the hooks to +-1.52, round the striker's
+   narrow neck; the left (-x) arm closes with +CLOSE, the right with -CLOSE. Illustrative, like the model. */
+const PC_JAW = { axis: [0, 1, 0], pivots: [[-2.508, 0, 5.02], [2.508, 0, 5.02]], close: 20 };
+// the 2H Decor drawer's 2 mm forward nudge (the drawer loop's drwFwd, Joey-verified 2026-07-06); it brings that drawer's
+// striker 2 mm nearer the latch, so its cycle meets the plunger 2 mm sooner
 const drawerFwdOf = u => (u.fill !== 'classic' && u.hh === 4 ? 2 : 0);
 
 // ---- official-kit build migrations -----------------------------------------
@@ -1599,6 +1608,9 @@ export function generateManifest(build, opts = {}) {
 
   // cases + per-case hardware
   let firstClipDemo = null, firstDrawerDemo = null, firstShelfDemo = null;
+  // each closure TYPE demonstrates its own case side once: a mixed build shows both (Terra 01a28f48: the push-click
+  // close-up was skipped whenever a magnet case came first, because they shared firstClipDemo)
+  let pushCaseShown = false, magnetCaseShown = false;
   /* The shelf install is IN FROM THE FRONT, THEN DOWN (Joey 2026-09-21, see
      SHELF_FIT): the insert's integrated stoppers pass down through slots in the
      case floor, and a tab cannot enter a floor slot sideways, so it travels in
@@ -1633,6 +1645,9 @@ export function generateManifest(build, opts = {}) {
   // wall steps play top-down (reversed), so the first top case SHOWN is the last
   // one generated — that's the one that gets the ghost+zoom peg demo.
   const ghostTopIdx = units.reduce((acc, v, idx) => v.topIdx === maxTop ? idx : acc, -1);
+  // the push-click case an under-table build SHOWS first - its steps play reversed, so the highest index - assembles out
+  // front too, so its latch is seen going in even when the first case shown chose magnets (Sol 01a28f58)
+  const utPushShown = units.reduce((acc, v, idx) => ((v.fill === 'decor' || v.fill === 'classic') && v.closure === 'pushclick') ? idx : acc, -1);
 
   /* ---- side covers: which walls take one ----------------------------------
      EXACTLY THE BILL'S RULE (js/rules/bom.js), so the stage draws what the parts list counts: a run is a span of
@@ -1865,7 +1880,7 @@ export function generateManifest(build, opts = {}) {
     const members = [`case${i}`, ...extIds, ...qlIds];
     const clipText = 'Magnet closure: snap the clip into the back-wall slot (magnet pressed in back-to-front, clip lowered) · unreachable after assembly, so now is the time.';
     const pushText = 'Push-Click closure: from inside the case, push the PR-001 latch body-first through the back hole until its barbs click, then press the retainer down into the back-wall slot over its flange · unreachable after assembly, so now is the time. The carrier and its folded striker go on the drawer, not in here.';
-    let mcId, mgId, prId, lhId, lpId;
+    let mcId, mgId, prId, lhId, lpId, ljaId, ljbId, pcSeat = null;
     if (hasMagnet) {
       // magnet clip in the case back: one per drawer bay, LEFT slot on 2W,
       // center on 3W, left-center on 4W (Joey's rule). TUNED y/z for 1H,
@@ -1899,11 +1914,15 @@ export function generateManifest(build, opts = {}) {
       const slotCol = u.w <= 2 ? 0 : 1;
       const px = colCenter(u.col + slotCol);
       const py = bottom + caseH - 23.2;      // the same seat the magnet clip uses
-      prId = `pr${i}`; lhId = `lh${i}`; lpId = `lp${i}`;
-      // the bought latch behind it, housing and plunger in one frame (see PC_LATCH): the plunger rests pushed back
+      prId = `pr${i}`; lhId = `lh${i}`; lpId = `lp${i}`; ljaId = `lja${i}`; ljbId = `ljb${i}`;
+      // the bought latch behind it, housing and plunger in one frame (see PC_LATCH): the plunger rests out, claws open
       const ly = py + PC_LATCH.dy;
+      pcSeat = [px, ly + 3.45, -84.5 + dz];   // the latch's centre at the retainer's front face: what the close-up aims at
       inst.push({ id: lhId, node: 'PR001_Latch_Housing', pos: [px, ly, PC_LATCH.z + dz], owner: u.id, ...stg });
-      inst.push({ id: lpId, node: 'PR001_Latch_Plunger', pos: [px, ly, PC_LATCH.z - (PC_LATCH.home - drawerFwdOf(u)) + dz], owner: u.id, ...stg });
+      inst.push({ id: lpId, node: 'PR001_Latch_Plunger', pos: [px, ly, PC_LATCH.z + dz], owner: u.id, ...stg });
+      // its claw arms, in the same frame: they go wherever the plunger goes
+      inst.push({ id: ljaId, node: 'PR001_Latch_JawL', pos: [px, ly, PC_LATCH.z + dz], owner: u.id, ...stg });
+      inst.push({ id: ljbId, node: 'PR001_Latch_JawR', pos: [px, ly, PC_LATCH.z + dz], owner: u.id, ...stg });
       inst.push({ id: prId, node: 'PushClick_Retainer', pos: [px, py, -85.4 + dz], owner: u.id, ...stg });
       // one printed SET per drawer, unlike the magnet's pair - the shared BOM bills it that way
       const pcReq = {
@@ -1918,7 +1937,7 @@ export function generateManifest(build, opts = {}) {
       add('PushClick_Striker', 'Push-Click Striker', 'PushClick', null, 1, false, false, pcReq);
       add('PR001_Latch_Housing', 'PR-001 push-to-open latch', 'Latch', null, 1, true, false, pcReq,
         'Bought, not printed · one per drawer. Sold as PR-001, and as PR-002 — the same part.');
-      members.push(lhId, lpId, prId);
+      members.push(lhId, lpId, ljaId, ljbId, prId);
     }
     // the closure that this drawer actually chose, for the assembly step notes below
     const closureId = mcId || prId;
@@ -1928,7 +1947,7 @@ export function generateManifest(build, opts = {}) {
     // is two: the latch, housing and plunger as one piece, pushed in from inside the case (`seat`: straight to its
     // seat, never lifted), THEN the retainer dropped over it. `from: 'up'` takes each step's own lift.
     const closureGroups = hasMagnet ? [[{ id: mcId, from: 'up' }, { id: mgId, from: [0, 0, -30] }]]
-      : hasPushClick ? [[{ id: lhId, from: [0, 0, 30], seat: true }, { id: lpId, from: [0, 0, 30], seat: true }], [{ id: prId, from: 'up' }]]
+      : hasPushClick ? [[lhId, lpId, ljaId, ljbId].map(id => ({ id, from: [0, 0, 30], seat: true })), [{ id: prId, from: 'up' }]]
       : [];
     const closureIds = closureGroups.flat().map(p => p.id);
     const fromOf = (p, up) => (p.from === 'up' ? [0, up, 0] : p.from);
@@ -1937,6 +1956,25 @@ export function generateManifest(build, opts = {}) {
       enter: g.map(p => ({ id: p.id, ...(at ? { at } : {}), from: fromOf(p, up) })),
       ...(g.every(p => p.seat) ? { sync: true } : {}),
     }));
+    /* PUSH-CLICK'S CASE SIDE, CLOSE UP (Joey 2026-12-19: "what about assembly into the case, snapping in the parts").
+       The first push-click case shows it: a close camera looking into the open case at its back wall; the latch
+       (housing, plunger and its two claw arms, one piece) drops in in front of the hole and is pushed BODY FIRST through it - a detent:
+       it stalls on its barbs and clicks home; then the retainer comes down over its slot and is pressed in, another
+       click, capping the flange. `base` is where the case stands during the step (its bench stage, or the
+       under-table step's out-front offset, which that step cancels itself); every offset here is cancelled here. */
+    const latchFit = (base, stOff, restore) => {
+      const IN = 30, UP = 28, add = (a, b) => a.map((v, k) => v + b[k]);
+      const at0 = base || [0, 0, 0];
+      const target = add(add(pcSeat, stOff || [0, 0, 0]), at0);
+      return [
+        { camera: { t: 48, p: 52, r: 120, target } },   // into the open case, from above its front corner
+        { enter: [lhId, lpId, ljaId, ljbId].map(id => ({ id, at: add(at0, [0, 0, IN]), from: [0, UP, 0] })), sync: true },
+        { move: [lhId, lpId, ljaId, ljbId].map(id => ({ id, by: [0, 0, -IN], ease: 'detent' })) },   // body first: click
+        { enter: [{ id: prId, at: add(at0, [0, UP, 0]), from: [0, 20, 0] }] },
+        { move: [{ id: prId, by: [0, -UP, 0], ease: 'detent' }] },                           // pressed down: click
+        ...(restore ? [{ camera: restore }] : []),
+      ];
+    };
     const closureWord = hasPushClick ? 'latch and retainer' : 'magnet clip';
     /* ---- shelf insert (+ its optional lip) --------------------------------
        CORE on `unit.fill`, exactly as the planner bills it: there is no "empty"
@@ -2506,7 +2544,8 @@ export function generateManifest(build, opts = {}) {
       // the top row's case tops ride into the rail channels; lower rows hang
       // under the row above (front→back, then the QuickLocks click).
       step.title = isTop ? `Slide the case into the rails · ${u.w}W-${HT}H` : `Hang case · ${u.w}W-${HT}H`;
-      if (i === ghostTopIdx) {
+      if (i === ghostTopIdx || i === utPushShown) {
+        // (the condition: the first case shown, and the first push-click case shown - see utPushShown)
         // the first case shown assembles out front (QuickLocks, clip) before it
         // slides home — enter `at` the forward offset; the move cancels it, so
         // prev/jump's computed after-state stays true. The camera rises to an
@@ -2524,7 +2563,7 @@ export function generateManifest(build, opts = {}) {
           { enter: [{ id: `case${i}`, at: [0, 0, F], from: [0, 0, 60] }] },
           { camera: above },                                   // rise above the bench
           { enter: [{ id: qlId(0, 'L'), at: [0, 0, F], from: [0, 45, 0] }, { id: qlId(0, 'R'), at: [0, 0, F], from: [0, 45, 0] }] },
-          ...(closureId ? closurePhases(30, [0, 0, F]) : []),
+          ...(i === utPushShown ? latchFit([0, 0, F], null, above) : closureId ? closurePhases(30, [0, 0, F]) : []),
           // the shelf drops in while the camera is still overhead and the case
           // is out front — the `at` is cancelled by the shared move below, so
           // the step's net offset still comes back to zero. Extenders take the
@@ -2555,7 +2594,7 @@ export function generateManifest(build, opts = {}) {
         if (scIds.length) step.note += preFittedSide(scIds.length, i === firstSide, !isTop);
       }
       if (isTop && isDrawer) step.note += ' (No drawer stoppers needed up here · the rail has them built in.)';
-      if (closureId && firstClipDemo === null) { firstClipDemo = i; if (i !== ghostTopIdx) step.note += ' ' + closureText; }
+      if (closureId && firstClipDemo === null) { firstClipDemo = i; if (i !== ghostTopIdx && i !== utPushShown) step.note += ' ' + closureText; }
       if (shId && firstShelfDemo !== i) step.note += ' ' + preFittedShelf(lipIds.length);
     } else if (isWall) {
       // lower rows: the assembled case (with quicklocks + clip) slides straight
@@ -2580,8 +2619,17 @@ export function generateManifest(build, opts = {}) {
       ];
       // the action first: the step card shows the first sentence, the rest waits behind "Need a hand?" (the chat's re-test N5)
       if (isBase) step.note = 'Start at the bench: QuickLocks into the outer wall slots, L left, R right. A single bottom case needs no footrails · it takes the feet directly.';
-      if (closureId && firstClipDemo === null) {
-        firstClipDemo = i;
+      if (hasPushClick && !pushCaseShown) {
+        pushCaseShown = true;
+        if (firstClipDemo === null) firstClipDemo = i;
+        // on its bench stage: the base case stands raised with its feet, a later case behind its final place
+        step.phases.push(...latchFit(null, st ? stages[st] : null, step.camera));
+        step.note = isBase
+          ? step.note + ' ' + closureText
+          : `QuickLocks go in the outer wall slots: L left, R right. ${closureText} Then slide the case on from the back until it clicks.`;
+      } else if (hasMagnet && !magnetCaseShown) {
+        magnetCaseShown = true;
+        if (firstClipDemo === null) firstClipDemo = i;
         // each case-side piece drops in on its own beat, then they settle together
         step.phases.push(
           // a seated group (the latch) goes straight in on one beat; every other piece is shown 35 above its seat
@@ -2899,9 +2947,9 @@ export function generateManifest(build, opts = {}) {
         pushDemo = { i, dx, sPos, carrierPos: [dx, dcy, -83 + dz + drwFwd], drwPop, drw: `drw${i}`,
           carrier: `dc${i}`, halves: [`dsa${i}`, `dsb${i}`],
           // the case-side half, placed by the case loop under the same unit index
-          caseId: `case${i}`, retainer: `pr${i}`, housing: `lh${i}`, plunger: `lp${i}`,
+          caseId: `case${i}`, retainer: `pr${i}`, housing: `lh${i}`, plunger: `lp${i}`, jaws: [`lja${i}`, `ljb${i}`],
           // how far out from home this drawer's striker meets the plunger at full extension (its rest, see PC_LATCH)
-          meet: PC_LATCH.home - drwFwd, fwd: drwFwd };
+          meet: PC_LATCH.meet - drwFwd, fwd: drwFwd };
       } else {
         inst.push({ id: `dm${i}`, node: 'PushClick_Striker', pos: sPos, rides: `drw${i}`, owner: u.id });
       }
@@ -3374,23 +3422,30 @@ export function generateManifest(build, opts = {}) {
          open, OPEN -> the striker meets the plunger at full extension, MEET -> both on to the BOTTOM -> let go: they
          spring back together and LATCH -> push again to the bottom -> let go: RELEASE, the plunger springs to full
          extension and the drawer pops on to POPPED -> pull it open -> close it home.
-       The plunger moves only while the striker drives it or it springs, and every move nets to zero.
+       The plunger rests at full extension (PC_LATCH), moves only while the striker drives it or it springs, and every
+       move nets to zero. With the drawer home the striker's apex sits inside its open claws, so the drawer goes OUT
+       before the case turns see-through and back HOME only after it is solid again: that overlap is never on screen.
        The latch sits inside a closed case, so the rest of the world fades away for the step (vanish, keeping this
        unit's own pieces), the case ghosts, and the camera looks along X at the mechanism from just behind the
        drawer's back: the in-and-out runs across the frame, and no wall of the drawer stands in front of it. */
-    const { caseId, retainer, housing, plunger, meet: MEET, fwd } = pushDemo;
+    const { caseId, retainer, housing, plunger, jaws, meet: MEET, fwd } = pushDemo;
     const OPEN = 18, BOTTOM = -0.30 - fwd, LATCHED = 2.45 - fwd, POPPED = 6.70 - fwd;
     const slide = [drw, ...riders];
     const r2 = v => Math.round(v * 100) / 100;   // 2-decimal steps, so the nets cancel exactly
     const drawerBy = (by, o = {}) => slide.map(id => ({ id, by: [0, 0, r2(by)], ...o }));
-    const plungerBy = (by, o = {}) => ({ id: plunger, by: [0, 0, r2(by)], ...o });
-    const together = (by, o = {}) => [...drawerBy(by, o), plungerBy(by, o)];
+    // the plunger and its two claw arms move as one
+    const plungerBy = (by, o = {}) => [plunger, ...jaws].map(id => ({ id, by: [0, 0, r2(by)], ...o }));
+    const together = (by, o = {}) => [...drawerBy(by, o), ...plungerBy(by, o)];
+    // the claws: closed round the striker as it drives the plunger in, held through the latched rest, sprung open on release
+    const jaw = (k, from, to, o) => ({ id: jaws[k], axis: PC_JAW.axis, pivot: PC_JAW.pivots[k], from, to, ...o });
+    const clawsClose = o => [jaw(0, 0, PC_JAW.close, o), jaw(1, 0, -PC_JAW.close, o)];
+    const clawsOpen = o => [jaw(0, PC_JAW.close, 0, o), jaw(1, -PC_JAW.close, 0, o)];
     // the striker's apex is the latch's centre: the hinge, at home
     const apex = [px, sPos[1] + PC_HINGE.pivot[1], sPos[2] + PC_HINGE.pivot[2]];
-    // close and side-on, from the left: the drawer's back is edge-on, so nothing of the drawer stands in front of the
-    // gap, and the striker, the jaws and the plates read in profile (a first try from 14 deg behind put the drawer's
-    // back across half the frame)
-    const mechCam = { t: 270, p: 76, r: 62, target: [px, apex[1], apex[2] + 8] };
+    // close, from the left and HIGH: the drawer's back is edge-on, so nothing of the drawer stands in front of the gap;
+    // the in-and-out runs across the frame, and from 50 deg up the claws' sideways close reads too (dead side-on, at
+    // 14 deg up, it ran along the line of sight; a first try from 14 deg behind put the drawer's back across half the frame)
+    const mechCam = { t: 270, p: 40, r: 66, target: [px, apex[1], apex[2] + 8] };
     const wideCam = { t: 236, p: 64, r: 300, target: [px, apex[1], apex[2] + 20] };
     const snap = { ease: 'snap', dur: 340 };   // `dur`: a move's own length (the player, main.js)
     postSteps.push({
@@ -3402,16 +3457,20 @@ export function generateManifest(build, opts = {}) {
         (firstDrawerDemo === null && firstFpDemo === null ? ' The build is done · tap any part to see its name and download links.' : ''),
       camera: wideCam,
       phases: [
-        { vanish: { keep: [caseId, retainer, housing, plunger, ...slide] }, camera: mechCam },   // just this unit's pieces
-        { ghost: [{ id: caseId }], move: [...drawerBy(OPEN), plungerBy(MEET)] },   // open, the latch out at full stroke
+        { vanish: { keep: [caseId, retainer, housing, plunger, ...jaws, ...slide] }, camera: mechCam },   // just this unit's pieces
+        { move: drawerBy(OPEN) },                                              // the drawer out, the case still solid
+        // then see through the case AND the retainer: pushed in, the closed claws sit behind the retainer's plate
+        { ghost: [{ id: caseId }, { id: retainer }] },                         // ...claws open
         { move: drawerBy(MEET - OPEN) },                                       // in, until the striker meets it
-        { move: together(BOTTOM - MEET) },                                     // push: both to the bottom
+        { move: together(BOTTOM - MEET), hinge: clawsClose({ hold: 0, duration: 600 }) },   // push: to the bottom, claws close
         { move: together(LATCHED - BOTTOM, { ...snap, hold: 250 }) },          // let go: back a little, LATCHED
         { move: together(BOTTOM - LATCHED, { hold: 1100 }) },                  // push again
-        { move: [...drawerBy(POPPED - BOTTOM, { ...snap, hold: 250 }), plungerBy(MEET - BOTTOM, { ...snap, hold: 250 })] },  // let go: RELEASED
+        { move: [...drawerBy(POPPED - BOTTOM, { ...snap, hold: 250 }), ...plungerBy(MEET - BOTTOM, { ...snap, hold: 250 })],
+          hinge: clawsOpen({ ...snap, hold: 250 }) },                          // let go: RELEASED, the claws spring open
         { move: drawerBy(OPEN - POPPED, { hold: 700 }) },                      // free: pull it open
-        { camera: wideCam, solid: [{ id: caseId }], move: drawerBy(MEET - OPEN) },   // close it again
-        { move: together(-MEET) },                                             // home
+        { camera: wideCam, move: drawerBy(MEET - OPEN) },                      // close it again, to the claws
+        { solid: [{ id: caseId }, { id: retainer }] },                         // the case solid first...
+        { move: drawerBy(-MEET) },                                             // ...then home, out of sight
         { appear: true },
       ],
     });
@@ -3537,7 +3596,7 @@ export function generateManifest(build, opts = {}) {
        are the demo drawer's striker; the PR-001's plunger is the latch's. Emitted only when used, so every other
        manifest is unchanged. */
     ...(pushDemo ? { nodeAlias: { PushClick_Striker_FoldA: 'PushClick_Striker', PushClick_Striker_FoldB: 'PushClick_Striker',
-      PR001_Latch_Plunger: 'PR001_Latch_Housing' } } : {}),
+      PR001_Latch_Plunger: 'PR001_Latch_Housing', PR001_Latch_JawL: 'PR001_Latch_Housing', PR001_Latch_JawR: 'PR001_Latch_Housing' } } : {}),
     parts: [...bom.values()],
     instances: inst,
     stages,

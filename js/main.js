@@ -6653,17 +6653,23 @@ async function playStep(i) {
         }
       }));
     });
-    // hinge: turn an inner child from `from` degrees home to 0 about its hinge (see setHinge). Lands EXACTLY
-    // on identity (k>=1), so the after-state is rest and needs no bookkeeping, like `pop`.
+    // hinge: turn an inner child about its hinge (see setHinge) from `from` degrees to `to` (both default 0). Home is
+    // 0 - the fold's far half goes from 180 to 0 - and a turn that ends at 0 lands EXACTLY on identity (k>=1), so the
+    // after-state is rest and needs no bookkeeping, like `pop`. A turn AWAY from rest (`to` not 0: the PR-001's claws
+    // closing on the striker, 2026-12-19) holds there until a later hinge phase brings it home within the same step;
+    // a step must not end away from rest, because applyState puts every child back at identity. `ease` takes the move
+    // curves by name (the claws spring open with the latch's `snap`); `hold` 0 means no delay, not the stagger.
     (ph.hinge || []).forEach((h, n3) => {
       const inst = instances.get(h.id);
       const child = inst && inst.group.children[0];
       if (!child) return;
+      const a0 = h.from || 0, a1 = h.to || 0, ease = MOVE_EASE[h.ease];
       jobs.push(tween({
-        duration: h.duration || DUR.move * 1.6, delay: h.hold || n3 * DUR.stagger,
+        duration: h.duration || DUR.move * 1.6, delay: h.hold ?? n3 * DUR.stagger, raw: !!ease,
         onUpdate: k => {
-          if (k >= 1) { child.position.set(0, 0, 0); child.rotation.set(0, 0, 0); return; }
-          setHinge(child, h, h.from * (1 - k));
+          if (k >= 1 && a1 === 0) { child.position.set(0, 0, 0); child.rotation.set(0, 0, 0); return; }
+          const e = ease ? ease(Math.min(1, k)) : Math.min(1, k);
+          setHinge(child, h, a0 + (a1 - a0) * e);
         }
       }));
     });

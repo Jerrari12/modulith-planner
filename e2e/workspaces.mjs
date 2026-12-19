@@ -12150,11 +12150,17 @@ test('Assemble: the Push-Click cycle shows only its own unit, ghosts the case, a
     let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
     return x.mine.every(vis) && !vis(x.other) && op < 0.5; }, ids, { timeout: 60_000 })
     .catch(async () => assert.fail(`the step did not isolate its unit: ${JSON.stringify(await page.evaluate((x) => { const v = window.__GEN2_VIEWER__; return Object.fromEntries([...x.mine, x.other].map((id) => [id, v.instances.get(id).group.visible])); }, ids))}`));
+  // the claws CLOSE on the striker (a hinge turned away from rest, `to`), then the step ends with them open again
+  const jaw = await page.evaluate(() => window.__GEN2_VIEWER__.manifest.instances.find((i) => i.node === 'PR001_Latch_JawL').id);
+  const jawAngle = `(() => { const c = window.__GEN2_VIEWER__.instances.get(${JSON.stringify(jaw)}).group.children[0]; return 2 * Math.acos(Math.min(1, Math.abs(c.quaternion.w))); })()`;
+  await page.waitForFunction(`${jawAngle} > 0.3`, null, { timeout: 60_000, polling: 'raf' })
+    .catch(async () => assert.fail(`the claws never closed: angle ${await page.evaluate(jawAngle)}`));
   // the end: the neighbour is back, the case is solid again, and the drawer and plunger stand where the step found them
   await page.waitForFunction((x) => { const v = window.__GEN2_VIEWER__; let op = 1; v.instances.get(x.caseId).group.traverse((o) => { if (o.isMesh) op = Math.min(op, o.material.opacity); });
     return v.instances.get(x.other).group.visible && op >= 0.999; }, ids, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   assert.deepEqual(await where(), start, 'every move of the step nets to zero in the player too');
+  assert.ok(await page.evaluate(jawAngle) < 1e-6, 'and the claws are open again, at rest');
   /* ABORTED mid-cycle (Sol 01a28ee6): play it again and jump on while the world is away and the case ghosted. The
      next page must look exactly as a direct jump to it does: every instance's visibility, the case's materials back
      to the shared opaque ones, the drawer and plunger where they belong. */
