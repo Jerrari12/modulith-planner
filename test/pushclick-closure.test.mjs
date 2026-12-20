@@ -103,11 +103,25 @@ test('no push-click rows at all when no drawer chose it', () => {
   assert.equal(row(b, LATCH), undefined);
 });
 
-test('the printed set carries no link until its listing exists, and the latch is purchased', () => {
+test('RELEASED (2026-12-19): the printed set links its listing by the MODULITH title, and the latch is purchased', () => {
+  /* Joey 2026-12-19: "make sure we have this as a live option in the current planner ... and links to each of the sites
+     to download from". The row lost `unreleased`, so it links - through its linkAs, not its internal GEN2 name. */
   const b = build();
   const printed = row(b, PRINTED), latch = row(b, LATCH);
-  assert.equal(printed.unreleased, true, 'flagged unreleased in js/catalog/data.js');
-  assert.equal(printed.links, null, 'so no link, even though the stub would give every name one');
+  assert.ok(!printed.unreleased, 'no longer flagged unreleased in js/catalog/data.js');
+  assert.equal(printed.links && printed.links.printables, 'https://example.invalid/' + encodeURIComponent('MODULITH Push-Click Hardware'),
+    'it links, and by its linkAs');
+  // the real resolver lands on the real pages (LINK_OVERRIDES), never a search, on every store that has one
+  const real = vm.runInContext('partLinks("MODULITH Push-Click Hardware")', ctx);
+  const url = (id) => (real.stores.find((s) => s.id === id) || {}).url;
+  assert.equal(url('printables'), 'https://www.printables.com/model/1966699-modulith-push-click-hardware');
+  assert.equal(url('thangs'), 'https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Push-Click%20Hardware-1684066');
+  assert.equal(url('cults'), 'https://cults3d.com/en/3d-model/tool/modulith-push-click-hardware');
+  for (const id of ['printables', 'thangs', 'cults']) assert.ok(real.stores.find((s) => s.id === id).exact, `${id}: an exact page, not a search`);
+  // (MakerWorld has no Push-Click page: its row is the store's search, as for every part without one)
+  // the bought latch: Joey's AliExpress page (non-affiliate), as the listings carry it
+  const buy = vm.runInContext('HARDWARE_BUY', ctx)[LATCH];
+  assert.ok(buy && buy.length === 1 && buy[0].url === 'https://www.aliexpress.us/item/3256809080524143.html', 'the latch has its buy link');
   assert.equal(latch.hardware, true, 'bought, not printed');
   assert.equal(latch.links, null, 'hardware rows never link to a model page');
   // the magnet clip beside it DOES link, so the nulls above are the flags, not a broken stub

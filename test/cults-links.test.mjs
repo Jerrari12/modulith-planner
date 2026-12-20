@@ -69,12 +69,12 @@ const NO_CULTS_PAGE = [
   'GEN2 240-2W-0.5H Classic Drawer',
 ];
 
-test('which entries link Cults: 95 do, and the rest are exactly the known gaps', () => {
-  // 89 on 2026-12-02; +6 with the Classic Open Bin Drawers pages (2026-12-04)
+test('which entries link Cults: 96 do, and the rest are exactly the known gaps', () => {
+  // 89 on 2026-12-02; +6 with the Classic Open Bin Drawers pages (2026-12-04); +1 Push-Click (Cults 5491944, 2026-12-19)
   const keys = Object.keys(cat.LINK_OVERRIDES);
   const without = keys.filter((k) => !cat.LINK_OVERRIDES[k].c);
   assert.deepEqual([...without].sort(), [...NO_CULTS_PAGE].sort());
-  assert.equal(keys.length - without.length, 95);
+  assert.equal(keys.length - without.length, 96);
   assert.deepEqual(Object.keys(cat.TRY_FREE).filter((k) => cat.TRY_FREE[k].c), ['GEN2 EdgeLabel Decor Faceplate - 1W-1H']);
 });
 

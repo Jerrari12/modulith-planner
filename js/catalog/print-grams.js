@@ -725,6 +725,7 @@ export const PRINT_GRAMS = {
   "GEN2 Filament Sample Chip Title Pieces": [81.48,83.45,null],
   "GEN2 Foot (TPU)": [null,null,1.88],
   "GEN2 Magnet Clip": [0.76,0.78,null],
+  "GEN2 Push-Click Hardware": [1.61,1.65,null],
   "GEN2 QuickLock - Left": [null,0.47,null],
   "GEN2 QuickLock - Right": [null,0.47,null],
   "GEN2 Shelf Lip - 1W": [2.45,2.51,null],

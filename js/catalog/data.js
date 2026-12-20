@@ -597,11 +597,10 @@ const GEN2 = {
          ⚠ `noWall` is not decoration. The latch body runs out through that
          hole and stands proud behind the case, so a wall build has nowhere to
          put it. See the note above the list for where that is enforced.
-         ⚠ The 3D stage draws NO push-click hardware yet — there are no GLBs
-         for these three pieces in gen2-parts, so a push-click drawer renders
-         exactly like a "None" one. generate.js's `hasMagnet` has no
-         push-click twin. Planning and the parts list are complete; the 3D
-         assembly steps say nothing about it. */
+         The 3D stage draws it (since 2026-12-18): the retainer, carrier, striker
+         and the PR-001 latch are GLBs in gen2-parts, generate.js places them
+         (`hasPush`), and the assembly guide snaps the latch into the case, folds
+         the striker and runs the click cycle (test/pushclick-closure.test.mjs). */
       id: "pushclick", label: "Push-Click", noWall: true,
       tip: "Push-to-open: push the drawer and it pops back out. Not for wall builds — the latch stands proud behind the case.",
       parts: [
@@ -609,10 +608,10 @@ const GEN2 = {
            three bodies (carrier 19.82×20.00×2.40, retainer 19.82×20.00×1.80,
            striker 8.00×20.20×4.85), so one plate serves one drawer — unlike
            the magnet clip above, which bills 2 because it is a facing pair.
-           ⚠ `unreleased` until the files are published: there is no
-           Printables or Thangs listing for these yet, so the row shows a
-           "coming soon" tag instead of a dead download link. Drop the flag
-           the day the listing exists.
+           RELEASED 2026-12-19 (Joey: "make sure we have this as a live option in
+           the current planner ... and links to each of the sites to download
+           from"): the `unreleased` flag is gone and LINK_OVERRIDES carries the
+           Printables, Thangs and Cults pages under the listing title below.
            ⚠ THE LISTING IS MODULITH-NAMED (Joey, 2026-12-18), the row is not.
            That is this file's own convention, not an inconsistency: a row's
            `name` is the planner's internal key, which partName() strips to
@@ -625,7 +624,7 @@ const GEN2 = {
            titled for the link to resolve, and it becomes a LINK_OVERRIDES key
            the day that page exists. It no longer points at the universal
            hardware pack, which will not carry these three pieces. */
-        { name: () => "GEN2 Push-Click Hardware", qtyPerDrawer: 1, linkAs: "MODULITH Push-Click Hardware", unreleased: true,
+        { name: () => "GEN2 Push-Click Hardware", qtyPerDrawer: 1, linkAs: "MODULITH Push-Click Hardware",
           note: "One printed set per drawer: the retainer that holds the latch in the case's back-wall slot, the carrier that clips to the drawer back, and the striker that folds at its living hinge and reaches back from the carrier to meet the latch." },
         { name: () => "PR-001 push-to-open latch", qtyPerDrawer: 1, hardware: true,
           note: "Bought, not printed · one per drawer. Sold as PR-001, and as PR-002 — the same part. Far cheaper by the ten or twenty than singly." },
@@ -1097,6 +1096,9 @@ const LINK_OVERRIDES = {
   // ---- The Essential cabinet doors (2026-11-21): ONE page per store holds all 48 doors (left- and right-hinged), the
   //      handed hinges and latches and both knobs. The doors and knobs resolve here through COLLECTION_RULES.
   //      Both went live 2026-11-21: Printables 1672641 (Joey's link) and Thangs 1537267 (the converted Cabinet Preview page).
+  // ---- Push-Click (2026-12-19): one page per store, the printed set (retainer, carrier, striker) for one drawer. The
+  //      Push-Click closure row links here by its linkAs. Printables 1966699, Thangs 1684066, Cults 5491944.
+  "MODULITH Push-Click Hardware": { p: "https://www.printables.com/model/1966699-modulith-push-click-hardware", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Push-Click%20Hardware-1684066", c: "https://cults3d.com/en/3d-model/tool/modulith-push-click-hardware" },
   "MODULITH Essential Cabinet Doors": { p: "https://www.printables.com/model/1672641-modulith-essential-cabinet-doors", t: "https://thangs.com/designer/Jerrari/3d-model/MODULITH%20Essential%20Cabinet%20Doors-1537267", c: "https://cults3d.com/en/3d-model/tool/modulith-essential-cabinet-doors" },
   // ---- The cabinet hardware on its own free page per store (2026-11-23): the handed hinges and latches, the same files
   //      as on the Essential page. They link here, whatever the door style: a Chevron door's hardware is not on its page.
@@ -1145,6 +1147,11 @@ const TRY_FREE = {
    whole optional cover / foot-rail hardware list. Adding a row here is what
    swaps its plain "hardware store" tag for buy buttons. */
 const HARDWARE_BUY = {
+  // Push-Click's bought latch: Joey's only link for it, NOT an affiliate link (2026-12-19: "the only link i have is ...
+  // and that is non-affiliate"); the Push-Click listings carry the same page
+  "PR-001 push-to-open latch": [
+    { id: "pr001-latch", label: "AliExpress", url: "https://www.aliexpress.us/item/3256809080524143.html" },
+  ],
   // the two boards a Glass Top Cover seats (the listing's own links; ids mirror generate.js BUY.glassBoard)
   "Tempered glass cutting board 7 × 10 in": [
     { id: "glass-board-7x10", label: "7×10 in board", url: "https://amzn.to/4iMTHNp" },

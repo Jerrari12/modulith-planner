@@ -3956,6 +3956,10 @@ function previewProbe(slug) {
   // its title pieces (2026-11-08): a set shipped as 3MFs, with no GLB and no place on the stage
   if (s === 'filament-sample-chip-title-pieces')
     return un('The title pieces have no 3D preview: they ship as ready-to-print 3MFs.');
+  // Push-Click (released 2026-12-19, site slug `push-click-hardware`): the stage draws it in a build and its assembly
+  // guide, but no product-page probe picks the three pieces out yet, so the site shows its picture
+  if (s === 'push-click-hardware')
+    return un('Push-Click has no product-page 3D preview yet: see it in a build in the Planner.');
   /* The cabinet doors (site slugs minted 2026-11-20, `<style>-cabinet-door-<w>w-<h>h[-right-hinged]`, 96 of them; Joey
      2026-11-23: "we will need to get the 3d and print views available on the catalog pages for the essential and chevron
      doors"). A door is universal, like a faceplate, so the probe is one wall cabinet of the door's size and hand on the

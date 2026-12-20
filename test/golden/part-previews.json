@@ -6673,5 +6673,8 @@
     "type": "CoverGlass",
     "label": "Glass Top Cover 240-4W",
     "platePreview": true
+  },
+  "push-click-hardware": {
+    "unsupported": "unsupported"
   }
 }

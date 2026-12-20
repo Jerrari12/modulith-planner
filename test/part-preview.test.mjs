@@ -52,10 +52,11 @@ const glbExists = (L, node) => existsSync(join(root, partPath(String(L), node)))
    The cabinet door parts left this list in two steps: the 96 doors on 2026-11-23
    (a one-cabinet probe picks each door out by its exact node), and the door
    hardware on 2026-11-24 (the handed hinges and latches and the two knobs, picked
-   out of the same probe). */
+   out of the same probe). Push-Click (2026-12-19): the stage draws it in a build, but no product-page probe picks
+   its three pieces out yet. */
 const expectUnsupported = s =>
   /^59-case-extender-[34]w-1h$/.test(s) ||
-  /^(magnet-insert-6x2mm|quicklock-b-bi-directional-optional|filament-sample-chip|filament-sample-chip-title-pieces)$/.test(s);
+  /^(magnet-insert-6x2mm|quicklock-b-bi-directional-optional|filament-sample-chip|filament-sample-chip-title-pieces|push-click-hardware)$/.test(s);
 
 // resolve the whole catalog once — every test reads from this
 const resolved = new Map();
@@ -95,7 +96,8 @@ test('every production slug is accounted for — resolved or intentionally unsup
   // 2026-12-04: +22 Classic Open Bin Drawers (723 → 745), 1H, 1W-4W (the 59 1W-2W); GLBs in every collection pool
   // 2026-12-07: +4 Glass Top Coffee Station Kit parts (745 -> 749), the K-cup Inserts and Glass Top Covers, 3D only
   assert.equal(supported, 749, 'supported preview count');
-  assert.equal(unsupported, 6, 'intentionally-unsupported (59-3W/4W extenders + 2 no-GLB hardware + the chip + its title pieces)');
+  // 2026-12-19: Push-Click's product page, unsupported (6 -> 7): the stage draws it in a build, no product probe yet
+  assert.equal(unsupported, 7, 'intentionally-unsupported (59-3W/4W extenders + 2 no-GLB hardware + the chip + its title pieces + Push-Click)');
 });
 
 /* The cabinet doors (2026-11-23): each of the 96 pages previews its own door - the style, the size and the hand its slug

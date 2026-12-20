@@ -3021,6 +3021,10 @@
     "240-glass-top-cover-4w": {
       "preview": true,
       "platePreview": true
+    },
+    "push-click-hardware": {
+      "preview": false,
+      "reason": "Push-Click has no product-page 3D preview yet: see it in a build in the Planner."
     }
   }
 }
