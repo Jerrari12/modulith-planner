@@ -9535,7 +9535,7 @@ test('Colors step 5: Surprise me draws three candidates of this build, a hovered
   await page.locator('#ws-surprise .cap .seg').nth(0).click();
   const drawnAll = () => page.waitForFunction(() => { const c = document.querySelectorAll('#ws-surprise .cand canvas'); return c.length >= 1 && [...c].every((x) => x.classList.contains('drawn')); }, null, { timeout: 30_000 });
   await drawnAll();
-  const capped = await page.evaluate(() => ({ counts: [...document.querySelectorAll('#ws-surprise .cand .lcount')].map((x) => +x.textContent.split(' ')[0]), whole: window.__GEN2_SURPRISE__.cands.map((c) => new Set(Object.entries(c.colors).filter(([k]) => k !== 'Magnet' && k !== 'Screw' && k !== 'Foot').map(([, f]) => f.name)).size), slots: window.__GEN2_SURPRISE__.cands.map((c) => c.slot), note: document.querySelector('#ws-surprise .short')?.textContent || null }));
+  const capped = await page.evaluate(() => ({ counts: [...document.querySelectorAll('#ws-surprise .cand .lcount')].map((x) => +x.textContent.split(' ')[0]), whole: window.__GEN2_SURPRISE__.cands.map((c) => new Set(Object.entries(c.colors).filter(([k]) => k !== 'Magnet' && k !== 'Screw' && k !== 'Latch' && k !== 'Foot').map(([, f]) => f.name)).size), slots: window.__GEN2_SURPRISE__.cands.map((c) => c.slot), note: document.querySelector('#ws-surprise .short')?.textContent || null }));
   assert.ok(capped.counts.every((c) => c <= 2 + feetX) && capped.whole.every((w) => w <= 2), `the cap of 2 holds on the build (${capped.counts.join(', ')}, +${feetX} TPU feet) and over the whole look, feet aside (${capped.whole.join(', ')})`);
   assert.deepEqual(capped.slots, ['balanced', 'bold'], 'two interpretations at a cap of 2');
   assert.match(capped.note || '', /Only 2 looks fit/, 'and the note says so');
@@ -9585,7 +9585,7 @@ test('Colors step 5 on the phone: Surprise me is a sheet of its own; the owned l
   await page.waitForSelector('#ws-surprise .ownedonly:not([disabled])', { timeout: 15_000 });
   await page.locator('#ws-surprise .ownedonly').click();
   await page.waitForFunction(() => { const sp = window.__GEN2_SURPRISE__; return sp.ownedOnly && sp.cands.length && [...document.querySelectorAll('#ws-surprise .cand canvas')].every((c) => c.classList.contains('drawn')); }, null, { timeout: 30_000 });
-  const owned = await page.evaluate(() => { const sp = window.__GEN2_SURPRISE__; const have = new Set(JSON.parse(localStorage.getItem('gen2-owned')).labels); return { within: sp.cands.every((c) => Object.entries(c.colors).every(([k, f]) => k === 'Magnet' || k === 'Screw' || k === 'Foot' || have.has(f.name))), n: sp.cands.length, short: sp.short, note: document.querySelector('#ws-surprise .short')?.textContent || null }; });
+  const owned = await page.evaluate(() => { const sp = window.__GEN2_SURPRISE__; const have = new Set(JSON.parse(localStorage.getItem('gen2-owned')).labels); return { within: sp.cands.every((c) => Object.entries(c.colors).every(([k, f]) => k === 'Magnet' || k === 'Screw' || k === 'Latch' || k === 'Foot' || have.has(f.name))), n: sp.cands.length, short: sp.short, note: document.querySelector('#ws-surprise .short')?.textContent || null }; });
   assert.ok(owned.within, 'every candidate prints only in owned filaments, the feet’s TPU aside');
   assert.ok(!owned.short || /fit these settings/.test(owned.note), `fewer than three is said, never hidden (${owned.n}: ${owned.note})`);
   // the list shrinks under the switch and the editor is left by its close button, not Back: the candidates are rolled again
@@ -10654,9 +10654,13 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   const rows = await page.evaluate(() => [...document.querySelectorAll('#ws-shop .frow b')].map((b) => b.textContent));
   assert.deepEqual(rows, c4.names, 'the shopping list names the build’s filaments');
   assert.equal(rows.length, c4.dock, 'as many as the Dock says');
-  // 11 Get parts list: the Parts sheet opens on arrival; the rows name the filaments they print in - the same set, no more
+  // 11 Get parts list: the 3D book first, the Parts sheet folded down over it (5a83a94, 2026-12-14), and its handle opens
+  // it; the rows name the filaments they print in - the same set, no more
   await page.locator('#ws-dock .cta').tap();
   await page.waitForSelector('#ws-parts .printin', { timeout: 30_000 });
+  assert.deepEqual(await openSheets(), [], 'Parts on a phone: the sheet starts folded down over the 3D book');
+  await page.locator('#ws-parts .sheet-handle').tap();
+  await page.waitForFunction(() => document.querySelector('#ws-parts').classList.contains('open'), null, { timeout: 10_000 }).catch(() => assert.fail('the Parts sheet\'s handle did not open it'));
   assert.deepEqual(await openSheets(), ['ws-parts']);
   const named = await page.evaluate(() => { const out = new Set(); for (const l of document.querySelectorAll('#ws-parts .printin')) { const t = l.textContent.replace(/^Print in /, ''); if (/^No filament/.test(t)) continue; for (const part of t.split(' · ')) for (const nm of part.replace(/^[a-z][a-z ]*?(?= [A-Z])/, '').trim().split(' / ')) out.add(nm.trim()); } return [...out]; });
   const shortNames = c4.names.map((s) => s.replace('Panchroma ', ''));
