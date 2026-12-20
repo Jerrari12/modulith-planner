@@ -1959,8 +1959,9 @@ export function generateManifest(build, opts = {}) {
     /* PUSH-CLICK'S CASE SIDE, CLOSE UP (Joey 2026-12-19: "what about assembly into the case, snapping in the parts").
        The first push-click case shows it: a close camera looking into the open case at its back wall; the latch
        (housing, plunger and its two claw arms, one piece) drops in in front of the hole and is pushed BODY FIRST through it - a detent:
-       it stalls on its barbs and clicks home; then the retainer comes down over its slot and is pressed in, another
-       click, capping the flange. `base` is where the case stands during the step (its bench stage, or the
+       it stalls on its barbs and clicks home; then the retainer comes down into its slot in ONE smooth drop, capping the
+       flange (Joey 2026-12-19: landing above the slot and then a detent press "moves in a jagged motion, like pauses a few
+       times instead of a single smooth downward movement"). `base` is where the case stands during the step (its bench stage, or the
        under-table step's out-front offset, which that step cancels itself); every offset here is cancelled here. */
     const latchFit = (base, stOff, restore) => {
       const IN = 30, UP = 28, add = (a, b) => a.map((v, k) => v + b[k]);
@@ -1970,8 +1971,7 @@ export function generateManifest(build, opts = {}) {
         { camera: { t: 48, p: 52, r: 120, target } },   // into the open case, from above its front corner
         { enter: [lhId, lpId, ljaId, ljbId].map(id => ({ id, at: add(at0, [0, 0, IN]), from: [0, UP, 0] })), sync: true },
         { move: [lhId, lpId, ljaId, ljbId].map(id => ({ id, by: [0, 0, -IN], ease: 'detent' })) },   // body first: click
-        { enter: [{ id: prId, at: add(at0, [0, UP, 0]), from: [0, 20, 0] }] },
-        { move: [{ id: prId, by: [0, -UP, 0], ease: 'detent' }] },                           // pressed down: click
+        { enter: [{ id: prId, at: at0, from: [0, UP + 20, 0] }] },                          // straight down into its slot, one move
         ...(restore ? [{ camera: restore }] : []),
       ];
     };
@@ -2925,7 +2925,10 @@ export function generateManifest(build, opts = {}) {
     } else if (hasPush) {
       /* Push-Click's drawer half. The CARRIER is a drop-in for the drawer-side magnet clip -
          same 19.82 x 20.00 x 2.4 envelope, confirmed against MagnetClip_10x2mm's own world
-         bounds - so it takes that position unchanged, yaw and all.
+         bounds - so it takes that position, but NOT the clip's yaw 180: turned that way it faced
+         backwards (Joey 2026-12-19, on a render: "you have the left clip facing the wrong way, need to
+         rotate it 180 degrees") and the striker sat up to 0.50 mm inside it; unturned, the striker meets
+         its channel walls flush (0.02 mm; sampled-surface test, vault export-and-release.md A5).
          The STRIKER bolts to its front face and projects back toward the latch: 9.9 deep, with
          its front face flush to the carrier's, which puts its centre 4.95 behind that face.
          HEIGHT: it is centred on the LATCH, not on the carrier - it has to hit the latch. The
@@ -2937,7 +2940,7 @@ export function generateManifest(build, opts = {}) {
          Both are billed once per drawer in the case loop above; no add here. */
       const dcy = bottom + 5.72 + drwH - 20;
       const sPos = [dx, dcy + 1.885, -86.75 + dz + drwFwd];
-      inst.push({ id: `dc${i}`, node: 'PushClick_Carrier', pos: [dx, dcy, -83 + dz + drwFwd], yaw: 180, rides: `drw${i}`, owner: u.id });
+      inst.push({ id: `dc${i}`, node: 'PushClick_Carrier', pos: [dx, dcy, -83 + dz + drwFwd], rides: `drw${i}`, owner: u.id });
       if (pushDemo === null) {
         /* THE demo drawer: its striker is the two FOLD HALVES, which share the folded striker's frame,
            so placed at the striker's own position they ARE the striker (FoldB is stored folded; the

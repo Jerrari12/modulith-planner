@@ -212,6 +212,17 @@ test('stage: the striker reaches BACK from the carrier, toward the latch', () =>
   assert.ok(s.pos[2] < c.pos[2], `striker z ${s.pos[2]} should be behind carrier z ${c.pos[2]}`);
 });
 
+test('stage: the carrier faces the striker: NOT the magnet clip\'s yaw 180, which seats the striker 0.50 mm inside it', () => {
+  /* Joey 2026-12-19, on a render: "you have the left clip facing the wrong way, need to rotate it 180 degrees". Measured on the
+     GLBs (sampled striker surface tested against the carrier mesh, vault export-and-release.md A5): at yaw 180 the striker sits
+     up to 0.50 mm inside the carrier, unturned it meets the channel walls flush (0.02). The magnet clip beside it keeps yaw 180. */
+  for (const c of nodes(stage(build()), /^PushClick_Carrier$/)) {
+    assert.ok(!c.yaw, `carrier ${c.id} must not be turned (yaw ${c.yaw})`);
+  }
+  const mag = nodes(stage(build({}, 'magnet')), /^MagnetClip_10x2mm$/).filter((c) => c.rides);
+  assert.ok(mag.length && mag.every((c) => c.yaw === 180), 'the drawer-side magnet clip keeps its yaw 180');
+});
+
 test('stage: a magnet build is untouched by the push-click branch beside it', () => {
   const m = stage(build({}, 'magnet'));
   assert.equal(nodes(m, /^MagnetClip_10x2mm$/).length, 4, 'case-side + drawer-side, both drawers');
@@ -360,11 +371,12 @@ test('latch: billed ONCE as bought hardware of its own type; the plunger is name
   assert.ok(!stage(build({}, 'magnet')).colors.Latch, 'and only with a push-click build');
 });
 
-test('latch: the case step snaps it in CLOSE UP - body first through the hole, then the retainer pressed over it', () => {
+test('latch: the case step snaps it in CLOSE UP - body first through the hole, then the retainer dropped over it in one move', () => {
   /* Joey 2026-12-19: "what about assembly into the case, snapping in the parts". On both mounts that take push-click:
      a close camera on the latch's seat; the latch (housing + plunger as one piece) lands IN FRONT of the hole and is
-     pushed straight back with a detent click; the retainer lands ABOVE its slot and is pressed straight down with a
-     click; the step's camera comes back; and every offset nets to zero within the step. */
+     pushed straight back with a detent click; the retainer comes straight down into its slot in ONE smooth move (Joey
+     2026-12-19: a landing above the slot and then a detent press "moves in a jagged motion, like pauses a few times");
+     the step's camera comes back; and every offset nets to zero within the step. */
   for (const mount of ['tabletop', 'under-table']) {
     const m = stage(build({ mount }));
     const step = m.steps.find((s) => (s.phases || []).some((ph) => (ph.enter || []).some((e) => /^lh\d/.test(e.id))));
@@ -385,12 +397,14 @@ test('latch: the case step snaps it in CLOSE UP - body first through the hole, t
     const push = P[iLatch + 1].move;
     assert.ok(push && push.length === 4 && push.every((mv) => mv.ease === 'detent' && mv.by[0] === 0 && mv.by[1] === 0 && mv.by[2] < 0), `${mount}: pushed straight back, with a click`);
     assert.ok(latch.every((e) => e.at[2] + push[0].by[2] === (latch[0].at[2] + push[0].by[2])), 'both pieces alike');
-    // then the retainer: above its slot, pressed straight down with a click
+    // then the retainer: straight down into its slot, one move - no landing above it, no separate press
     const iRet = P.findIndex((ph) => (ph.enter || []).some((e) => e.id === `pr${i}`));
     assert.equal(iRet, iLatch + 2, `${mount}: the retainer right after the latch is home`);
-    const press = P[iRet + 1].move;
-    assert.ok(press && press.length === 1 && press[0].id === `pr${i}` && press[0].ease === 'detent' && press[0].by[0] === 0 && press[0].by[2] === 0 && press[0].by[1] < 0, `${mount}: pressed straight down, with a click`);
-    assert.ok(P[iRet + 2].camera, `${mount}: the step's camera comes back`);
+    const drop = P[iRet].enter.find((e) => e.id === `pr${i}`);
+    assert.ok(drop.from[0] === 0 && drop.from[2] === 0 && drop.from[1] > 0, `${mount}: from straight above (${JSON.stringify(drop.from)})`);
+    // the very next phase is the camera coming back: no press after it lands (the under-table step's later shared move,
+    // which brings every part back from out front, is not a press)
+    assert.ok(P[iRet + 1].camera && !(P[iRet + 1].move || []).length, `${mount}: no second move: it lands in its slot in one go, then the step's camera comes back`);
     // nets to zero (the under-table step cancels its own out-front offset with its shared move)
     for (const [nid, v] of Object.entries(netOf(step))) if (/^(lh|lp|pr)\d/.test(nid)) assert.ok(v.every((d) => Math.abs(d) < 1e-9), `${mount}: ${nid} ends ${JSON.stringify(v)} from its base`);
   }
@@ -422,7 +436,7 @@ test('cycle: the gaps are Joey\u2019s - 0 at the bottom, 2.75 latched, 7.00 rele
     const drw = one(m, /^DecorDrawer_/).id;
     const lp = one(m, /^PR001_Latch_Plunger$/), s = strikers(m)[0];
     const carrier = one(m, /^PushClick_Carrier$/), ret = one(m, /^PushClick_Retainer$/);
-    // the stage's own gap with the drawer home: the carrier's back face (yaw 180: pos - 1.2) to the retainer's front
+    // the stage's own gap with the drawer home: the carrier's back face (pos - 1.2: its 2.4 depth is centred, so either facing) to the retainer's front
     const home = (carrier.pos[2] - 1.2) - (ret.pos[2] + 0.9);
     const d = zTrail(c, drw), q = zTrail(c, lp.id);
     const gaps = d.map((v) => +(home + v).toFixed(2));
