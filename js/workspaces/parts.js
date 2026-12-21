@@ -282,9 +282,10 @@ const remaining = (r, p) => Math.max(0, r.qty - (p?.had || 0) - (p?.made || 0));
    (0.5H -> 05H) as in every render name. A row with no render answers null and keeps an empty frame: the Essential
    faceplate has none (below), and a few render batches have gaps (the img onerror empties the frame). BlockBar and
    Crystal show their A style, the series' own render in the generator. */
-/* the cabinet doors' M3 x 8 / x 10 (and a style with no recorded length) are the same button head screw: one render (2026-11-20) */
-const HW_THUMB = { 'M3×6mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3×8mm button head screw': 'ButtonHeadScrew_M3-6.png',
-  'M3×10mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3 button head screw': 'ButtonHeadScrew_M3-6.png',
+/* the button heads, each its own length (Joey, 2026-12-21: the website's button-head pictures, from the hardware library's
+   ISO 7380-1 masters): the handles' M3 x 6, the cabinet doors' x 8 and x 10; a door style with no recorded length shows the x 6 */
+const HW_THUMB = { 'M3×6mm button head screw': 'ButtonHeadScrew_M3-6.png', 'M3×8mm button head screw': 'ButtonHeadScrew_M3-8.png',
+  'M3×10mm button head screw': 'ButtonHeadScrew_M3-10.png', 'M3 button head screw': 'ButtonHeadScrew_M3-6.png',
   'Magnets 10×2mm or 6×2mm': 'Magnets.png', 'Countersunk wood screws (#6/#8)': 'WoodScrew_No6-19mm.png',
   // Push-Click's bought latch (2026-12-19): a studio render of the planner's own model, assembled, in a dark grey, not a photograph
   'PR-001 push-to-open latch': 'PR-001 Latch.png',

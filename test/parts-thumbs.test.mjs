@@ -92,5 +92,8 @@ test('the names map as the host spells its files', () => {
   assert.equal(partThumb('GEN2 Cabinet Hinge (1H) - Left-Hinged Door'), 'img/parts/CabinetHinge_L.png');
   assert.equal(partThumb('GEN2 Door Latch (1H) - Left-Hinged Door'), 'img/parts/CabinetLatch_Set_R.png', 'a left-hinged door takes the R clips');
   assert.equal(partThumb('GEN2 BlockBar Knob'), 'img/parts/Knob_BlockBar.png');
-  assert.equal(partThumb('M3×10mm button head screw'), 'img/parts/ButtonHeadScrew_M3-6.png');
+  // the button heads, each its own length (2026-12-21); a door style with no recorded length shows the x 6
+  assert.equal(partThumb('M3×8mm button head screw'), 'img/parts/ButtonHeadScrew_M3-8.png');
+  assert.equal(partThumb('M3×10mm button head screw'), 'img/parts/ButtonHeadScrew_M3-10.png');
+  assert.equal(partThumb('M3 button head screw'), 'img/parts/ButtonHeadScrew_M3-6.png');
 });

@@ -8270,7 +8270,8 @@ Joey, looking at the Parts sheet on his phone: "I notice the hardware is missing
   - The screws and the nut come from the hardware library's stainless masters (`masters_hw2/`: ISO 4762 socket caps M3×6 and M3×12, the ISO 4032 nut), so each screw shows its own length.
   - The feet come from `D:\Claude - Output\bom-studio-2026-11-25\buy-masters\`.
 - **The planner:** `js/workspaces/parts.js` `HW_THUMB` names the four files. The Parts list, the phone sheet and the phone's printed Flow page all take them from there. The tests now hold every bought row to a loaded render (`test/parts-thumbs.test.mjs`, the e2e case "a part render beside every row's chip").
+- **The button heads (Joey, 2026-12-21: swap in the website's button-head pictures):** `ButtonHeadScrew_M3-6.png` is replaced, and `ButtonHeadScrew_M3-8.png` and `ButtonHeadScrew_M3-10.png` are new. All three are cut the same way from the stainless ISO 7380-1 masters. The old tile showed the screw from behind its head, with no hex socket, and stood in for the cabinet doors' ×8 and ×10 too. Now each length shows its own; a door style with no recorded length shows the ×6. Assemble's handle-screw picture (`generate.js` `imgFor`) takes the new ×6 by its file name.
 - **Not changed:**
-  - The three older hardware renders stay; the site's newer ones are Joey's call.
+  - The magnets and the wood screws keep their tiles: the site's renders of them are nearly the same.
   - The old planner's map in `js/catalog/data.js` (`IMAGE_OVERRIDES`, which still names a missing `Screw.png`, `Nut.png` and `Wood Screw.png`) is the vendored catalog's, and the Parts list does not read it.
   - Assemble's identify card still shows no picture for the adhesive foot (`generate.js` `imgFor`).
