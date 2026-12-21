@@ -968,8 +968,15 @@ const LINK_OVERRIDES = {
   "GEN2 270 Cases - All": { p: "https://www.printables.com/model/1658688-gen2-270-cases-all", t: "https://than.gs/m/1535458", m: "https://makerworld.com/en/models/3092111-gen2-270-cases-all", c: "https://cults3d.com/en/3d-model/tool/modulith-270-cases-all" },
 
   // ---- Case extenders ----
-  "GEN2 59 Case Extenders":  { p: "https://www.printables.com/model/1563420-gen2-59-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders" },
+  //      Thangs (2026-12-21, Joey), read in the Thangs API that day: GEN2 59 - Case Extenders (1504074) holds the 59's 1W
+  //      and 2W, all the 59 bills, so the whole family links it; GEN2 115 - Case Extenders (1504075) holds only the 115's
+  //      1W and 2W, so those two rows link it by exact name and the 3W and 4W keep a Thangs search (Printables and Cults
+  //      come from the collection entry, partLinks). The four other lengths have no Thangs page. Mirrored in generate.js
+  //      (LINKS_BY_LEN.extender[59], EXTENDER_THANGS_BY_WIDTH).
+  "GEN2 59 Case Extenders":  { p: "https://www.printables.com/model/1563420-gen2-59-case-extenders", t: "https://than.gs/m/1504074", c: "https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders" },
   "GEN2 115 Case Extenders": { p: "https://www.printables.com/model/1563509-gen2-115-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders" },
+  "GEN2 115 Case Extender - 1W-1H": { t: "https://than.gs/m/1504075" },
+  "GEN2 115 Case Extender - 2W-1H": { t: "https://than.gs/m/1504075" },
   "GEN2 165 Case Extenders": { p: "https://www.printables.com/model/1710717-gen2-165-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders" },
   "GEN2 185 Case Extenders": { p: "https://www.printables.com/model/1706520-gen2-185-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders" },
   "GEN2 240 Case Extenders": { p: "https://www.printables.com/model/1702093-gen2-240-case-extenders", c: "https://cults3d.com/en/3d-model/tool/modulith-240-case-extenders" },

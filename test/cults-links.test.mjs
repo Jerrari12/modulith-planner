@@ -67,6 +67,9 @@ const NO_CULTS_PAGE = [
   'MODULITH Glass Top Coffee Station Kit 240',
   'GEN2 185-1W-3H Classic Drawer', 'GEN2 185-2W-1H Decor Drawer', 'GEN2 185-4W-0.5H Decor Drawer', 'GEN2 240-2W-2H Decor Drawer',
   'GEN2 240-2W-0.5H Classic Drawer',
+  // 2026-12-21: two Thangs-only entries, the 115's 1W and 2W extenders (Thangs 1504075 holds only those); their Cults page is
+  // the 115 Case Extenders collection's, reached through it (test/extender-thangs.test.mjs checks it resolves)
+  'GEN2 115 Case Extender - 1W-1H', 'GEN2 115 Case Extender - 2W-1H',
 ];
 
 test('which entries link Cults: 96 do, and the rest are exactly the known gaps', () => {

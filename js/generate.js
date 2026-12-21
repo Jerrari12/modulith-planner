@@ -700,13 +700,15 @@ const LINKS_BY_LEN = {
   /* Case extenders — the 1H rings a shelf (and, when the doors land, a cabinet)
      stacks above its case to reach height. PUBLISHED products, unlike the shelf
      insert and lip: these carry real links and no "coming soon" note.
-     ⚠ NO THANGS, deliberately — the planner's LINK_OVERRIDES has no `t`
-     for any of the six, so inventing one here would mint a dead Thangs URL. The
-     store split-button omits stores that don't carry a part, so a row honestly
+     ⚠ THANGS ONLY WHERE A PAGE HOLDS THE FILE. Thangs has two extender pages, both read in the Thangs API
+     2026-12-21: GEN2 59 - Case Extenders (1504074: the 59's 1W and 2W, all the 59 bills) and GEN2 115 - Case
+     Extenders (1504075: 1W and 2W only, of the 115's four). So the 59 carries `t` here, the 115's 1W and 2W
+     take it by width (EXTENDER_THANGS_BY_WIDTH, below), and every other extender has none: inventing one
+     would mint a dead Thangs URL. The store split-button omits stores that don't carry a part, so a row honestly
      offers only the stores that have it. Cults 3D carries all six: five since 2026-11-29, the
      59 since 2026-12-02 (its 1W and 2W extenders; the 59 collection has no wider case). */
   extender: {
-    59:  { p: 'https://www.printables.com/model/1563420-gen2-59-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders' },
+    59:  { p: 'https://www.printables.com/model/1563420-gen2-59-case-extenders', t: 'https://than.gs/m/1504074', c: 'https://cults3d.com/en/3d-model/tool/modulith-59-case-extenders' },
     115: { p: 'https://www.printables.com/model/1563509-gen2-115-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-115-case-extenders' },
     165: { p: 'https://www.printables.com/model/1710717-gen2-165-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-165-case-extenders' },
     185: { p: 'https://www.printables.com/model/1706520-gen2-185-case-extenders', c: 'https://cults3d.com/en/3d-model/tool/modulith-185-case-extenders' },
@@ -831,6 +833,14 @@ const LINKS_BY_LEN = {
     270: { p: 'https://www.printables.com/model/1053793-gen2-rails-270-large', t: 'https://thangs.com/designer/Jerrari/3d-model/GEN2%20Under%20Table%20Rails%20-%20270-1165816', m: 'https://makerworld.com/en/models/1938132-gen2-under-table-rails-270', c: 'https://cults3d.com/en/3d-model/tool/modulith-270-under-table-rails' },
   },
 };
+/* A Case Extender page that holds FEWER widths than its length bills (2026-12-21): Thangs' GEN2 115 - Case Extenders
+   (1504075) has the 115's 1W and 2W, not its 3W and 4W (the Thangs API that day). Those two widths take its `t`; the
+   others keep the length's links without it. Mirrors the planner's exact-name LINK_OVERRIDES entries in data.js. */
+const EXTENDER_THANGS_BY_WIDTH = { 115: { widths: [1, 2], t: 'https://than.gs/m/1504075' } };
+function extenderLinks(lengthLinks, L, w) {
+  const x = EXTENDER_THANGS_BY_WIDTH[L];
+  return x && x.widths.includes(w) ? { ...lengthLinks, t: x.t } : lengthLinks;
+}
 
 // Instruction colors are a K'nex-style identification palette: one distinct
 // saturated hue per part TYPE so it's obvious what each piece is. Cases stay
@@ -1812,7 +1822,7 @@ export function generateManifest(build, opts = {}) {
          classification. An extender is not an addition to a finished unit; it
          is the interchangeable way a shelf reaches its height, so it is
          enclosure exactly as the case is. */
-      add(extNode, `Case Extender ${L}-${u.w}W`, 'CaseExtender', links.extender,
+      add(extNode, `Case Extender ${L}-${u.w}W`, 'CaseExtender', extenderLinks(links.extender, L, u.w),
         extIds.length, false, false, { requirement: REQ.core('unit.enclosure') });
     /* QuickLocks: one handed pair per UNIT, outer walls, hosted by the TOPMOST
        ring, y = unitBottom + caseH − 23.32 (DERIVED from 1H ground truth 35.68;
