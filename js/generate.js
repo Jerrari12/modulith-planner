@@ -1108,7 +1108,7 @@ export function generateManifest(build, opts = {}) {
     rail:    LINKS_BY_LEN.rail[L] || LINKS.rail,
     sideCover: LINKS_BY_LEN.sideCover[L] || null,       // no fallback - see the table
     // the Glass Top Cover and the K-cup Insert ship on the kit's own page
-    glassTop: { p: 'https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240' },
+    glassTop: { p: 'https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240', t: 'https://than.gs/m/1666921' },   // Thangs 2026-12-21 (data.js LINK_OVERRIDES)
   };
   // ---- faceplate family (planner `faceStyle`, carried in share links) -----
   // essential: flat 5 mm plate + bolt-on handle. classic (2026-07-25): the FREE

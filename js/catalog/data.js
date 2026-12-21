@@ -1041,7 +1041,10 @@ const LINK_OVERRIDES = {
   "MODULITH 270 Classic Open Bin Drawers": { p: "https://www.printables.com/model/1940658-modulith-270-classic-open-bin-drawers", t: "https://than.gs/m/1673080", c: "https://cults3d.com/en/3d-model/tool/modulith-270-classic-open-bin-drawers" },
 
   // ---- The Glass Top Coffee Station Kit: its Glass Top Cover and K-cup Insert rows funnel here ----
-  "MODULITH Glass Top Coffee Station Kit 240": { p: "https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240" },
+  //      Thangs 1666921 (2026-12-21, Joey: the K-cup Inserts linked a Thangs search): "MODULITH Glass Top Coffee Station
+  //      Kit - 240", a Club page, its files read in the Thangs API that day - K-cup Insert 240-2W/4W, Glass Top Cover
+  //      240-2W/4W among 17 (the uploads ledger's twin of printables:1507379). Mirrored in generate.js links.glassTop.
+  "MODULITH Glass Top Coffee Station Kit 240": { p: "https://www.printables.com/model/1507379-modulith-glass-top-coffee-station-kit-240", t: "https://than.gs/m/1666921" },
 
   // ---- Covers — dedicated per-length pages (Thangs added 2026-07-12; CL/CU rows funnel here) ----
   "GEN2 59 Covers":  { p: "https://www.printables.com/model/1777881-gen2-59-cover", t: "https://than.gs/m/1574324", m: "https://makerworld.com/en/models/3094116-gen2-59-covers", c: "https://cults3d.com/en/3d-model/tool/modulith-59-covers" },

@@ -278,6 +278,23 @@ test('the K-cup insert: one per drawer that chose it, riding its drawer, with a 
   assert.equal(typeOf('GEN2 240 K-cup Insert - 2W'), 'Insert');
 });
 
+/* 2026-12-21 (Joey): the K-cup Inserts linked a Thangs SEARCH, because the kit's catalog entry had only its Printables page.
+   The kit's Thangs page is 1666921 ("MODULITH Glass Top Coffee Station Kit - 240", K-cup Insert 240-2W/4W among its files).
+   The Parts list (the catalog's partLinks) and the stage's rows (generate.js links.glassTop) both link it, exact. */
+test('the K-cup Insert rows link the kit\'s own Thangs page, not a Thangs search, in the bill and on the stage', () => {
+  const b = kit({}, { insert: 'kcup' });
+  const THANGS_KIT = 'https://than.gs/m/1666921';
+  const rows = bomRows(computeBom(clean(b), GEN2), partLinks).filter((x) => /K-cup Insert - [24]W/.test(x.name));   // `bill` attaches no links
+  assert.equal(rows.length, 2, 'both widths billed');
+  for (const r of rows) {
+    const t = r.links.stores.find((s) => s.id === 'thangs');
+    assert.deepEqual([t.url, t.exact], [THANGS_KIT, true], r.name);
+    assert.match(r.links.stores.find((s) => s.id === 'printables').url, /1507379/, r.name + ': Printables unchanged');
+  }
+  const { manifest: m } = man(b);
+  for (const node of ['KCupInsert_240-2W', 'KCupInsert_240-4W']) assert.equal(m.parts.find((p) => p.node === node).links.t, THANGS_KIT, node);
+});
+
 test('each drawer has its own cups: how many and where follow the build\'s id and the unit\'s, the same on every regenerate', () => {
   const ins = INSERTS.kcup;
   // no id (a kit's record, the catalog's previews): the fixed list, as before
