@@ -11718,7 +11718,6 @@ function lookSnapshot() {
   if (lookItems && lookRev === sceneRev) return;
   lookScene = new THREE.Scene();
   lookRig = { hemi: hemi.clone(), sun: sun.clone(), fill: fill.clone() };   // positions and colours; the strengths follow the tier (lookCard)
-  lookRig.sun.castShadow = false; lookRig.fill.castShadow = false;
   lookScene.add(lookRig.hemi, lookRig.sun, lookRig.fill);
   lookCam = lookCam || new THREE.PerspectiveCamera(40, 4 / 3, 1, 20000);
   lookItems = []; lookBox = new THREE.Box3();
@@ -11791,6 +11790,24 @@ function lookCard(look, opts = {}) {
   lookQueue = drawn.catch(() => {});
   return drawn.then((d) => (d ? lookCardRead(d) : null));
 }
+/* THE CARDS DRAW WITH THE STAGE'S OWN PROGRAMS (2026-12-22). Whether a light casts is part of every program, and the cards' lights
+   never cast: on a stage with shadows (the Room, a light Neutral) each part material needed a second program for the cards
+   alone, and the page waited for it at a card's first draw (on the A5000, 1 to 1.5 s each, three for the Holographic plate). So
+   the cards' lights cast when the stage's do, and nothing else changes: no card mesh casts or receives (receiveShadow is a
+   uniform), no map is drawn for them, and the stage's own request for a shadow render is put back, or the first card after a
+   change would answer it with nothing. THE STAGE'S OWN MAP IS LENT TO THEM, unread: with none, three r185 binds a texture a
+   shadow sampler may not read, the driver refuses the draw and the card is empty (measured). Before the stage has drawn one the
+   cards' lights do not cast, as they never did. */
+function lookLights() {
+  for (const [l, live] of [[lookRig.hemi, hemi], [lookRig.sun, sun], [lookRig.fill, fill]]) l.intensity = live.intensity;
+  for (const [l, live] of [[lookRig.sun, sun], [lookRig.fill, fill]]) { const map = (live.castShadow && live.shadow && live.shadow.map) || null; l.castShadow = !!map; if (l.shadow) { l.shadow.map = map; l.shadow.autoUpdate = false; l.shadow.needsUpdate = false; } }
+  lookScene.environment = scene.environment;
+}
+function lookRender() {
+  const sm = renderer.shadowMap, needs = sm.needsUpdate, auto = sm.autoUpdate;
+  sm.needsUpdate = false; sm.autoUpdate = false;
+  try { renderer.render(lookScene, lookCam); } finally { sm.needsUpdate = needs; sm.autoUpdate = auto; }
+}
 async function lookCardDraw(look, opts) {
   const { width = 384, height = 288, xr = true, linear = true, samples = 0, compare = false } = opts;
   await firstDrawn();
@@ -11798,9 +11815,6 @@ async function lookCardDraw(look, opts) {
   const ts = performance.now();
   lookSnapshot();   // once per manifest: its cost is ms.snap (0 when the snapshot stands)
   const t0 = performance.now();
-  // the tier's light strengths, fill boost and environment, as the live scene has them now
-  lookRig.hemi.intensity = hemi.intensity; lookRig.sun.intensity = sun.intensity; lookRig.fill.intensity = fill.intensity;
-  lookScene.environment = scene.environment;
   for (const it of lookItems) it.mesh.material = lookMaterialFor(look || {}, it);
   // a fixed three-quarter view of the snapshot's bounds, independent of the live camera and the safe area
   lookCam.aspect = width / height; lookCam.fov = 40; lookCam.updateProjectionMatrix();
@@ -11815,8 +11829,9 @@ async function lookCardDraw(look, opts) {
   const prevSize = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio();
   let cmp = null, cmpRT = null, resized = false;
   try {   // the live renderer is put back whatever happens below
+    lookLights();   // the tier's light strengths, fill boost and environment as the live scene has them now, after the wait for a target
     renderer.setRenderTarget(cardRT); renderer.setClearColor(0x000000, 0); renderer.clear();
-    renderer.render(lookScene, lookCam);
+    lookRender();
     if (compare === true) {   // the live scene from the same camera, into a target of the same kind (the gate's path: one card at a time)
       if (lookCmpRT && !(lookCmpRT.width === width && lookCmpRT.height === height && lookCmpRT.samples === samples && !!lookCmpRT.isXRRenderTarget === xr && !!lookCmpRT.lookLinear === linear)) { lookCmpRT.dispose(); lookCmpRT = null; }
       if (!lookCmpRT) { lookCmpRT = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true, samples }); lookCmpRT.texture.colorSpace = THREE.SRGBColorSpace; if (xr) lookCmpRT.isXRRenderTarget = true; if (linear) { lookCmpRT.texture.internalFormat = 'RGBA8'; lookCmpRT.lookLinear = true; } }
@@ -11866,8 +11881,7 @@ async function partCardDraw(type, look, { width = 88, height = 68, samples = 4 }
   const mine = lookItems.filter((it) => it.inst === rep.inst), box = new THREE.Box3();
   const prevRT = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
   try {
-    lookRig.hemi.intensity = hemi.intensity; lookRig.sun.intensity = sun.intensity; lookRig.fill.intensity = fill.intensity;
-    lookScene.environment = scene.environment;
+    lookLights();
     for (const it of lookItems) it.mesh.visible = it.inst === rep.inst;
     for (const it of mine) { it.mesh.material = lookMaterialFor(look || {}, it); box.expandByObject(it.mesh); }
     const sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
@@ -11888,7 +11902,7 @@ async function partCardDraw(type, look, { width = 88, height = 68, samples = 4 }
     }
     lookCam.position.copy(c).addScaledVector(dir, dist); lookCam.lookAt(c); lookCam.updateMatrixWorld(true);
     renderer.setRenderTarget(slot.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-    renderer.render(lookScene, lookCam);
+    lookRender();
   } catch (e) {
     slot.busy = false; throw e;
   } finally {

@@ -8300,6 +8300,7 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
 - **Words on a row:** Mixed when units differ, Bought, Not printed (the K-cups), No filament.
 - **A part's other regions** (Body, Grip, the Chevron strips) are chips under its row while it is selected, and always on a phone. The mockup has them in the editor, which is not rebuilt yet.
 - **Row pictures** are drawn from the build's own meshes in the chosen colors (`stage.partCard`), one a frame, and kept until the colors or the build change.
+- **The pictures share the stage's shader programs** (2026-12-22, `lookLights`). Whether a light casts is part of every program and the pictures' lights never cast, so on a stage with shadows each part finish was compiled a second time for them: 2.7 s more on the first switch to Holographic (RTX A5000, Very High, the Room and a light Neutral). Now they cast when the stage's do, the stage's own shadow map is lent to them unread, and no map is drawn for them. The pictures are the same pixel for pixel. The Browse looks cards gain the same.
 - **Orange is the selection only.** Save and Apply are ink; what the pointer is on gets a neutral edge, from the panel or from the model (`watchHover('part')`).
 - **Also from the mockup:** a button that hides the panel, and a Colors chip that brings it back (desktop only).
 - **Gone:** the opening instructions, the catalog paragraph (the filament search's placeholder says "Search 228 filaments", counted live) and the filament count on the heading (the Dock has it).

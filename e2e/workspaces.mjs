@@ -9351,6 +9351,36 @@ test('Colors step 2: a look card of this build compiles no shader program after 
   await ctx.close();
 });
 
+/* THE SMALL PICTURES HAVE NO PROGRAMS OF THEIR OWN (2026-12-22; main.js lookLights). On a stage with shadows every part material
+   was compiled twice, once for the stage and once for the pictures beside it, and a switch to Holographic waited for both. The
+   finish is switched on the stage alone, so nothing has drawn a picture of it: the first ones then add no program. And they
+   are pictures: with no shadow map to read, the driver refused every draw and they came out empty. */
+test('Colors: a look card and a part\'s picture use the stage\'s own programs on a stage with shadows, and are not empty', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.addInitScript(() => { try { localStorage.setItem('gen2-theme', 'light'); localStorage.setItem('gen2-quality', 'balanced'); localStorage.setItem('gen2-quality:set', '1'); localStorage.setItem('gen2-sheet-nudged', '1'); localStorage.setItem('gen2-showcase-hinted', '1'); } catch {} });
+  const { ctx, page, errors } = await open('colors', { context });
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v.sun.castShadow && v.sun.shadow.map && v.programsPending() === 0; }, null, { timeout: 60_000 });
+  await settle(page, 1500);
+  const r = await page.evaluate(async () => {
+    const v = window.__GEN2_VIEWER__, frames = (n) => new Promise((ok) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : ok()); f(); });
+    const lit = (c) => { let n = 0; for (let i = 3; i < c.pixels.length; i += 4) if (c.pixels[i]) n++; return n / (c.pixels.length / 4); };
+    const p = v.palette(), look = { colors: p.colors, over: p.over }, start = v.probe().programs;
+    await v.setBuildPlate('holographic');
+    for (let i = 0, last = -1; i < 60; i++) { v.invalidateFrame(); await frames(6); const n = v.probe().programs; if (n === last && !v.programsPending()) break; last = n; }
+    const stage = v.probe().programs, out = { start, stage, lit: {} };
+    out.lit.look = lit(await v.lookCard(look));
+    for (const t of ['Faceplate', 'Drawer', 'Case']) out.lit[t] = lit(await v.partCard(t, look));
+    out.after = v.probe().programs;
+    return out;
+  });
+  assert.ok(r.stage > r.start, `the switch gave the stage programs of its own (${JSON.stringify(r)})`);
+  assert.equal(r.after, r.stage, `the pictures added none (${JSON.stringify(r)})`);
+  for (const [what, share] of Object.entries(r.lit)) assert.ok(share > 0.05, `${what}: the picture is drawn (${JSON.stringify(r.lit)})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* The Colors plan's step 3 (2026-10-18): the Browse looks gallery. Every card is THIS build wearing a look (lookCard), keyed
    on the scene revision so a card never outlives the build it shows; a hovered card is shown on the model and never chosen
    (previewPalette), and nothing a card does sends a preset event (GoatCounter 429s are the history here, e2e 111). */
