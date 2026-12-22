@@ -2,7 +2,7 @@
  *
  * Layout per the brief §2 and the v4 artboard: top bar, the left Library (Add units / Build style), the right
  * Inspector ("This unit only", hugs its content), the centre toolbar (3D/2D, Measure, Explode, Reset, Undo/Redo,
- * the eraser, quality) and the Build Dock (status → the issue card, units, mm, "Get parts list").
+ * the eraser, quality) and the Build Dock (status → the issue card, units, mm, "Pick colors" and, off a phone, "Get parts list").
  *
  * The record lives in the store (js/state/store.js); every rule is the planner's own, ported by copy
  * (js/rules/layout.js). Editing (Joey's decision 2026-10-12: everything the prototype tried):
@@ -1778,7 +1778,7 @@ export function mountBuild(stage, ctx) {
         el('div.group.empty', {}, [el('span.big', { text: '0' }), el('span.unit-lbl', { text: 'units' })]),
         el('p.next', { text: st.armed ? `${isPhone() ? 'Tap' : 'Click'} the + to place your first unit.` : 'Pick a unit and a size to start.' }),
         // a phone's dock has no room for a button that does nothing yet (360 px: the words alone fill it)
-        isPhone() ? '' : el('button.cta', { 'aria-disabled': 'true', title: 'Place a unit first', onclick: () => say('Place a unit first · the parts list counts what is in your build.') }, ['Get parts list', icon('arrow-right', { size: 20 })]),
+        isPhone() ? '' : el('button.cta', { 'aria-disabled': 'true', title: 'Place a unit first', onclick: () => say('Place a unit first · colors are picked for what is in your build.') }, [icon('palette', { size: 20 }), 'Pick colors']),
       );
       return;
     }
@@ -1796,7 +1796,10 @@ export function mountBuild(stage, ctx) {
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: S().placed.length === 1 ? 'unit' : 'units' })]),   // "1 unit" (the full pass, T3)
       el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims())), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
-      el('button.cta', { onclick: () => ctx.switchTo('parts') }, ['Get parts list', icon('arrow-right', { size: 20 })]),
+      /* the next step is Colors (2026-12-21, Joey, from the preview: "Pick colors becomes the big orange main button"): Get parts
+         list stays, a real button but the quiet one, and on a phone it goes (Parts is in the tab bar) */
+      el('button.next-parts', { title: 'The parts list for this build · the Parts tab', onclick: () => ctx.switchTo('parts') }, ['Get parts list', icon('arrow-right', { size: 18 })]),
+      el('button.cta', { title: 'Pick colors for this build · the Colors tab', onclick: () => ctx.switchTo('colors') }, [icon('palette', { size: 20 }), 'Pick colors']),
     ].filter(Boolean));
   }
   const card = el('div.glass', { id: 'ws-issues', role: 'dialog', 'aria-label': 'Build issues', hidden: true });
@@ -2070,7 +2073,7 @@ export function mountBuild(stage, ctx) {
         target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
       { title: `${tap} the + to place it`, text: 'The amber + is where your first unit goes.',
         target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },
-      { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length are up here: ${isPhone() ? 'tap' : 'click'} either to change it. When the build looks right, Get parts list is at the bottom.`, button: 'Got it', side: 'below',
+      { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length are up here: ${isPhone() ? 'tap' : 'click'} either to change it. When the build looks right, Pick colors is at the bottom.`, button: 'Got it', side: 'below',
         target: () => top.querySelector('.chip-btn.mount') },
     ], { root, phone: !!phone, onEnd: (how) => { coach = null; try { stage.track?.('firstrun:tips-' + how); } catch { /* counting only */ } } });
     coach.sync();

@@ -8275,3 +8275,12 @@ Joey, looking at the Parts sheet on his phone: "I notice the hardware is missing
   - The magnets and the wood screws keep their tiles: the site's renders of them are nearly the same.
   - The old planner's map in `js/catalog/data.js` (`IMAGE_OVERRIDES`, which still names a missing `Screw.png`, `Nut.png` and `Wood Screw.png`) is the vendored catalog's, and the Parts list does not read it.
   - Assemble's identify card still shows no picture for the adhesive foot (`generate.js` `imgFor`).
+
+## 2026-12-21 - Pick colors is the Build dock's main button; Get parts list the quiet one
+
+Joey asked whether a finished build should go straight to the parts list or be helped to Colors first. A first preview kept Get parts list orange with a quiet Pick colors beside it; on seeing it Joey swapped them: "Pick colors becomes the big orange main button", Get parts list "the outlined, black-and-white secondary button", a real button, and on phones only Pick colors, the units count back. After looking at the second preview Joey said on 2026-12-22: "2 and 3 look good".
+
+- Desktop: the orange CTA reads "Pick colors" with the palette icon and opens the Colors tab. "Get parts list" with its arrow sits 10 px to its left, outlined in ink on no fill (black on the light theme, white on the dark), and opens Parts.
+- At 1024-1279 px the fullest dock (a gap build, "· 1 may flex", 2 sections) ran 4 px past a 1024 px window: there Get parts list loses its arrow and keeps its words. Every other dock fits as it is.
+- Phone: Pick colors alone; Get parts list is not shown (Parts is in the tab bar). The units count, or "2 sections" on a gap build, shows as before.
+- The empty build's waiting button (desktop) now reads Pick colors, and the first-run closing tip says "When the build looks right, Pick colors is at the bottom."

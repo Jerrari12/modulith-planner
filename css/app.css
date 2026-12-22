@@ -2818,3 +2818,13 @@ html.ws-flow-top #ws-tools > * { display: none; }
 }
 /* the docks' size, a letter on each number: 181 W × 140 H × 214 D */
 #ws-dock .big .dl { margin-left: 3px; font-size: .5em; font-weight: 600; letter-spacing: .04em; color: var(--ink-3); }
+/* the Build dock's two ways on (2026-12-21, Joey from the preview): Pick colors is the orange CTA, Get parts list the quiet
+   button beside it, outlined in ink, a real button; on a phone it goes (Parts is in the tab bar) and the count stays */
+#ws-dock .next-parts { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; margin-right: -10px; border-radius: 12px; border: 1px solid var(--ink-3); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+#ws-dock .next-parts:hover { background: var(--chip-bg); border-color: var(--ink-2); }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  #ws-dock .next-parts { margin-right: -4px; }   /* the dock's gap is 14 here: 10 to the CTA, as wider */
+  /* the fullest dock (a gap build, "· 1 may flex", 2 sections) ran 4 px past a 1024 px window: there its arrow goes, the words stay */
+  #ws-dock:has(.group.sections) .next-parts svg { display: none; }
+}
+@media (max-width: 1023px) { #ws-dock .next-parts { display: none; } }

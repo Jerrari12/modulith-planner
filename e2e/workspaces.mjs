@@ -15357,6 +15357,53 @@ test('the top bar review: words under the icons, the theme, View quality, the Pa
   await ctx.close();
 });
 
+/* PICK COLORS ON THE BUILD DOCK (2026-12-21, Joey from the preview): Pick colors is the orange CTA and opens Colors; Get
+   parts list is the quiet outlined button beside it and opens Parts; the fullest dock (a gap build, the load check on) still
+   fits a 1024 px window; on a phone Get parts list goes (Parts is in the tab bar) and the units or sections count stays */
+test('Build: Pick colors is the dock\'s main button and opens Colors, Get parts list the quiet one beside it; the fullest dock fits at 1024; a phone keeps the count and drops Get parts list', async () => {
+  const rec = { mount: 'tabletop', length: 185, printer: 'xl', faceStyle: 'essential', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
+    removedStoppers: [], gridW: 6, gridH: 4, sideCovers: true, plateParts: {}, nextId: 9, labelStyle: null, buildId: 'e2epick00001',
+    placed: [[1, 0, 2, 1], [2, 1, 2, 1], [3, 0, 4, 2], [4, 0, 6, 1], [5, 1, 6, 1], [6, 4, 6, 1]].map(([id, x, y, w]) => ({ id, x, y, w, hh: 2, fill: 'classic', shelves: 0 })) };
+  const query = `#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}`;
+  const dock = (page) => page.evaluate(() => { const vis = (n) => n && n.checkVisibility({ checkVisibilityCSS: true }), d = document.getElementById('ws-dock'), np = d.querySelector('.next-parts'), cta = d.querySelector('.cta');
+    const r = (n) => n.getBoundingClientRect();
+    return { vw: innerWidth, left: r(d).left, right: r(d).right, cta: cta.textContent.trim(), ctaOrange: getComputedStyle(cta).backgroundColor !== 'rgba(0, 0, 0, 0)',
+      parts: vis(np) ? [np.textContent.trim(), getComputedStyle(np).backgroundColor, Math.round(r(cta).left - r(np).right)] : null,
+      count: [...d.querySelectorAll('.group')].filter(vis).map((g) => g.innerText.replace(/\s+/g, ' ').trim()).find((t) => /units?$|sections$/.test(t)) || null }; });
+  let { ctx, page, errors } = await open('build', { query });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#ws-dock .group.sections', { timeout: 30_000 }).catch(() => assert.fail('the gap build did not say its sections'));
+  await page.locator('#ws-tools .icon-btn.flex').click();
+  await page.waitForFunction(() => /may flex/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 }).catch(() => assert.fail('the load check did not add its caution'));
+  for (const w of [1280, 1024]) {
+    await page.setViewportSize({ width: w, height: 760 }); await page.waitForTimeout(250);
+    const d = await dock(page);
+    assert.ok(d.left >= 0 && d.right <= d.vw, `the fullest dock fits at ${w} · ` + JSON.stringify(d));
+    assert.equal(d.cta, 'Pick colors', `the main button at ${w}`);
+    assert.ok(d.ctaOrange, 'the main button is filled');
+    assert.deepEqual(d.parts, ['Get parts list', 'rgba(0, 0, 0, 0)', 10], `Get parts list, outlined, 10 px left of Pick colors at ${w} · ` + JSON.stringify(d));
+  }
+  await page.setViewportSize({ width: 1280, height: 760 }); await page.waitForTimeout(250);
+  await page.locator('#ws-dock .next-parts').click();
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'parts', null, { timeout: 15_000 }).catch(() => assert.fail('Get parts list did not open Parts'));
+  await page.locator('#ws-top .tab[data-ws="build"]').click();
+  await page.waitForSelector('#ws-dock .cta', { timeout: 15_000 });
+  await page.locator('#ws-dock .cta').click();
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'colors', null, { timeout: 15_000 }).catch(() => assert.fail('Pick colors did not open Colors'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+  // a phone: Pick colors alone, the count beside the status, all on the screen
+  for (const [w, h, count] of [[412, 915, '3 units'], [360, 675, '3 units']]) {
+    ({ ctx, page, errors } = await open('build', { phone: true, viewport: { width: w, height: h } }));
+    await page.waitForSelector('#ws-dock .cta', { timeout: 30_000 });
+    const d = await dock(page);
+    assert.ok(d.left >= 0 && d.right <= d.vw, `the dock on the screen at ${w} · ` + JSON.stringify(d));
+    assert.deepEqual([d.cta, d.parts, d.count], ['Pick colors', null, count], `the phone's dock at ${w} · ` + JSON.stringify(d));
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+});
+
 /* THE UNIT CARD REVIEW (Joey 2026-12-11, "all four, build it"): More below on the footer's edge while the card scrolls, "Inside this drawer" over Drawer and Insert, and the build's own settings
    under a label with their reach - "Every Decor drawer" › Faceplate, "Every cabinet" › Door - each with Change in Build style */
 test('the unit card: Open drawer last in its settings, More below while it scrolls, Inside this drawer, and Every Decor drawer / Every cabinet with the way to Build style', async () => {
