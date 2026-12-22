@@ -95,6 +95,9 @@ html[data-ws] #stage-wrap { inset: 0 !important; top: 0 !important; bottom: 0 !i
 #ws .seg { height: 36px; padding: 0; border-radius: 9px; font-size: 13px; font-weight: 600; background: transparent; border: none; color: var(--ink-2); cursor: pointer; }
 #ws .seg.on { background: var(--seg-on); box-shadow: var(--seg-on-shadow); color: var(--ink); }
 #ws .seg[disabled] { opacity: .45; cursor: not-allowed; }
+#ws .seg.wait { color: var(--ink); background: linear-gradient(var(--seg-on), var(--seg-on)) no-repeat 50% calc(100% - 4px) / 60% 2px; }   /* asked for, and its shaders on their way (switchPlate) */
+@media (prefers-reduced-motion: no-preference) { #ws .seg.wait { animation: seg-wait 1.1s ease-in-out infinite alternate; } }
+@keyframes seg-wait { from { opacity: .5; } to { opacity: 1; } }
 #ws .h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 #ws .mono { font-family: var(--font-mono); }
 #ws .badge { font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 999px; background: var(--badge-bg); color: var(--badge-fg); }

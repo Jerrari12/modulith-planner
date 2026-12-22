@@ -8276,6 +8276,15 @@ Joey, looking at the Parts sheet on his phone: "I notice the hardware is missing
   - The old planner's map in `js/catalog/data.js` (`IMAGE_OVERRIDES`, which still names a missing `Screw.png`, `Nut.png` and `Wood Screw.png`) is the vendored catalog's, and the Parts list does not read it.
   - Assemble's identify card still shows no picture for the adhesive foot (`generate.js` `imgFor`).
 
+## 2026-12-22 - A build plate finish is prepared before the switch to it
+
+The first switch to Holographic held the page for about 5.6 s in the Room at Very High (RTX A5000, a new browser profile): it is a program of its own on every part, and each was built at its first draw while everything waited. The first load has compiled ahead since 2026-10-31; the switch did not. Joey: "maybe there's a faster or lighter way to load them?", and yes to trying this.
+
+- **The old finish stays on the stage while the new one is prepared** (`stage.preparePlate`, called by Colors before `setBuildPlate` or `setPartPlate`). The build can be turned and colors picked meanwhile. A finish already used once switches as before.
+- **After 0.2 s the finish row says "Getting ready…"**, and the button asked for carries a line; the finish the build has stays the one that is on.
+- **The record changes when the finish goes on, not when it is asked for.** A color picked during the wait keeps its own undo step. A second pick takes the first one's place. Leaving Colors during the wait still gives the build the finish.
+- **Not covered:** Undo and Redo, and the plain viewer's own options, switch at once as before. An Undo goes back to a finish already drawn unless the page was reloaded since.
+
 ## 2026-12-21 - Pick colors is the Build dock's main button; Get parts list the quiet one
 
 Joey asked whether a finished build should go straight to the parts list or be helped to Colors first. A first preview kept Get parts list orange with a quiet Pick colors beside it; on seeing it Joey swapped them: "Pick colors becomes the big orange main button", Get parts list "the outlined, black-and-white secondary button", a real button, and on phones only Pick colors, the units count back. After looking at the second preview Joey said on 2026-12-22: "2 and 3 look good".

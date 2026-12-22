@@ -81,6 +81,10 @@ const PART_GROUPS = [
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const regionOf = (key) => key.includes(':') ? ZONE_LABEL(key.split(':')[1]) : 'Body';
 const FILL_WORD = { classic: 'drawer', decor: 'drawer', shelf: 'shelf', cabinet: 'cabinet' };
+/* the finishes asked for and not on yet (switchPlate). The page's, not one mount's: a visitor who leaves Colors, comes back and
+   picks another part's finish still has the first one coming */
+const plateNext = new Map();   // null (the build) or a part type -> the finish asked for
+let plateSlow = false;         // the wait is long enough to say so
 const hostOf = (href) => { try { return new URL(href).hostname.toLowerCase(); } catch { return ''; } };
 /* every host that pays a commission (the viewer's PAID_HOSTS), and the two named programs among them (its PAID_PROGRAMS): Amazon
    Associates and the Polymaker Ambassador links. A Printed Solid link is plain. Judged per URL, so a line can never misstate one */
@@ -584,12 +588,12 @@ export function mountColors(stage, ctx) {
     const owns = Object.entries(store.state.plateParts || {}).filter(([, f]) => PLATE_FINISHES.includes(f));
     panel.appendChild(el('button.foldrow.key.platefold', { 'data-f': 'plate', 'aria-expanded': String(!!st.fold), title: 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.platefold')?.focus({ preventScroll: true }); } }, [
       el('span.ftitle', { text: 'Build plate finish' }),
-      el('span.state', { text: PLATE_LABELS[buildF] + (owns.length ? ` · ${owns.length} with its own` : '') }),
+      el('span.state', { text: plateState() }),
       icon(st.fold ? 'caret-down' : 'caret-right', { size: 12 }),
     ]));
     if (st.fold) {
       const plate = el('section.plate');
-      plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + (buildF === k ? '.on' : ''), { text: PLATE_LABELS[k], onclick: async () => { stage.endPreview?.(); store.flush(); await stage.setBuildPlate(k); store.load(stage.build, 'adopt'); store.flush(); renderAll(); } }))));   // its own undo step; app.js hands an undone plate back to the stage
+      plate.appendChild(el('div.track.seg3', { role: 'group', 'aria-label': 'Build plate finish' }, PLATE_FINISHES.map((k) => el('button.seg.sm' + (buildF === k ? '.on' : '') + plateWaits(null, k), { 'data-plate': '|' + k, 'data-f': 'plate:' + k, text: PLATE_LABELS[k], onclick: () => switchPlate(null, k) }))));   // its own undo step; app.js hands an undone plate back to the stage
       // the parts with a finish of their own (2026-10-26), each with its way back to the build's
       if (owns.length) plate.appendChild(el('ul.plateown', { 'aria-label': 'Parts with their own finish' }, owns.map(([t, f]) => el('li', {}, [
         el('span', {}, [el('b', { text: cap(typePlural(t)) }), ` · ${PLATE_LABELS[f]}`]),
@@ -626,7 +630,38 @@ export function mountColors(stage, ctx) {
   }
   /* A part type's own build plate finish (Joey, 2026-10-26: "everything except the faceplate powder-coated, and the
      faceplate holographic"). One undo step, like the build's plate; app.js hands an undone map back to the stage. */
-  async function setOwnPlate(type, finish) { stage.endPreview?.(); store.flush(); await stage.setPartPlate(type, finish); store.load(stage.build, 'adopt'); store.flush(); renderAll(); }
+  const setOwnPlate = (type, finish) => switchPlate(type, finish);
+  /* A FINISH IS PREPARED BEFORE IT IS SWITCHED TO (2026-12-22; main.js preparePlate). `type` null is the build's plate. The record
+     is not touched until the stage has the finish's programs, so what a visitor does meanwhile - a color, an Undo - is its own
+     step on the build as it stands; a later pick for the same part takes this one's place, one for another part waits with it.
+     A visitor who has left Colors by then still gets the finish they asked for, as an edit to the record as it is now: adopting
+     the stage's copy could undo an edit another tab of the planner has just made. */
+  const plateWaits = (type, f) => (plateSlow && plateNext.has(type) && plateNext.get(type) === f ? '.wait' : '');
+  const plateState = () => { const own = Object.values(store.state.plateParts || {}).filter((f) => PLATE_FINISHES.includes(f)).length;
+    return plateSlow && plateNext.has(null) ? 'Getting ready…' : PLATE_LABELS[store.state.buildPlate || 'powder'] + (own ? ` · ${own} with its own` : ''); };
+  async function switchPlate(type, finish) {
+    plateNext.delete(type); plateNext.set(type, finish);
+    const slow = setTimeout(() => {
+      plateSlow = true; if (signal.aborted) return;
+      for (const b of root.querySelectorAll('.seg[data-plate]')) { const [t, f] = b.dataset.plate.split('|'); b.classList.toggle('wait', !!plateWaits(t || null, f)); }   // in place: a redraw would drop the keyboard's place
+      const state = panel.querySelector('.platefold .state'); if (state && plateNext.has(null)) state.textContent = plateState();
+      if (finish) say(`Getting ${PLATE_LABELS[finish]} ready…`);
+    }, 200);
+    const go = await stage.preparePlate({ plate: plateNext.get(null) || null, parts: Object.fromEntries([...plateNext].filter(([t]) => t !== null)) });
+    clearTimeout(slow);
+    if (!go) return;   // a later pick took over, this one's with it
+    const picks = [...plateNext]; plateNext.clear(); plateSlow = false;
+    for (const [t, f] of picks) {
+      const put = () => (t === null ? stage.setBuildPlate(f) : stage.setPartPlate(t, f));
+      if (signal.aborted) {
+        store.flush();   // a color picked just before leaving keeps its own step
+        store.commit((s) => { if (t === null) s.buildPlate = f; else { const own = { ...(s.plateParts || {}) }; if (f) own[t] = f; else delete own[t]; s.plateParts = own; } }, 'edit');
+        store.flush(); await put(); continue;
+      }
+      stage.endPreview?.(); store.flush(); await put(); store.load(stage.build, 'adopt'); store.flush();
+    }
+    if (!signal.aborted) renderAll();
+  }
   /* the picker's "Printed on" row: the finish this region's part prints on, for every unit of the type (the sheet a part
      printed on, not a colour region: a faceplate's Body and Face share it). Only for a part with a known bed face. */
   function plateRow(key) {
@@ -636,10 +671,10 @@ export function mountColors(stage, ctx) {
     const every = typePlural(key);
     return el('div.platerow', {}, [
       el('div.prh', {}, [el('b', { text: 'Printed on' }), el('span', { text: own ? `own finish · all ${every}` : `the build’s · all ${every}` })]),
-      el('div.track.seg3', { role: 'group', 'aria-label': `Build plate finish for all ${every}` }, PLATE_FINISHES.map((f) => el('button.seg.sm' + (wears === f ? '.on' : ''), {
+      el('div.track.seg3', { role: 'group', 'aria-label': `Build plate finish for all ${every}` }, PLATE_FINISHES.map((f) => el('button.seg.sm' + (wears === f ? '.on' : '') + plateWaits(type, f), { 'data-plate': type + '|' + f,
         text: PLATE_LABELS[f], 'aria-pressed': String(wears === f),
         title: f === wears ? (own ? `All ${every} print on ${PLATE_LABELS[f]}, their own finish` : `All ${every} follow the build’s ${PLATE_LABELS[f]} · click to keep it whatever the build’s finish`) : `All ${every} on ${PLATE_LABELS[f]}; the rest of the build stays on ${PLATE_LABELS[buildF]}`,
-        onclick: () => { if (own && f === own) return; setOwnPlate(type, f); },   // the inherited finish, clicked, PINS it (Sol 01a178a5): it then stays when the build's changes
+        onclick: () => { if (own && f === own && !plateNext.has(type)) return; setOwnPlate(type, f); },   // the inherited finish, clicked, PINS it (Sol 01a178a5): it then stays when the build's changes
       }))),
       own ? el('button.link.plateback', { text: `Use the build’s finish (${PLATE_LABELS[buildF]})`, onclick: () => setOwnPlate(type, null) }) : null,
     ].filter(Boolean));

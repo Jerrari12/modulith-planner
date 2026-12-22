@@ -5051,6 +5051,67 @@ async function setPartPlates(map, opts = {}) {
   build.plateParts = next;
   await regenerate();
 }
+/* A FINISH'S PROGRAMS BEFORE ITS SWITCH (2026-12-22). Holographic is a program of its own on every eligible part, and the first
+   switch to it held the page while each was built, one after another at its first draw (5.8 s in the Room at Very High on the
+   A5000, 11.5 s busy). The first load has had the way out since 2026-10-31 (THE FIRST FRAME WAITS FOR ITS PROGRAMS): issue the
+   compiles and let the driver's threads work. Here the stage goes on drawing the finish it has meanwhile, so nothing waits.
+   preparePlate({ plate, parts }) - the build's finish and, by type, a part's own (null: back to the build's) - resolves true once
+   those programs are ready, and false when a later call took its place. It changes no record: the caller switches next, through
+   setBuildPlate or setPartPlate as ever, and a switch made without asking waits at first draw as it did. A finish already drawn
+   once is ready at once. */
+let plateTurn = 0;
+async function preparePlate({ plate = null, parts = {} } = {}) {
+  const turn = ++plateTurn, by = performance.now() + FIRST_DRAW_WAIT_MS, rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  // where the driver compiles off the page's thread; elsewhere preparing gains nothing. While the first load holds, it compiles whatever it finds. `?firstdraw=on` is the CI runner's way in, as it is there
+  const ahead = !firstDraw.held && (firstDrawFlag === 'on' || (!SOFTWARE_GL && renderer.extensions.has('KHR_parallel_shader_compile')));
+  while (ahead && build && instances.size && performance.now() < by) {
+    while (regenBusy && turn === plateTurn) await rest(16);   // never over a build half mounted
+    if (turn !== plateTurn) return false;
+    let begun = []; try { begun = warmPlate(plate, parts); } catch (e) { console.warn('the finish was not prepared ahead:', e); }   // then the switch waits at first draw, as it did
+    if (!begun.length) break;   // asked again after each wait: a color or a tier changed under it brings its own
+    while (turn === plateTurn && performance.now() < by && begun.some((p) => !p.isReady())) await rest(40);
+  }
+  while (regenBusy && turn === plateTurn) await rest(16);
+  return turn === plateTurn;
+}
+/* The programs that finish needs and the stage has not got, begun and returned. The build's meshes are dressed for it, compiled
+   and dressed back in one task, so no frame draws it (warmRelief's way): the part materials are made by the same functions from
+   a record that differs only in its finishes, in registries emptied for the moment. The materials are dropped undisposed
+   (syncRelief says why): their programs are the ones the switch finds. */
+function warmPlate(plate, parts) {
+  const had = new Set(renderer.info.programs || []), live = build, prev = renderer.getRenderTarget(), worn = [];
+  const maps = [materials, highlightMats, altMaterials, altHighlightMats, plannedMats, plannedHighlightMats, overrideMats];
+  const kept = maps.map((m) => ({ ...m })), mixes = [...mixMats], handles = [...layerHandles], holos = holoUniforms.slice();
+  const into = !!QUALITY[quality].accum || !!(refl.mesh && refl.mesh.visible);   // the passes that will draw it (warmRelief)
+  if (into && !warmTarget) warmTarget = new THREE.WebGLRenderTarget(1, 1);
+  try {
+    for (const m of maps) for (const k of Object.keys(m)) delete m[k];
+    mixMats.clear(); layerHandles.clear();
+    const own = { ...partPlates() };
+    for (const [t, f] of Object.entries(parts)) { if (f) own[t] = f; else delete own[t]; }
+    build = { ...live, buildPlate: plate || live.buildPlate, plateParts: own };
+    const seen = new Set(), draw = [];
+    for (const inst of instances.values()) inst.group.traverseVisible((o) => {
+      if (!o.isMesh) return;
+      worn.push([o, o.material]); o.material = materialFor(inst, false, o.userData.zone);
+      const key = o.material.uuid + '|' + Object.keys(o.geometry.attributes).join();
+      if (!seen.has(key)) { seen.add(key); draw.push(o); }
+    });
+    /* one call a pass, not one a mesh: each call walks the whole scene for its lights, and the Room is a big one. The bag only lists
+       the meshes for that walk; they stay where they are (no add, so no parent changes) */
+    const bag = new THREE.Object3D(); bag.children = draw;
+    for (const rt of into ? [null, warmTarget] : [null]) { renderer.setRenderTarget(rt); renderer.compile(bag, camera, scene); }
+  } finally {
+    renderer.setRenderTarget(prev);
+    build = live;
+    for (const [o, m] of worn) o.material = m;
+    maps.forEach((m, i) => { for (const k of Object.keys(m)) delete m[k]; Object.assign(m, kept[i]); });
+    mixMats.clear(); for (const [k, m] of mixes) mixMats.set(k, m);
+    layerHandles.clear(); for (const [k, h] of handles) layerHandles.set(k, h);
+    holoUniforms.length = 0; holoUniforms.push(...holos);
+  }
+  return (renderer.info.programs || []).filter((p) => !had.has(p));
+}
 /* the plate's materials, for a plate that just changed (setBuildPlate, or a record swap that carries another plate) */
 function resetPlateMaterials() {
   holoUniforms.length = 0;
@@ -14515,7 +14576,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     // and, for the check that they match the model (PREVIEW-FIDELITY.md): one drawn uncached, and the live unit from its camera
     thumbDraw: (o, x) => drawThumb(thumbSpec(o), x), thumbModel,
     // the Colors workspace (phase 4): the palette, its keys, one part's facts, the plate
-    palette, setColor, setPalette, setUseCustom, restoreUserPalette, keysInBuild, partInfo, setBuildPlate, setPartPlate, setPartPlates, colorLocked,
+    palette, setColor, setPalette, setUseCustom, restoreUserPalette, keysInBuild, partInfo, preparePlate, setBuildPlate, setPartPlate, setPartPlates, colorLocked,
     setStrips, setStripSeed, stripInfo, isStripPart,   // the Chevron strip colours (2026-11-23)
     // a part's build plate finish (2026-10-26): the one it wears, its own (null = follows the build), and whether it has a
     // printed bed face at all (no known build axis, no finish - withBedFinish's rule)

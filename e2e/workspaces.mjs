@@ -9095,6 +9095,129 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   await ctx.close();
 });
 
+/* A FINISH IS PREPARED BEFORE ITS SWITCH (2026-12-22; main.js preparePlate, colors.js switchPlate). Holographic is a program of
+   its own on every part, and the page used to wait while each was built at its first draw. Now the stage keeps the finish it has
+   until they are ready. `firstdraw=on` prepares ahead on the runner's rasteriser too. The order is the check: when the record
+   changes, no program is pending, and drawing the new finish adds none. */
+test('Colors: a finish is prepared before the switch - the stage keeps the old one meanwhile, and the first draw of the new one builds nothing', async () => {
+  const c = await freshContext();
+  const { page, errors } = await open('colors', { context: c, query: '&firstdraw=on' });
+  await page.waitForSelector('#ws-colors .crow', { timeout: 60_000 });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.firstDrawState.held === false && window.__GEN2_VIEWER__.programsPending() === 0, null, { timeout: 180_000 });
+  await openFold(page);
+  // an ordinary switch first: Smooth is Powder-coated's own program, and the first rebuild after a load brings a line helper's
+  await page.locator('#ws-colors .plate .seg3 .seg', { hasText: 'Smooth' }).click();
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.buildPlate === 'smooth', null, { timeout: 60_000 });
+  await settle(page, 2000);
+  await page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, w = window.__PLATE__ = { asked: null, at: null, plate: v.build.buildPlate || 'powder' }, set = v.setBuildPlate, prep = v.preparePlate;
+    const mats = () => { const m = new Set(); for (const i of v.instances.values()) i.group.traverse((o) => { if (o.isMesh) m.add(o.material.uuid); }); return [...m].sort().join(); };
+    v.preparePlate = async (o) => { const before = { mats: mats(), programs: v.probe().programs }, p = prep(o); w.asked = { same: mats() === before.mats, begun: v.probe().programs - before.programs, plate: v.build.buildPlate || 'powder' }; return p; };
+    v.setBuildPlate = async (k, o) => { w.at = { pending: v.programsPending(), programs: v.probe().programs }; return set(k, o); };
+  });
+  await page.locator('#ws-colors .plate .seg3 .seg', { hasText: 'Holographic' }).click();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.buildPlate === 'holographic', null, { timeout: 90_000 });
+  await settle(page, 2500);
+  const r = await page.evaluate(() => ({ ...window.__PLATE__, after: window.__GEN2_VIEWER__.probe().programs, wearing: window.__GEN2_VIEWER__.bedFinish.wearing(), store: window.__GEN2_STORE__.state.buildPlate }));
+  assert.equal(r.plate, 'smooth');
+  assert.ok(r.asked.begun > 0, `the finish's programs were begun before the switch (${JSON.stringify(r)})`);
+  assert.deepEqual([r.asked.same, r.asked.plate], [true, 'smooth'], 'and the stage still wore the finish it had, in the same materials');
+  assert.equal(r.at.pending, 0, `none was pending when the plate changed (${JSON.stringify(r)})`);
+  assert.equal(r.after, r.at.programs, `and drawing the new finish built no more (${JSON.stringify(r)})`);
+  assert.equal(r.store, 'holographic', 'the record has it');
+  for (const [t, v] of Object.entries(r.wearing)) assert.deepEqual(v.finishes, ['holographic'], `${t} wears it`);
+  assert.deepEqual(clean(errors), []);
+  await c.close();
+});
+/* what a visitor does while a finish is prepared (the wait held open here): a color is its own step and both survive, each with
+   its own Undo; a second pick takes the first one's place; leaving Colors, or leaving and coming back, still gives the build what
+   was asked for */
+test('Colors: while a finish is prepared a color can be picked, another finish chosen, or Colors left, and nothing is lost', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
+  await openFold(page);
+  await settle(page, 600);
+  const plate = () => page.evaluate(() => [window.__GEN2_STORE__.state.buildPlate || 'powder', window.__GEN2_VIEWER__.build.buildPlate || 'powder']);
+  const seg = (name) => page.locator('#ws-colors .plate .seg3 .seg', { hasText: name });
+  const state = page.locator('#ws-colors .platefold .state');
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__, prep = v.preparePlate, w = window.__HOLD__ = { on: true, go: [], set: [] }, set = v.setBuildPlate;
+    v.preparePlate = async (o) => { if (w.on) await new Promise((r) => w.go.push(r)); return prep(o); };
+    v.setBuildPlate = (k, o) => { w.set.push(k); return set(k, o); };
+    w.free = () => { w.on = false; w.go.splice(0).forEach((f) => f()); }; });
+  const hold = () => page.evaluate(() => { window.__HOLD__.on = true; window.__HOLD__.set = []; });
+  // the wait says so, in place, and the keyboard keeps its place
+  await seg('Holographic').focus(); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Getting ready/.test(document.querySelector('#ws-colors .platefold .state').textContent), null, { timeout: 10_000 });
+  assert.match(await seg('Holographic').getAttribute('class'), /\bwait\b/, 'the finish asked for is marked');
+  assert.equal(await page.evaluate(() => { const n = document.querySelector('#ws-colors .platefold .ftitle'); return n.scrollWidth > n.clientWidth; }), false, 'and the row keeps its whole name');
+  assert.match(await seg('Powder').getAttribute('class'), /\bon\b/, 'the one the build has is still the one that is on');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Holographic');
+  assert.deepEqual(await plate(), ['powder', 'powder']);
+  // a color meanwhile
+  const colors = () => page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette().colors));
+  const c0 = await colors();
+  await page.locator('#ws-colors .crow:not([disabled])').first().click();
+  await page.locator('#ws-picker .sw:not(.addown):not(.on)').nth(4).click();
+  await page.waitForFunction((was) => JSON.stringify(window.__GEN2_VIEWER__.palette().colors) !== was, c0, { timeout: 10_000 });
+  const c1 = await colors();
+  await settle(page, 700);   // the color's own undo step (the store gathers edits for 350 ms)
+  await page.evaluate(() => window.__HOLD__.free());
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.buildPlate === 'holographic' && window.__GEN2_STORE__.state.buildPlate === 'holographic', null, { timeout: 60_000 });
+  await settle(page, 900);
+  assert.equal(await colors(), c1, 'the color picked meanwhile stands');
+  assert.equal(await state.textContent(), 'Holographic', 'and the wait is over');
+  await page.keyboard.press('Control+Z');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.buildPlate === 'powder', null, { timeout: 30_000 });
+  assert.equal(await colors(), c1, 'Undo takes the finish back alone');
+  await settle(page, 700);
+  await page.keyboard.press('Control+Z');
+  await page.waitForFunction((was) => JSON.stringify(window.__GEN2_VIEWER__.palette().colors) === was, c0, { timeout: 10_000 });
+  // a second pick before the first is ready: only the second is ever put on
+  await hold();
+  await seg('Holographic').click(); await seg('Smooth').click();
+  await page.evaluate(() => window.__HOLD__.free());
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.buildPlate === 'smooth', null, { timeout: 60_000 });
+  await settle(page, 1200);
+  assert.deepEqual(await page.evaluate(() => window.__HOLD__.set), ['smooth'], 'the finish passed over was never put on');
+  assert.deepEqual(await plate(), ['smooth', 'smooth']);
+  // Colors left meanwhile, right after a color: each still has its own step
+  await hold();
+  const c2 = await colors();
+  await seg('Powder').click();
+  await page.evaluate(() => { document.querySelectorAll('#ws-picker .sw:not(.addown):not(.on)')[6].click(); document.querySelector('#ws-top .tab[data-ws="build"]').click(); window.__HOLD__.free(); });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.buildPlate === 'powder' && window.__GEN2_VIEWER__.build.buildPlate === 'powder', null, { timeout: 60_000 });
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'build', null, { timeout: 60_000 });
+  const c3 = await colors();
+  assert.notEqual(c3, c2, 'the color was picked');
+  await settle(page, 900);
+  assert.equal(await page.locator('#ws-colors').count(), 0, 'and it does not bring Colors back');
+  await page.keyboard.press('Control+Z');
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.buildPlate === 'smooth' && window.__GEN2_VIEWER__.build.buildPlate === 'smooth', null, { timeout: 30_000 });
+  assert.equal(await colors(), c3, 'Undo takes the finish back alone here too');
+  // left and opened again, with a part's own finish picked while the build's is still on its way: both arrive
+  await page.locator('#ws-top .tab[data-ws="colors"]').click();
+  await page.waitForSelector('#ws-colors .crow', { timeout: 60_000 }); await openFold(page); await settle(page, 600);
+  await hold();
+  await seg('Powder').click();
+  await page.locator('#ws-top .tab[data-ws="build"]').click();
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'build' && !document.querySelector('#ws-colors'), null, { timeout: 60_000 });
+  await page.locator('#ws-top .tab[data-ws="colors"]').click();
+  await page.waitForSelector('#ws-colors .crow', { timeout: 60_000 });
+  await page.locator('#ws-colors .crow[data-key^="Faceplate"]').first().click();
+  await page.locator('#ws-picker .platerow .seg', { hasText: 'Holographic' }).click();
+  await page.evaluate(() => window.__HOLD__.free());
+  await page.waitForFunction(() => { const s = window.__GEN2_STORE__.state, b = window.__GEN2_VIEWER__.build; return s.buildPlate === 'powder' && b.buildPlate === 'powder' && s.plateParts?.Faceplate === 'holographic' && b.plateParts?.Faceplate === 'holographic'; }, null, { timeout: 60_000 });
+  // a part's own finish pressed again while another is on its way: it stays
+  await settle(page, 900); await hold();
+  const own = (name) => page.locator('#ws-picker .platerow .seg', { hasText: name });
+  await own('Smooth').click(); await own('Holographic').click();
+  await page.evaluate(() => window.__HOLD__.free());
+  await settle(page, 1500);
+  assert.equal(await page.evaluate(() => window.__GEN2_STORE__.state.plateParts?.Faceplate), 'holographic', 'the finish it has, pressed again, takes the other one back');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* A CABINET DOOR'S OWN PRINT POSE (2026-11-21). The door is billed as a Faceplate row, and until then it drew the faceplate
    material, whose build axis is the faceplate FAMILY's: under EdgeLabel (back-down, +Z) the door's back wore the build plate's
    finish and its face was plain (Joey: "we don't seem to have a build plate texture on the essential door face yet?"). The
