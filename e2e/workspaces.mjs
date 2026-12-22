@@ -10079,6 +10079,38 @@ test('Colors: a spool that leaves the desk restarts the contact shading, and the
   await ctx.close();
 });
 
+/* UNDO AND REDO MOVE THE SPOOLS TOO (2026-12-22): the store puts the palette back itself, so the desk kept the spools of the
+   colors just undone. The toolbar's buttons and the keyboard, as a visitor uses them. */
+test('Colors: Undo and Redo in the room bring the desk\'s spools back with the colors, from the toolbar and the keyboard', { skip: ROOM_SOFT_SKIP }, async () => {
+  const { ctx, page, errors } = await open('colors', { visitor: true, query: '&spools=plan&brands=open' });
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && window.__GEN2_DONE__?.spools?.placed?.length, null, { timeout: 60_000 }).catch(() => assert.fail('no spools in the room'));
+  await settle(page, 1500);
+  const read = async (what) => {
+    const r = await page.evaluate(() => { const f = window.__GEN2_VIEWER__.filamentsInBuild();
+      return { spools: window.__GEN2_DONE__.spools.placed.flatMap((p) => p.colours).map((c) => c.toLowerCase()).sort(), build: [...new Set([...f.filaments, ...f.unpicked].map((x) => x.hex.toLowerCase()))].sort() }; });
+    assert.deepEqual(r.spools, r.build, what + ': the desk has a spool for each filament of the build, and no other');
+    return r.build.join(' ');
+  };
+  const start = await read('at the start');
+  await page.locator('#ws-colors .crow', { hasText: 'Case' }).first().click();
+  await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Wine Red"]').first().click();
+  await settle(page, 600);
+  const one = await read('one pick');
+  assert.ok(one.includes('#7e2432') && one !== start, 'the pick is on the desk');
+  await page.locator('#ws-picker .brands .sw[aria-label="Polar Mint"]').first().click();
+  await settle(page, 600);
+  const two = await read('a second pick');
+  assert.notEqual(two, one);
+  await page.keyboard.press('Escape');
+  const press = async (how, want, what) => { await how(); await settle(page, 600); assert.equal(await read(what), want, what); };
+  await press(() => page.locator('#ws-tools button[aria-label^="Undo"]').click(), one, 'Undo on the toolbar');
+  await press(() => page.keyboard.press('Control+z'), start, 'Ctrl+Z');
+  await press(() => page.locator('#ws-tools button[aria-label^="Redo"]').click(), one, 'Redo on the toolbar');
+  await press(() => page.keyboard.press('Control+Shift+z'), two, 'Ctrl+Shift+Z');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE FILAMENT LIST'S BRANDS (2026-12-07): one row a brand, the pinned one first and the rest A to Z, closed with six of
    its colours on the row; the brand the part wears open; its lines as filament types inside it; "Show all colors" the
    whole list in one click. The suite opens every other case with ?brands=open (open(), above): this one opens as a

@@ -312,12 +312,14 @@ export function mountColors(stage, ctx) {
     if (LOOK.has(why)) store.flush();
     fn(); store.commit(() => {}, why);
     if (LOOK.has(why)) store.flush();
-    if (room && room.handle && room.handle.refreshSpools) room.handle.refreshSpools();   // the Room stage's spools wear the new colours (done.js makeSpools)
+    spoolsFollow();
   }
+  function spoolsFollow() { if (room && room.handle && room.handle.refreshSpools) room.handle.refreshSpools(); }   // the Room stage's spools wear the build's colours (done.js makeSpools)
   const unsub = store.subscribe((state, why) => {
     if (why === 'adopt') return;
     afterStore(why);   // My filaments follows the build's Undo of an edit (color-picker.js)
     renderAll();
+    if (why === 'undo' || why === 'redo') spoolsFollow();   // the store puts the palette back itself, past commitColors (2026-12-22)
   });
   const unitOfSel = () => { const info = st.sel ? stage.partInfo(st.sel.id) : null; return info && info.owner != null ? info.owner : null; };
   const unitWord = () => { const u = store.state.placed.find((p) => p.id === unitOfSel()); return FILL_WORD[u?.fill] || 'unit'; };
