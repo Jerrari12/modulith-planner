@@ -37,3 +37,16 @@ test('the three the sweep found read as words', () => {
   assert.deepEqual([label.HingePin, label.KCup, label.GlassTop], ['Hinge pin', 'K-cup', 'Glass cutting board']);
   assert.deepEqual([plural.HingePin, plural.KCup, plural.GlassTop], ['hinge pins', 'K-cups', 'glass cutting boards']);
 });
+
+/* The left panel's part rows stand in four groups (the Colors mockup, 2026-12-22). A type in none of them would still show,
+   at the end of Mounting & hardware, but nobody chose that place for it. */
+test('every type the generator makes has its place in one group of the Colors panel, the groups in their order', () => {
+  const src = /const PART_GROUPS = \[([\s\S]*?)\n\];/.exec(colors); assert.ok(src, 'PART_GROUPS is found in colors.js');
+  const groups = [...src[1].matchAll(/id: '(\w+)', label: '([^']+)', types: \[([^\]]*)\]/g)].map((m) => ({ id: m[1], label: m[2], types: [...m[3].matchAll(/'(\w+)'/g)].map((x) => x[1]) }));
+  assert.deepEqual(groups.map((g) => g.label), ['Faceplates & handles', 'Drawers & inserts', 'Cases & covers', 'Mounting & hardware']);
+  const all = groups.flatMap((g) => g.types);
+  assert.equal(new Set(all).size, all.length, 'no type in two groups');
+  assert.deepEqual([...generatorTypes()].filter((t) => !all.includes(t)), [], 'a type with no group');
+  const of = (t) => groups.find((g) => g.types.includes(t))?.id;
+  assert.deepEqual(['Faceplate', 'ShelfInsert', 'BackCover', 'CabinetHinge', 'Foot', 'Magnet'].map(of), ['fronts', 'drawers', 'fronts', 'hardware', 'hardware', 'hardware']);
+});

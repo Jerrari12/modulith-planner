@@ -8284,3 +8284,22 @@ Joey asked whether a finished build should go straight to the parts list or be h
 - At 1024-1279 px the fullest dock (a gap build, "· 1 may flex", 2 sections) ran 4 px past a 1024 px window: there Get parts list loses its arrow and keeps its words. Every other dock fits as it is.
 - Phone: Pick colors alone; Get parts list is not shown (Parts is in the tab bar). The units count, or "2 sections" on a gap build, shows as before.
 - The empty build's waiting button (desktop) now reads Pick colors, and the first-run closing tip says "When the build looks right, Pick colors is at the bottom."
+
+## 2026-12-22 - Colors: the left panel does three jobs
+
+Joey's Colors mockup, its left panel only (the right-hand editor, the scope map, a new Looks browser and the first-visit tips are not part of this). It replaces the one list grouped by filament (2026-12-07), where a part jumped to another heading as its color changed.
+
+- **Looks:** the current look with a small picture of this build, its name and "Not saved yet" / "Featured look" / "In My looks"; Save; a menu with Import colors and Export colors (they were Upload and Download); Browse looks and Generate looks (it was Surprise me; the same panel opens).
+- **Filaments in use:** a named swatch each, two across. A swatch opens what its spool in the room opens (`openSwap` by color). Only when two filaments in use share a color does it also pass the name, so the one clicked is the one that changes. "Change everywhere" is gone.
+- **Use fewer** (it was Simplify) opens under the swatches, on the phone too, where it was a sheet of its own. Apply now follows the list and moves with it: the blank rows that held it still (C5, 2026-12-12) were there because Apply was pressed while aiming at Cancel, and Cancel is the × at the top now, which does not move.
+- **Customize parts:** one row a part type with its picture, plural name and up to three swatches, in the stage's fixed order, so a row keeps its place when its color changes. The groups are `PART_GROUPS` in `colors.js`; every type the generator makes has a place on purpose (`test/colors-type-labels.test.mjs`):
+  - Faceplates & handles: also cabinet doors (a door is a Faceplate to the palette), accents, labels and back covers.
+  - Drawers & inserts: also shelf decks, shelf lips and the K-cups.
+  - Cases & covers: also case extenders and glass tops.
+  - Mounting & hardware, folded at first: foot rails, feet, rails, QuickLocks, cabinet hinges, latches and pins, magnets, screws. A group with nothing in it is not shown.
+- **Words on a row:** Mixed when units differ, Bought, Not printed (the K-cups), No filament.
+- **A part's other regions** (Body, Grip, the Chevron strips) are chips under its row while it is selected, and always on a phone. The mockup has them in the editor, which is not rebuilt yet.
+- **Row pictures** are drawn from the build's own meshes in the chosen colors (`stage.partCard`), one a frame, and kept until the colors or the build change.
+- **Orange is the selection only.** Save and Apply are ink; what the pointer is on gets a neutral edge, from the panel or from the model (`watchHover('part')`).
+- **Also from the mockup:** a button that hides the panel, and a Colors chip that brings it back (desktop only).
+- **Gone:** the opening instructions, the catalog paragraph (the filament search's placeholder says "Search 228 filaments", counted live) and the filament count on the heading (the Dock has it).

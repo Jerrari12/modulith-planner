@@ -35,6 +35,9 @@ import { dE } from '../colors/colour.js';
 import { fNumbers, filamentsAtOnce, stripStep, filamentId, slotOfKey, MAX_STRIPS, STRIP_KEY, BACKER_KEY, STRIP_PALETTES } from '../chevron-mix.js';
 // the Colors tab's own words and tables (a cycle with colors.js, used only inside createPicker, never while the modules load)
 import { isPaid, isPolymaker, disclosureFor, short, n, regionOf, typePlural, isFeet, storage, TPU_LABELS, BRANDS_OPEN, materialOfName } from './colors.js';
+/* the catalog's size, said in the search box (Joey, 2026-12-22: it was a paragraph on the Colors panel): counted from the list
+   itself. The feet's pickers list only TPU, so theirs counts those. */
+const searchWords = (feet = false) => `Search ${FILAMENT_DB.filter((b) => !feet || /TPU/.test(b.line)).reduce((a, b) => a + b.colors.length, 0)} filaments`;
 
 export function createPicker(env) {
   const { stage, ctx, store, st, root, say, pal, worn, commitColors, unitOfSel, unitWord, unitNo, pick, plateRow, showcaseHint, regionWords, renderAll } = env;
@@ -343,7 +346,7 @@ export function createPicker(env) {
       ]),
       st.scope === 'unit' ? el('p.note', { text: unitPick ? `This ${unitWord()} wears its own ${regionOf(key).toLowerCase()} color. The build color for ${typePlural(key)} is ${worn(key) ? short(worn(key).name) : 'the instruction color'}.` : `Picks here color this ${unitWord()} alone; the build color stays for the others.` }) : (own ? el('p.note', { text: `${n(own, 'unit')} keep${own === 1 ? 's' : ''} ${own === 1 ? 'its' : 'their'} own color for this region; the build color applies to the rest.` }) : null),
       // the search and the chips: one row on a phone, stacked on a desktop (app.css .find)
-      el('div.find', {}, [el('input.search', { type: 'search', placeholder: 'Search filaments', value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } }), matRow].filter(Boolean)),
+      el('div.find', {}, [el('input.search', { type: 'search', placeholder: searchWords(isFeet(key)), value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } }), matRow].filter(Boolean)),
       isFeet(key) ? el('p.note.feet', { text: 'Feet print in TPU, the flexible filament, so only TPU is listed. PolyFlex TPU95 Black is the default.' }) : null,
     ].filter(Boolean));   // append(null) writes the word "null" (it showed under the scope switch, 2026-10-17)
     const brands = el('div.brands');
@@ -675,7 +678,7 @@ export function createPicker(env) {
     picker.append(...[
       el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Spool' }), ` · ${name}`]), el('button.x', { title: 'Close', 'aria-label': 'Close the picker', onclick: closePicker }, [icon('x', { size: 16 })])]),
       el('p.note.swapnote', {}, [el('i.sw' + glitterClass(t.names.length === 1 ? t.names[0] : null), { style: swatchStyle(t.names.length === 1 ? t.names[0] : null, t.hex), 'aria-hidden': 'true' }), `Prints ${regionWords(t.keys).toLowerCase()}. Pick a filament and all of it takes it, in one undo step.`]),
-      el('div.find', {}, [el('input.search', { type: 'search', placeholder: 'Search filaments', value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } })]),   // as the region picker's: in a sheet a bare input shrank to 19 px
+      el('div.find', {}, [el('input.search', { type: 'search', placeholder: searchWords(t.feet), value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } })]),   // as the region picker's: in a sheet a bare input shrank to 19 px
       t.feet ? el('p.note.feet', { text: 'The feet print in TPU, the flexible filament, so only TPU is listed.' }) : null,
       brands,
     ].filter(Boolean));
@@ -895,7 +898,7 @@ export function createPicker(env) {
     const selF = st.stripSel === 'backer' ? backer : slots[st.stripSel - 1];
     const selName = st.stripSel === 'backer' ? 'Backer' : nS > 1 ? `Strip color ${st.stripSel}` : 'Strip color';
     body.appendChild(el('p.note.editing', {}, [el('b', { text: selName }), ` · ${selF && selF.name ? short(selF.name) : 'instruction color'}`]));
-    body.appendChild(el('div.find', {}, [el('input.search', { type: 'search', placeholder: 'Search filaments', value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } })]));
+    body.appendChild(el('div.find', {}, [el('input.search', { type: 'search', placeholder: searchWords(), value: st.query, 'aria-label': 'Search filaments', oninput: (e) => { st.query = e.target.value; renderBrands(); } })]));
     const brands = el('div.brands');
     body.appendChild(brands);
     const renderBrands = () => fillBrands(brands, { tpu: false, active: selF ? selF.name : null, onPick: pickStrip, mat: 'all' });

@@ -981,14 +981,14 @@ html.ws-phone #ws-picker .bhead .showall { height: 36px; padding: 0 10px; font-s
 .sw.glitter::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background-image: var(--glit-lit), var(--glit-steady);
   background-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); }
-#ws-colors .crow .sw.glitter::before, #ws-partcard .sw.glitter::before, #ws-shop .sw.glitter::before, #ws-gallery .frow .sw.glitter::before, #ws-simplify .chg .sw.glitter::before, #ws-colors .summary .sfil .sw.glitter::before, #ws-colors .fhead .sw.glitter::before, #ws-picker .note.swapnote .sw.glitter::before { background-size: 24px 24px, auto; }
+#ws-colors .crow .sw.glitter::before, #ws-partcard .sw.glitter::before, #ws-shop .sw.glitter::before, #ws-gallery .frow .sw.glitter::before, #ws-simplify .chg .sw.glitter::before, #ws-colors .summary .sfil .sw.glitter::before, #ws-picker .note.swapnote .sw.glitter::before { background-size: 24px 24px, auto; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .sw.glitter:hover::before { animation: glint .75s steps(1) infinite; } }
 /* A FILAMENT OF THE VISITOR'S OWN (2026-12-08): its specks in its own flake color. The same two tiles, used as a MASK over
    --flake (colors/swatch.js swatchStyle), so any color draws without another tile; they sit and move exactly as the drawn ones. */
 .sw.glitter.tint::before { background-image: none; background-color: var(--flake, #fff);
   -webkit-mask-image: var(--glit-lit), var(--glit-steady); mask-image: var(--glit-lit), var(--glit-steady);
   -webkit-mask-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px)) calc(var(--gy) + var(--sy, 0px)), var(--gx) var(--gy); }
-#ws-colors .crow .sw.glitter.tint::before, #ws-partcard .sw.glitter.tint::before, #ws-shop .sw.glitter.tint::before, #ws-gallery .frow .sw.glitter.tint::before, #ws-simplify .chg .sw.glitter.tint::before, #ws-colors .summary .sfil .sw.glitter.tint::before, #ws-colors .fhead .sw.glitter.tint::before, #ws-picker .note.swapnote .sw.glitter.tint::before { -webkit-mask-size: 24px 24px, auto; mask-size: 24px 24px, auto; }
+#ws-colors .crow .sw.glitter.tint::before, #ws-partcard .sw.glitter.tint::before, #ws-shop .sw.glitter.tint::before, #ws-gallery .frow .sw.glitter.tint::before, #ws-simplify .chg .sw.glitter.tint::before, #ws-colors .summary .sfil .sw.glitter.tint::before, #ws-picker .note.swapnote .sw.glitter.tint::before { -webkit-mask-size: 24px 24px, auto; mask-size: 24px 24px, auto; }
 @keyframes glintmask {
   0% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 11px) calc(var(--gy) + var(--sy, 0px) + 23px), var(--gx) var(--gy); }
   25% { -webkit-mask-position: calc(var(--gx) + var(--sx, 0px) + 29px) calc(var(--gy) + var(--sy, 0px) + 7px), var(--gx) var(--gy); mask-position: calc(var(--gx) + var(--sx, 0px) + 29px) calc(var(--gy) + var(--sy, 0px) + 7px), var(--gx) var(--gy); }
@@ -1105,7 +1105,6 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 #ws .lookcard .strip { display: inline-flex; gap: 2px; }
 #ws-colors .look .row4 .key { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 #ws-colors .look .row4 .more { width: 32px; padding: 0; justify-content: center; font-size: 15px; letter-spacing: .02em; }
-#ws-colors .look .key.sm.strong { background: var(--key-on-bg); border-color: var(--orange); }
 #ws-gallery { position: absolute; top: 90px; left: 20px; bottom: 116px; width: 540px; box-sizing: border-box; padding: 14px 16px 16px; border-radius: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; z-index: 7; }
 #ws-gallery[hidden] { display: none; }
 #ws-gallery .head { display: flex; align-items: center; gap: 10px; }
@@ -1142,7 +1141,7 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 #ws-gallery .note { margin: 0 2px; font-size: 12px; color: var(--ink-2); }
 /* the primary actions (Browse looks, Apply this look) take the pressed key's colours: an orange-tinted key reads dark in
    the dark theme otherwise (the first screenshot, 2026-10-18) */
-#ws-colors .look .key.sm.strong, #ws-gallery .dacts .key.strong { color: var(--ink); }
+#ws-gallery .dacts .key.strong { color: var(--ink); }
 [data-mode="dark"] #ws-colors .look .key.sm.strong, [data-mode="dark"] #ws-gallery .dacts .key.strong { color: #FFFFFF; }
 /* the card's actions: Browse looks and Save take the row's width, Surprise me and "more" sit beside them */
 #ws-colors .look .row4 { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
@@ -1150,39 +1149,61 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
    opening it no longer pushes the panel down under the pointer */
 #ws-colors .look .lacts { position: relative; }
 #ws-colors .look .morerow { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: 180px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: var(--menu-bg); border: 1px solid var(--hair); box-shadow: var(--glass-shadow); }
-#ws-colors .look .morerow .key { justify-content: flex-start; gap: 8px; padding: 0 10px; }
-/* THE COLORS PANEL, RESHAPED (2026-12-07; colors.js renderPanel): the Look's heading with its two icon buttons, the look's name as
-   the Browse looks button beside Surprise me, one list of the filaments in use with their parts as chips under each, and the plate
-   finish and room colours folded into one row. Gaps are the app's own: 8 px between controls, 6 px between rows. */
-#ws-colors .lookhead { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-ctl); min-height: 32px; }
-#ws-colors .lookhead .h2 { margin: 0; }
-#ws-colors .lacts { display: flex; gap: var(--gap-ctl); }
+#ws-colors .look .morerow .key { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; }
+/* THE COLORS PANEL, THREE JOBS (Joey's Colors mockup, 2026-12-22; colors.js renderPanel): the look with its picture, the
+   filaments in use two across, and one row a part in groups. Orange marks the selection and the keyboard's focus only. */
+#ws-colors[hidden], #ws-colors-back[hidden] { display: none; }
+#ws-colors { gap: 16px; padding: 12px 14px 14px; }
+#ws-colors .head { flex: none; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 -4px -6px 2px; }
+#ws-colors .tuck { flex: none; width: 28px; height: 28px; padding: 0; border: none; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+#ws-colors .tuck:hover { background: var(--track); color: var(--ink); }
+#ws-colors-back { position: absolute; top: 90px; left: 20px; z-index: 6; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+#ws-colors .h2 { margin: 0; }
+#ws-colors .look, #ws-colors .fils { flex: none; gap: 8px; }
+#ws-colors .parts { flex: none; gap: 2px; }
+#ws-colors .fils .note, #ws-colors .parts .note { margin: 0; }
+#ws-colors .lookhead { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-ctl); min-height: 24px; }
+#ws-colors .lookcur { display: flex; align-items: center; gap: 10px; }
+#ws-colors .lookcur .lpic { flex: none; box-sizing: border-box; width: 64px; height: 48px; padding: 3px; border-radius: 9px; object-fit: contain; background: var(--track); }
+#ws-colors .lookcur .lwords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#ws-colors .lookcur .lname { font-size: 14px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#ws-colors .lookcur .lsub { font-size: 12px; color: var(--ink-2); }
+#ws-colors .lacts { flex: none; display: flex; gap: 10px; }
 #ws-colors .iconbtn { flex: none; width: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-#ws-colors .iconbtn.more { font-size: 15px; letter-spacing: .02em; }
-#ws-colors .lrow2 { display: flex; gap: var(--gap-ctl); }
-#ws-colors .lrow2 .key { display: inline-flex; align-items: center; gap: 6px; height: 36px; border-radius: 10px; white-space: nowrap; }
-#ws-colors .lookpick { flex: 1; min-width: 0; justify-content: flex-start; }
-#ws-colors .lookpick .lname { flex: 1; min-width: 0; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-#ws-colors .lrow2 .surprise { flex: none; }
-#ws-colors .onelist { gap: 0; }
-#ws-colors .onelist .fewer { height: 28px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
-#ws-colors .onelist .catline { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
-#ws-colors .onelist .catline .own { color: var(--ink-3); }
-#ws-colors .fgroup { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
-#ws-colors .fhead { display: flex; align-items: center; gap: var(--gap-ctl); min-height: 28px; }
-#ws-colors .fhead .sw { flex: none; width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(128,128,128,.35); position: relative; }
-#ws-colors .fhead .fname { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
-#ws-colors .fgroup.bare .fname, #ws-colors .fgroup.shown .fname, #ws-colors .fgroup.bought .fname { color: var(--ink-2); }
-#ws-colors .fhead .swapall { flex: none; height: 28px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
-#ws-colors .fparts { margin-left: 7px; padding-left: 16px; border-left: 1px solid rgba(128,128,128,.28); flex-direction: row; flex-wrap: wrap; gap: 6px; }
-#ws-colors .fparts .crow { flex: none; min-height: 0; height: 30px; gap: 6px; }
-#ws-colors .fparts .crow > .sw { display: none; }   /* the heading wears the group's swatch; a part with no filament keeps its own */
-#ws-colors .fgroup.bare .fparts .crow > .sw, #ws-colors .fgroup.shown .fparts .crow > .sw { display: inline-block; }
-#ws-colors .fparts .crow .lbl { flex: none; }
-#ws-colors .fparts .crow .fil:empty { display: none; }
-#ws-colors .fparts .crow .own { margin-left: 0; }
-#ws-colors .fparts .crow .fil .own:not(:first-child) { margin-left: 6px; }
-#ws-colors .foldrow { display: flex; align-items: center; gap: var(--gap-ctl); width: 100%; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+#ws-colors .lrow2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#ws-colors .lrow2 .key { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 10px; white-space: nowrap; }
+#ws-colors .fewlink { flex: none; padding: 2px; border: none; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; border-radius: 4px; }
+#ws-colors .fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#ws-colors .fsw { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 9px; border-radius: 10px; font: inherit; text-align: left; }
+/* a swatch drawn as its spool from above: the filament around a hub */
+#ws-colors .fsw .reel { flex: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(128,128,128,.55); position: relative; }
+#ws-colors .fsw .hub { position: absolute; z-index: 1; inset: 6.5px; border-radius: 50%; background: var(--menu-bg); border: 1px solid rgba(128,128,128,.55); }
+#ws-colors .fsw .fname { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }   /* a long name takes a second line: its last word is the color */
+#ws-colors .fsw .mat { flex: none; padding: 3px 5px; border-radius: 5px; }
+#ws-colors .fsw.lit:not(.on), #ws-colors .prow.lit:not(.on) { border-color: var(--ink-2); }
+#ws-colors .pgroup, #ws-colors .plist { display: flex; flex-direction: column; }
+#ws-colors .plist { gap: 2px; }
+#ws-colors .phead { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 2px; border: none; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; border-radius: 8px; }
+#ws-colors .phead:hover { color: var(--ink); }
+#ws-colors .phead .ph { flex: none; }
+#ws-colors .prow { box-sizing: border-box; width: 100%; height: 46px; gap: 10px; padding: 0 10px 0 6px; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#ws-colors .prow:hover:not(:disabled):not(.on) { background: var(--track); }
+#ws-colors .prow:disabled { cursor: default; color: var(--ink-2); }
+#ws-colors .prow.on { background: var(--key-on-bg); border-color: var(--orange); box-shadow: var(--key-on-shadow); }
+[data-mode="dark"] #ws-colors .prow.on { color: #FFFFFF; }
+#ws-colors .prow .ppic { flex: none; width: 48px; height: 36px; object-fit: contain; }
+[data-mode="dark"] #ws-colors .prow .ppic { filter: drop-shadow(0 0 .6px rgba(255,255,255,.75)) drop-shadow(0 0 .6px rgba(255,255,255,.45)); }   /* a black part keeps an edge on the dark panel */
+#ws-colors .prow .mix { flex: none; font-size: 11.5px; font-weight: 400; color: var(--ink-2); }
+#ws-colors .prow .psws { flex: none; display: inline-flex; }
+#ws-colors .crow.prow .psws .sw { box-sizing: border-box; width: 18px; height: 18px; }
+#ws-colors .prow .psws .sw + .sw { margin-left: -6px; box-shadow: 0 0 0 2px var(--menu-bg); }
+#ws-colors .rchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px 6px; }
+#ws-colors .rchips .crow { min-height: 28px; height: 28px; gap: 6px; padding: 0 8px; border-radius: 8px; font-size: 11.5px; }
+#ws-colors .rchips .crow .lbl { flex: none; }
+#ws-colors .rchips .crow .sw { width: 12px; height: 12px; border-radius: 4px; }
+#ws-colors .rchips .crow .sws .sw { width: 8px; border-radius: 0; }
+#ws-colors .rchips .stripsrow .fil { display: none; }
+#ws-colors .foldrow { display: flex; align-items: center; gap: var(--gap-ctl); width: 100%; height: 38px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
 #ws-colors .foldrow .chev { flex: none; color: var(--ink-3); }
 /* the room, apart from the build (2026-12-08): under a line of its own, in a row without the build rows' key face */
 #ws-colors .foldrow, #ws-colors .roomcols, #ws-colors section.plate { flex: none; }   /* the panel is a column that scrolls: its last rows keep their height (the plate row was squeezed to 18 px once the room had a section of its own) */
@@ -1195,18 +1216,19 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 /* the surface that was clicked in the room: its row marked for a moment */
 #ws-colors .roomc .row.marked { outline: 2px solid var(--orange); outline-offset: 6px; border-radius: 6px; }
 /* a line above the plate finish too: it is the build's, but it is not one more filament in the list above */
-#ws-colors .foldrow.platefold { margin-top: 6px; }
-#ws-colors .foldrow.platefold { position: relative; }
-#ws-colors .foldrow.platefold::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; border-top: 1px solid var(--hair); pointer-events: none; }
+#ws-colors .foldrow.platefold { font-family: inherit; }
+#ws-colors .foldrow.platefold .ph { flex: none; }
 #ws-colors .foldrow .ftitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #ws-colors .foldrow .state { flex: none; color: var(--ink-2); font-weight: 400; }
-#ws-colors .foldrow:focus-visible, #ws-colors .swapall:focus-visible, #ws-colors .fewer:focus-visible, #ws-colors .iconbtn:focus-visible, #ws-colors .lookpick:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
-/* a phone: a part is a full-width row a thumb can hit, one under the other */
-html.ws-phone #ws-colors .fparts { flex-direction: column; flex-wrap: nowrap; }
-html.ws-phone #ws-colors .fparts .crow { width: 100%; height: 40px; }
-html.ws-phone #ws-colors .fparts .crow .lbl { flex: 1; }
-html.ws-phone #ws-colors .fhead .swapall, html.ws-phone #ws-colors .onelist .fewer { height: 36px; padding: 0 10px; font-size: 12px; }
-html.ws-phone #ws-colors .iconbtn { width: 40px; height: 40px; }
+#ws-colors button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+/* a phone: everything a thumb presses is 44 px */
+html.ws-phone #ws-colors .head { display: none; }   /* the sheet's own title bar says it */
+html.ws-phone #ws-colors .iconbtn, html.ws-phone #ws-simplify .ihead .x { width: 44px; height: 44px; }
+html.ws-phone #ws-colors .lrow2 .key, html.ws-phone #ws-colors .fewlink, html.ws-phone #ws-colors .fsw, html.ws-phone #ws-colors .phead, html.ws-phone #ws-colors .foldrow, html.ws-phone #ws-colors .morerow .key, html.ws-phone #ws-colors .saverow .key, html.ws-phone #ws-colors .saverow input, html.ws-phone #ws-simplify .seg, html.ws-phone #ws-simplify .apply { height: auto; min-height: 44px; }
+html.ws-phone #ws-colors .fewlink { min-width: 44px; margin: -10px 0; }
+html.ws-phone #ws-colors .prow { height: 48px; }
+html.ws-phone #ws-colors .rchips { gap: 8px; }
+html.ws-phone #ws-colors .rchips .crow { height: 44px; min-width: 44px; padding: 0 12px; font-size: 12.5px; }
 /* the view tools step right of the open gallery (540 wide from 20) instead of running under it */
 html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 @media (max-width: 1279px) { #ws-gallery { top: 134px; } }
@@ -1247,28 +1269,21 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-colors .summary .sfil .sgl { grid-column: 2; font-size: 11.5px; }
 #ws-colors .summary .sacts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #ws-colors .summary .link { padding: 0; border: none; background: transparent; color: var(--orange); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-#ws-simplify { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: 480px; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 6; }
+#ws-simplify { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 12px; background: var(--track); }   /* in the Colors panel, under the swatches (2026-12-22) */
 #ws-simplify[hidden] { display: none; }
-#ws-simplify .ihead { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-#ws-simplify .ihead .sub { flex: 1; min-width: 0; font-size: 11px; color: var(--ink-2); }
-#ws-simplify .ihead .x { width: 28px; height: 28px; padding: 0; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-#ws-simplify .srow { display: flex; align-items: center; gap: var(--gap-ctl); }
-#ws-simplify .lbl { flex: none; width: 64px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
-#ws-simplify .srow .track { flex: 1; }
+#ws-simplify .ihead { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+#ws-simplify .ihead .x { width: 28px; height: 28px; padding: 0; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 #ws-simplify .changes { display: flex; flex-direction: column; gap: 6px; }
-#ws-simplify .chg { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border-radius: 10px; background: var(--key-bg); border: 1px solid var(--key-border); font-size: 12px; }
-#ws-simplify .chg .sw { width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .25); flex: none; }
-#ws-simplify .chg .arrow { color: var(--ink-3); }
-#ws-simplify .chg .what { flex: 1; min-width: 0; }
-#ws-simplify .chg.spacer { visibility: hidden; }   /* keeps the list's height while a shorter proposal shows (C5, 2026-12-12) */
+#ws-simplify .chg { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 12.5px; }
+#ws-simplify .chg .sw { box-sizing: border-box; width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(128,128,128,.45); flex: none; }
+#ws-simplify .chg .ph { flex: none; color: var(--ink-2); }
+#ws-simplify .chg .what { flex: 1; min-width: 0; line-height: 1.25; }
+#ws-simplify .chg .what small { display: block; font-size: 11px; color: var(--ink-2); }
 #ws-simplify .seg.out { opacity: .45; cursor: not-allowed; }   /* a target this look cannot reach: greyed, its reason on hover */
-#ws-simplify .note { margin: 0 2px; font-size: 12px; color: var(--ink-2); }
-#ws-simplify .tacts { display: flex; gap: var(--gap-ctl); align-items: center; }
-#ws-simplify .tacts .key { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-#ws-simplify .tacts .key.strong { background: var(--key-on-bg); border-color: var(--orange); color: var(--ink); }
-[data-mode="dark"] #ws-simplify .tacts .key.strong { color: #FFFFFF; }
-#ws-simplify .tacts .key.apply { min-width: 132px; justify-content: center; }   /* "Apply" and "Apply · 4 filaments" one width: Cancel stays put */
-#ws-simplify .tacts .key[disabled] { opacity: .45; cursor: not-allowed; }
+/* the panel's two "do it" buttons, in ink: orange is the selection's here */
+#ws-colors .key.sm.strong { background: var(--ink); border-color: var(--ink); color: var(--menu-bg); }
+#ws-simplify .apply { height: 36px; border-radius: 10px; justify-content: center; }
+#ws-simplify .apply[disabled] { opacity: .45; cursor: not-allowed; }
 #ws-gallery .lwrap { position: relative; }
 #ws-gallery .lwrap .lcard { width: 100%; }
 #ws-gallery .cmp { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid var(--key-border); background: var(--glass-bg); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -1363,7 +1378,7 @@ html[data-ws="colors"].ws-gallery #ws-tools { left: 580px; right: 40px; }
 #ws-colors .plateown { list-style: none; margin: 8px 2px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 #ws-colors .plateown li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 #ws-colors .plateown .link, #ws-picker .platerow .plateback { padding: 0; border: none; background: transparent; color: var(--orange); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; flex: none; }
-#ws-colors .crow .own, #ws-partcard .zchip .tag { margin-left: 6px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: var(--orange); color: var(--on-orange); font-weight: 700; }
+#ws-partcard .zchip .tag { margin-left: 6px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: var(--orange); color: var(--on-orange); font-weight: 700; }
 #ws-partcard .zchip.own { border-color: var(--orange); }
 
 /* ---- Labels (phase 5): the list panel, the selected drawer, the editor card, the dialog, the previews ---- */

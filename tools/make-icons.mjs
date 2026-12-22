@@ -21,6 +21,7 @@ const ICONS = {
   'folder-simple': ['regular'], 'caret-down': ['regular'], 'caret-up': ['regular'], 'caret-right': ['regular'], 'sun': ['regular'], 'moon': ['regular', 'fill'],
   'share-network': ['regular'], 'chat-circle-dots': ['regular'], 'ruler': ['regular'],
   'desk': ['regular'], 'wall': ['regular'], 'table': ['regular'],
+  'caret-double-left': ['regular'],   // hide the Colors panel (2026-12-22)
   // library + inspector
   'plus': ['regular'], 'minus': ['regular'], 'x': ['regular'], 'copy': ['regular'], 'trash': ['regular'],
   'arrows-out-simple': ['regular'], 'arrows-in-simple': ['regular'], 'eye': ['regular'], 'eject': ['regular'], 'sparkle': ['regular', 'fill'], 'play': ['regular', 'fill'],

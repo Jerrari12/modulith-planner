@@ -11304,14 +11304,15 @@ function pulseUnits(ids, ms = 1500) {
   invalidateFrame();
   if (pulseHelpers.length) pulseTimer = setTimeout(() => { for (const h of pulseHelpers) { editGroup.remove(h); disposeObj(h); } pulseHelpers = []; invalidateFrame(); }, ms);
 }
-function unitAtEvent(e) {
+function instanceAtEvent(e) {
   castAt(e);
   const pick = [...instances.values()].filter(i => i.group.visible);
   const hits = ray.intersectObjects(pick.map(i => i.group), true);
   if (!hits.length) return null;
   let o = hits[0].object; while (o && !o.userData.instanceId) o = o.parent;
-  return o ? unitOf(instances.get(o.userData.instanceId)) : null;
+  return o ? instances.get(o.userData.instanceId) || null : null;
 }
+function unitAtEvent(e) { const i = instanceAtEvent(e); return i ? unitOf(i) : null; }
 /* amber dashed outlines around the units the issue card names (the brief: dashed amber, never orange) */
 function setFlags(ids) {
   for (const h of flagHelpers) { editGroup.remove(h); disposeObj(h); } flagHelpers = [];
@@ -11455,11 +11456,34 @@ function endCarry(drop) {
 /* the hover watch (the Labels workspace's preview while placing): while on, every pointer move names the unit under the
    pointer through opts.onHover(unitId | null), once per change; off, nothing is cast. Never on touch (no hover there). */
 let hoverWatch = false, hoverId = null;
+/* 'part' (the Colors panel, 2026-12-22): the part TYPE under the pointer, opts.onHover(unitId, type). One cast a frame at most,
+   none while a button is down (an orbit), and a slow cast (a big build) rests ten times as long as it took. */
+let partHover = { type: null, at: 0, queued: null };
+function hoverPart(e) {
+  const first = !partHover.queued; partHover.queued = e;
+  if (first) requestAnimationFrame(function look() {
+    const rest = partHover.at - performance.now();
+    if (rest > 0) { setTimeout(look, rest); return; }   // resting: the newest move is still looked at, after it
+    const ev = partHover.queued; partHover.queued = null;
+    if (hoverWatch !== 'part' || typeof opts === 'undefined' || !opts.onHover) return;
+    let hit = null; const over = ev.type === 'pointermove' && ev.pointerType !== 'touch' && !ev.buttons;
+    if (over) {
+      const t = performance.now();
+      hit = build ? instanceAtEvent(ev) : null;
+      const took = performance.now() - t; if (took > 4) partHover.at = t + took * 11;
+    }
+    const type = hit ? typeByNode[hit.cfg.node] || null : null;
+    if (type === partHover.type) return;
+    partHover.type = type; opts.onHover(hit ? unitOf(hit) : null, type);
+  });
+}
 function watchHover(on) {
-  hoverWatch = !!on;
+  hoverWatch = on === 'part' ? 'part' : !!on;
+  if (hoverWatch !== 'part') partHover.type = null;
   if (!hoverWatch && hoverId != null) { hoverId = null; if (typeof opts !== 'undefined' && opts.onHover) opts.onHover(null); }
 }
 function hoverAt(e) {
+  if (hoverWatch === 'part') { hoverPart(e || { type: 'pointerleave' }); return; }
   if (!hoverWatch || typeof opts === 'undefined' || !opts.onHover) return;
   const id = e && e.pointerType !== 'touch' && build ? unitAtEvent(e) : null;
   if (id === hoverId) return;
@@ -11819,6 +11843,60 @@ async function lookCardDraw(look, opts) {
   }
   const t1 = performance.now();
   return { width, height, slot, cardRT, cmpRT, cmp, sync: !!opts.sync, ms: { snap: t0 - ts, draw: t1 - t0 }, items, t1 };
+}
+/* ONE PART'S PICTURE, in the colours a look gives it (the Colors panel's rows, 2026-12-22): the look cards' own snapshot, queue,
+   materials and targets, with every mesh but one instance's hidden for the draw. The instance is one whose unit has no pick
+   of its own for this type when there is one, so the picture shows the build's color; a row says Mixed when units differ. */
+function partCard(type, look, opts = {}) {
+  const drawn = lookQueue.then(() => partCardDraw(type, look, opts));
+  lookQueue = drawn.catch(() => {});
+  return drawn.then((d) => (d ? lookCardRead(d) : null));
+}
+async function partCardDraw(type, look, { width = 88, height = 68, samples = 4 } = {}) {
+  await firstDrawn();
+  if (!manifest || !instances.size) return null;
+  const ts = performance.now();
+  lookSnapshot();
+  const t0 = performance.now(), over = (look && look.over) || {};
+  const plain = (it) => it.uid == null || !Object.keys(over[it.uid] || {}).some((k) => k.split(':')[0] === type);
+  const rep = lookItems.find((it) => it.type === type && plain(it)) || lookItems.find((it) => it.type === type);
+  if (!rep) return null;
+  let slot; while (!(slot = lookTarget(width, height, samples, true, true))) await new Promise(r => requestAnimationFrame(r));
+  if (!lookItems || !lookItems.includes(rep)) { slot.busy = false; return null; }   // the snapshot went while a target was awaited: the next ask draws it
+  const mine = lookItems.filter((it) => it.inst === rep.inst), box = new THREE.Box3();
+  const prevRT = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+  try {
+    lookRig.hemi.intensity = hemi.intensity; lookRig.sun.intensity = sun.intensity; lookRig.fill.intensity = fill.intensity;
+    lookScene.environment = scene.environment;
+    for (const it of lookItems) it.mesh.visible = it.inst === rep.inst;
+    for (const it of mine) { it.mesh.material = lookMaterialFor(look || {}, it); box.expandByObject(it.mesh); }
+    const sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    lookCam.aspect = width / height; lookCam.fov = 24; lookCam.updateProjectionMatrix();
+    /* a flat part lying down is seen from higher up, a standing one from the front; a side cover (thin across the build) from
+       its own side of the build and further round, or a left one shows the wall it hides */
+    let az = 30;
+    if (sz.x < Math.min(sz.y, sz.z) * 0.25) { const all = new THREE.Box3(); for (const it of lookItems) if (it.type === 'Case') all.expandByObject(it.mesh); az = !all.isEmpty() && c.x < (all.min.x + all.max.x) / 2 ? -50 : 50; }
+    const th = THREE.MathUtils.degToRad(az), ph = THREE.MathUtils.degToRad(sz.y < Math.max(sz.x, sz.z) * 0.25 ? 50 : 70);
+    const dir = new THREE.Vector3(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th));
+    // fitted to the box's corners as this camera sees them, so a long thin part fills its picture and none is cut
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right);
+    const tV = Math.tan(THREE.MathUtils.degToRad(lookCam.fov) / 2), tH = tV * lookCam.aspect;
+    let dist = 1; const q = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      q.set(i & 1 ? sz.x / 2 : -sz.x / 2, i & 2 ? sz.y / 2 : -sz.y / 2, i & 4 ? sz.z / 2 : -sz.z / 2);
+      dist = Math.max(dist, q.dot(dir) + Math.max(Math.abs(q.dot(right)) / tH, Math.abs(q.dot(up)) / tV) * 1.06);
+    }
+    lookCam.position.copy(c).addScaledVector(dir, dist); lookCam.lookAt(c); lookCam.updateMatrixWorld(true);
+    renderer.setRenderTarget(slot.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+    renderer.render(lookScene, lookCam);
+  } catch (e) {
+    slot.busy = false; throw e;
+  } finally {
+    for (const it of lookItems) it.mesh.visible = true;   // the next look card draws them all
+    renderer.setRenderTarget(prevRT); renderer.setClearColor(prevClear, prevAlpha);
+  }
+  const t1 = performance.now();
+  return { width, height, slot, cardRT: slot.rt, cmpRT: null, cmp: null, sync: false, ms: { snap: t0 - ts, draw: t1 - t0 }, items: mine.length, t1 };
 }
 async function lookCardRead(d) {
   const { width, height, slot, cardRT, cmpRT, sync, t1 } = d;
@@ -14434,7 +14512,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     // the label palette (2026-10-28): set from the record (app.js), and read back
     setLabelPalette, get labelPalette() { return labelPalette; },
     // the look cards (step 2's probe, now the gallery's renderer; step 3, 2026-10-18) and the scene revision they key on
-    lookCard, get sceneRev() { return sceneRev; },
+    lookCard, partCard, get sceneRev() { return sceneRev; },
     // THE STAGE STANDS BACK: hold(true) while a workspace's own animation plays over the stage, hold(false) when it ends (a count)
     holdBackground(on) { backHold = Math.max(0, backHold + (on ? 1 : -1)); if (!backHold) idle.force = true; }, get backHeld() { return backHold; },
     // the glitter's live numbers (glitter.js), for tuning from the console or a harness; invalidateFrame draws them

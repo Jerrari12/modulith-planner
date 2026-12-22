@@ -248,6 +248,12 @@ const listOnly = async (page) => {
 /* the "no errors" assertion ignores what headless SwiftShader itself prints (WebGL context notes) */
 const clean = (errors) => errors.filter((e) => !/WebGL|GPU|swiftshader|GroupMarkerNotSet|setPointerCapture/i.test(e));
 const settle = (page, ms = 1200) => page.waitForTimeout(ms);
+/* a part's row in the Colors panel, by its type; the rows stand in groups, Mounting & hardware folded at first (2026-12-22) */
+const partRow = (page, type) => page.locator(`#ws-colors .prow[data-type="${type}"]`);
+const openParts = async (page, group = 'hardware') => { const h = page.locator(`#ws-colors .pgroup[data-group="${group}"] .phead`); await h.waitFor({ timeout: 30_000 }); if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click(); };
+/* a filament's swatch in the panel, by its full name; the row of the first part that wears it */
+const spoolSwatch = (page, name) => page.locator(`#ws-colors .fsw[data-fil^="${name}|"]`);
+const openRowWearing = async (page, name) => { await openParts(page); await page.evaluate((nm) => { const f = window.__GEN2_VIEWER__.filamentsInBuild().filaments.find((x) => x.name === nm); document.querySelector(`#ws-colors .prow[data-type="${f.keys[0].split(':')[0]}"]`).click(); }, name); };
 /* the Colors panel's folded row (2026-12-07): the build plate finish and the room's wall and desk open from it. Opens it if
    it is closed; a reload closes it again, so a case calls this before each use. */
 /* the two folded rows at the panel's end, opened: the build plate finish (the build's) and, while the room shows, the room's
@@ -506,7 +512,7 @@ test('analytics: every buy link in Colors and Parts reports the stage\'s buy: ev
   const hrefs = [];
   const click = async (loc, what) => { loc = loc.first(); await loc.waitFor({ timeout: 30_000 }).catch(() => assert.fail(`no ${what} link`)); hrefs.push(await loc.getAttribute('href')); await loc.click(); };
   // the picker's Buy: an Amazon filament, then a Panchroma one (the picker names the colour short, the event names its line)
-  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await partRow(page, 'Case').click();
   await page.locator('#ws-picker .sw[aria-label="Elegoo PLA Black"]').first().click();
   await click(page.locator('#ws-picker .foot a.buy', { hasText: 'Buy Elegoo PLA Black' }), 'the picker\'s Elegoo');
   // the picker's foot (2026-10-24): a plain Buy label, rel=sponsored, and the one disclosure line right under it
@@ -646,7 +652,7 @@ const OFFER_TITLE = 'Purchasing this filament through this link helps support th
 const OFFER_BODY = 'As a thank-you, your first Polymaker order is 15% off.';
 const pickSw = async (page, label, how = 'click') => { const s = page.locator(`#ws-picker .sw[aria-label="${label}"]`).first(); await (how === 'tap' ? s.tap() : s.click()); };
 const openCase = async (page, how = 'click') => {
-  const row = page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first();
+  const row = partRow(page, 'Case');
   await row.waitFor({ timeout: 60_000 }).catch(() => assert.fail('no Case row in Colors'));
   await (how === 'tap' ? row.tap() : row.click());
   await page.waitForFunction(() => document.querySelector('#ws-picker .brands button.sw'), null, { timeout: 20_000 }).catch(() => assert.fail('the Case\'s picker has no swatches'));
@@ -5319,9 +5325,8 @@ test('Colors: a region\'s row picked lights the spool it prints in, in the room;
   await page.waitForFunction(() => window.__GEN2_DONE__ && window.__GEN2_DONE__.spools && window.__GEN2_DONE__.spools.placed.length, null, { timeout: 90_000 }).catch(() => assert.fail('no spools in the room within 90 s'));
   const glows = () => page.evaluate(() => { const out = []; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData.setColor && o.userData.spool) out.push([String(o.userData.spool.color).toLowerCase(), o.userData.glow || 0]); }); return out; });
   assert.ok((await glows()).every(([, g]) => g === 0), 'the control: no spool lit before a pick');
-  const i = await page.evaluate(() => window.__GEN2_VIEWER__.keysInBuild().findIndex((k) => !k.locked));
-  const hex = await page.evaluate((i) => { const v = window.__GEN2_VIEWER__; return v.activeHex(v.keysInBuild()[i].key).toLowerCase(); }, i);
-  await page.locator('#ws-colors button.crow').nth(i).click();
+  const hex = await page.evaluate(() => window.__GEN2_VIEWER__.activeHex(document.querySelector('#ws-colors .prow[data-type="Case"]').dataset.key).toLowerCase());
+  await partRow(page, 'Case').click();
   await page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 });
   const lit = (await glows()).filter(([, g]) => g === 2).map(([c]) => c);
   assert.ok(lit.length >= 1 && lit.every((c) => c === hex), `the row's spool lit (${hex}): ${JSON.stringify(lit)}`);
@@ -5371,8 +5376,7 @@ test('Colors: a silk pick puts its spool\'s coil in silk, in the room; a plain p
     const coil = hit.userData.spool.materials.slice(1);
     return { silk: !!hit.userData.spool.silk, coil: coil.map((m) => ({ r: +m.roughness.toFixed(3), mt: +m.metalness.toFixed(3), a: m.anisotropy, env: !!m.envMap, phys: !!m.isMeshPhysicalMaterial })) };
   }, hex, { timeout: 20_000 }).then((h) => h.jsonValue());
-  const i = await page.evaluate(() => window.__GEN2_VIEWER__.keysInBuild().findIndex((k) => !k.locked && !/^Foot/.test(k.key)));
-  await page.locator('#ws-colors button.crow').nth(i).click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Silk Gold"]').click();
   const silk = await coilOf('#d9b13b').catch(() => assert.fail('no Silk Gold spool in the room after the pick'));
@@ -6041,7 +6045,7 @@ test('Colors: the Room | Neutral switch is absent with ?done=off; for every visi
   const rows = () => page.evaluate(() => { const P = document.querySelector('#ws-colors'), pf = P.querySelector('.foldrow.platefold'), rm = P.querySelector('.foldrow.room'), sec = rm.closest('section.roomcols'), cs = getComputedStyle(sec);
     return { plate: [pf.querySelector('.ftitle').textContent, pf.getAttribute('aria-expanded'), pf.classList.contains('key')], room: [rm.querySelector('.ftitle').textContent, rm.querySelector('.state').textContent, rm.getAttribute('aria-expanded'), rm.classList.contains('key')],
       line: `${cs.borderTopStyle} ${parseFloat(cs.borderTopWidth) > 0}`, after: !!(pf.compareDocumentPosition(rm) & Node.DOCUMENT_POSITION_FOLLOWING), controls: sec.querySelectorAll('button, input, select').length - 1, plateOpen: !!P.querySelector('section.plate'), rowBorder: getComputedStyle(rm).borderTopStyle, icon: !!rm.querySelector('svg'), heights: [Math.round(pf.getBoundingClientRect().height), Math.round(rm.getBoundingClientRect().height)] }; });
-  assert.deepEqual(await rows(), { plate: ['Build plate finish', 'false', true], room: ['Room colors', 'Wall and desk', 'false', false], line: 'solid true', after: true, controls: 0, plateOpen: false, rowBorder: 'dashed', icon: true, heights: [36, 36] });   // heights: the plate row was squeezed to 18 px when the room first got a section of its own
+  assert.deepEqual(await rows(), { plate: ['Build plate finish', 'false', true], room: ['Room colors', 'Wall and desk', 'false', false], line: 'solid true', after: true, controls: 0, plateOpen: false, rowBorder: 'dashed', icon: true, heights: [38, 38] });   // heights: the plate row was squeezed to 18 px when the room first got a section of its own
   await page.locator('#ws-colors .foldrow.room').click();
   const roomOpen = await rows();
   assert.deepEqual([roomOpen.room[2], roomOpen.plateOpen, roomOpen.plate[1]], ['true', false, 'false'], 'the room opens alone: the plate finish stays shut');
@@ -6329,7 +6333,7 @@ const showcaseKit = () => {
   // what the dock offers, and which of it is orange
   const dockNow = (page) => page.evaluate(() => { const d = document.querySelector('#ws-dock'), orange = (e) => { const c = e && getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number); return !!c && c[0] > 200 && c[1] > 70 && c[1] < 150 && c[2] < 80; }, sc = d.querySelector('.showcase'), cta = d.querySelector('.cta:not(.showcase)'), b = sc.getBoundingClientRect();
     return { text: sc.textContent.trim(), small: b.width < 60, showcaseOrange: orange(sc), parts: cta ? cta.textContent.trim() : null, partsOrange: orange(cta), inside: b.bottom <= innerHeight && b.right <= innerWidth }; });
-  const openRow = async (page) => { await page.locator('#ws-colors button.crow').first().click(); await page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 30_000 }); };
+  const openRow = async (page) => { await partRow(page, 'Case').click(); await page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 30_000 }); };
   return { opened, inColors, inScene, stays, rests, startClock, pointerAt, dockNow, openRow };
 };
 
@@ -6389,7 +6393,7 @@ test('Colors: the Showcase is orange in the dock with no Parts list button, watc
   const holds = (m, what) => assert.ok(m.kids.length === 2 && m.over <= 0 && m.kids.every((k, i) => k[0] >= m.dock[0] && k[1] <= m.dock[1] && (!i || m.kids[i - 1][1] + 6 <= k[0])), `${what}: ${JSON.stringify(m)}`);
   holds(await phoneDock(h.page), 'arriving');
   await stays(h.page, 3000);
-  await h.page.evaluate(() => { const r = document.querySelector('#ws-colors button.crow'); r.scrollIntoView({ block: 'center' }); r.click(); });
+  await h.page.evaluate(() => { const r = document.querySelector('#ws-colors .prow[data-type="Case"]'); r.scrollIntoView({ block: 'center' }); r.click(); });
   await h.page.waitForFunction(() => !document.querySelector('#ws-picker').hidden && document.querySelector('#ws-picker button.sw'), null, { timeout: 30_000 });
   await h.page.locator('#ws-picker button.sw').nth(2).click();
   await h.page.locator('#ws-picker button.sw').nth(4).click();
@@ -6510,7 +6514,7 @@ test('Colors: a press, a move, a key or the wheel ends a Showcase that started i
   ]) {
     await inColors(d.page);
     await rests(d.page);
-    await d.page.locator('#ws-colors button.crow').first().click();
+    await partRow(d.page, 'Case').click();
     await d.page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 30_000 });
     await d.page.locator('#ws-picker .sw').nth(3).click();
     await d.page.locator('#ws-picker button[aria-label="Close the picker"]').click();
@@ -6697,7 +6701,7 @@ test('Phone sheets: a collapsed handle shows its up caret, and the one-time nudg
 test('Colors on a phone: a region\'s picker shows its filaments at their full height, the sheet scrolling them', async () => {
   const { ctx, page, errors } = await open('colors', { phone: true });
   await page.waitForFunction(() => document.querySelector('#ws-colors .crow'), null, { timeout: 60_000 });
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForFunction(() => document.querySelector('#ws-picker .brands button.sw'), null, { timeout: 20_000 }).catch(() => assert.fail('the picker has no swatches'));
   await settle(page, 600);
   const m = await page.evaluate(() => { const s = document.querySelector('#ws-picker'), b = s.querySelector('.brands'), r = b.getBoundingClientRect(), sw = b.querySelector('button.sw').getBoundingClientRect();
@@ -8928,7 +8932,7 @@ test('Colors: a shown look is worn by the model but never chosen - the palette, 
   assert.equal(r.after.previewing, false);
   assert.equal(r.after.again, false, 'a second endPreview has nothing to end');
   // a real change through the panel ends a shown look: open the first region's picker and pick a different filament
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   await page.evaluate(() => { const sws = [...document.querySelectorAll('#ws-picker .brands .sw:not(.active)')]; sws[sws.length - 1].click(); });
   await settle(page, 500);
@@ -8944,7 +8948,7 @@ test('Colors: a preset applied straight after a region pick is its own undo step
   const palNow = () => page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette().colors));
   const start = await palNow();
   // the picker first (the gallery opens over the panel), then the preset's details (step 3): its Apply sits beside the picker
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   await page.locator('#ws-colors .browse').click();
   await page.locator('#ws-gallery .lcard').nth(1).click();
@@ -9012,7 +9016,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   assert.ok(w0.Faceplate && w0.Case, `faceplates and cases carry a finish: ${JSON.stringify(w0)}`);
   for (const [t, v] of Object.entries(w0)) assert.deepEqual(v, { finishes: ['powder'], own: false }, `${t} follows the build's Powder-coated`);
   // the faceplate's row, then Printed on: Holographic
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Faceplate$/ }) }).click();
+  await partRow(page, 'Faceplate').click();
   const row = page.locator('#ws-picker .platerow');
   await row.waitFor({ timeout: 10_000 });
   assert.match(await row.textContent(), /the build’s · all faceplates/, 'the row says the faceplates follow the build');
@@ -9035,7 +9039,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   assert.deepEqual(w.Faceplate, { finishes: ['holographic'], own: true }, 'the faceplates keep their own finish');
   assert.deepEqual(w.Case, { finishes: ['smooth'], own: false }, 'the cases follow the build to Smooth');
   // an own finish that differs from the build only in its uniforms (no program change): the cases on Powder-coated
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Case$/ }) }).click();
+  await partRow(page, 'Case').click();
   await page.locator('#ws-picker .platerow .seg', { hasText: 'Powder-coated' }).click();
   await until(() => window.__GEN2_VIEWER__.build.plateParts?.Case === 'powder');
   await settle(page, 800);
@@ -9077,7 +9081,7 @@ test('Colors: a part\'s own build plate finish - faceplates Holographic while th
   assert.deepEqual((await wear()).Faceplate, { finishes: ['powder'], own: false });
   assert.equal(await page.locator('#ws-colors .plateown').count(), 0, 'the list is gone with the last own finish');
   // the inherited finish, clicked, is PINNED (Sol 01a178a5): the faceplates then keep Powder-coated when the build moves
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Faceplate$/ }) }).click();
+  await partRow(page, 'Faceplate').click();
   await page.locator('#ws-picker .platerow .seg', { hasText: 'Powder-coated' }).click();
   await until(() => window.__GEN2_VIEWER__.build.plateParts?.Faceplate === 'powder');
   await openFold(page);
@@ -9299,8 +9303,10 @@ test('Colors: the Dock and a preset\'s Shop list count what this build prints - 
   await settle(page, 300);
   await page.evaluate(() => window.__GEN2_STORE__.commit(() => {}, 'color'));   // the panel re-renders on a commit
   await settle(page, 400);
-  const row = await page.evaluate(() => { const b = [...document.querySelectorAll('#ws-colors .crow')].find((x) => /Label text/.test(x.textContent)); return b ? b.querySelector('.fil').textContent : null; });
-  assert.ok(row && !/follows Body/.test(row), `the label text row says what it wears, not "follows Body": ${row}`);
+  await partRow(page, 'Label').click();   // the text is a region of the labels: its chip stands under their row (2026-12-22)
+  await page.waitForSelector('#ws-colors .rchip[data-key="Label:TEXT"]', { timeout: 15_000 });
+  const row = await page.locator('#ws-colors .rchip[data-key="Label:TEXT"]').getAttribute('title');
+  assert.ok(row && !/follows Body/.test(row), `the label text chip does not say "follows Body": ${row}`);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -9361,13 +9367,13 @@ test('Colors step 3: the gallery draws every look on this build, a hovered card 
     const key = (c) => JSON.parse(c.querySelector('canvas').dataset.key);
     // a drawn card holds a picture: not every pixel is the empty background
     const painted = cards.map((c) => { const cv = c.querySelector('canvas'); const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) n++; return n; });
-    return { names: cards.map((c) => c.querySelector('.lname').textContent), revs: [...new Set(cards.map((c) => key(c)[0]))], sceneRev: v.sceneRev, painted, active: cards.filter((c) => c.classList.contains('on')).map((c) => c.querySelector('.lname').textContent), hero: !!document.querySelector('#ws-colors canvas') };
+    return { names: cards.map((c) => c.querySelector('.lname').textContent), revs: [...new Set(cards.map((c) => key(c)[0]))], sceneRev: v.sceneRev, painted, active: cards.filter((c) => c.classList.contains('on')).map((c) => c.querySelector('.lname').textContent), hero: document.querySelectorAll('#ws-colors canvas.lpic').length };
   });
   assert.ok(first.names.length >= 11 && first.names.includes('Stealth') && first.names.includes('Black & gold'), `the presets are the cards: ${first.names.join(', ')}`);
   assert.deepEqual(first.revs, [first.sceneRev], 'every card is keyed on the current scene revision');
   assert.ok(first.painted.every((n) => n > 2000), `every card shows the build (${first.painted.join(', ')} opaque pixels)`);
   assert.deepEqual(first.active, ['The Jerrari'], 'the boot preset is the active card');
-  assert.equal(first.hero, false, 'the panel draws no thumbnail of its own (2026-12-07): the model is beside it');
+  assert.equal(first.hero, 1, 'the panel shows the current look, one small picture (2026-12-22)');
   // hover: shown, not chosen
   const before = await page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette().colors));
   await page.locator('#ws-gallery .lcard').nth(1).hover();
@@ -9661,9 +9667,9 @@ test('Colors step 5 on the phone: Surprise me is a sheet of its own; the owned l
 /* The Colors plan's step 6 (2026-10-18): the confidence summary and Simplify. The summary's count is the Dock's (D2) and
    its regions are the build's, for every preset; Simplify shows the proposal on the model (previewPalette, never chosen)
    and lists exactly which regions change; Cancel leaves nothing; Apply is one undo step; the camera and the safe area stay. */
-test('Colors step 6: the summary line matches the Dock for every preset; Simplify previews the change, Cancel leaves nothing, Apply is one undo step and the Dock drops; the camera stays', async () => {
+test('Colors step 6: the filament swatches match the Dock for every preset; Use fewer previews the change, its × leaves nothing, Apply is one undo step and the Dock drops; the camera stays', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fils', { timeout: 30_000 });
   await settle(page, 800);
   // M26: every preset (fourteen since the two Chevron strip-mix looks, 2026-11-23), applied through the stage (no history noise), each read off the panel against the Dock
   const presets = await page.evaluate(async () => {
@@ -9671,19 +9677,19 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
     for (const p of v.PRESETS) {
       v.applyPreset(p, { quiet: true }); window.__GEN2_STORE__.commit(() => {}, 'preset'); window.__GEN2_STORE__.flush();
       await new Promise((r) => setTimeout(r, 150));
-      const line = document.querySelector('#ws-colors .onelist .lookhead .h2').textContent;
-      const groups = [...document.querySelectorAll('#ws-colors .onelist .fgroup:not(.bought) .crow:not(.stripsrow) .lbl b')].map((x) => x.textContent);   // the parts under the filaments (the one list, 2026-12-07)
-      out.push({ name: p.name, line, groups, count: v.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent });
+      const swatches = [...document.querySelectorAll('#ws-colors .fsw')].map((x) => x.title);
+      const groups = [...document.querySelectorAll('#ws-colors .prow:not([disabled]) .lbl')].map((x) => x.textContent);   // the parts, one row each (2026-12-22)
+      out.push({ name: p.name, swatches, fils: v.filamentsInBuild().filaments.map((f) => f.name), groups, count: v.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent });
     }
     return out;
   });
   assert.equal(presets.length, 14);
   for (const p of presets) {
-    assert.equal(p.line, `Filaments · ${p.count} in use`, `${p.name}: "${p.line}" against a count of ${p.count}`);
+    assert.deepEqual(p.swatches, p.fils, `${p.name}: one swatch a filament`); assert.equal(p.swatches.length, p.count);
     assert.ok(p.dock.startsWith(`${p.count} filament`), `${p.name}: the Dock says ${p.dock}`);
     const words = p.groups.map((w) => w.toLowerCase());
-    assert.equal(new Set(words).size, words.length, `${p.name}: every part once, under one filament (${p.groups.join(' | ')})`);
-    assert.ok(words.includes('case') && words.includes('faceplate · face') && !words.some((w) => /deck|label|handle/.test(w)), `${p.name}: the root kit's parts, nothing it lacks (${words.join(', ')})`);
+    assert.equal(new Set(words).size, words.length, `${p.name}: every part once (${p.groups.join(' | ')})`);
+    assert.ok(words.includes('cases') && words.includes('faceplates') && !words.some((w) => /deck|label|handle/.test(w)), `${p.name}: the root kit's parts, nothing it lacks (${words.join(', ')})`);
   }
   // back to The Jerrari for the Simplify flow (4 filaments: black, orange, silk silver, PETG orange on the small parts)
   await page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.applyPreset(v.PRESETS[0], { quiet: true }); window.__GEN2_STORE__.commit(() => {}, 'preset'); window.__GEN2_STORE__.flush(); });
@@ -9693,21 +9699,21 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   await page.locator('#ws-colors .simplify').click();
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
   const opened = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const s = document.querySelector('#ws-simplify'); return { targets: [...s.querySelectorAll('.tgt .seg')].map((b) => b.textContent), on: s.querySelector('.tgt .seg.on').textContent, rows: [...s.querySelectorAll('.chg .what')].map((x) => x.textContent), apply: s.querySelector('.apply').textContent, previewing: v.previewing, gripAccentHex: v.activeHex('Faceplate:GRIP ACCENT'), palette: JSON.stringify(v.palette().colors), cam: JSON.stringify(v.camera.position.toArray()), safe: JSON.stringify(v.safeArea), canUndo: window.__GEN2_STORE__.canUndo, trayHidden: document.querySelector('#ws-tray').hidden, galleryHidden: document.querySelector('#ws-gallery').hidden }; });
-  assert.deepEqual(opened.targets, ['4 filaments', '3 filaments', '2 filaments']); assert.equal(opened.on, '4 filaments');
-  assert.equal(opened.rows.length, 1); assert.match(opened.rows[0], /^Grip accents: Silk Silver → /, 'the least visible filament (the grip accent alone) is the one to go');
+  assert.deepEqual(opened.targets, ['4', '3', '2']); assert.equal(opened.on, '4');
+  assert.equal(opened.rows.length, 1); assert.match(opened.rows[0], /^Silk Silver becomes .*Grip accents$/, 'the least visible filament (the grip accent alone) is the one to go');
   assert.ok(opened.previewing && opened.gripAccentHex.toLowerCase() !== '#cdd2d9', 'the model shows the proposal: the grip accent is no longer silk silver');
   assert.equal(opened.palette, before.palette, 'nothing is chosen'); assert.equal(opened.canUndo, before.canUndo, 'nothing in the history');
   assert.equal(opened.cam, before.cam, 'the camera stays'); assert.equal(opened.safe, before.safe, 'the safe area stays');
   assert.ok(opened.trayHidden && opened.galleryHidden);
   // down to three (two merges; the feet's TPU merges with nothing): the rows read original → final, one per filament
-  await page.locator('#ws-simplify .tgt .seg', { hasText: '3 filaments' }).click();
+  await page.locator('#ws-simplify .tgt .seg', { hasText: '3' }).click();
   await settle(page, 300);
-  const two = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ws-simplify .chg .what')].map((x) => x.textContent), apply: document.querySelector('#ws-simplify .apply').textContent }));
+  const two = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ws-simplify .chg .what')].map((x) => x.textContent), note: document.querySelector('#ws-simplify .outcome').textContent }));
   assert.equal(two.rows.length, 2, `two rows for two filaments merged (${two.rows.join(' | ')})`);
-  assert.ok(two.rows.every((r) => !/→ .*→/.test(r)), 'no chained arrow: each row is original → final');
-  assert.equal(two.apply, 'Apply · 3 filaments');
-  // Cancel: nothing kept
-  await page.locator('#ws-simplify .cancel').click();
+  assert.ok(two.rows.every((r) => r.split(' becomes ').length === 2), 'no chain: each row is original becomes final');
+  assert.equal(two.note, '3 filaments. The model shows it now.');
+  // the ×: nothing kept
+  await page.locator('#ws-simplify .x').click();
   await settle(page, 300);
   const cancelled = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, palette: JSON.stringify(window.__GEN2_VIEWER__.palette().colors), canUndo: window.__GEN2_STORE__.canUndo, count: window.__GEN2_VIEWER__.filamentsInBuild().count }));
   assert.ok(cancelled.hidden && !cancelled.previewing && cancelled.palette === before.palette && cancelled.canUndo === before.canUndo && cancelled.count === 5, JSON.stringify(cancelled));
@@ -9716,9 +9722,9 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
   await page.waitForSelector('#ws-simplify .apply', { timeout: 30_000 });
   await page.locator('#ws-simplify .apply').click();
   await settle(page, 600);
-  const applied = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, count: window.__GEN2_VIEWER__.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent, lname: document.querySelector('#ws-colors .lname').textContent, summary: document.querySelector('#ws-colors .onelist .lookhead .h2').textContent, cam: JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()), safe: JSON.stringify(window.__GEN2_VIEWER__.safeArea), presetEvents: window.__GEN2_VIEWER__.trackLog.filter((n) => /^preset:/.test(n)) }));
+  const applied = await page.evaluate(() => ({ hidden: document.querySelector('#ws-simplify').hidden, previewing: window.__GEN2_VIEWER__.previewing, count: window.__GEN2_VIEWER__.filamentsInBuild().count, dock: document.querySelector('#ws-dock .status').textContent, lname: document.querySelector('#ws-colors .lname').textContent, summary: document.querySelectorAll('#ws-colors .fsw').length, cam: JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()), safe: JSON.stringify(window.__GEN2_VIEWER__.safeArea), presetEvents: window.__GEN2_VIEWER__.trackLog.filter((n) => /^preset:/.test(n)) }));
   assert.ok(applied.hidden && !applied.previewing, 'the panel closes and the preview ends');
-  assert.equal(applied.count, 4); assert.match(applied.dock, /^4 filaments/); assert.match(applied.summary, /^Filaments · 4 in use$/);
+  assert.equal(applied.count, 4); assert.match(applied.dock, /^4 filaments/); assert.equal(applied.summary, 4);
   assert.equal(applied.lname, 'The Jerrari · edited');
   assert.equal(applied.cam, before.cam); assert.equal(applied.safe, before.safe);
   assert.deepEqual(applied.presetEvents, [], 'Simplify sends no preset event');
@@ -9744,9 +9750,9 @@ test('Colors step 6: the summary line matches the Dock for every preset; Simplif
 /* SIMPLIFY COUNTS AS THE BUILD DOES (the full pass's C5, 2026-12-12): a region with no filament picked counts as a color on the
    chips and on Apply but is not Simplify's to merge, so asking for 3 gave "Apply · 4 filaments", the first target read
    "null" over "Nothing to change.", and Apply and Cancel moved as a target was picked. */
-test('Colors Simplify with a part on no filament: no "null", every target it offers is reached, one it cannot reach is greyed with why, Apply and Cancel stay put', async () => {
+test('Colors Simplify with a part on no filament: no "null", every target it offers is reached, one it cannot reach is greyed with why, the targets and the × stay put', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fils', { timeout: 30_000 });
   await settle(page, 800);
   // The Jerrari (five on the root kit), then the drawers' pick taken away: they print in their identification color, a sixth
   const start = await page.evaluate(() => {
@@ -9761,27 +9767,29 @@ test('Colors Simplify with a part on no filament: no "null", every target it off
   await page.waitForSelector('#ws-simplify:not([hidden]) .chg', { timeout: 30_000 });
   const read = () => page.evaluate(() => {
     const s = document.querySelector('#ws-simplify'); const at = (q) => { const r = s.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; };
-    return { text: s.innerText, chips: [...s.querySelectorAll('.tgt .seg')].map((c) => ({ t: c.textContent, on: c.classList.contains('on'), out: c.getAttribute('aria-disabled') === 'true', title: c.title })), apply: s.querySelector('.apply').textContent, applyOff: s.querySelector('.apply').disabled, applyAt: at('.apply'), cancelAt: at('.cancel'), chipsAt: at('.tgt'), preview: window.__GEN2_VIEWER__.previewing ? window.__GEN2_VIEWER__.filamentsInBuild(window.__GEN2_VIEWER__.look ? null : null).count : null };
+    return { text: s.innerText, chips: [...s.querySelectorAll('.tgt .seg')].map((c) => ({ t: c.textContent, on: c.classList.contains('on'), out: c.getAttribute('aria-disabled') === 'true', title: c.title })), note: s.querySelector('.outcome').textContent, applyOff: s.querySelector('.apply').disabled, closeAt: at('.x'), chipsAt: at('.tgt'), preview: window.__GEN2_VIEWER__.previewing ? window.__GEN2_VIEWER__.filamentsInBuild(window.__GEN2_VIEWER__.look ? null : null).count : null };
   });
   const first = await read();
   assert.doesNotMatch(first.text, /null/, `no "null" in the panel (${first.text.replace(/\s+/g, ' ')})`);
   assert.doesNotMatch(first.text, /Nothing to change/, 'the first target changes something');
-  assert.deepEqual(first.chips.map((c) => c.t), ['5 filaments', '4 filaments', '3 filaments', '2 filaments']);
-  assert.equal(first.chips.find((c) => c.on).t, '5 filaments'); assert.equal(first.apply, 'Apply · 5 filaments'); assert.ok(!first.applyOff);
+  const says = (t) => `${t} filaments. The model shows it now.`;
+  assert.deepEqual(first.chips.map((c) => c.t), ['5', '4', '3', '2']);
+  assert.equal(first.chips.find((c) => c.on).t, '5'); assert.equal(first.note, says(5)); assert.ok(!first.applyOff);
   // two cannot be reached (the drawers' color stays, and the label text and deck rules keep two picked filaments): greyed, why on hover
-  const two = first.chips.find((c) => c.t === '2 filaments');
+  const two = first.chips.find((c) => c.t === '2');
   assert.ok(two.out, 'the out-of-reach target is greyed'); assert.match(two.title, /^Not with this look: .*no filament picked add 1 color/);
-  for (const t of ['4 filaments', '3 filaments']) {
+  for (const t of ['4', '3']) {
     await page.locator('#ws-simplify .tgt .seg', { hasText: t }).click();
     await settle(page, 300);
     const now = await read();
-    assert.equal(now.apply, `Apply · ${t}`, `asking for ${t} applies ${t}`);
-    assert.deepEqual([now.applyAt, now.cancelAt, now.chipsAt], [first.applyAt, first.cancelAt, first.chipsAt], `Apply, Cancel and the targets stay where they were (${t})`);
+    assert.equal(now.note, says(t), `asking for ${t} gives ${t}`);
+    // Apply stands under the list and moves with it (2026-12-22): the × that replaced the Cancel beside it does not
+    assert.deepEqual([now.closeAt, now.chipsAt], [first.closeAt, first.chipsAt], `the × and the targets stay where they were (${t})`);
   }
   // a greyed target does nothing when pressed
-  await page.locator('#ws-simplify .tgt .seg', { hasText: '2 filaments' }).click({ force: true });   // (aria-disabled: Playwright waits for it to enable)
+  await page.locator('#ws-simplify .tgt .seg', { hasText: '2' }).click({ force: true });   // (aria-disabled: Playwright waits for it to enable)
   await settle(page, 200);
-  assert.equal((await read()).apply, 'Apply · 3 filaments');
+  assert.equal((await read()).note, says(3));
   await page.locator('#ws-simplify .apply').click();
   await settle(page, 600);
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.filamentsInBuild().count), 3, 'Apply at 3 leaves the build in 3');
@@ -9875,14 +9883,14 @@ test('Hover cards: a surface of their own, words only without a clip, never brou
    down under the pointer, and Escape closed neither them nor the Looks browser (which opens with its search box focused). */
 test('Colors: the look\'s ⋯ menu floats over the panel and closes on Escape or a click elsewhere; Escape closes the Looks browser from its search box', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fils', { timeout: 30_000 });
   await settle(page, 800);
-  const listTop = () => page.evaluate(() => Math.round(document.querySelector('#ws-colors .onelist').getBoundingClientRect().top));
+  const listTop = () => page.evaluate(() => Math.round(document.querySelector('#ws-colors .fils').getBoundingClientRect().top));
   const menu = () => page.evaluate(() => { const m = document.querySelector('#ws-colors .morerow'); return m ? [...m.querySelectorAll('button')].map((b) => b.textContent) : null; });
   const top0 = await listTop();
   await page.locator('#ws-colors .iconbtn.more').click();
   await settle(page, 200);
-  assert.deepEqual(await menu(), ['Download', 'Upload']);
+  assert.deepEqual(await menu(), ['Import colors', 'Export colors']);
   assert.equal(await listTop(), top0, 'the list below does not move when the menu opens');
   await page.keyboard.press('Escape');
   await settle(page, 200);
@@ -9890,11 +9898,11 @@ test('Colors: the look\'s ⋯ menu floats over the panel and closes on Escape or
   assert.match(await page.evaluate(() => document.activeElement.className), /iconbtn more/, 'and the focus goes back to the ⋯');
   await page.locator('#ws-colors .iconbtn.more').click();
   await settle(page, 200);
-  await page.locator('#ws-colors .onelist .lookhead .h2').click();
+  await page.locator('#ws-colors .fils .lookhead .h2').click();
   await settle(page, 200);
   assert.equal(await menu(), null, 'a click elsewhere closes it');
   // the Looks browser: its search box has the focus; words are cleared first, then Escape closes it
-  await page.locator('#ws-colors .lookpick').click();
+  await page.locator('#ws-colors .browse').click();
   await page.waitForSelector('#ws-gallery:not([hidden])', { timeout: 15_000 });
   await settle(page, 300);
   assert.match(await page.evaluate(() => document.activeElement.className), /\bgq\b/);
@@ -9908,66 +9916,175 @@ test('Colors: the look\'s ⋯ menu floats over the panel and closes on Escape or
   await ctx.close();
 });
 
-/* THE COLORS PANEL, RESHAPED (2026-12-07): one list, the filaments in use, each a heading with the parts it prints under it.
-   A customer wrote "I only see a couple options from Elegoo": the filament list opened only from a part row, and the rows
-   began at the panel's bottom edge. So the panel says what to click and how much there is to choose from, a part is one
-   click, "Change everywhere" is the spool swap for a whole filament in one undo step, and the plate finish and the room's
-   colours wait under one folded row. */
-test('Colors: the one list puts every part under the filament it prints in; a part row opens its filament list, Change everywhere recolours a whole filament in one undo step, and the plate finish waits under the fold', async () => {
+/* THE COLORS PANEL, THREE JOBS (Joey's Colors mockup, 2026-12-22): the look, the filaments in use (a swatch does what its
+   spool in the room does), and one row a part in groups that never reorder. It replaces the one list grouped by filament
+   (2026-12-07), its "Change everywhere", its instructions and its catalog paragraph; the catalog's size is the filament
+   search's placeholder now, counted live. */
+const PART_ORDER = [['fronts', 'Faceplates & handles'], ['drawers', 'Drawers & inserts'], ['cases', 'Cases & covers'], ['hardware', 'Mounting & hardware']];
+const panelGroups = (page) => page.evaluate(() => [...document.querySelectorAll('#ws-colors .pgroup')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.gname').textContent, open: g.querySelector('.phead').getAttribute('aria-expanded') === 'true', types: [...g.querySelectorAll('.prow')].map((r) => r.dataset.type) })));
+test('Colors: the left panel does three jobs; a part row opens its filament list, a swatch recolours a whole filament in one undo step, and the plate finish waits under the fold', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fsw', { timeout: 30_000 });
   await settle(page, 800);
+  await openParts(page);
   const read = () => page.evaluate(() => {
-    const v = window.__GEN2_VIEWER__, P = document.querySelector('#ws-colors');
-    const groups = [...P.querySelectorAll('.onelist .fgroup')].map((g) => ({ name: g.querySelector('.fname').textContent, kind: g.classList.contains('bought') ? 'bought' : g.classList.contains('bare') ? 'bare' : 'filament', swap: !!g.querySelector('.swapall'), parts: [...g.querySelectorAll('.crow:not(.stripsrow) .lbl b')].map((b) => b.textContent) }));
-    return { hint: P.querySelector('.head .hint').textContent, head: P.querySelector('.onelist .lookhead .h2').textContent, cat: P.querySelector('.onelist .catline').textContent, groups, fc: v.filamentsInBuild().filaments.map((f) => f.name), keys: v.keysInBuild().filter((k) => !k.slot).length, canvas: P.querySelectorAll('canvas').length, links: P.querySelectorAll('.link').length, plate: !!P.querySelector('.seg3'), fold: P.querySelector('.foldrow').getAttribute('aria-expanded'), dock: document.querySelector('#ws-dock .status.stack').textContent, lname: P.querySelector('.lookpick .lname').textContent, palette: JSON.stringify(v.palette().colors) };
+    const v = window.__GEN2_VIEWER__, P = document.querySelector('#ws-colors'), kids = [...P.children].filter((x) => x.getBoundingClientRect().height);
+    return { heads: [...P.querySelectorAll('h3')].map((x) => x.textContent), last: kids[kids.length - 1].className, words: P.innerText, lname: P.querySelector('.lname').textContent, lsub: P.querySelector('.lsub').textContent,
+      swatches: [...P.querySelectorAll('.fsw')].map((x) => x.title), fc: v.filamentsInBuild().filaments.map((f) => f.name),
+      rows: [...P.querySelectorAll('.prow')].map((r) => ({ type: r.dataset.type, name: r.querySelector('.lbl').textContent, off: r.disabled, pic: !!r.querySelector('canvas.ppic'), sws: r.querySelectorAll('.psws .sw').length, buttons: r.querySelectorAll('button').length })),
+      types: [...new Set(v.keysInBuild().filter((k) => !k.slot).map((k) => k.type))], black: v.filamentsInBuild().filaments.find((f) => f.name === 'Elegoo PLA Black')?.keys.slice().sort(), blue: v.filamentsInBuild().filaments.find((f) => f.name === 'Panchroma Blue')?.keys.slice().sort(),
+      dock: document.querySelector('#ws-dock .status.stack').textContent, palette: JSON.stringify(v.palette().colors), width: Math.round(P.getBoundingClientRect().width) };
   });
   const a = await read();
-  assert.match(a.hint, /^Optional\. Click a part.* or a row to change its filament\.$/, 'the panel says what to click');
-  assert.equal(a.head, `Filaments · ${a.fc.length} in use`);
-  assert.match(a.cat, /^More than \d00 colors from \d+ brands to choose from\. Click any part\./, 'and how much there is to choose from');
-  const fil = a.groups.filter((g) => g.kind === 'filament');
-  assert.deepEqual(fil.map((g) => g.name).sort(), [...a.fc].sort(), 'one heading a filament the build prints in, by its full name');
-  assert.ok(fil.every((g) => g.swap && g.parts.length >= 1), 'each with its parts and Change everywhere');
-  assert.equal(a.groups.reduce((n, g) => n + g.parts.length, 0), a.keys, 'every part of the build is in the list once');
-  assert.deepEqual(a.groups.filter((g) => g.kind === 'bought').map((g) => g.parts), [['Magnet']], 'bought hardware last, on its own');
-  assert.deepEqual([a.canvas, a.links, a.plate, a.fold], [0, 0, false, 'false'], 'no thumbnail, no loose text link, and the plate finish folded away');
+  assert.deepEqual(a.heads, ['Looks', 'Filaments in use', 'Customize parts']); assert.match(a.last, /platefold/, 'the plate finish is the last row');
+  assert.doesNotMatch(a.words, /Change everywhere|colors from \d+ brands|Click a part/, 'no "Change everywhere", catalog paragraph or instructions');
+  assert.match(a.words, /Select a spool to replace it everywhere\./);
+  assert.deepEqual([a.lname, a.lsub], ['The Jerrari', 'Featured look']);
+  assert.deepEqual(a.swatches, a.fc, 'one swatch a filament the build prints in');
   assert.equal(a.dock, `${a.fc.length} filaments · Shop`, 'the Dock\'s chip is the way to the shopping list and says so');
-  assert.equal(a.lname, 'The Jerrari', 'the look\'s name is the Browse looks button');
-  // the look's name opens Browse looks
-  await page.locator('#ws-colors .lookpick').click();
+  assert.deepEqual(a.rows.map((r) => r.type).sort(), [...a.types].sort(), 'every part type of the build has one row');
+  assert.ok(a.rows.every((r) => r.pic && r.sws >= 1 && r.sws <= 3 && r.buttons === 0), `each a picture, one to three swatches, and no button inside the button (${JSON.stringify(a.rows)})`);
+  assert.deepEqual(a.rows.filter((r) => r.off).map((r) => r.type), ['Magnet'], 'only the bought magnets have nothing to pick');
+  assert.ok(Math.abs(a.width - 304) <= 2, `about 304 px wide (${a.width})`);
+  // Browse looks and the look's save open what they did
+  await page.locator('#ws-colors .browse').click();
   await page.waitForSelector('#ws-gallery:not([hidden])', { timeout: 15_000 });
   await page.locator('#ws-gallery .x').click();
   await page.waitForFunction(() => document.getElementById('ws-gallery').hidden, null, { timeout: 15_000 });
-  // a part row is one click to that part's filament list
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Drawer body$/ }) }).click();
+  // a part row is one click to that part's filament list, whose search says how much there is to choose from
+  await partRow(page, 'Drawer').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw', { timeout: 15_000 });
   assert.match(await page.locator('#ws-picker .head .h2').textContent(), /All drawer bodies/, 'the drawer body\'s own list');
+  const db = await page.evaluate(async () => { const m = await import('/js/filament-db.js').catch(() => null); return m && m.FILAMENT_DB ? m.FILAMENT_DB.reduce((n, line) => n + line.colors.length, 0) : null; });
+  const said = +(/^Search (\d+) filaments$/.exec(await page.locator('#ws-picker input.search').getAttribute('placeholder')) || [])[1];
+  assert.ok(said > 200, `the search says how many filaments there are (${said})`); if (db) assert.equal(said, db, 'counted from the catalog');
   await page.locator('#ws-picker .x').click();
-  // Change everywhere: the whole filament, wherever it prints, in one undo step
-  const black = fil.find((g) => g.name === 'Elegoo PLA Black');
-  assert.ok(black && black.parts.length >= 6, `the control: the default look prints most parts in Elegoo PLA Black (${black && black.parts.join(', ')})`);
-  await page.locator('#ws-colors .fgroup', { has: page.locator('.fname', { hasText: /^Elegoo PLA Black$/ }) }).locator('.swapall').click();
+  // a swatch: the whole filament, wherever it prints, in one undo step
+  assert.ok(a.black && a.black.length >= 6, `the control: the default look prints most parts in Elegoo PLA Black (${a.black})`);
+  await spoolSwatch(page, 'Elegoo PLA Black').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
   await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Blue"]').first().click();
-  await page.waitForFunction(() => [...document.querySelectorAll('#ws-colors .fname')].some((x) => x.textContent === 'Panchroma Blue'), null, { timeout: 15_000 });
+  await spoolSwatch(page, 'Panchroma Blue').waitFor({ timeout: 15_000 });
   await settle(page, 500);
   const b = await read();
-  const blue = b.groups.find((g) => g.name === 'Panchroma Blue');
-  assert.deepEqual(blue.parts, black.parts, 'every part that printed in the black now prints in the blue');
-  assert.ok(!b.groups.some((g) => g.name === 'Elegoo PLA Black'), 'and the black is gone from the list');
-  assert.equal(b.fc.length, a.fc.length, 'the same number of filaments');
+  assert.deepEqual(b.blue, a.black, 'every part that printed in the black now prints in the blue');
+  assert.ok(!b.swatches.includes('Elegoo PLA Black'), 'and the black is gone from the swatches');
+  assert.deepEqual([b.lname, b.lsub, b.fc.length], ['Custom look', 'Not saved yet', a.fc.length]);
   await page.locator('#ws-picker .x').click();
   await page.keyboard.press('Control+Z');
   await settle(page, 600);
   assert.equal((await read()).palette, a.palette, 'one Undo puts the whole filament back');
-  // the fold: the plate finish, as it was, one click away; it says which finish is on only in the neutral stage
+  // the fold: the plate finish, one click away
   await page.locator('#ws-colors .foldrow.platefold').click();
   await page.waitForSelector('#ws-colors .seg3 .seg.on', { timeout: 15_000 });
   assert.equal(await page.locator('#ws-colors .foldrow.platefold').getAttribute('aria-expanded'), 'true');
   assert.equal(await page.locator('#ws-colors .seg3 .seg.on').textContent(), 'Powder-coated');
   await page.locator('#ws-colors .foldrow.platefold').click();
   assert.equal(await page.locator('#ws-colors .seg3').count(), 0, 'and folds away again');
+  // the panel put away, and back, by keyboard
+  await page.locator('#ws-colors .tuck').focus(); await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('ws-colors').hidden, document.activeElement.id]), [true, 'ws-colors-back']);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('ws-colors').hidden, document.activeElement.className]), [false, 'tuck']);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+const NO_DRAWERS = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'classic', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], sideCovers: true, plateParts: {}, labelStyle: null, buildId: 'e2enodrawer1', gridW: 4, gridH: 4, nextId: 4,
+  placed: [{ id: 1, x: 0, y: 2, w: 2, hh: 2, fill: 'shelf', shelves: 1, closure: 'magnet' }, { id: 2, x: 0, y: 0, w: 2, hh: 2, fill: 'shelf', shelves: 0, closure: 'magnet' }, { id: 3, x: 2, y: 0, w: 2, hh: 4, fill: 'cabinet', shelves: 0, closure: 'magnet' }] };
+test('Colors parts: the groups in their order, Mounting & hardware folded at first, a group with nothing in it not shown; the shelves and the cabinet\'s parts have their places', async () => {
+  // drawers alone: no shelf or cabinet part, every group filled
+  const one = await open('colors');
+  await partRow(one.page, 'Case').waitFor({ timeout: 30_000 });
+  let g = await panelGroups(one.page);
+  assert.deepEqual(g.map((x) => [x.id, x.name]), PART_ORDER, 'the four, in their order');
+  assert.deepEqual(g.map((x) => x.open), [true, true, true, false], 'the hardware folded');
+  assert.ok(g.slice(0, 3).every((x) => x.types.length) && !g[3].types.length);
+  await one.page.locator('#ws-colors .pgroup[data-group="cases"] .phead').click();
+  await openParts(one.page);
+  g = await panelGroups(one.page);
+  assert.deepEqual(g.map((x) => x.open), [true, true, false, true], 'a heading opens and folds its own group');
+  assert.ok(g[3].types.includes('Foot'));
+  // a part of a folded group picked on the model opens its group
+  await one.page.evaluate(() => { const v = window.__GEN2_VIEWER__; v.setSelected([...v.instances.keys()].find((id) => v.partInfo(id)?.type === 'Case')); });
+  await one.page.waitForFunction(() => document.querySelector('#ws-colors .prow.on')?.dataset.type === 'Case', null, { timeout: 15_000 }).catch(() => assert.fail('the case picked on the model is not marked in the list'));
+  assert.deepEqual(clean(one.errors), []); await one.ctx.close();
+  // shelves and a cabinet, no drawer
+  const two = await open('colors', { query: hashOfRec(NO_DRAWERS) });
+  await partRow(two.page, 'Case').waitFor({ timeout: 30_000 });
+  await openParts(two.page);
+  g = await panelGroups(two.page);
+  const has = await two.page.evaluate(() => [...new Set(window.__GEN2_VIEWER__.keysInBuild().map((k) => k.type))]);
+  assert.ok(!has.includes('Drawer') && has.includes('Faceplate') && has.includes('CabinetHinge'), `the control: a cabinet, no drawer (${has})`);
+  assert.deepEqual(g.map((x) => x.id), PART_ORDER.map(([id]) => id).filter((id) => g.some((x) => x.id === id && x.types.length)), 'in order, none empty');
+  assert.deepEqual(g.flatMap((x) => x.types).sort(), [...has].sort(), 'every part once');
+  assert.ok(g.find((x) => x.id === 'fronts').types.includes('Faceplate'), 'the door is a faceplate');
+  assert.ok(g.find((x) => x.id === 'hardware').types.includes('CabinetHinge'), 'the hinges with the hardware');
+  for (const t of has.filter((x) => /^Shelf/.test(x))) assert.ok(g.find((x) => x.id === 'drawers').types.includes(t), `${t} with the drawers and inserts`);
+  assert.deepEqual(clean(two.errors), []); await two.ctx.close();
+});
+
+test('Colors parts: a row keeps its place when its color changes; it says Mixed while units differ', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await partRow(page, 'Drawer').waitFor({ timeout: 30_000 });
+  await openParts(page); await settle(page, 500);
+  const rows = () => page.evaluate(() => { const P = document.querySelector('#ws-colors .parts').getBoundingClientRect().top; return [...document.querySelectorAll('#ws-colors .prow')].map((r) => [r.dataset.type, Math.round(r.getBoundingClientRect().top - P)]); });
+  const row = (type) => page.evaluate((t) => { const r = document.querySelector(`#ws-colors .prow[data-type="${t}"]`); return { sws: r.querySelectorAll('.psws .sw').length, tag: r.querySelector('.mix')?.textContent || null, on: r.classList.contains('on'), says: r.title }; }, type);
+  await partRow(page, 'Drawer').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw', { timeout: 15_000 });
+  const before = await rows();
+  for (const name of ['Panchroma Blue', 'Panchroma Wine Red']) {
+    await page.locator(`#ws-picker .brands .sw[aria-label="${name}"]`).first().click();
+    await page.waitForFunction((nm) => window.__GEN2_VIEWER__.palette().colors.Drawer?.name === nm, name, { timeout: 15_000 });
+    await settle(page, 400);
+    assert.deepEqual(await rows(), before, `${name}: every row where it was`);
+    const r = await row('Drawer'); assert.ok(r.on && r.says.includes(name) && r.tag === null, JSON.stringify(r));
+  }
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  // one unit in a color of its own: a second swatch and the word, and neither once it follows the build again
+  await page.evaluate(() => { const v = window.__GEN2_VIEWER__, st = window.__GEN2_STORE__, u = String(st.state.placed.find((p) => p.fill !== 'cabinet').id); st.flush(); v.setOverride(u, 'Drawer', { name: 'Panchroma Cold White', hex: '#eef1f4' }); st.commit(() => {}, 'color'); st.flush(); });
+  await settle(page, 400);
+  const units = await page.evaluate(() => window.__GEN2_STORE__.state.placed.length);
+  assert.ok(units >= 2, `the control: more than one drawer (${units})`);
+  const mixed = await row('Drawer');
+  assert.deepEqual([mixed.sws, mixed.tag], [2, 'Mixed'], 'one drawer apart: two swatches and Mixed');
+  await page.evaluate(() => window.__GEN2_STORE__.undo()); await settle(page, 400);
+  const same = await row('Drawer');
+  assert.deepEqual([same.sws, same.tag], [1, null], 'undone: one swatch, no word');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('Colors: a filament swatch opens the same picker as its spool in the room, and the same pick changes the same parts', { skip: ROOM_SOFT_SKIP }, async () => {
+  const { ctx, page, errors } = await open('colors', { visitor: true, query: '&spools=plan' });
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && window.__GEN2_DONE__ && window.__GEN2_DONE__.spools && window.__GEN2_DONE__.spools.placed.length, null, { timeout: 60_000 }).catch(() => assert.fail('no spools in the room'));
+  await settle(page, 1500);
+  // a spool the pointer reaches: its middle on the screen, nothing in front of it, no panel over it
+  const at = await page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, T = v.THREE, el = v.renderer.domElement, r = el.getBoundingClientRect(), ray = new T.Raycaster(), spools = [], all = [];
+    v.scene.traverse((o) => { if (o.userData.spool && o.userData.setColor) spools.push(o); if (o.isMesh && o.visible) all.push(o); });
+    for (const s of spools) {
+      const q = new T.Box3().setFromObject(s, true).getCenter(new T.Vector3()).project(v.camera);
+      ray.setFromCamera(new T.Vector2(q.x, q.y), v.camera);
+      let o = ray.intersectObjects(all, false)[0]?.object; while (o && o !== s) o = o.parent;
+      const x = r.left + (q.x + 1) / 2 * r.width, y = r.top + (1 - q.y) / 2 * r.height;
+      if (o === s && document.elementFromPoint(x, y) === el) return { x, y, hex: String(s.userData.spool.color).toLowerCase() };
+    }
+    return null;
+  });
+  assert.ok(at, 'a spool in view');
+  const picker = () => page.evaluate(() => { const P = document.getElementById('ws-picker'); return { title: P.querySelector('.head .h2').textContent, note: P.querySelector('.swapnote')?.textContent, worn: [...P.querySelectorAll('.sw.on')].map((x) => x.getAttribute('aria-label')), search: P.querySelector('input.search')?.placeholder }; });
+  const palette = () => page.evaluate(() => JSON.stringify(window.__GEN2_VIEWER__.palette()));
+  const pick = async () => { await page.locator('#ws-picker .brands .sw:not(.on):not(.addown)').nth(6).click(); await settle(page, 600); const p = await palette(); await page.evaluate(() => window.__GEN2_STORE__.undo()); await settle(page, 400); await page.keyboard.press('Escape'); await page.waitForFunction(() => document.getElementById('ws-picker').hidden, null, { timeout: 15_000 }); return p; };
+  const start = await palette();
+  await page.mouse.click(at.x, at.y);
+  await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
+  const spool = await picker(), viaSpool = await pick();
+  assert.notEqual(viaSpool, start, 'the control: the pick changed the build'); assert.equal(await palette(), start, 'and Undo took it back');
+  await page.locator(`#ws-colors .fsw[data-fil$="|${at.hex}"]`).click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
+  assert.deepEqual(await picker(), spool, 'the same title, note, worn filament and search');
+  assert.equal(await pick(), viaSpool, 'and the same pick gives the same build');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -9977,10 +10094,9 @@ test('Colors: the one list puts every part under the filament it prints in; a pa
    opening, a unit's own pick among them; every pick until it closes changes those and no other, one Undo each. */
 const swapKit = { mint: { name: 'Polar Mint', hex: '#62F9B8' }, white: { name: 'Panchroma Cold White', hex: '#eef1f4' } };
 const swapPalette = (page) => page.evaluate(() => { const p = window.__GEN2_VIEWER__.palette(), names = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, c.name])); return { colors: names(p.colors), over: Object.fromEntries(Object.entries(p.over).map(([u, o]) => [u, names(o)])) }; });
-const everywhere = (page, name) => page.locator('#ws-colors .fgroup', { has: page.locator('.fname', { hasText: new RegExp('^' + name + '$') }) }).locator('.swapall');
 test('Colors: the spool picker changes only the parts it opened with, a second pick too, one undo step a pick', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fsw', { timeout: 30_000 });
   // the case white, the drawers mint; one unit the other way round: its drawer white, its faceplate mint
   const unit = await page.evaluate(({ mint, white }) => {
     const v = window.__GEN2_VIEWER__, st = window.__GEN2_STORE__, u = String(st.state.placed[0].id);
@@ -9991,7 +10107,7 @@ test('Colors: the spool picker changes only the parts it opened with, a second p
   const start = await swapPalette(page);
   assert.deepEqual([start.colors.Case, start.colors.Drawer, start.over[unit]], ['Panchroma Cold White', 'Polar Mint', { Drawer: 'Panchroma Cold White', Faceplate: 'Polar Mint' }], 'the control: white and mint, both ways round');
   const mintIn = (name) => ({ colors: { ...start.colors, Drawer: name }, over: { ...start.over, [unit]: { ...start.over[unit], Faceplate: name } } });
-  await everywhere(page, 'Polar Mint').click();
+  await spoolSwatch(page, 'Polar Mint').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
   const pick = (name) => page.locator('#ws-picker .brands .sw[aria-label="' + name + '"]').first().click();
   const head = () => page.locator('#ws-picker .head .h2').textContent();
@@ -10017,7 +10133,7 @@ test('Colors: the spool picker changes only the parts it opened with, a second p
   assert.deepEqual(await swapPalette(page), mintIn('Panchroma Cold White'), 'two quick picks undo one at a time');
   // closed and opened again, the picker takes the parts that wear the filament by then
   await page.locator('#ws-picker .x').click();
-  await everywhere(page, 'Panchroma Cold White').click();
+  await spoolSwatch(page, 'Panchroma Cold White').click();
   await pick('Panchroma Wine Red'); await settle(page, 500);
   const all = await swapPalette(page);
   assert.deepEqual([all.colors.Case, all.colors.Drawer, all.over[unit]], ['Panchroma Wine Red', 'Panchroma Wine Red', { Drawer: 'Panchroma Wine Red', Faceplate: 'Panchroma Wine Red' }], 'a new opening: every part white by then');
@@ -10029,7 +10145,7 @@ test('Colors: the spool picker changes only the parts it opened with, a second p
    keeps its outline and card behind it"; wanted: "Escape closes the top thing, then focus returns to what opened it." */
 test('Colors: the spool picker lets go of a drawer picked before it; Escape closes a picker, from its empty search box too, and the focus goes back to what opened it', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  await page.waitForSelector('#ws-colors .fsw', { timeout: 30_000 });
   const now = () => page.evaluate(() => ({ picker: !document.getElementById('ws-picker').hidden, card: !!document.querySelector('#ws-partcard:not([hidden])'), sel: window.__GEN2_VIEWER__.selectedId ?? null }));
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.dataset.fil || a.dataset.key || a.className || a.tagName; });
   const drawer = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return [...v.instances.keys()].find((id) => v.partInfo(id)?.type === 'Drawer'); });
@@ -10037,28 +10153,28 @@ test('Colors: the spool picker lets go of a drawer picked before it; Escape clos
   await select();
   assert.deepEqual(await now(), { picker: true, card: true, sel: drawer }, 'the control: a drawer selected, its card and its region\'s picker');
   // a spool's picker takes the drawer's place
-  await everywhere(page, 'Elegoo PLA Black').click();
+  await spoolSwatch(page, 'Elegoo PLA Black').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
   assert.deepEqual(await now(), { picker: true, card: false, sel: null }, 'the spool\'s picker open, the drawer let go: no card, no outline');
   await page.keyboard.press('Escape'); await settle(page, 200);
   assert.deepEqual(await now(), { picker: false, card: false, sel: null }, 'one Escape closes it');
-  assert.match(await focused(), /^Elegoo PLA Black\|/, 'and the focus is back on that filament\'s Change everywhere');
+  assert.match(await focused(), /^Elegoo PLA Black\|/, 'and the focus is back on that filament\'s swatch');
   // the other way round: a part selected takes the spool picker's place
-  await everywhere(page, 'Elegoo PLA Black').click();
+  await spoolSwatch(page, 'Elegoo PLA Black').click();
   await select();
   assert.equal(await page.locator('#ws-picker .swapnote').count(), 0, 'a drawer picked: its region\'s picker, not the spool\'s');
   await page.keyboard.press('Escape'); await settle(page, 200);
   assert.deepEqual(await now(), { picker: false, card: true, sel: drawer }, 'Escape closes the picker first');
   await page.keyboard.press('Escape'); await settle(page, 200);
   assert.deepEqual(await now(), { picker: false, card: false, sel: null }, 'then lets go of the part');
-  // after a pick the heading it was opened from is gone: the focus goes to the one its parts stand under now
-  await everywhere(page, 'Elegoo PLA Black').click();
+  // after a pick the swatch it was opened from is gone: the focus goes to the one its parts wear now
+  await spoolSwatch(page, 'Elegoo PLA Black').click();
   await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Blue"]').first().click(); await settle(page, 400);
   await page.keyboard.press('Escape'); await settle(page, 200);
   assert.equal(await now().then((x) => x.picker), false);
-  assert.match(await focused(), /^Panchroma Blue\|/, 'the focus on the new filament\'s heading');
+  assert.match(await focused(), /^Panchroma Blue\|/, 'the focus on the new filament\'s swatch');
   // the search box: words in it are cleared first, and empty it closes the picker
-  await everywhere(page, 'Panchroma Blue').click();
+  await spoolSwatch(page, 'Panchroma Blue').click();
   const box = page.locator('#ws-picker input.search');
   await box.fill('wine');
   await page.keyboard.press('Escape'); await settle(page, 200);
@@ -10068,7 +10184,7 @@ test('Colors: the spool picker lets go of a drawer picked before it; Escape clos
   assert.equal((await now()).picker, false, 'from the empty box it closes the picker');
   assert.match(await focused(), /^Panchroma Blue\|/);
   // a region's picker, opened from its row in the list
-  await page.locator('#ws-colors .crow[data-key="Foot"]').click();
+  await openParts(page); await partRow(page, 'Foot').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw', { timeout: 15_000 });
   await page.keyboard.press('Escape'); await settle(page, 200);
   assert.equal((await now()).picker, false);
@@ -10083,26 +10199,26 @@ test('Colors: the spool picker lets go of a drawer picked before it; Escape clos
 const CUPS = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, buildId: 'e2ecups0012', placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
 test('Colors: the K-cups are no filament of the build, picked or not, and their row still changes how they look', async () => {
   const { ctx, page, errors } = await open('colors', { query: hashOfRec(CUPS) });
-  await page.waitForSelector('#ws-colors .fgroup.shown .crow', { timeout: 30_000 }).catch(() => assert.fail('no row for the K-cups'));
+  await partRow(page, 'KCup').waitFor({ timeout: 30_000 }).catch(() => assert.fail('no row for the K-cups'));
   await settle(page, 600);
   const read = () => page.evaluate(() => {
-    const v = window.__GEN2_VIEWER__, f = v.filamentsInBuild(), G = document.querySelector('#ws-colors .fgroup.shown');
+    const v = window.__GEN2_VIEWER__, f = v.filamentsInBuild(), R = document.querySelector('#ws-colors .prow[data-type="KCup"]');
     let cup = null; for (const i of v.instances.values()) if (i.cfg.type === 'KCup' && !cup) i.group.traverse((o) => { if (o.isMesh && !o.userData.cupLid && !cup) cup = '#' + o.material.color.getHexString(); });
-    return { count: f.count, keys: [...f.filaments.flatMap((x) => x.keys), ...f.unpicked.map((u) => u.key)], cup, dock: document.querySelector('#ws-dock').textContent, head: document.querySelector('#ws-colors .onelist .lookhead .h2').textContent, name: G.querySelector('.fname').textContent, rows: [...G.querySelectorAll('.crow')].map((r) => r.dataset.key), fil: G.querySelector('.crow .fil').textContent };
+    return { count: f.count, keys: [...f.filaments.flatMap((x) => x.keys), ...f.unpicked.map((u) => u.key)], cup, dock: document.querySelector('#ws-dock').textContent, swatches: [...document.querySelectorAll('#ws-colors .fsw')].map((x) => x.title), fils: f.filaments.map((x) => x.name), tag: R.querySelector('.mix').textContent, group: R.closest('.pgroup').dataset.group, says: R.title };
   });
   const a = await read();
   assert.ok(!a.keys.includes('KCup'), 'the cups are in no filament of the build and no unpicked region');
   assert.ok(a.keys.includes('Insert'), 'the insert that holds them is printed and counts');
   assert.ok(a.dock.startsWith(a.count + ' filaments'), 'the Dock counts without them (' + a.dock + ')');
-  assert.equal(a.head, 'Filaments · ' + a.count + ' in use');
-  assert.deepEqual([a.name, a.rows, a.fil], ['Shown, not printed', ['KCup'], 'Instruction color'], 'their row stands on its own');
+  assert.deepEqual(a.swatches, a.fils, 'and so do the swatches');
+  assert.deepEqual([a.tag, a.group], ['Not printed', 'drawers'], 'their row, with the insert that holds them, says so'); assert.match(a.says, /no filament picked · shown, not printed$/);
   await page.locator('#ws-colors .crow[data-key="KCup"]').click();
   await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Wine Red"]').first().click();
   await settle(page, 600);
   const b = await read();
   assert.equal(b.cup, '#7e2432', 'the cups wear the pick');
   assert.notEqual(a.cup, b.cup);
-  assert.deepEqual([b.count, b.keys, b.dock, b.fil], [a.count, a.keys, a.dock, 'Wine Red'], 'and it is still no filament of the build');
+  assert.deepEqual([b.count, b.keys, b.dock, b.swatches], [a.count, a.keys, a.dock, a.swatches], 'and it is still no filament of the build'); assert.match(b.says, /Wine Red · shown, not printed$/);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -10143,7 +10259,7 @@ test('Colors: Undo and Redo in the room bring the desk\'s spools back with the c
     return r.build.join(' ');
   };
   const start = await read('at the start');
-  await page.locator('#ws-colors .crow', { hasText: 'Case' }).first().click();
+  await partRow(page, 'Case').click();
   await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Wine Red"]').first().click();
   await settle(page, 600);
   const one = await read('one pick');
@@ -10170,7 +10286,7 @@ test('Colors: the filament list is one row a brand, Polymaker first, closed but 
   const { ctx, page, errors } = await open('colors', { query: '&brands=default' });
   await page.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
   await settle(page, 800);
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
   const read = () => page.evaluate(() => {
     const B = document.querySelector('#ws-picker .brands');
@@ -10219,14 +10335,14 @@ test('Colors: the filament list is one row a brand, Polymaker first, closed but 
   assert.ok((await read()).rows.every((r) => !r.open), 'the rows come back as they were left');
   // another part's list, opened afresh, shows the brand ITS filament is from, whatever was closed before (every row is closed here)
   await page.locator('#ws-picker .x').click();
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Faceplate · Face$/ }) }).first().click();
+  await partRow(page, 'Faceplate').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
   const g = await read();
   assert.deepEqual(g.rows.filter((r) => r.open).map((r) => r.brand), ['Printed Solid'], 'the faceplate face wears Printed Solid Mystery Orange: its brand is open, the rest as they were left');
   assert.ok(g.active.includes('Printed Solid Mystery Orange'), 'so the worn filament is on screen, ringed');
   // the feet: TPU alone, one brand, so it is simply open
   await page.locator('#ws-picker .x').click();
-  await page.locator('#ws-colors .crow', { has: page.locator('b', { hasText: /^Foot$/ }) }).first().click();
+  await openParts(page); await partRow(page, 'Foot').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .bhead.brand', { timeout: 15_000 });
   const f = await read();
   assert.deepEqual(f.rows.map((r) => [r.brand, r.open]), [['Polymaker', true]]);
@@ -10236,12 +10352,11 @@ test('Colors: the filament list is one row a brand, Polymaker first, closed but 
   await ctx.close();
 });
 
-test('Colors step 6 on the phone: Simplify is a sheet of its own; Apply closes it back to the Colors sheet with the count dropped', async () => {
+test('Colors step 6 on the phone: Use fewer opens in the Colors sheet, under the swatches; Apply closes it there with the count dropped', async () => {
   const { ctx, page, errors } = await open('colors', { phone: true });
   await page.waitForSelector('#ws-colors .simplify', { timeout: 30_000 });
   await page.locator('#ws-colors .simplify').click();
-  await page.waitForFunction(() => document.querySelector('#ws-simplify').classList.contains('open') && !document.querySelector('#ws-colors').classList.contains('open'), null, { timeout: 30_000 });
-  assert.match(await text(page, '#ws-simplify .sheet-handle .ttl'), /Simplify/);
+  await page.waitForFunction(() => { const s = document.querySelector('#ws-colors.open #ws-simplify'); return s && !s.hidden; }, null, { timeout: 30_000 });
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), true, 'the proposal is shown on the phone too');
   await page.locator('#ws-simplify .apply').click();
@@ -10773,8 +10888,8 @@ test('the phone check, at every width: an edit keeps Measure as it was, the swit
   await page.click('#ws-switch .chip-btn');
   // Colors: a region whose units all follow the build colour
   await page.click('#ws-tabs .tab:has-text("Colors")');
-  await page.waitForSelector('#ws-colors .crow.key:not([disabled])', { timeout: 30_000 });
-  await page.locator('#ws-colors .crow.key:not([disabled])').first().click();
+  await page.waitForSelector('#ws-colors .prow:not([disabled])', { timeout: 30_000 });
+  await page.locator('#ws-colors .prow:not([disabled])').first().click();
   await page.waitForSelector('#ws-picker:not([hidden]) .head', { timeout: 30_000 });
   assert.equal(await page.evaluate(() => [...document.querySelector('#ws-picker').childNodes].some((n) => n.nodeType === 3 && /null/.test(n.textContent))), false, 'no "null" in the picker');
   assert.deepEqual(clean(errors), []);
@@ -10793,8 +10908,8 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   const openSheets = () => page.evaluate(() => [...document.querySelectorAll('#ws .sheet.open:not([hidden])')].map((s) => s.id));
   const onTop = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(20, r.height / 2)); return !!(h && e.contains(h)); }, sel);
   const noKeyboard = async (where) => assert.ok(!/^(INPUT|TEXTAREA|SELECT)$/.test(await page.evaluate(() => (document.activeElement && document.activeElement.tagName) || '')), `no field took focus by itself (${where})`);
-  const counts = () => page.evaluate(() => { const fc = window.__GEN2_VIEWER__.filamentsInBuild(); const num = (t) => { const m = (t || '').match(/^(\d+) filament/); return m ? +m[1] : null; }; return { fc: fc.count, names: fc.filaments.map((f) => f.name), dock: num(document.querySelector('#ws-dock .status')?.textContent), summary: +(((document.querySelector('#ws-colors .onelist .lookhead .h2')?.textContent || '').match(/· (\d+) in use$/) || [])[1] || NaN), own: document.querySelector('#ws-colors .onelist .catline .own')?.textContent || '' }; });
-  const agree = async (where) => { const c = await counts(); assert.equal(c.dock, c.fc, `${where}: the Dock counts what the build prints in`); assert.equal(c.summary, c.fc, `${where}: the summary line agrees with the Dock`); return c; };
+  const counts = () => page.evaluate(() => { const fc = window.__GEN2_VIEWER__.filamentsInBuild(); const num = (t) => { const m = (t || '').match(/^(\d+) filament/); return m ? +m[1] : null; }; return { fc: fc.count, names: fc.filaments.map((f) => f.name), dock: num(document.querySelector('#ws-dock .status')?.textContent), swatches: [...document.querySelectorAll('#ws-colors .fsw')].map((x) => x.title), own: document.querySelector('#ws-colors .ownline')?.textContent || '' }; });
+  const agree = async (where) => { const c = await counts(); assert.equal(c.dock, c.fc, `${where}: the Dock counts what the build prints in`); assert.deepEqual(c.swatches, c.names, `${where}: a swatch for each filament`); return c; };
   const stillCamera = () => page.waitForFunction(() => { const p = JSON.stringify(window.__GEN2_VIEWER__.camera.position.toArray()); const same = window.__camPrev === p; window.__camPrev = p; return same; }, null, { polling: 300, timeout: 20_000 });
   // a swatch the build does not print in yet, by name (the picker lists the build's own filaments first, then the catalogue):
   // tapped, then waited for in the filament list. The count need not rise: a region that alone wore a filament swaps it
@@ -10859,7 +10974,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   assert.equal(await page.evaluate(() => Object.keys(window.__GEN2_VIEWER__.palette().over || {}).length), 1, 'one unit wears its own colour');
   assert.ok(await wears(buildPick), 'the build pick stays for the other units');
   const c3 = await agree('after the unit pick');
-  assert.match(c3.own, /1 unit with its own colors/);
+  assert.match(c3.own, /1 unit with its own colors/i);
   // 7 Undo takes the unit's colour back, Redo returns it; the picker stays up through both
   await page.locator('#ws-tools button[title^="Undo"]').tap();
   await settle(page, 500);
@@ -10881,7 +10996,7 @@ test('the phone journey: a look from the gallery, a part tapped and recoloured (
   await page.waitForFunction(() => document.querySelector('#ws-colors').classList.contains('open'), null, { timeout: 15_000 });
   await page.locator('#ws-colors .simplify').tap();
   await page.waitForSelector('#ws-simplify .chg', { timeout: 30_000 });
-  assert.deepEqual(await openSheets(), ['ws-simplify']);
+  assert.deepEqual(await openSheets(), ['ws-colors'], 'it opens in the same sheet, under the swatches (2026-12-22)');
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.previewing), true, 'the proposal is shown');
   await page.locator('#ws-simplify .apply').tap();
   await page.waitForFunction((n) => document.querySelector('#ws-simplify').hidden && document.querySelector('#ws-colors').classList.contains('open') && !window.__GEN2_VIEWER__.previewing && window.__GEN2_VIEWER__.filamentsInBuild().count === n - 1, c3.fc, { timeout: 30_000 });
@@ -11488,7 +11603,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   // the brand rows (2026-12-07): [brand, its material tags, its filament types (none listed when it has one)]
   const heads = () => page.evaluate(() => { const out = []; for (const k of document.querySelector('#ws-picker .brands').children) { if (k.classList.contains('brand')) out.push([k.dataset.brand, [...k.querySelectorAll('.mat')].map((m) => m.textContent), []]); else if (k.classList.contains('thead') && out.length) out[out.length - 1][2].push(k.firstChild.textContent); } return out; });
   // a case picker: a tag on every line, no TPU anywhere
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const caseHeads = await heads();
   assert.deepEqual(caseHeads, [['Polymaker', ['PLA', 'PETG'], ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA', 'PETG']], ['Elegoo', ['PLA', 'PETG'], ['PLA', 'PETG']], ['ERYONE', ['PLA'], []], ['Polar Filament', ['PLA'], []], ['Printed Solid', ['PLA'], []], ['Prusament', ['PLA', 'PETG'], ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend', 'PETG']]], 'every brand but its TPU, each tagged with its materials, its lines as filament types (one row a brand since 2026-12-07)');
@@ -11528,7 +11643,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   assert.deepEqual(await heads(), [['Polymaker', ['PLA'], ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA']], ['Elegoo', ['PLA'], []], ['ERYONE', ['PLA'], []], ['Polar Filament', ['PLA'], []], ['Printed Solid', ['PLA'], []], ['Prusament', ['PLA'], ['PLA', 'Galaxy PLA', 'rPLA', 'PLA Blend']]], 'PLA: every brand down to its PLA types, the PETG gone');
   // a shared or uploaded palette can name a filament the catalogue does not know: its own words place it under a chip (Terra 01a16a51)
   await page.evaluate(() => { const v = window.__GEN2_VIEWER__; const p = v.palette(); v.setPalette({ on: true, colors: { ...p.colors, Accent: { name: 'PETG Blue (custom)', hex: '#2f66b8' } }, over: p.over || {} }); });
-  await page.locator('#ws-colors .crow').first().click();   // the case picker opened again: it reads the palette afresh and starts at All
+  await partRow(page, 'Case').click();   // the case picker opened again: it reads the palette afresh and starts at All
   await page.waitForFunction(() => document.querySelector('#ws-picker .sw[aria-label="PETG Blue (custom)"]'), null, { timeout: 15_000 }).catch(() => assert.fail('the custom colour did not reach In this build'));
   assert.deepEqual(await chips(), [['All', 'true'], ['PLA', 'false'], ['PETG', 'false']], 'a picker opened again starts at All');
   await page.locator('#ws-picker .mrow .mchip', { hasText: /^PETG$/ }).click();
@@ -11538,7 +11653,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
   await page.locator('#ws-picker .mrow .mchip', { hasText: /^PETG$/ }).click();   // left pressed: the feet's picker must open at All
   // the feet's picker: the note, the two TPU lines tagged TPU, nothing else; no material row (TPU alone), and the case's
   // PETG chip did not follow (a sticky chip would narrow the TPU lines to nothing: the 11 swatches prove the reset)
-  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Foot$/ }) }).first().click();
+  await openParts(page); await partRow(page, 'Foot').click();
   await page.waitForFunction(() => /only TPU is listed/.test(document.getElementById('ws-picker')?.textContent || ''), null, { timeout: 15_000 }).catch(() => assert.fail('the feet picker did not open with its note'));
   assert.deepEqual(await heads(), [['Polymaker', ['TPU'], ['TPU95', 'TPU90']]]);
   assert.equal(await page.locator('#ws-picker .mrow').count(), 0, 'the feet offer TPU alone: no material row');
@@ -11603,7 +11718,7 @@ test('Colors: the feet are TPU - TPU95 Black by default, from a PLA palette and 
    a highlight over its upper-left half (.sw.silk::before), in the picker and wherever its colour shows in Colors. */
 test('Colors: silk filaments wear a sheen in the picker and in the rows, plain ones do not', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const r = await page.evaluate(async () => {
     const sws = [...document.querySelectorAll('#ws-picker .brands .sw')];
@@ -11634,7 +11749,7 @@ test('Colors: silk filaments wear a sheen in the picker and in the rows, plain o
    not rebuild). The look itself is judged on the comparison shots; this guards the wiring. */
 test('Colors: a silk pick makes the region silk on the model, and a plain pick puts it back', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const finishOf = (hex) => page.evaluate((hex) => {
     const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex), seen = new Map();
@@ -11685,7 +11800,7 @@ test('Colors: a Galaxy pick makes the region glitter on the model, a plain pick 
     await page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n > 0; }, hex, { timeout: 15_000 });
   };
   const { ctx, page, errors } = await open('colors');
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   await pick(page, 'Prusament Galaxy Black', '#3d3e3c');
   const black = await wearing(page, '#3d3e3c');
@@ -11706,7 +11821,7 @@ test('Colors: a Galaxy pick makes the region glitter on the model, a plain pick 
   assert.deepEqual(clean(errors), []);
   await ctx.close();
   const off = await open('colors', { query: '&glitter=off' });
-  await off.page.locator('#ws-colors .crow').first().click();
+  await partRow(off.page, 'Case').click();
   await off.page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   await pick(off.page, 'Prusament Galaxy Black', '#3d3e3c');
   const none = await wearing(off.page, '#3d3e3c');
@@ -11725,7 +11840,7 @@ const tileCount = (image) => (image.match(/url\("data:image\/svg\+xml/g) || []).
 
 test('Colors: a glitter swatch wears specks and glints wherever it shows, silk keeps its sheen, a plain one neither, and the star and the outline still draw', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const black = await swatchInPicker(page, 'Prusament Galaxy Black');
   assert.ok(/\bglitter\b/.test(black.cls), black.cls);
@@ -11744,9 +11859,9 @@ test('Colors: a glitter swatch wears specks and glints wherever it shows, silk k
   assert.ok(/★/.test(star.after) && /^url/.test(star.before), JSON.stringify(star));
   // the pick: the outline has room on both sides of the scroller, and the specks follow the filament to its row and the summary
   await page.locator('#ws-picker .brands .sw[aria-label="Prusament Galaxy Black"]').first().click();
-  await page.waitForFunction(() => document.querySelector('#ws-colors .crow .sw.glitter') && document.querySelector('#ws-colors .fhead .sw.glitter'), null, { timeout: 15_000 });
-  const small = await page.evaluate(() => [...document.querySelectorAll('#ws-colors .crow .sw.glitter, #ws-colors .fhead .sw.glitter')].map((e) => getComputedStyle(e, '::before').backgroundSize));
-  assert.ok(small.length >= 2 && small.every((s) => s === '24px 24px, auto'), `the small swatches draw the lit tile small: ${small}`);
+  await page.waitForFunction(() => document.querySelector('#ws-colors .crow .sw.glitter') && document.querySelector('#ws-colors .fsw .sw.glitter'), null, { timeout: 15_000 });
+  const small = await page.evaluate(() => [...document.querySelectorAll('#ws-colors .crow .sw.glitter')].map((e) => getComputedStyle(e, '::before').backgroundSize));   // the filament's own swatch is as large as the list's, and draws its tile
+  assert.ok(small.length >= 1 && small.every((s) => s === '24px 24px, auto'), `the small swatches draw the lit tile small: ${small}`);
   const room = await page.evaluate(() => { const list = document.querySelector('#ws-picker .brands').getBoundingClientRect(); const cols = [...document.querySelectorAll('#ws-picker .brands .swatches .sw')].map((e) => e.getBoundingClientRect()); return { left: Math.min(...cols.map((r) => r.left - list.left)), right: Math.min(...cols.map((r) => list.right - r.right)) }; });
   assert.ok(room.left >= 4 && room.right >= 4, `a selected swatch's outline needs 4 px inside the scroller: ${JSON.stringify(room)}`);
   assert.deepEqual(clean(errors), []);
@@ -11755,7 +11870,7 @@ test('Colors: a glitter swatch wears specks and glints wherever it shows, silk k
 
 test('Colors: the glitter swatches sparkle as the list scrolls: a step moves the glints and not the small specks, rest holds them, back restores them, and the model draws nothing', async () => {
   const { ctx, page, errors } = await open('colors');
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw', { timeout: 15_000 });
   const label = 'Polymaker PETG Galaxy Blue';   // mid-list, so a scroll either way keeps it inside the list
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80)))));
@@ -11818,7 +11933,7 @@ test('Colors: on the phone the sheet\'s scroll sparkles the swatches, and on a d
     return { scroller: e.id || e.className, top: e.scrollTop, sx: [...document.querySelectorAll(`${host} .sw.glitter`)].map((s) => s.style.getPropertyValue('--sx')) };
   }, { host, y });
   const { ctx, page, errors } = await open('colors', { phone: true, viewport: { width: 360, height: 675 } });
-  await page.evaluate(() => document.querySelector('#ws-colors .crow').click());
+  await page.evaluate(() => document.querySelector('#ws-colors .prow[data-type="Case"]').click());
   await page.waitForSelector('#ws-picker .brands .sw.glitter', { timeout: 15_000 });
   await page.waitForTimeout(500);   // the sheet's lift
   const p1 = await scrollIn(page, '#ws-picker', 300), p2 = await scrollIn(page, '#ws-picker', 356);
@@ -12213,6 +12328,7 @@ test('Colors: Chevron strip colours - the Coffee palette mixes every Chevron fac
   const mixedFaces = () => page.evaluate(() => { let n = 0; for (const i of window.__GEN2_VIEWER__.instances.values()) i.group.traverse((o) => { if (o.isMesh && o.userData.zone === 'FACE' && o.material?.userData?.stripMix) n++; }); return n; });
   const dock = () => page.evaluate(() => +(document.querySelector('#ws-dock')?.textContent.match(/(\d+) filaments?/) || [])[1]);
   // the Chevron strips row opens the panel, on its own colour: one strip colour, two-tone
+  await partRow(page, 'Faceplate').click();   // the strips stand under the faceplates' row (2026-12-22)
   await page.locator('#ws-colors .crow.stripsrow').click();
   await page.waitForSelector('#ws-picker .sladder');
   assert.equal(await step(), 'two', 'a preset dresses the strips and the backer apart: two-tone');
@@ -12296,7 +12412,7 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
   const { ctx, page, errors } = await open('colors', { query: `#build=${b64}` });
   await page.waitForFunction(() => window.__GEN2_VIEWER__.stripInfo().parts === 2 && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 90_000 });
   // the case's own row (the first): its picker, the brand list scrolled well down
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .brands .sw');
   const top = () => page.evaluate(() => document.querySelector('#ws-picker .brands').scrollTop);
   // well down the list, and on a stretch that has a whole swatch in view: at 900 the brand rows (2026-12-07) put the window on
@@ -12314,7 +12430,7 @@ test('Colors: a pick keeps the filament list where it was; opening another regio
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.palette().colors.Case?.name), label, 'the pick took');
   assert.ok(Math.abs((await top()) - before) <= 2, `the list stayed where it was (${before} -> ${await top()})`);
   // another region's picker starts at the top
-  await page.locator('#ws-colors .crow').nth(1).click();
+  await partRow(page, 'Faceplate').click();
   await settle(page, 200);
   assert.equal(await top(), 0, 'a new region opens at the top');
   // the strip panel: its body keeps its place across a strip pick
@@ -12787,15 +12903,15 @@ test('hover hints: every hinted control shows its clip on hover and hides on lea
       }
     }
     if (ws === 'colors') {
-      // an open card the control is not part of: Simplify's card opens under the pointer that pressed Simplify…, and a
-      // bubble beside the panel would cover it, so none shows while it is up (the hint on Fill all, INSIDE its issue card, shows above)
+      // Use fewer opens in the panel, in place of the link that opened it (2026-12-22): the link, and its bubble, are gone while
+      // it is up (the hint on Fill all, INSIDE its issue card, shows above)
       await page.click(hinted('colors-simplify'));
       await page.waitForSelector('#ws-simplify:not([hidden])', { timeout: 15_000 });
-      await poke(page, 'colors-simplify'); await settle(page, 1000);
-      // (2026-12-07) "Use fewer…" sits on the list's heading now, high in the panel, so its bubble no longer lands on the card at
-      // all; the rule is the same one: whatever shows must not cover the open card
+      assert.equal(await page.locator(hinted('colors-simplify')).count(), 0, 'the link stands aside for what it opened');
+      await settle(page, 1000);
+      // the rule is the old one: whatever shows must not cover what is open
       const over = await page.evaluate(() => { const b = document.getElementById('ws-hint'); if (!b || b.hidden) return false; const r = b.getBoundingClientRect(), q = document.getElementById('ws-simplify').getBoundingClientRect(); return r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
-      assert.equal(over, false, 'colors: a hint showed over the Simplify card');
+      assert.equal(over, false, 'colors: a hint showed over Use fewer');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.getElementById('ws-simplify').hidden, null, { timeout: 15_000 });
     }
@@ -13305,7 +13421,7 @@ test('Colors: a filament of the visitor\'s own draws its silk, its flakes or bot
   assert.equal(rows.find((r) => r.name === TPU.name).material, 'TPU');
   assert.equal(rows.find((r) => r.name === FAKE.name).custom, null);
   // the picker's foot for a filament with no shop page: words, not a Buy link to nowhere
-  await page.evaluate((name) => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => (x.querySelector('.fname') || {}).textContent === name); g.querySelector('.crow').click(); }, SILK.name);
+  await openRowWearing(page, SILK.name);
   await page.waitForSelector('#ws-picker .foot', { timeout: 15_000 });
   const worn = await page.evaluate(() => { const f = document.querySelector('#ws-picker .foot'); return { nobuy: (f.querySelector('.nobuy') || {}).textContent || null, buy: (f.querySelector('a.buy') || {}).href || null }; });
   assert.deepEqual(worn, { nobuy: 'Your own filament', buy: null });
@@ -13326,7 +13442,7 @@ test('Colors: a filament of the visitor\'s own draws its silk, its flakes or bot
   /* THIS browser's list is empty: the build brought the filaments. The list of any part offers to keep each (three lines at
      most); one click saves it whole, and a name the list already has in another color is kept beside it as "(2)" */
   await p2.waitForSelector('#ws-colors .crow', { timeout: 30_000 });
-  await p2.evaluate((name) => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => (x.querySelector('.fname') || {}).textContent === name); g.querySelector('.crow').click(); }, SILK.name);
+  await openRowWearing(p2, SILK.name);
   await p2.waitForSelector('#ws-picker .minekeep', { timeout: 15_000 });
   const keeps = () => p2.evaluate(() => [...document.querySelectorAll('#ws-picker .minekeep')].map((x) => x.firstChild.textContent.trim()));
   assert.deepEqual((await keeps()).sort(), [`${BOTH.name} came with this build.`, `${GOLD.name} came with this build.`, `${SILK.name} came with this build.`].sort(), 'each of the build\'s own filaments, and not the plain or the catalog-named one');
@@ -13361,7 +13477,7 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   }, hex);
   const drawn = (hex) => page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n > 0; }, hex, { timeout: 15_000 });
   const gone = (hex) => page.waitForFunction((hex) => { const v = window.__GEN2_VIEWER__, want = new v.THREE.Color(hex); let n = 0; v.scene.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.equals(want)) n++; }); return n === 0; }, hex, { timeout: 15_000 });
-  const openRow = async (word) => { await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: new RegExp(`^${word}$`) }) }).first().click(); await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 }); };
+  const openRow = async (type) => { await partRow(page, type).click(); await page.waitForSelector('#ws-picker .addown', { timeout: 15_000 }); };
   const caseBefore = await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Case || null);
   await openRow('Case');
   // the group is first, with the door and the empty line; nothing is stored yet
@@ -13441,7 +13557,7 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   await page.waitForFunction((before) => JSON.stringify(window.__GEN2_VIEWER__.customColors.Case || null) === before, JSON.stringify(caseBefore), { timeout: 15_000 }).catch(() => assert.fail('one Undo does not put the case back'));
   assert.equal((await lib()).items.length, 1);
   // another part's list offers it; a pick wears the whole filament
-  await openRow('Drawer body');
+  await openRow('Drawer');
   await page.locator('#ws-picker .mine .sw').click();
   await page.waitForFunction(() => { const c = window.__GEN2_VIEWER__.customColors.Drawer; return c && c.name === 'eSun Silk Blue'; }, null, { timeout: 15_000 });
   assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.customColors.Drawer), ENTRY);
@@ -13536,7 +13652,7 @@ test('Colors: add your own filament - the form previews without choosing, saves 
   await openRow('Case');
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ws-picker .mine .sw')].map((b) => b.getAttribute('aria-label'))), ['eSun Silk Blue (2)', 'eSun Silk Blue']);
   // the feet: a PLA of the visitor's own does not list, and the form is TPU only
-  await page.evaluate(() => { const g = [...document.querySelectorAll('#ws-colors .fgroup')].find((x) => /TPU95 Black/.test((x.querySelector('.fname') || {}).textContent || '')); g.querySelector('.crow').click(); });
+  await openParts(page); await partRow(page, 'Foot').click();
   await page.waitForFunction(() => /TPU/.test((document.querySelector('#ws-picker .note.feet') || {}).textContent || ''), null, { timeout: 15_000 });
   assert.equal(await page.locator('#ws-picker .mine').count(), 0);
   await page.locator('#ws-picker .addown').click();
@@ -13589,7 +13705,7 @@ test('Colors: My filaments - the backup reminder, Download, and an Upload that s
   { const c0 = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
     await c0.addInitScript(() => { if (!localStorage.getItem('gen2-my-filaments')) localStorage.setItem('gen2-my-filaments', JSON.stringify({ v: 1, rev: 1, exportedRev: 1, dismissedRev: 0, items: [{ id: 'eeeeeeee01', name: 'Frost', hex: '#102030', material: 'PLA', sheen: 'none', flake: 'white', t: 1 }] })); });
     const o = await open('colors', { context: c0, query: '&brands=default' });
-    await o.page.locator('#ws-colors .crow').filter({ has: o.page.locator('b', { hasText: /^Case$/ }) }).first().click();
+    await partRow(o.page, 'Case').click();
     await o.page.waitForSelector('#ws-picker .mine .sw', { timeout: 15_000 });
     assert.equal(await o.page.evaluate(() => document.querySelector('#ws-picker .mine .sw').style.getPropertyValue('--flake')), '#eef1f7', 'its specks are silver');
     await o.page.locator('#ws-picker .minemore').click({ force: true });
@@ -13605,7 +13721,7 @@ test('Colors: My filaments - the backup reminder, Download, and an Upload that s
   await ctx.addInitScript((v) => { if (!localStorage.getItem('gen2-my-filaments')) localStorage.setItem('gen2-my-filaments', v); }, JSON.stringify(START));
   const { page, errors } = await open('colors', { context: ctx, query: '&brands=default' });
   const lib = () => page.evaluate(() => JSON.parse(localStorage.getItem('gen2-my-filaments')));
-  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .minebackup', { timeout: 15_000 });
   assert.equal(await page.locator('#ws-picker .minebackup').textContent(), 'Saved in this browser only. Download your filaments so a cleared browser doesn’t lose them. A saved build file keeps only the filaments that build uses. Download Dismiss');
   // Dismiss hides it and claims no backup; the next change brings it back
@@ -14377,8 +14493,8 @@ test('Parts: Change color on a multi-color part offers its regions as tabs - Bod
   assert.equal(await page.locator('#ws-picker .rtabs').count(), 0, 'a case has one region: no tabs');
   // the Colors tab lists every region itself: its picker has no tabs
   await page.evaluate(() => window.__GEN2_CTX__().switchTo('colors'));
-  await page.waitForSelector('#ws-colors .crow.key', { timeout: 30_000 });
-  await page.locator('#ws-colors .crow.key', { hasText: 'Face' }).first().click();
+  await partRow(page, 'Faceplate').waitFor({ timeout: 30_000 });
+  await partRow(page, 'Faceplate').click();
   await page.waitForSelector('#ws-picker:not([hidden]) .head', { timeout: 15_000 });
   assert.equal(await page.locator('#ws-picker .rtabs').count(), 0, 'no tabs on the Colors tab');
   assert.deepEqual(errors, []);
@@ -14578,7 +14694,7 @@ test('Parts: a part\'s Change color opens the Colors picker on the right of the 
    Now it is the list's last row, whatever redraws the list; Buy and Reset stay pinned under it. */
 test('Colors: Printed on is the filament list\'s last row and scrolls with it - through a search, a brand opened and a pick - while Buy and Reset stay pinned', async () => {
   const { ctx, page, errors } = await open('colors', { query: '&brands=default' });
-  await page.locator('#ws-colors .crow').filter({ has: page.locator('b', { hasText: /^Case$/ }) }).first().click();
+  await partRow(page, 'Case').click();
   await page.waitForSelector('#ws-picker .platerow', { timeout: 15_000 });
   const where = () => page.evaluate(() => { const P = document.querySelector('#ws-picker'), b = P.querySelector('.brands'), pr = P.querySelector('.platerow'), f = P.querySelector('.foot');
     return { rows: P.querySelectorAll('.platerow').length, inList: pr.parentElement === b, last: b.lastElementChild === pr, footPinned: f.parentElement === P && !b.contains(f), footAfterList: !!(b.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING), listH: Math.round(b.clientHeight), scrolls: b.scrollHeight > b.clientHeight }; });
@@ -14898,7 +15014,7 @@ test('Colors: a click on the desk or a wall opens the room colors on that row, a
   await settle(page, 600);
   assert.deepEqual((({ room, marked }) => ({ room, marked }))(await panelState()), { room: 'false', marked: [] }, `a click on ${prop.name} opened the room colors`);
   // with a filament list open, the click on the desk opens nothing either
-  await page.locator('#ws-colors .crow').first().click();
+  await partRow(page, 'Case').click();
   await page.waitForFunction(() => !document.querySelector('#ws-picker').hidden, null, { timeout: 15_000 });
   const desk2 = await pointOn('desk');
   assert.ok(desk2, 'no free point of the desk with the list open');

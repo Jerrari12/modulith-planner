@@ -6,9 +6,11 @@
  * (which key their cache on the live palette) and the inspector read one source. Every pick is one undo step:
  * the store snapshots the palette beside the build record (createStore's `extra`), and Undo restores both.
  *
- *   left panel   the current look as a CARD (a render of this build wearing it, its name - decision D4 - its filament
- *                count and swatches; Browse looks, Surprise me (step 5), Save, and Download / Upload / Share behind
- *                "more") · Colors in this build (one row per region the build has) · Build plate finish
+ *   left panel   three jobs (Joey's Colors mockup, 2026-12-22). Looks: a picture of this build in the current look, its name
+ *                (decision D4), Save, Import / Export behind "more", Browse looks, Generate looks (step 5's Surprise me).
+ *                Filaments in use: a swatch each, which does what its spool in the room does; Use fewer (step 6's
+ *                Simplify) opens under them. Customize parts: a row a part type, in groups, in an order that never
+ *                changes. Then Build plate finish, and in the room Room colors
  *   gallery      over the stage on the left, never touching the camera's safe area: Featured (the presets), My looks
  *                (★ My palette, the saved schemes) and All looks, with a search and a filament-count filter. Every
  *                card is THIS build wearing that look (stage.lookCard, step 2's offscreen renderer), cached per scene
@@ -55,8 +57,8 @@ const SCHEMES_KEY = 'gen2-schemes';   // the visitor's own saved looks, in this 
    tools/hint-clips.mjs (Joey 2026-10-23). The control's own title is the touch screen's answer. */
 const HINTS = {
   browse: { title: 'Browse looks', text: 'Every look drawn on this build. Resting on a card shows it on the model; a click opens it, and Apply dresses the build.', video: 'img/hints/colors-browse.mp4' },
-  surprise: { title: 'Surprise me', text: 'Three color combinations made for this build under your rules: a style, a filament cap, the filaments you own. Try them on the model first.', video: 'img/hints/colors-surprise.mp4' },
-  simplify: { title: 'Simplify', text: 'The same look in fewer filaments: which regions would share one, shown before anything changes. Apply is one undo step.', video: 'img/hints/colors-simplify.mp4' },
+  surprise: { title: 'Generate looks', text: 'Three color combinations made for this build under your rules: a style, a filament cap, the filaments you own. Try them on the model first.', video: 'img/hints/colors-surprise.mp4' },
+  simplify: { title: 'Use fewer', text: 'The same look in fewer filaments: which regions would share one, shown before anything changes. Apply is one undo step.', video: 'img/hints/colors-simplify.mp4' },
 };
 const TYPE_LABEL = { Case: 'Case', CaseExtender: 'Case extender', SideCover: 'Side cover', Drawer: 'Drawer body', Faceplate: 'Faceplate', Accent: 'Accent', Label: 'Label', Handle: 'Handle', CoverL: 'Cover (lower)', CoverU: 'Cover (upper)', CoverGlass: 'Glass top cover', Insert: 'Drawer insert', FootrailL: 'Foot rail (lower)', FootrailU: 'Foot rail (upper)', Foot: 'Foot', Rail: 'Rail', Bracket: 'Wall bracket', QuickLock: 'QuickLock', CabinetHinge: 'Cabinet hinge', CabinetLatch: 'Door latch', Stopper: 'Stopper', MagnetClip: 'Magnet clip', PushClick: 'Push-Click piece', Magnet: 'Magnet', Screw: 'Screw', Latch: 'Push latch', ShelfInsert: 'Shelf deck', ShelfLip: 'Shelf lip', BackCover: 'Back cover', HingePin: 'Hinge pin', KCup: 'K-cup', GlassTop: 'Glass cutting board' };
 // every type the generator makes needs a word in both tables, or the list shows its code name ("HingePin", "KCup", "GlassTop" until 2026-12-09; test/colors-type-labels.test.mjs)
@@ -67,6 +69,15 @@ export const ZONE_LABEL = (z) => /^FACE\/[2-9]$/.test(z) ? `Strip color ${z.slic
 const keyLabel = (key) => { const [t, z] = key.split(':'); return (TYPE_LABEL[t] || t) + (z ? ' · ' + ZONE_LABEL(z) : ''); };
 const TYPE_PLURAL = { Case: 'cases', CaseExtender: 'case extenders', SideCover: 'side covers', Drawer: 'drawer bodies', Faceplate: 'faceplates', Accent: 'accents', Label: 'labels', Handle: 'handles', CoverL: 'lower covers', CoverU: 'upper covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'lower foot rails', FootrailU: 'upper foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'wall brackets', QuickLock: 'QuickLocks', CabinetHinge: 'cabinet hinges', CabinetLatch: 'door latches', Stopper: 'stoppers', MagnetClip: 'magnet clips', PushClick: 'Push-Click pieces', Magnet: 'magnets', Screw: 'screws', Latch: 'push latches', ShelfInsert: 'shelf decks', ShelfLip: 'shelf lips', BackCover: 'back covers', HingePin: 'hinge pins', KCup: 'K-cups', GlassTop: 'glass cutting boards' };
 export const typePlural = (key) => TYPE_PLURAL[key.split(':')[0]] || (key.split(':')[0].toLowerCase() + 's');
+/* THE PANEL'S GROUPS (Joey's Colors mockup, 2026-12-22), in its order: every type the generator makes has a place on purpose
+   (test/colors-type-labels.test.mjs). A cabinet door is a Faceplate to the palette; a shelf sits where a drawer would; a type
+   missing here lands with the hardware. */
+const PART_GROUPS = [
+  { id: 'fronts', label: 'Faceplates & handles', types: ['Faceplate', 'Handle', 'Accent', 'Label', 'BackCover'] },
+  { id: 'drawers', label: 'Drawers & inserts', types: ['Drawer', 'Insert', 'ShelfInsert', 'ShelfLip', 'KCup'] },
+  { id: 'cases', label: 'Cases & covers', types: ['Case', 'CaseExtender', 'SideCover', 'CoverU', 'CoverL', 'CoverGlass', 'GlassTop'] },
+  { id: 'hardware', label: 'Mounting & hardware', types: ['FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'HingePin', 'Stopper', 'MagnetClip', 'PushClick', 'Magnet', 'Screw', 'Latch'] },
+];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const regionOf = (key) => key.includes(':') ? ZONE_LABEL(key.split(':')[1]) : 'Body';
 const FILL_WORD = { classic: 'drawer', decor: 'drawer', shelf: 'shelf', cabinet: 'cabinet' };
@@ -94,6 +105,14 @@ const OTHER_LINE = 'I earn a small commission, at no extra cost to you.';   // a
 export const disclosureFor = (urls) => { const amazon = urls.some(isAmazon), poly = urls.some(isPolymaker); return amazon && poly ? BOTH_LINE : poly ? POLYMAKER_LINE : amazon ? AMAZON_SENTENCE : urls.some(isPaid) ? OTHER_LINE : ''; };
 export const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 export const short = (name) => String(name).replace('Panchroma ', '');
+/* the panel's names (the Colors mockup, 2026-12-22): a filament by its color's own name, its brand added only when two in the
+   build would read the same, the whole label when even that is not enough. A filament of the visitor's own keeps its name. */
+const CATALOG = new Map(FILAMENT_DB.flatMap((b) => b.colors.map((c) => [c.label, { name: c.name.replace(/^PolyFlex /, ''), brand: b.brand }])));
+export function panelNames(names) {
+  const plain = (x) => CATALOG.get(x)?.name || short(x), branded = (x) => { const c = CATALOG.get(x); return c ? `${c.brand} ${c.name}` : short(x); };
+  const alone = (x, f) => names.filter((y) => f(y) === f(x)).length === 1;
+  return new Map(names.map((x) => [x, alone(x, plain) ? plain(x) : alone(x, branded) ? branded(x) : short(x)]));
+}
 /* a spool's regions in words ("Shells, faces"): the summary groups first, then any region outside them by its own name */
 export const regionWords = (keys) => { const words = []; for (const [word, ks] of SUMMARY) if (ks.some((k) => keys.includes(k)) && !words.includes(word)) words.push(word); const extra = keys.filter((k) => !SUMMARY.some(([, ks]) => ks.includes(k))).map(keyLabel); return [...words, ...extra].map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(', '); };
 /* a filament buy link's click handler: the stage's own `buy:filament:<brand-line>` (main.js buyFilamentEvent), so the
@@ -116,9 +135,6 @@ const wears = (p, l) => palKey(p.colors) === palKey(l.colors) && overKey(p.over)
    breakpoint) and is bounded. Cards are drawn ONE PER ANIMATION FRAME (the plan's pacing rule): the live frame gets its
    turn between cards, and a card whose canvas has gone (the gallery closed or re-rendered) or whose key is stale (the
    build changed) is skipped - that is how rendering cancels on a build change. */
-/* "More than 200 colors from 6 brands": what the filament list holds, said on the panel because the list itself opens only from
-   a part (2026-12-07). Rounded down to the hundred, so a new color never makes the line false. */
-const CATALOG_LINE = (() => { const colors = FILAMENT_DB.reduce((a, b) => a + b.colors.length, 0), brands = new Set(FILAMENT_DB.map((b) => b.brand)).size; return `More than ${Math.floor(colors / 100) * 100} colors from ${brands} brands to choose from. Click any part.`; })();
 const CARD = { w: 320, h: 240 }, HERO = { w: 544, h: 408 };   // twice the drawn size, for 2x displays
 /* THE DETAILS' PICTURE AT ITS SHOWN SIZE (Joey, 2026-12-09, on a 4K screen: "this preview image of the preset looks pretty
    low quality or pixelated"). It was drawn at HERO's 544 x 408 with no anti-aliasing and shown 469 CSS px wide, so a 2x
@@ -137,6 +153,14 @@ function toCanvas(card) {
   for (let y = 0; y < H; y++) img.data.set(pixels.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);   // GL rows run bottom-up
   c2.putImageData(img, 0, 0);
   return cv;
+}
+/* the same picture without the clear margin around the build */
+function trimmed(cv) {
+  const { width: W, height: H } = cv, d = cv.getContext('2d').getImageData(0, 0, W, H).data; let l = W, r = -1, t = H, b = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+  if (r < l) return cv;
+  const out = document.createElement('canvas'); out.width = r - l + 1; out.height = b - t + 1;
+  out.getContext('2d').drawImage(cv, -l, -t); return out;
 }
 const CARDS_PER_FRAME = 1;   // draws issued per animation frame (2 to 5 ms each on the CPU); their readbacks overlap on the GPU
 function cardPump(stage) {
@@ -186,6 +210,45 @@ function cardPump(stage) {
   };
 }
 
+/* THE PANEL'S OWN PICTURES (2026-12-22): each part in the colors it wears, and the build in the look it wears. One a frame, from
+   a cache keyed on what changes the picture. A panel redrawn before its turn drops the old canvases, so a run of quick picks
+   draws the last one only; until a new picture is ready the part keeps its last. A slow renderer rests between pictures. */
+const PIC = { w: 88, h: 68 }, LOOK_PIC = { w: 192, h: 144 }, PICS_MAX = 160;
+const picCache = new Map(), picLast = new Map();
+function picturePump(stage) {
+  const queue = []; let pumping = false;
+  const paint = (cv, img) => { cv.width = img.width; cv.height = img.height; cv.getContext('2d').drawImage(img, 0, 0); cv.classList.add('drawn'); };
+  const keyOf = (j) => JSON.stringify([stage.sceneRev, j.id, j.sig, stage.quality, stage.stageTheme]);
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  async function pump() {
+    if (pumping) return; pumping = true;
+    try {
+      while (queue.length) {
+        await frame(); while (stage.regenBusy) await frame();
+        const j = queue.shift(); if (!j.canvas.isConnected) continue;
+        const key = keyOf(j);   // read now: the scene may have been rebuilt since it was asked for
+        let img = picCache.get(key);
+        if (!img) {
+          const t = performance.now();
+          const card = await (j.type ? stage.partCard(j.type, j.look, { width: PIC.w, height: PIC.h }) : stage.lookCard(j.look, { width: LOOK_PIC.w, height: LOOK_PIC.h, samples: 4 })).catch(() => null);
+          if (!card) continue;
+          img = j.type ? toCanvas(card) : trimmed(toCanvas(card));
+          if (key === keyOf(j)) { picCache.set(key, img); if (picCache.size > PICS_MAX) picCache.delete(picCache.keys().next().value); }
+          const took = performance.now() - t; if (took > 60) await new Promise((r) => setTimeout(r, Math.min(1000, took)));
+        }
+        picLast.set(j.id, img);
+        if (j.canvas.isConnected) paint(j.canvas, img);
+      }
+    } finally { pumping = false; }
+  }
+  return (canvas, type, look, sig) => {
+    const j = { canvas, type, look, sig, id: type || 'look' }, hit = picCache.get(keyOf(j));
+    if (hit) { picLast.set(j.id, hit); paint(canvas, hit); return; }
+    const old = picLast.get(j.id); if (old) paint(canvas, old);
+    queue.push(j); pump();
+  };
+}
+
 let lastLook = null;   // the look last chosen by name, for "<look> · edited" (decision D4); kept across remounts
 /* THE COMPARE TRAY (the Colors plan's step 4, 2026-10-18): up to three finalists, kept across remounts (the phone breakpoint)
    and across the gallery closing. A finalist is { id, kind, name, colors, over }: `id` names the gallery's look it came from
@@ -223,12 +286,12 @@ export function mountColors(stage, ctx) {
   // tray: the compare tray is open; flip: the index of the finalist shown on the model (null = the chosen look)
   // surprise: the Surprise me panel is open; owning: its owned-filaments editor is up (oq its search); sshow: the index of
   // the candidate pinned on the model (null = none)
-  const st = { picks: 0, scHint: false, scHintDue: false, key: null, sel: null, expanded: null, query: '', mat: 'all', shop: false, saving: false, scope: 'all', gallery: false, detail: null, gq: '', fmax: 0, more: false, tray: false, flip: null, surprise: false, owning: false, oq: '', sshow: null, ownedWas: '', simp: false, simpTarget: null, swap: null, strips: false, stripSel: 1, stripMore: false };   // swap: the spool whose filament the picker changes everywhere (openSwap); simp: the Simplify panel is open, simpTarget its filament count; strips: the Strip colours panel is open in the picker's place, stripSel the swatch it edits (a slot number or 'backer'), stripMore its count row's 6-9 half
+  const st = { picks: 0, scHint: false, scHintDue: false, key: null, sel: null, expanded: null, query: '', mat: 'all', shop: false, saving: false, scope: 'all', gallery: false, detail: null, gq: '', fmax: 0, more: false, tray: false, flip: null, surprise: false, owning: false, oq: '', sshow: null, ownedWas: '', simp: false, simpTarget: null, swap: null, strips: false, stripSel: 1, stripMore: false, shut: { hardware: true }, tucked: false, lit: null };   // swap: the spool whose filament the picker changes everywhere (openSwap); simp: the Simplify panel is open, simpTarget its filament count; strips: the Strip colours panel is open in the picker's place, stripSel the swatch it edits (a slot number or 'backer'), stripMore its count row's 6-9 half
   const root = el('div', { id: 'ws' });
   document.body.appendChild(root);
   const { say, soon } = makeToast(root);
   root.prepend(topbar(stage, { ...ctx, active: 'colors', say, soon, signal }));
-  const cards = cardPump(stage);
+  const cards = cardPump(stage), picture = picturePump(stage);
   const debug = new URLSearchParams(location.search).get('debug');
   if (debug) { window.__GEN2_CARDS__ = cards; window.__GEN2_SURPRISE__ = sp; }   // the pacing check reads what the gallery still owes; the step-5 checks read the candidates
 
@@ -286,7 +349,7 @@ export function mountColors(stage, ctx) {
   const roomClickTaken = () => !!(st.sel || st.key || st.swap || st.strips || st.form || st.gallery || st.surprise || st.simp || st.tray || st.shop);   // something is open: a click on the room is the stage's
   function openRoomColors(which) {
     if (roomClickTaken()) return false;
-    st.roomFold = true; st.roomMark = which;
+    st.roomFold = true; st.roomMark = which; if (st.tucked) tuck(false);
     renderPanel();
     if (phone) { phone.open(panel); phone.refresh?.(); }
     const row = panel.querySelector(`.roomcols .roomc .row[data-key="${which === 'desk' ? 'desk' : 'wall'}"]`);
@@ -359,109 +422,170 @@ export function mountColors(stage, ctx) {
   /* ---------------- left panel ---------------- */
   const panel = el('aside.glass', { id: 'ws-colors', 'aria-label': 'Colors' });
   root.appendChild(panel);
-  const strip = (fc) => el('span.strip', {}, [...new Set([...fc.filaments, ...fc.unpicked].map((f) => f.hex))].slice(0, 8).map((h) => el('i', { style: `background:${h}` })));
+  /* WHAT THE POINTER IS ON, LIT IN THE LIST (the mockup's screen 05): a part's row with the filaments it wears, a filament with
+     the rows that wear it, from the panel or from the model (onHover below). A neutral edge: orange is the selection's. */
+  const worn4 = new Map();   // type -> the filaments its row shows, from the last render
+  function paintLit() {
+    const L = st.lit, fils = L && L.type ? worn4.get(L.type) || [] : L && L.fil ? [L.fil] : [];
+    for (const b of panel.querySelectorAll('.fsw')) b.classList.toggle('lit', fils.includes(b.dataset.fil));
+    for (const b of panel.querySelectorAll('.prow')) b.classList.toggle('lit', !!L && (L.type ? L.type === b.dataset.type : (worn4.get(b.dataset.type) || []).includes(L.fil)));
+  }
+  const light = (what) => { st.lit = what; paintLit(); };
+  const lights = (what) => ({ onpointerenter: (e) => { if (e.pointerType !== 'touch') light(what); }, onpointerleave: () => light(null), onfocus: () => light(what), onblur: () => light(null) });
+  /* the panel put away (a desktop's): a chip in its place brings it back */
+  const untuck = el('button.glass', { id: 'ws-colors-back', title: 'Show the Colors panel', 'aria-label': 'Show the Colors panel', hidden: true, onclick: () => tuck(false) }, [icon('palette', { size: 18 }), 'Colors', icon('caret-right', { size: 14 })]);
+  root.appendChild(untuck);
+  function tuck(away) { st.tucked = away; panel.hidden = away; untuck.hidden = !away; safe(); (away ? untuck : panel.querySelector('.tuck'))?.focus({ preventScroll: true }); }
+  /* THE LEFT PANEL, THREE JOBS (Joey's Colors mockup, 2026-12-22): the look; the filaments in use, each a swatch that does what
+     its spool in the room does; and the parts, one row each with its picture, in groups that never reorder. It replaces the
+     one list grouped by filament (2026-12-07), where a part jumped to another heading as its color changed. */
+  const swatch = (f, hex = f && f.hex) => el('i.sw' + finishClass(f), { style: swatchStyle(f, hex), 'aria-hidden': 'true' });
+  const filId = (f) => `${f.name}|${String(f.hex).toLowerCase()}`;
+  /* what a type's parts really wear, its main region's first: { f, hex } each, and whether one region differs between units
+     (by the filaments worn, not by who holds a pick of its own: a unit may have picked the build's own color) */
+  function wornBy(fc, type, main) {
+    const mine = (k) => k.split(':')[0] === type && !/:STRIPE@/.test(k), out = new Map(), seen = new Map(); let mixed = false;
+    const add = (keys, f, hex) => {
+      const id = f ? filId(f) + '|' + JSON.stringify(f.custom || 0) : 'bare|' + String(hex).toLowerCase();
+      for (const k of keys) { if (seen.has(k) && seen.get(k) !== id) mixed = true; seen.set(k, id); }
+      const e = out.get(id); if (e) e.keys.push(...keys); else out.set(id, { f, hex, keys: [...keys] });
+    };
+    for (const f of [...fc.filaments, ...fc.shown.filaments]) { const ks = f.keys.filter(mine); if (ks.length) add(ks, f, f.hex); }
+    for (const u of [...fc.unpicked, ...fc.shown.unpicked]) if (!u.stripe && mine(u.key)) add([u.key], null, u.hex);
+    return { list: [...out.values()].sort((a, b) => b.keys.includes(main) - a.keys.includes(main)), mixed };
+  }
   function renderPanel() {
-    const p = pal();
+    const p = pal(), top = panel.scrollTop;
+    const had = panel.contains(document.activeElement) ? document.activeElement.dataset.f : null;   // a redraw keeps the keyboard's place
     hideHint();   // a control under a bubble is about to be rebuilt; a removed button never fires mouseleave
     panel.replaceChildren();
-    /* THE LEFT PANEL, RESHAPED (2026-12-07; the usability review's mockup, settled by Joey that day, after a customer wrote
-       "I only see a couple options from Elegoo ... the planner is extremely overwhelming": the filament list opens only
-       from a part or a row, and the rows began at the panel's bottom edge at 1440 x 900). Top to bottom: the title and
-       one line that says what to click; the Look (its name opens Browse looks; Save and the file row are two icon
-       buttons on its heading); ONE list, the filaments in use, each a heading with the parts it prints under it and
-       "Change everywhere" (the spool swap, openSwap, until now reached only from a spool in the room); and the plate
-       finish and the room's colours folded into one row. Gone as duplicates: the thumbnail, the swatch strip, the count
-       badge, the separate "filaments used" summary, "Keep this look" (Save), "Review filaments" (the dock's chip, which
-       now says Shop) and every loose text link. The switch between the room and the neutral stage is the toolbar's. */
     const roomOn = !!(st.room && room && room.handle && room.handle.roomColoursPanel);
-    const head = el('div.head', {}, [el('h2', { text: 'Colors' }), el('span.hint', { text: st.room ? 'Optional. Click a part, a spool on the desk, or a row to change its filament.' : 'Optional. Click a part or a row to change its filament.' })]);
-    panel.appendChild(head);
+    panel.appendChild(el('div.head', {}, [
+      el('h2', { text: 'Colors' }),
+      phone ? null : el('button.tuck', { 'data-f': 'tuck', title: 'Hide the panel', 'aria-label': 'Hide the Colors panel', onclick: () => tuck(true) }, [icon('caret-double-left', { size: 16 })]),
+    ].filter(Boolean)));
     if (syncBar) syncBar();
     // no Instruction colors / My colors switch here: part colours show only in Assemble's player (style brief v3; Joey
     // 2026-10-16). Opening this tab turns the visitor's colours on (onEnter below).
-    const look = el('section.look');
-    const fc = stage.filamentsInBuild();
-    const name = lookName(p);
+    const fc = stage.filamentsInBuild(), live = liveLook(p), name = lookName(p);
     const canSave = p.on && Object.keys(p.colors).length > 0;
-    look.appendChild(el('div.lookhead', {}, [
-      el('h3.h2', { text: 'Look' }),
+    const kept = canSave ? looksList().find((l) => l.kind !== 'mine' && wears(p, l)) : null;
+    const sub = !canSave ? null : !kept ? 'Not saved yet' : kept.kind === 'preset' ? 'Featured look' : 'In My looks';
+
+    /* 1 · LOOKS */
+    const look = el('section.look'), pic = el('canvas.lpic', { width: LOOK_PIC.w, height: LOOK_PIC.h, 'aria-hidden': 'true' });
+    look.appendChild(el('h3.h2', { text: 'Looks' }));
+    look.appendChild(el('div.lookcur', {}, [
+      pic,
+      el('div.lwords', {}, [el('b.lname', { text: name, title: name }), sub ? el('span.lsub', { text: sub }) : null].filter(Boolean)),
       el('div.lacts', {}, [
-        el('button.key.sm.iconbtn.save', { title: 'Save this look as one of your own, to reuse on another build', 'aria-label': 'Save this look', 'aria-expanded': String(!!st.saving), disabled: !canSave, onclick: () => { st.saving = !st.saving; renderPanel(); } }, [icon('bookmark-simple', { size: 16 })]),
-        el('button.key.sm.iconbtn.more', { text: '⋯', title: 'Download or upload a color file', 'aria-label': 'More', 'aria-expanded': String(st.more), onclick: () => { st.more = !st.more; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); } }),
-        // Download and Upload FLOAT under the ⋯ (the full pass's C6, 2026-12-12): shown inline they pushed the whole panel down,
+        el('button.key.sm.iconbtn.save', { 'data-f': 'save', title: 'Save this look as one of your own, to reuse on another build', 'aria-label': 'Save this look', 'aria-expanded': String(!!st.saving), disabled: !canSave, onclick: () => { st.saving = !st.saving; renderPanel(); } }, [icon('bookmark-simple', { size: 16 })]),
+        el('button.key.sm.iconbtn.more', { 'data-f': 'more', title: 'Import or export a color file', 'aria-label': 'More', 'aria-expanded': String(st.more), onclick: () => { st.more = !st.more; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); } }, [icon('dots-three', { size: 18 })]),
+        // the two FLOAT under the ⋯ (the full pass's C6, 2026-12-12): shown inline they pushed the whole panel down,
         // so the next click landed on the wrong control; Escape, a click elsewhere or a choice closes it
         st.more ? el('div.morerow', { role: 'menu', 'aria-label': 'Color file' }, [
-          el('button.key.sm', { role: 'menuitem', title: 'The current colors as a file', disabled: !canSave, onclick: () => { st.more = false; renderPanel(); downloadScheme(); } }, [icon('download-simple', { size: 14 }), 'Download']),
-          el('button.key.sm', { role: 'menuitem', title: 'A color file from this app or the Build Studio', onclick: () => { st.more = false; renderPanel(); uploadScheme(); } }, [icon('upload-simple', { size: 14 }), 'Upload']),
+          el('button.key.sm', { role: 'menuitem', title: 'A color file from this app or the Build Studio', onclick: () => { st.more = false; renderPanel(); uploadScheme(); } }, [icon('upload-simple', { size: 14 }), 'Import colors']),
+          el('button.key.sm', { role: 'menuitem', title: 'The current colors as a file', disabled: !canSave, onclick: () => { st.more = false; renderPanel(); downloadScheme(); } }, [icon('download-simple', { size: 14 }), 'Export colors']),
         ]) : null,
-      ]),
-    ]));
-    look.appendChild(el('div.lrow2', {}, [
-      attachHint(el('button.key.sm.browse.lookpick', { title: 'Browse looks: every look drawn on this build; rest on one to try it on the model', 'aria-label': `Look: ${name}. Browse looks`, onclick: () => openGallery('featured') }, [icon('image', { size: 16 }), el('b.lname', { text: name, title: name }), icon('caret-down', { size: 14 })]), HINTS.browse, panel),
-      attachHint(el('button.key.sm.surprise', { title: 'Three color combinations made for this build under your rules; rest on one to try it on the model', onclick: openSurprise }, [icon('sparkle', { size: 14 }), 'Surprise me']), HINTS.surprise, panel),
+      ].filter(Boolean)),
     ]));
     if (st.saving) {
       const input = el('input', { type: 'text', placeholder: 'Name this look', maxlength: '40', 'aria-label': 'Look name' });
-      // a saved look keeps the per-unit colours too (decision D5); Download and Share stay colours only, for the Studio
+      // a saved look keeps the per-unit colours too (decision D5); an exported file stays colours only, for the Studio
       const save = () => { const name2 = input.value.trim(); if (!name2) return; const l = readSchemes().filter((s) => s.name !== name2); const q = pal(); l.unshift({ name: name2, colors: structuredClone(q.colors), over: structuredClone(q.over || {}), t: Date.now() }); writeSchemes(l.slice(0, 20)); st.saving = false; lastLook = name2; say(`Saved “${name2}”.`); renderAll(); };
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { st.saving = false; renderPanel(); } });
       look.appendChild(el('div.saverow', {}, [input, el('button.key.sm.strong', { text: 'Save', onclick: save }), el('button.key.sm', { text: 'Cancel', onclick: () => { st.saving = false; renderPanel(); } })]));
       setTimeout(() => input.focus(), 0);
     }
+    look.appendChild(el('div.lrow2', {}, [
+      attachHint(el('button.key.sm.browse', { 'data-f': 'browse', title: 'Every look drawn on this build; rest on one to try it on the model', onclick: () => openGallery('featured') }, [icon('image', { size: 16 }), 'Browse looks']), HINTS.browse, panel),
+      attachHint(el('button.key.sm.surprise', { 'data-f': 'generate', title: 'Three color combinations made for this build under your rules; rest on one to try it on the model', onclick: openSurprise }, [icon('sparkle', { size: 14 }), 'Generate looks']), HINTS.surprise, panel),
+    ]));
     panel.appendChild(look);
 
-    /* ONE LIST: the filaments in use, each with the parts that print in it. A part is grouped by the filament it WEARS:
-       its own pick, or the pick it follows (a zone its body, a cabinet hinge or latch the QuickLocks: keysInBuild
-       `follows`), so a group is what one spool prints. A part with no filament (an instruction colour) keeps its own
-       swatch under "No filament picked"; bought hardware comes last. Every part row is the row it always was: one click
-       opens that part's filament list. */
-    const list = el('section.onelist');
-    const ownUnits = Object.values(p.over || {}).filter((o) => o && Object.keys(o).length).length;   // units wearing a colour of their own
-    list.appendChild(el('div.lookhead', {}, [
-      el('h3.h2', { text: p.on && fc.count ? `Filaments · ${fc.count} in use` : 'Filaments' }),
-      p.on && fc.count >= 3 ? attachHint(el('button.key.sm.fewer.simplify', { text: 'Use fewer…', title: 'Print this look in fewer filaments: see what would change first', onclick: openSimplify }), HINTS.simplify, panel) : null,
+    /* 2 · FILAMENTS IN USE. A swatch opens what its spool in the room opens: by color alone (openSwap(hex)). Only when two
+       filaments in use share that color does it name its own, so the one that was clicked is the one that changes. */
+    const fils = el('section.fils'), names = panelNames(fc.filaments.map((f) => f.name));
+    const nameOf = (f) => names.get(f.name) || short(f.name);
+    fils.appendChild(el('div.lookhead', {}, [
+      el('h3.h2', { text: 'Filaments in use' }),
+      p.on && fc.count >= 3 && !st.simp ? attachHint(el('button.fewlink.simplify', { 'data-f': 'fewer', text: 'Use fewer', title: 'Print this look in fewer filaments: see what would change first', onclick: openSimplify }), HINTS.simplify, panel) : null,
     ].filter(Boolean)));
-    list.appendChild(el('p.note.catline', {}, [CATALOG_LINE, ownUnits ? el('span.sg.own', { text: ` ${cap(n(ownUnits, 'unit'))} with ${ownUnits === 1 ? 'its' : 'their'} own colors.` }) : null].filter(Boolean)));
+    if (fc.filaments.length) {
+      const sameHex = (f) => fc.filaments.some((o) => o !== f && String(o.hex).toLowerCase() === String(f.hex).toLowerCase());
+      const openOf = (t) => [...panel.querySelectorAll('.fsw')].find((b) => b.dataset.fil === `${t.names[0]}|${t.hex}`);   // closed, the focus goes to the swatch those parts wear now
+      fils.appendChild(el('p.note', { text: 'Select a spool to replace it everywhere.' }));
+      fils.appendChild(el('div.fgrid', {}, fc.filaments.map((f) => {
+        const on = !!(st.swap && st.swap.hex === String(f.hex).toLowerCase() && st.swap.names.includes(f.name)), nm = nameOf(f), mat = materialOfName(f.name);
+        return el('button.fsw.key' + (on ? '.on' : ''), { 'data-f': 'fil:' + filId(f), 'data-fil': filId(f), 'aria-pressed': String(on), title: f.name, 'aria-label': `Replace ${f.name} everywhere`, onclick: () => openSwap(f.hex, sameHex(f) ? f.name : null, openOf), ...lights({ fil: filId(f) }) }, [
+          el('i.sw.reel' + finishClass(f), { style: swatchStyle(f, f.hex), 'aria-hidden': 'true' }, [el('i.hub')]),
+          el('span.fname', { text: nm }),
+          mat === 'PETG' && !/petg/i.test(nm) ? el('span.mat.petg', { text: 'PETG' }) : null,
+        ].filter(Boolean));
+      })));
+    } else fils.appendChild(el('p.note', { text: 'No filament picked yet. Choose a look, or a part below.' }));
+    fils.appendChild(simp);   // Use fewer opens right here, under the swatches (renderSimplify fills it, and hides it while closed)
+    panel.appendChild(fils);
+
+    /* 3 · CUSTOMIZE PARTS. One row a part type, in the stage's fixed order; its button opens the region a click on the model
+       picks (the Face where there is one), and the part's other regions stand under it. */
+    const parts = el('section.parts');
+    parts.appendChild(el('h3.h2', { text: 'Customize parts' }));
+    const ownUnits = Object.values(p.over || {}).filter((o) => o && Object.keys(o).length).length;   // units wearing a colour of their own
+    if (ownUnits) parts.appendChild(el('p.note.ownline', { text: `${cap(n(ownUnits, 'unit'))} with ${ownUnits === 1 ? 'its' : 'their'} own colors.` }));
     const SI = stage.stripInfo ? stage.stripInfo() : null;
-    const groups = new Map(), bare = [], shown = [], bought = [];
-    for (const k of stage.keysInBuild()) {
-      if (k.slot) continue;   // strip colours 2..n: the Chevron strips row below the Face row stands for them
-      const w = worn(k.key);
-      const lead = w ? null : p.on && k.zone && !k.ownColor ? k.key.split(':')[0] : p.on && k.follows && !k.zone ? k.follows : null;   // the part whose filament this one follows
-      const f = w || (lead ? worn(lead) : null);
-      const tag = k.locked ? 'Bought' : w ? '' : f && k.zone ? 'follows Body' : f ? `follows ${keyLabel(k.follows)}` : p.on && k.zone && !k.ownColor ? 'follows Body' : p.on && k.follows && !k.zone ? `follows ${keyLabel(k.follows)}` : 'Instruction color';
-      const row = el('button.crow.key' + (st.key === k.key ? '.on' : ''), { 'data-key': k.key, disabled: k.locked, title: k.locked ? 'Purchased hardware, not printed · no filament to pick' : `Pick a filament for ${keyLabel(k.key).toLowerCase()}`, onclick: () => openPicker(k.key, null, () => panel.querySelector(`.crow[data-key="${CSS.escape(k.key)}"]`)) }, [
-        el('span.sw' + finishClass(f && f.name), { style: swatchStyle(f && f.name, stage.activeHex(k.key)) }),
-        el('span.lbl', {}, [el('b', { text: keyLabel(k.key) }), el('span.cnt', { text: ` ×${k.count}` })]),
-        el('span.fil', {}, [k.shown && f ? short(f.name) : tag, k.own ? el('span.own', { text: `${k.own} own`, title: `${n(k.own, 'unit')} with ${k.own === 1 ? 'its' : 'their'} own color for this region` }) : null].filter((x) => x !== '' && x != null)),
-      ]);
-      const rows = [row];
-      // the Chevron strips (2026-11-23): one row under the faceplate face, for the strip colours as a set
-      if (k.key === STRIP_KEY && SI && SI.parts) rows.push(stripsRow(SI));
-      if (k.locked) bought.push(...rows);
-      else if (k.shown) shown.push(...rows);   // a K-cup: shown for the picture, printed by nobody, so in no filament's group (2026-12-21); its row still changes its color
-      else if (f) { const id = `${f.name}|${String(f.hex).toLowerCase()}`; if (!groups.has(id)) groups.set(id, { f, rows: [] }); groups.get(id).rows.push(...rows); }
-      else bare.push(...rows);
+    const byType = new Map();
+    for (const k of stage.keysInBuild()) { if (k.slot) continue; if (!byType.has(k.type)) byType.set(k.type, []); byType.get(k.type).push(k); }   // strip colours 2..n: the Chevron strips row stands for them
+    const placed = new Set(PART_GROUPS.flatMap((g) => g.types));
+    const at = (key) => panel.querySelector(`.crow[data-key="${CSS.escape(key)}"]`);
+    const partRow = (type, keys) => {
+      const main = keys.find((k) => k.zone === 'FACE') || keys.find((k) => !k.zone) || keys[0], { locked, shown, count } = main;
+      const w = wornBy(fc, type, main.key), list = locked || !w.list.length ? [{ f: null, hex: stage.activeHex(main.key) }] : w.list;
+      const on = st.key ? st.key.split(':')[0] === type : st.strips && type === 'Faceplate', label = cap(typePlural(type));
+      const wears = list.map((x) => (x.f ? x.f.name : 'no filament picked')).join(', ');
+      const tag = locked ? 'Bought' : w.mixed ? 'Mixed' : shown ? 'Not printed' : !list[0].f ? 'No filament' : null;
+      worn4.set(type, list.filter((x) => x.f).map((x) => filId(x.f)));
+      const cv = el('canvas.ppic', { width: PIC.w, height: PIC.h, 'aria-hidden': 'true' });
+      pics.push(() => picture(cv, type, live, [w.list.map((x) => [x.f ? filId(x.f) : '', x.f?.custom || 0, x.hex, x.keys]), type === 'Faceplate' && SI ? [SI.slots, SI.backer] : 0]));
+      const openAt = (key) => openPicker(key, null, () => at(key) || at(main.key));   // a region's own chip goes with the selection: its part's row then takes the focus
+      const row = el('button.crow.prow' + (on ? '.on' : ''), { 'data-f': 'row:' + type, 'data-key': main.key, 'data-type': type, disabled: locked, 'aria-pressed': locked ? null : String(on),
+        title: locked ? `${label} ×${count} · bought, not printed: no filament to pick` : `${label} ×${count} · ${wears}${w.mixed ? ' · units differ' : ''}${shown ? ' · shown, not printed' : ''}`,
+        'aria-label': locked ? `${label}: bought, not printed` : `${label}: ${wears}${w.mixed ? ', mixed' : ''}${shown ? ', shown, not printed' : ''}. Change color`,
+        onclick: () => openAt(main.key), ...lights({ type }) }, [
+        cv, el('span.lbl', { text: label }), tag ? el('span.mix', { text: tag }) : null,
+        el('span.psws', {}, list.slice(0, 3).map((x) => swatch(x.f, x.hex))),
+      ].filter(Boolean));
+      /* the part's other regions (Body, Grip, the Chevron strips): under its row while it is the one selected, always on a
+         phone, whose picker covers the panel. The mockup has them in the editor, which is not rebuilt yet. */
+      const rest = locked || !(on || phone) ? [] : keys.filter((k) => k !== main).map((k) => {
+        const f = worn(k.key) || (p.on && !k.ownColor ? worn(type) : null), own = !worn(k.key) && f, sel = st.key === k.key;
+        return el('button.crow.rchip.key' + (sel ? '.on' : ''), { 'data-f': 'row:' + k.key, 'data-key': k.key, 'aria-pressed': String(sel), title: `Pick a filament for ${keyLabel(k.key).toLowerCase()}${own && k.zone ? ' · follows Body' : ''}`, 'aria-label': `${label}, ${regionOf(k.key)}`, onclick: () => openAt(k.key) }, [swatch(f, stage.activeHex(k.key)), el('span.lbl', { text: regionOf(k.key) })]);
+      });
+      if (type === 'Faceplate' && SI && SI.parts && (on || phone)) rest.push(stripsRow(SI));   // the strip colours as a set (2026-11-23)
+      return el('div.part', { role: 'listitem' }, [row, rest.length ? el('div.rchips', { role: 'group', 'aria-label': `More of the ${typePlural(type)}` }, rest) : null].filter(Boolean));
+    };
+    const pics = []; worn4.clear();
+    for (const g of PART_GROUPS) {
+      const types = [...byType.keys()].filter((t) => g.types.includes(t) || (g.id === 'hardware' && !placed.has(t)));
+      if (!types.length) continue;
+      const shut = !!st.shut[g.id], id = 'ws-parts-' + g.id;
+      parts.appendChild(el('div.pgroup' + (shut ? '.shut' : ''), { 'data-group': g.id }, [
+        el('button.phead', { 'data-f': 'grp:' + g.id, 'aria-expanded': String(!shut), 'aria-controls': shut ? null : id, onclick: () => { st.shut[g.id] = !shut; renderPanel(); if (phone) phone.refresh?.(); } }, [icon(shut ? 'caret-right' : 'caret-down', { size: 12 }), el('span.gname', { text: g.label })]),
+        shut ? null : el('div.plist', { id, role: 'list' }, types.map((t) => partRow(t, byType.get(t)))),
+      ].filter(Boolean)));
     }
-    const group = (cls, headKids, rows) => el('div.fgroup' + cls, {}, [el('div.fhead', {}, headKids), el('div.fparts.crows', {}, rows)]);
-    for (const { f, rows } of groups.values()) list.appendChild(group('', [
-      el('i.sw' + finishClass(f), { style: swatchStyle(f, f.hex), 'aria-hidden': 'true' }),
-      el('span.fname', { text: f.name, title: f.name }),
-      el('button.key.sm.swapall', { 'data-fil': `${f.name}|${String(f.hex).toLowerCase()}`, text: 'Change everywhere', title: `Replace ${f.name} in every part that prints in it · one undo step`, 'aria-label': `Change ${f.name} everywhere`, onclick: () => openSwap(f.hex, f.name, (t) => [...panel.querySelectorAll('.swapall')].find((b) => b.dataset.fil === `${t.names[0]}|${t.hex}`)) }),   // closed, the focus goes to the heading those parts stand under now
-    ], rows));
-    if (bare.length) list.appendChild(group('.bare', [el('span.fname', { text: p.on ? 'No filament picked' : 'Instruction colors' })], bare));
-    if (shown.length) list.appendChild(group('.shown', [el('span.fname', { text: 'Shown, not printed' })], shown));
-    if (bought.length) list.appendChild(group('.bought', [el('span.fname', { text: 'Bought, not printed' })], bought));
-    panel.appendChild(list);
+    panel.appendChild(parts);
+    picture(pic, null, live, [wornSig(fc), wornSig(fc.shown), p.over || {}, SI ? [SI.slots, SI.backer] : 0]);
+    for (const draw of pics) draw();
 
     /* THE PLATE FINISH, FOLDED (2026-12-07): one row, closed until asked for, saying which finish is on. It is the build's:
        it stays with the list above. */
     const buildF = store.state.buildPlate || 'powder';
     const owns = Object.entries(store.state.plateParts || {}).filter(([, f]) => PLATE_FINISHES.includes(f));
-    panel.appendChild(el('button.key.foldrow.platefold', { 'aria-expanded': String(!!st.fold), title: 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.platefold')?.focus({ preventScroll: true }); } }, [
-      el('span.chev', { text: st.fold ? '▾' : '▸', 'aria-hidden': 'true' }),
+    panel.appendChild(el('button.foldrow.key.platefold', { 'data-f': 'plate', 'aria-expanded': String(!!st.fold), title: 'How the faces printed on the build plate look', onclick: () => { st.fold = !st.fold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.platefold')?.focus({ preventScroll: true }); } }, [
       el('span.ftitle', { text: 'Build plate finish' }),
       el('span.state', { text: PLATE_LABELS[buildF] + (owns.length ? ` · ${owns.length} with its own` : '') }),
+      icon(st.fold ? 'caret-down' : 'caret-right', { size: 12 }),
     ]));
     if (st.fold) {
       const plate = el('section.plate');
@@ -482,7 +606,7 @@ export function mountColors(stage, ctx) {
        scene's own (done.js roomColoursPanel; Joey 2026-10-25), remembered in this browser, the final scene's too. */
     if (roomOn) {
       const rs = el('section.roomcols' + (st.roomFold ? '.open' : ''), { 'aria-label': 'The room around your build' });
-      rs.appendChild(el('button.foldrow.room', { type: 'button', 'aria-expanded': String(!!st.roomFold), title: 'The wall and desk colors of the room. They change the picture, not your build.', onclick: () => { st.roomFold = !st.roomFold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.room')?.focus({ preventScroll: true }); } }, [
+      rs.appendChild(el('button.foldrow.room', { 'data-f': 'room', type: 'button', 'aria-expanded': String(!!st.roomFold), title: 'The wall and desk colors of the room. They change the picture, not your build.', onclick: () => { st.roomFold = !st.roomFold; renderPanel(); if (phone) phone.refresh?.(); panel.querySelector('.foldrow.room')?.focus({ preventScroll: true }); } }, [
         icon('desk', { size: 16 }),
         el('span.ftitle', { text: 'Room colors' }),
         el('span.state', { text: 'Wall and desk' }),
@@ -496,6 +620,9 @@ export function mountColors(stage, ctx) {
       }
       panel.appendChild(rs);
     }
+    paintLit();
+    if (had) [...panel.querySelectorAll('[data-f]')].find((b) => b.dataset.f === had)?.focus({ preventScroll: true });
+    if (panel.scrollTop !== top) panel.scrollTop = top;
   }
   /* A part type's own build plate finish (Joey, 2026-10-26: "everything except the faceplate powder-coated, and the
      faceplate holographic"). One undo step, like the build's plate; app.js hands an undone map back to the stage. */
@@ -832,12 +959,13 @@ export function mountColors(stage, ctx) {
     sur.appendChild(el('div.ofoot', {}, [clear, el('span.note', { text: 'Kept in this browser. With two or more ticked, Surprise me can stay inside your shelf.' })]));
   }
 
-  /* ---------------- Simplify (step 6): the look in fewer filaments, shown before it is applied ---------------- */
-  const simp = el('div.glass', { id: 'ws-simplify', role: 'dialog', 'aria-label': 'Simplify', hidden: true });
-  root.appendChild(simp);
-  // the panel takes the tray's spot and closes the gallery, the tray and Find your next look (panels do not pile up)
-  function openSimplify() { st.gallery = false; st.detail = null; st.tray = false; st.flip = null; st.surprise = false; st.sshow = null; st.simp = true; st.simpTarget = Math.max(2, stage.filamentsInBuild().count - 1); stage.endPreview?.(); renderAll(); if (phone) phone.open(simp); }
-  function closeSimplify() { st.simp = false; st.simpTarget = null; stage.endPreview?.(); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } }   // the phone comes back to the Colors sheet
+  /* ---------------- Use fewer (Simplify, step 6): the look in fewer filaments, shown before it is applied. In the panel, under the
+     swatches, since the Colors mockup (2026-12-22); it was a card of its own over the dock, a sheet of its own on a phone ---------------- */
+  const simp = el('div', { id: 'ws-simplify', role: 'group', 'aria-label': 'Use fewer filaments', hidden: true });
+  // it closes the gallery, the tray, Find your next look and an open picker (panels do not pile up), and a picker opened over it closes it (renderAll)
+  function openSimplify() { st.gallery = false; st.detail = null; st.tray = false; st.flip = null; st.surprise = false; st.sshow = null; if (st.key || st.swap || st.strips) { st.opener = null; closePicker(); } if (st.sel) stage.setSelected(null); st.simp = true; st.simpTarget = Math.max(2, stage.filamentsInBuild().count - 1); stage.endPreview?.(); renderAll(); if (phone) phone.open(panel); (simp.querySelector('.seg.on') || simp.querySelector('.x'))?.focus({ preventScroll: true }); simp.scrollIntoView({ block: 'nearest' }); }
+  function closeSimplify() { st.simp = false; st.simpTarget = null; stage.endPreview?.(); renderAll(); afterFewer(); }
+  const afterFewer = () => (panel.querySelector('.simplify') || panel.querySelector('.fsw'))?.focus({ preventScroll: true });   // the keyboard goes back to what opened it
   /* WHAT A TARGET REACHES (the full pass's C5, 2026-12-12): the chips and Apply count the build's filaments (filamentsInBuild:
      a region with no filament picked and a label stripe count too) while Simplify counts the picked filaments only, so asking
      for 3 could give a look the build counts as 4, and the first target could need no change at all ("Nothing to change.").
@@ -882,9 +1010,6 @@ export function mountColors(stage, ctx) {
       return rows;
     };
     const rows = rowsOf(r);
-    // the list keeps the height of the longest one a chip can show, so picking a target moves neither the chips above it
-    // nor Apply and Cancel below (the full pass: Apply was pressed while aiming at Cancel)
-    const tallest = Math.max(rows.size, ...[...props.values()].filter((q) => q.reach).map((q) => rowsOf(q).size));
     // the proposal is SHOWN on the model while the panel is up (previewPalette: never saved, never in the history), so the
     // visitor sees exactly what would change before saying yes; a proposal with no change shows the look as it is
     if (r.changes.length) stage.previewPalette({ colors: r.colors, over: r.over }); else stage.endPreview?.();
@@ -893,22 +1018,17 @@ export function mountColors(stage, ctx) {
       const q = props.get(t), on = st.simpTarget === t;
       // out of reach: greyed, still focusable, its reason on hover and to a screen reader (aria-disabled, not disabled, so the
       // tooltip shows and it can be read)
-      if (!q.reach) return el('button.seg.sm.out', { text: n(t, 'filament'), 'aria-disabled': 'true', 'aria-pressed': 'false', title: `Not with this look: ${whyNot(q)}${fixedWords}` });
-      return el('button.seg.sm' + (on ? '.on' : ''), { text: n(t, 'filament'), 'aria-pressed': String(on), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); } } });
+      if (!q.reach) return el('button.seg.sm.out', { text: String(t), 'aria-label': n(t, 'filament'), 'aria-disabled': 'true', 'aria-pressed': 'false', title: `Not with this look: ${whyNot(q)}${fixedWords}` });
+      return el('button.seg.sm' + (on ? '.on' : ''), { text: String(t), 'aria-label': n(t, 'filament'), 'aria-pressed': String(on), onclick: () => { if (st.simpTarget !== t) { st.simpTarget = t; renderSimplify(); if (phone) phone.refresh(); simp.querySelector('.seg.on')?.focus({ preventScroll: true }); } } });
     };
+    const both = panelNames([...new Set([...rows.values()].flatMap((c) => [c.from.name, c.to.name]))]), nm = (f) => both.get(f.name) || short(f.name);
     simp.append(...[
-      el('div.ihead', {}, [el('b', { text: 'Simplify' }), el('span.sub', { text: `${n(now, 'filament')} now` }), el('button.x', { 'aria-label': 'Close Simplify', title: 'Close', onclick: closeSimplify }, [icon('x', { size: 16 })])]),
-      targets.length ? el('div.srow', {}, [el('span.lbl', { text: 'Down to' }), el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map(chip))]) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a color that reads against its background, so two is the floor.' }),
-      tallest ? el('div.changes', { role: 'list' }, [
-        ...[...rows.values()].map((c) => el('div.chg', { role: 'listitem' }, [el('span.sw' + finishClass(c.from.name), { style: swatchStyle(c.from.name, c.from.hex) }), el('span.arrow', { text: '→' }), el('span.sw' + finishClass(c.to.name), { style: swatchStyle(c.to.name, c.to.hex) }), el('span.what', {}, [el('b', { text: regionWords(c.keys) + (c.own ? (c.keys.length ? ' and ' : '') + n(c.own, 'own pick') : '') }), `: ${shortName(c.from.name)} → ${shortName(c.to.name)}`])])),
-        ...Array.from({ length: tallest - rows.size }, () => el('div.chg.spacer', { 'aria-hidden': 'true' })),
-      ]) : null,
+      el('div.ihead', {}, [el('b', { text: targets.length ? 'Down to' : 'Use fewer' }), el('button.x', { 'aria-label': 'Close Use fewer', title: 'Keep the look as it is', onclick: closeSimplify }, [icon('x', { size: 14 })])]),
+      targets.length ? el('div.track.tgt', { role: 'group', 'aria-label': 'Filaments', style: `grid-template-columns: repeat(${targets.length}, minmax(0, 1fr))` }, targets.map(chip)) : el('p.note', { text: 'This look already prints in two filaments; a shelf deck or label text needs a color that reads against its background, so two is the floor.' }),
+      rows.size ? el('div.changes', { role: 'list' }, [...rows.values()].map((c) => el('div.chg', { role: 'listitem', title: `${c.from.name} becomes ${c.to.name}` }, [el('span.sw' + finishClass(c.from.name), { style: swatchStyle(c.from.name, c.from.hex) }), icon('arrow-right', { size: 12 }), el('span.sw' + finishClass(c.to.name), { style: swatchStyle(c.to.name, c.to.hex) }), el('span.what', {}, [`${nm(c.from)} becomes ${nm(c.to)}`, el('small', { text: regionWords(c.keys) + (c.own ? (c.keys.length ? ' and ' : '') + n(c.own, 'own pick') : '') })])]))) : null,
       // what fewer filaments reduces, exactly: spools to own and load, not necessarily colour changes in a print (Astra, 2026-10-19)
-      el('p.note.outcome', { text: !r.reach ? `${r.reason} This look stops at ${n(r.after, 'filament')}.` : r.changes.length ? `${n(after, 'filament')} after this, as the model shows it now. Nothing else changes. Fewer filaments means fewer spools to own and load; color changes within one print depend on which parts print together.` : 'Nothing to change.' }),
-      el('div.tacts', {}, [
-        el('button.key.sm.strong.apply', { text: r.changes.length ? `Apply · ${n(after, 'filament')}` : 'Apply', disabled: !r.changes.length, title: 'Make these changes · one undo step', onclick: () => { const q = proposal(); if (!q.changes.length) return; const was = lookName(pal()).replace(/ · edited$/, ''); if (!/^(Custom look|Instruction colors)$/.test(was)) lastLook = was; st.simp = false; st.simpTarget = null; commitColors('scheme', () => stage.setPalette({ colors: q.colors, over: q.over, on: true })); say(`Simplified to ${n(stage.filamentsInBuild().count, 'filament')}.`); renderAll(); if (phone) { phone.collapse(simp); phone.open(panel); } } }),   // the panel then reads "<the look> · edited" (decision D4)
-        el('button.key.sm.cancel', { text: 'Cancel', title: 'Keep the look as it is', onclick: closeSimplify }),
-      ]),
+      el('p.note.outcome', { text: !r.reach ? `${r.reason} This look stops at ${n(r.after, 'filament')}.` : r.changes.length ? `${n(after, 'filament')}. The model shows it now.` : 'Nothing to change.', title: r.reach && r.changes.length ? 'Nothing else changes. Fewer filaments means fewer spools to own and load; color changes within one print depend on which parts print together.' : null }),
+      el('button.key.sm.strong.apply', { text: 'Apply', disabled: !r.changes.length, title: 'Make these changes · one undo step', onclick: () => { const q = proposal(); if (!q.changes.length) return; const was = lookName(pal()).replace(/ · edited$/, ''); if (!/^(Custom look|Instruction colors)$/.test(was)) lastLook = was; st.simp = false; st.simpTarget = null; commitColors('scheme', () => stage.setPalette({ colors: q.colors, over: q.over, on: true })); say(`Down to ${n(stage.filamentsInBuild().count, 'filament')}.`); renderAll(); afterFewer(); } }),   // the panel then reads "<the look> · edited" (decision D4)
     ].filter(Boolean));   // Element.append writes a null as the text "null" (the full pass's C5)
   }
 
@@ -1054,7 +1174,6 @@ export function mountColors(stage, ctx) {
     { el: gallery, title: () => st.detail ? st.detail.name : 'Looks' },
     { el: tray, title: () => `Compare · ${trayLooks.length} of ${TRAY_MAX}` },
     { el: sur, title: () => st.owning ? 'Filaments I own' : 'Find your next look' },
-    { el: simp, title: 'Simplify' },
   ] }) : null;
   if (phone) phone.onLayout(safe);
   /* the gallery never moves the safe area (the plan: a change refits the camera, and a hovered look must be judged on a
@@ -1068,9 +1187,11 @@ export function mountColors(stage, ctx) {
     const r = card.getBoundingClientRect(), under = Math.round(innerHeight - r.top) + 8;
     return r.height && under > b && innerHeight - phone.top() - under >= 120 ? under : b;
   }
-  function safeArea() { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phoneBottom() }); return; } stage.setSafeArea({ left: 304 + 28, right: (st.key || st.strips ? 324 : 0) + 28, top: narrow() ? 134 : 90, bottom: st.tray ? 118 + 200 : 118 }); }
+  function safeArea() { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phoneBottom() }); return; } stage.setSafeArea({ left: st.tucked ? 28 : 304 + 28, right: (st.key || st.strips ? 324 : 0) + 28, top: narrow() ? 134 : 90, bottom: st.tray ? 118 + 200 : 118 }); }
   function safe() { safeArea(); if (room && room.handle) room.handle.refit(); }   // the room's shot follows the free region too (the picker opening narrows it)
-  function renderAll() { renderPanel(); renderGallery(); renderTray(); renderSurprise(); renderSimplify(); renderPicker(); renderCard(); renderDock(); renderShop(); bar.sync(); if (phone) phone.refresh(); safe(); placeFloat(); }
+  function renderAll() {
+    if (st.simp && (st.key || st.swap || st.strips)) { st.simp = false; st.simpTarget = null; stage.endPreview?.(); }   // a part or a spool picked while Use fewer shows its proposal: one thing at a time
+    renderPanel(); renderGallery(); renderTray(); renderSurprise(); renderSimplify(); renderPicker(); renderCard(); renderDock(); renderShop(); bar.sync(); if (phone) phone.refresh(); safe(); placeFloat(); }
   addEventListener('resize', safe, { signal });
   if (floatCard) {   // the floating card follows the window, the picker, and the cards it keeps clear of as they come and go (placeFloat)
     addEventListener('resize', placeFloat, { signal });
@@ -1123,17 +1244,19 @@ export function mountColors(stage, ctx) {
     stage.camera.position.set(p.x, p.y, p.z); stage.controls.target.set(t.x, t.y, t.z); stage.camera.fov = fov; stage.camera.updateProjectionMatrix(); stage.controls.update(); stage.invalidateFrame();
   }
   if (back) panel.scrollTop = back.scroll;
+  if (!phone) stage.watchHover?.('part');   // the row of the part under the pointer lights (onHover)
   /* ARRIVING TO CHANGE ONE PART'S COLOUR (the Parts tab's filament flow, 2026-12-07: a part's card offers "Change colour"):
      its region's picker opens, when the build has that region and it takes a filament */
   const openKey = ctx.memo && ctx.memo.colorsOpenKey;
   if (openKey) { ctx.memo.colorsOpenKey = null; if (stage.keysInBuild().some((k) => k.key === openKey && !k.locked)) openPicker(openKey); }
 
   return {
+    onHover(unitId, type) { light(type ? { type } : null); },
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     onSelect(sel) {
       st.sel = sel;
       if (sel) {
-        const info = stage.partInfo(sel.id); if (info && !info.locked) st.key = info.primaryKey; if (!info || info.owner == null) st.scope = 'all';
+        const info = stage.partInfo(sel.id); if (info && !info.locked) { st.key = info.primaryKey; const g = PART_GROUPS.find((x) => x.types.includes(info.type)); if (g) st.shut[g.id] = false; } if (!info || info.owner == null) st.scope = 'all';
         // one selection at a time (2026-12-21): the part takes the place of a spool, a bolt's too, and of the strips unless it wears them
         st.swap = null; st.opener = null; if (!stage.isStripPart?.(sel.id)) st.strips = false;
       }
@@ -1145,7 +1268,7 @@ export function mountColors(stage, ctx) {
       if (phone && sel && !phone.isOpen(picker)) phone.collapse();
       renderAll();
     },
-    unmount() { if (window.__GEN2_SPOOL_TAP__ === openSwap) delete window.__GEN2_SPOOL_TAP__; leaveRoom(); ac.abort(); unsub(); stage.endPreview?.(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); document.documentElement.classList.remove('ws-gallery'); root.remove(); },   // a look being shown never outlives the workspace, nor does the room
+    unmount() { if (window.__GEN2_SPOOL_TAP__ === openSwap) delete window.__GEN2_SPOOL_TAP__; leaveRoom(); ac.abort(); unsub(); stage.watchHover?.(false); stage.endPreview?.(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); document.documentElement.classList.remove('ws-gallery'); root.remove(); },   // a look being shown never outlives the workspace, nor does the room
     get cardsPending() { return cards.pending; },   // for the pacing check: how many cards the gallery still owes
     get tray() { return trayLooks.map((t) => t.name); },   // the finalists, for a check
     get surprise() { return { names: sp.cands.map((c) => c.name), colors: sp.cands.map((c) => c.colors), style: sp.style, cap: sp.cap, ownedOnly: sp.ownedOnly, locks: Object.keys(sp.locks), short: sp.short, seed: sp.seed }; },   // the candidates, for a check
