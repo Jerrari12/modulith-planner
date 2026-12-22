@@ -127,7 +127,8 @@ const CARD = { w: 320, h: 240 }, HERO = { w: 544, h: 408 };   // twice the drawn
 const HERO_MAX_W = 1280, HERO_SAMPLES = 4;
 const heroSize = (cssW, dpr) => { const w = Math.round(Math.min(HERO_MAX_W, Math.max(HERO.w, (cssW || 0) * (dpr || 1)))); return { w, h: Math.round(w * 3 / 4) }; };
 const cardCache = new Map(); const CARD_CACHE_MAX = 60;
-function lookSig(stage, look) { const fc = stage.filamentsInBuild(look); return JSON.stringify([fc.filaments.map((f) => [f.hex, f.name, f.keys]), fc.unpicked.map((u) => [u.key, u.hex])]); }
+const wornSig = (w) => [w.filaments.map((f) => [f.hex, f.name, f.keys]), w.unpicked.map((u) => [u.key, u.hex])];
+function lookSig(stage, look) { const fc = stage.filamentsInBuild(look); return JSON.stringify([...wornSig(fc), wornSig(fc.shown)]); }   // a card draws the K-cups too, though no filament of the build prints them
 const cardKey = (stage, look, w, h, samples = 0) => JSON.stringify([stage.sceneRev, lookSig(stage, look), stage.quality, stage.stageTheme, w, h, samples]);
 function toCanvas(card) {
   const { width: W, height: H, pixels } = card;
@@ -420,22 +421,23 @@ export function mountColors(stage, ctx) {
     ].filter(Boolean)));
     list.appendChild(el('p.note.catline', {}, [CATALOG_LINE, ownUnits ? el('span.sg.own', { text: ` ${cap(n(ownUnits, 'unit'))} with ${ownUnits === 1 ? 'its' : 'their'} own colors.` }) : null].filter(Boolean)));
     const SI = stage.stripInfo ? stage.stripInfo() : null;
-    const groups = new Map(), bare = [], bought = [];
+    const groups = new Map(), bare = [], shown = [], bought = [];
     for (const k of stage.keysInBuild()) {
       if (k.slot) continue;   // strip colours 2..n: the Chevron strips row below the Face row stands for them
       const w = worn(k.key);
       const lead = w ? null : p.on && k.zone && !k.ownColor ? k.key.split(':')[0] : p.on && k.follows && !k.zone ? k.follows : null;   // the part whose filament this one follows
       const f = w || (lead ? worn(lead) : null);
       const tag = k.locked ? 'Bought' : w ? '' : f && k.zone ? 'follows Body' : f ? `follows ${keyLabel(k.follows)}` : p.on && k.zone && !k.ownColor ? 'follows Body' : p.on && k.follows && !k.zone ? `follows ${keyLabel(k.follows)}` : 'Instruction color';
-      const row = el('button.crow.key' + (st.key === k.key ? '.on' : ''), { disabled: k.locked, title: k.locked ? 'Purchased hardware, not printed · no filament to pick' : `Pick a filament for ${keyLabel(k.key).toLowerCase()}`, onclick: () => openPicker(k.key) }, [
+      const row = el('button.crow.key' + (st.key === k.key ? '.on' : ''), { 'data-key': k.key, disabled: k.locked, title: k.locked ? 'Purchased hardware, not printed · no filament to pick' : `Pick a filament for ${keyLabel(k.key).toLowerCase()}`, onclick: () => openPicker(k.key, null, () => panel.querySelector(`.crow[data-key="${CSS.escape(k.key)}"]`)) }, [
         el('span.sw' + finishClass(f && f.name), { style: swatchStyle(f && f.name, stage.activeHex(k.key)) }),
         el('span.lbl', {}, [el('b', { text: keyLabel(k.key) }), el('span.cnt', { text: ` ×${k.count}` })]),
-        el('span.fil', {}, [tag, k.own ? el('span.own', { text: `${k.own} own`, title: `${n(k.own, 'unit')} with ${k.own === 1 ? 'its' : 'their'} own color for this region` }) : null].filter((x) => x !== '' && x != null)),
+        el('span.fil', {}, [k.shown && f ? short(f.name) : tag, k.own ? el('span.own', { text: `${k.own} own`, title: `${n(k.own, 'unit')} with ${k.own === 1 ? 'its' : 'their'} own color for this region` }) : null].filter((x) => x !== '' && x != null)),
       ]);
       const rows = [row];
       // the Chevron strips (2026-11-23): one row under the faceplate face, for the strip colours as a set
       if (k.key === STRIP_KEY && SI && SI.parts) rows.push(stripsRow(SI));
       if (k.locked) bought.push(...rows);
+      else if (k.shown) shown.push(...rows);   // a K-cup: shown for the picture, printed by nobody, so in no filament's group (2026-12-21); its row still changes its color
       else if (f) { const id = `${f.name}|${String(f.hex).toLowerCase()}`; if (!groups.has(id)) groups.set(id, { f, rows: [] }); groups.get(id).rows.push(...rows); }
       else bare.push(...rows);
     }
@@ -443,9 +445,10 @@ export function mountColors(stage, ctx) {
     for (const { f, rows } of groups.values()) list.appendChild(group('', [
       el('i.sw' + finishClass(f), { style: swatchStyle(f, f.hex), 'aria-hidden': 'true' }),
       el('span.fname', { text: f.name, title: f.name }),
-      el('button.key.sm.swapall', { text: 'Change everywhere', title: `Replace ${f.name} in every part that prints in it · one undo step`, 'aria-label': `Change ${f.name} everywhere`, onclick: () => openSwap(f.hex, f.name) }),
+      el('button.key.sm.swapall', { 'data-fil': `${f.name}|${String(f.hex).toLowerCase()}`, text: 'Change everywhere', title: `Replace ${f.name} in every part that prints in it · one undo step`, 'aria-label': `Change ${f.name} everywhere`, onclick: () => openSwap(f.hex, f.name, (t) => [...panel.querySelectorAll('.swapall')].find((b) => b.dataset.fil === `${t.names[0]}|${t.hex}`)) }),   // closed, the focus goes to the heading those parts stand under now
     ], rows));
     if (bare.length) list.appendChild(group('.bare', [el('span.fname', { text: p.on ? 'No filament picked' : 'Instruction colors' })], bare));
+    if (shown.length) list.appendChild(group('.shown', [el('span.fname', { text: 'Shown, not printed' })], shown));
     if (bought.length) list.appendChild(group('.bought', [el('span.fname', { text: 'Bought, not printed' })], bought));
     panel.appendChild(list);
 
@@ -914,6 +917,7 @@ export function mountColors(stage, ctx) {
     stage, ctx, store, st, root, say, pal, worn, commitColors, unitOfSel, unitWord, unitNo, pick, plateRow, showcaseHint, regionWords, renderAll,
     get phone() { return phone; },   // made further down (it lists the picker as a sheet)
     selectSpool: (hex) => { if (room && room.handle && room.handle.selectSpool) room.handle.selectSpool(hex); },
+    deselect: () => { if (st.sel) stage.setSelected(null); },
     spoolTap: true,
   });
 
@@ -940,14 +944,14 @@ export function mountColors(stage, ctx) {
     );
     if (!info.locked) {
       const chips = el('div.chips');
-      const chip = (label, key) => { const ov = info.owner != null ? stage.overrideFor(info.owner, key) : null; chips.appendChild(el('button.zchip' + (st.key === key ? '.on' : '') + (ov ? '.own' : ''), { title: ov ? `${label} · this ${unitWord()}’s own color (${ov.name})` : `Pick a filament for the ${label.toLowerCase()}`, onclick: () => openPicker(key) }, [el('i', { style: `background:${ov ? ov.hex : stage.activeHex(key)}` }), label, ov ? el('span.tag', { text: 'OWN' }) : null])); };
+      const chip = (label, key) => { const ov = info.owner != null ? stage.overrideFor(info.owner, key) : null; chips.appendChild(el('button.zchip' + (st.key === key ? '.on' : '') + (ov ? '.own' : ''), { 'data-key': key, title: ov ? `${label} · this ${unitWord()}’s own color (${ov.name})` : `Pick a filament for the ${label.toLowerCase()}`, onclick: () => openPicker(key, null, () => card.querySelector(`.zchip[data-key="${CSS.escape(key)}"]`)) }, [el('i', { style: `background:${ov ? ov.hex : stage.activeHex(key)}` }), label, ov ? el('span.tag', { text: 'OWN' }) : null])); };
       /* a Chevron part's two regions are its backer and its strips (2026-11-23): Backer picks the body's filament as Body does,
          Strips opens the Strip colours panel (one colour, two-tone or a mix) */
       if (stage.isStripPart?.(sel.id)) {
         chip('Backer', info.type);
         const S = stage.stripInfo(sel.id), hexes = S.slots.map((f) => f.hex);
         const fill = hexes.length > 1 ? `linear-gradient(90deg, ${hexes.map((h, i) => `${h} ${Math.round(i / hexes.length * 100)}% ${Math.round((i + 1) / hexes.length * 100)}%`).join(', ')})` : hexes[0];
-        chips.appendChild(el('button.zchip.strips' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: openStrips }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
+        chips.appendChild(el('button.zchip.strips' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: () => openStrips(() => card.querySelector('.zchip.strips')) }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
         for (const z of info.zones) if (z !== 'FACE') chip(ZONE_LABEL(z), `${info.type}:${z}`);
       } else {
         chip('Body', info.type);
@@ -1086,7 +1090,9 @@ export function mountColors(stage, ctx) {
     // the Looks browser opens with its search box focused, so Escape from there closes it (the full pass's C6: it closed
     // nothing); a box with words in it is cleared first, as a search box does by itself
     if (e.key === 'Escape' && st.gallery && e.target.classList?.contains('gq')) { if (!e.target.value) { e.preventDefault(); closeGallery(); } return; }
-    const tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    // and so does the picker's: with words in it Escape clears them, empty it closes what is on top
+    const emptySearch = e.key === 'Escape' && picker.contains(e.target) && e.target.classList.contains('search') && !e.target.value;
+    const tag = (e.target.tagName || '').toLowerCase(); if (!emptySearch && (tag === 'input' || tag === 'select' || tag === 'textarea')) return;
     if (e.key === '\\') { root.hidden = !root.hidden; return; }
     if (e.key === 'Escape') {
       if (st.more) { st.more = false; renderPanel(); panel.querySelector('.iconbtn.more')?.focus({ preventScroll: true }); return; }   // the ⋯ menu, the smallest thing open
@@ -1096,7 +1102,7 @@ export function mountColors(stage, ctx) {
       if (st.simp) { closeSimplify(); return; }
       if (st.tray) { closeTray(); return; }
       if (st.shop) { st.shop = false; renderShop(); renderCard(); return; }
-      if (st.key) { closePicker(); return; }
+      if (st.key || st.swap || st.strips) { closePicker(); return; }   // a region's, a spool's or the strips'
       stage.setSelected(null); return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
@@ -1123,7 +1129,12 @@ export function mountColors(stage, ctx) {
   return {
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     onSelect(sel) {
-      st.sel = sel; if (sel) { const info = stage.partInfo(sel.id); if (info && !info.locked) { st.key = info.primaryKey; st.swap = null; } if (!info || info.owner == null) st.scope = 'all'; }
+      st.sel = sel;
+      if (sel) {
+        const info = stage.partInfo(sel.id); if (info && !info.locked) st.key = info.primaryKey; if (!info || info.owner == null) st.scope = 'all';
+        // one selection at a time (2026-12-21): the part takes the place of a spool, a bolt's too, and of the strips unless it wears them
+        st.swap = null; st.opener = null; if (!stage.isStripPart?.(sel.id)) st.strips = false;
+      }
       /* on a phone a tapped part answers with its card (over the collapsed handles) and the picker's handle, named after
          the region; a tap on a chip or the handle opens the picker. An open sheet covers both (13 over 12), so the sheets
          step down, as Build's inspector does - unless the picker itself is the open sheet: a visitor picking colours taps

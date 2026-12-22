@@ -9921,6 +9921,164 @@ test('Colors: the one list puts every part under the filament it prints in; a pa
   await ctx.close();
 });
 
+/* THE SPOOL PICKER KEEPS TO THE PARTS IT OPENED WITH (2026-12-21). Joey: "Open the Mint spool, pick Cold White, then pick
+   Wine: every white part in the build turns Wine, not just the parts that were mint." The parts are remembered at the
+   opening, a unit's own pick among them; every pick until it closes changes those and no other, one Undo each. */
+const swapKit = { mint: { name: 'Polar Mint', hex: '#62F9B8' }, white: { name: 'Panchroma Cold White', hex: '#eef1f4' } };
+const swapPalette = (page) => page.evaluate(() => { const p = window.__GEN2_VIEWER__.palette(), names = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, c.name])); return { colors: names(p.colors), over: Object.fromEntries(Object.entries(p.over).map(([u, o]) => [u, names(o)])) }; });
+const everywhere = (page, name) => page.locator('#ws-colors .fgroup', { has: page.locator('.fname', { hasText: new RegExp('^' + name + '$') }) }).locator('.swapall');
+test('Colors: the spool picker changes only the parts it opened with, a second pick too, one undo step a pick', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  // the case white, the drawers mint; one unit the other way round: its drawer white, its faceplate mint
+  const unit = await page.evaluate(({ mint, white }) => {
+    const v = window.__GEN2_VIEWER__, st = window.__GEN2_STORE__, u = String(st.state.placed[0].id);
+    st.flush(); v.setUseCustom(true); v.setColor('Case', white); v.setColor('Drawer', mint); v.setOverride(u, 'Drawer', white); v.setOverride(u, 'Faceplate', mint);
+    st.commit(() => {}, 'color'); st.flush(); return u;
+  }, swapKit);
+  await settle(page, 600);
+  const start = await swapPalette(page);
+  assert.deepEqual([start.colors.Case, start.colors.Drawer, start.over[unit]], ['Panchroma Cold White', 'Polar Mint', { Drawer: 'Panchroma Cold White', Faceplate: 'Polar Mint' }], 'the control: white and mint, both ways round');
+  const mintIn = (name) => ({ colors: { ...start.colors, Drawer: name }, over: { ...start.over, [unit]: { ...start.over[unit], Faceplate: name } } });
+  await everywhere(page, 'Polar Mint').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
+  const pick = (name) => page.locator('#ws-picker .brands .sw[aria-label="' + name + '"]').first().click();
+  const head = () => page.locator('#ws-picker .head .h2').textContent();
+  await pick('Panchroma Cold White'); await settle(page, 500);
+  assert.deepEqual(await swapPalette(page), mintIn('Panchroma Cold White'), 'the first pick: what was mint is white');
+  assert.equal(await head(), 'Spool · Cold White');
+  await pick('Panchroma Wine Red'); await settle(page, 500);
+  assert.deepEqual(await swapPalette(page), mintIn('Panchroma Wine Red'), 'the second: what was mint is wine, and what was white before stays white');
+  assert.equal(await head(), 'Spool · Wine Red', 'the picker names what its parts wear now');
+  // Undo with the picker open: one step a pick, and the picker follows
+  const undo = async () => { await page.evaluate(() => window.__GEN2_STORE__.undo()); await settle(page, 300); };
+  await undo();
+  assert.deepEqual(await swapPalette(page), mintIn('Panchroma Cold White'), 'one Undo takes back the second pick alone');
+  assert.equal(await head(), 'Spool · Cold White');
+  await undo();
+  assert.deepEqual(await swapPalette(page), start, 'and one more the first');
+  assert.equal(await head(), 'Spool · Polar Mint');
+  // two picks quicker than the store joins its changes (350 ms) are two steps all the same
+  await page.evaluate(() => { for (const n of ['Panchroma Cold White', 'Panchroma Wine Red']) document.querySelector('#ws-picker .brands .sw[aria-label="' + n + '"]').click(); });
+  await settle(page, 500);
+  assert.deepEqual(await swapPalette(page), mintIn('Panchroma Wine Red'));
+  await undo();
+  assert.deepEqual(await swapPalette(page), mintIn('Panchroma Cold White'), 'two quick picks undo one at a time');
+  // closed and opened again, the picker takes the parts that wear the filament by then
+  await page.locator('#ws-picker .x').click();
+  await everywhere(page, 'Panchroma Cold White').click();
+  await pick('Panchroma Wine Red'); await settle(page, 500);
+  const all = await swapPalette(page);
+  assert.deepEqual([all.colors.Case, all.colors.Drawer, all.over[unit]], ['Panchroma Wine Red', 'Panchroma Wine Red', { Drawer: 'Panchroma Wine Red', Faceplate: 'Panchroma Wine Red' }], 'a new opening: every part white by then');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* ESCAPE, AND ONE SELECTION AT A TIME (2026-12-21). Joey: "Escape never closes the spool picker, and a drawer selected earlier
+   keeps its outline and card behind it"; wanted: "Escape closes the top thing, then focus returns to what opened it." */
+test('Colors: the spool picker lets go of a drawer picked before it; Escape closes a picker, from its empty search box too, and the focus goes back to what opened it', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForSelector('#ws-colors .onelist .fgroup', { timeout: 30_000 });
+  const now = () => page.evaluate(() => ({ picker: !document.getElementById('ws-picker').hidden, card: !!document.querySelector('#ws-partcard:not([hidden])'), sel: window.__GEN2_VIEWER__.selectedId ?? null }));
+  const focused = () => page.evaluate(() => { const a = document.activeElement; return a.dataset.fil || a.dataset.key || a.className || a.tagName; });
+  const drawer = await page.evaluate(() => { const v = window.__GEN2_VIEWER__; return [...v.instances.keys()].find((id) => v.partInfo(id)?.type === 'Drawer'); });
+  const select = async () => { await page.evaluate((id) => window.__GEN2_VIEWER__.setSelected(id), drawer); await settle(page, 300); };
+  await select();
+  assert.deepEqual(await now(), { picker: true, card: true, sel: drawer }, 'the control: a drawer selected, its card and its region\'s picker');
+  // a spool's picker takes the drawer's place
+  await everywhere(page, 'Elegoo PLA Black').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .swapnote', { timeout: 15_000 });
+  assert.deepEqual(await now(), { picker: true, card: false, sel: null }, 'the spool\'s picker open, the drawer let go: no card, no outline');
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.deepEqual(await now(), { picker: false, card: false, sel: null }, 'one Escape closes it');
+  assert.match(await focused(), /^Elegoo PLA Black\|/, 'and the focus is back on that filament\'s Change everywhere');
+  // the other way round: a part selected takes the spool picker's place
+  await everywhere(page, 'Elegoo PLA Black').click();
+  await select();
+  assert.equal(await page.locator('#ws-picker .swapnote').count(), 0, 'a drawer picked: its region\'s picker, not the spool\'s');
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.deepEqual(await now(), { picker: false, card: true, sel: drawer }, 'Escape closes the picker first');
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.deepEqual(await now(), { picker: false, card: false, sel: null }, 'then lets go of the part');
+  // after a pick the heading it was opened from is gone: the focus goes to the one its parts stand under now
+  await everywhere(page, 'Elegoo PLA Black').click();
+  await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Blue"]').first().click(); await settle(page, 400);
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.equal(await now().then((x) => x.picker), false);
+  assert.match(await focused(), /^Panchroma Blue\|/, 'the focus on the new filament\'s heading');
+  // the search box: words in it are cleared first, and empty it closes the picker
+  await everywhere(page, 'Panchroma Blue').click();
+  const box = page.locator('#ws-picker input.search');
+  await box.fill('wine');
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.equal((await now()).picker, true, 'Escape on a search keeps the picker open');
+  assert.equal(await box.inputValue(), '', 'and clears the words');
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.equal((await now()).picker, false, 'from the empty box it closes the picker');
+  assert.match(await focused(), /^Panchroma Blue\|/);
+  // a region's picker, opened from its row in the list
+  await page.locator('#ws-colors .crow[data-key="Foot"]').click();
+  await page.waitForSelector('#ws-picker:not([hidden]) .brands .sw', { timeout: 15_000 });
+  await page.keyboard.press('Escape'); await settle(page, 200);
+  assert.equal((await now()).picker, false);
+  assert.equal(await focused(), 'Foot', 'a row\'s picker hands the focus back to the row');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE K-CUPS ARE SHOWN, NOT PRINTED (2026-12-21). Joey: "K-cups count as a filament in the dock and get a spool on the desk,
+   though nobody prints them"; wanted: "K-cups aren't counted and get no spool. Keep any existing way to change how K-cups
+   look." The printed insert that holds them still counts. */
+const CUPS = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, buildId: 'e2ecups0012', placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
+test('Colors: the K-cups are no filament of the build, picked or not, and their row still changes how they look', async () => {
+  const { ctx, page, errors } = await open('colors', { query: hashOfRec(CUPS) });
+  await page.waitForSelector('#ws-colors .fgroup.shown .crow', { timeout: 30_000 }).catch(() => assert.fail('no row for the K-cups'));
+  await settle(page, 600);
+  const read = () => page.evaluate(() => {
+    const v = window.__GEN2_VIEWER__, f = v.filamentsInBuild(), G = document.querySelector('#ws-colors .fgroup.shown');
+    let cup = null; for (const i of v.instances.values()) if (i.cfg.type === 'KCup' && !cup) i.group.traverse((o) => { if (o.isMesh && !o.userData.cupLid && !cup) cup = '#' + o.material.color.getHexString(); });
+    return { count: f.count, keys: [...f.filaments.flatMap((x) => x.keys), ...f.unpicked.map((u) => u.key)], cup, dock: document.querySelector('#ws-dock').textContent, head: document.querySelector('#ws-colors .onelist .lookhead .h2').textContent, name: G.querySelector('.fname').textContent, rows: [...G.querySelectorAll('.crow')].map((r) => r.dataset.key), fil: G.querySelector('.crow .fil').textContent };
+  });
+  const a = await read();
+  assert.ok(!a.keys.includes('KCup'), 'the cups are in no filament of the build and no unpicked region');
+  assert.ok(a.keys.includes('Insert'), 'the insert that holds them is printed and counts');
+  assert.ok(a.dock.startsWith(a.count + ' filaments'), 'the Dock counts without them (' + a.dock + ')');
+  assert.equal(a.head, 'Filaments · ' + a.count + ' in use');
+  assert.deepEqual([a.name, a.rows, a.fil], ['Shown, not printed', ['KCup'], 'Instruction color'], 'their row stands on its own');
+  await page.locator('#ws-colors .crow[data-key="KCup"]').click();
+  await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Wine Red"]').first().click();
+  await settle(page, 600);
+  const b = await read();
+  assert.equal(b.cup, '#7e2432', 'the cups wear the pick');
+  assert.notEqual(a.cup, b.cup);
+  assert.deepEqual([b.count, b.keys, b.dock, b.fil], [a.count, a.keys, a.dock, 'Wine Red'], 'and it is still no filament of the build');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE SPOOLS AND THEIR SHADING CHANGE TOGETHER (2026-12-21). Joey: "Drop to fewer filaments with the camera still, and the
+   removed spool's dark outline stays on the desk." The contact shading starts over only when the scene's revision moves
+   (main.js ao.rev), which the room's spools never moved. No K-cup has a spool either. */
+test('Colors: a spool that leaves the desk restarts the contact shading, and the K-cups have no spool', { skip: ROOM_SOFT_SKIP }, async () => {
+  const { ctx, page, errors } = await open('colors', { visitor: true, query: '&spools=plan' + hashOfRec(CUPS) });
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && window.__GEN2_DONE__?.spools?.placed?.length, null, { timeout: 60_000 }).catch(() => assert.fail('no spools in the room'));
+  await settle(page, 1500);
+  const read = () => page.evaluate(() => ({ rev: window.__GEN2_VIEWER__.ao.rev, spools: window.__GEN2_DONE__.spools.placed.flatMap((p) => p.colours).map((c) => c.toLowerCase()).sort(), build: window.__GEN2_VIEWER__.filamentsInBuild().filaments.map((f) => f.hex.toLowerCase()).sort() }));
+  const a = await read();
+  assert.deepEqual(a.spools, a.build, 'a spool a filament the build prints in, and none for the cups');
+  await page.evaluate(() => window.__GEN2_DONE__.refreshSpools());
+  assert.equal((await read()).rev, a.rev, 'the control: spools that stand as they did leave the shading alone');
+  // one filament fewer: the faces take the case's black
+  await page.evaluate(() => { const f = window.__GEN2_VIEWER__.filamentsInBuild().filaments.find((x) => x.keys.includes('Faceplate:FACE')); window.__GEN2_SPOOL_TAP__(f.hex); });
+  await page.locator('#ws-picker .brands .sw[aria-label="Elegoo PLA Black"]').first().click();
+  await settle(page, 600);
+  const b = await read();
+  assert.equal(b.spools.length, a.spools.length - 1, 'a spool left the desk');
+  assert.ok(b.rev > a.rev, 'and the contact shading started over with it (' + a.rev + ' -> ' + b.rev + ')');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE FILAMENT LIST'S BRANDS (2026-12-07): one row a brand, the pinned one first and the rest A to Z, closed with six of
    its colours on the row; the brand the part wears open; its lines as filament types inside it; "Show all colors" the
    whole list in one click. The suite opens every other case with ?brands=open (open(), above): this one opens as a

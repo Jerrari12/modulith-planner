@@ -15,6 +15,7 @@
  *   showcaseHint(), regionWords(keys)    the Colors tab's hint after a few picks; a spool's regions in words
  *   phone (a getter)                     the tab's phone chrome or null; made after the picker, so read when needed
  *   selectSpool(hex)                     optional: light the room's spool for the opening (Colors' Room stage)
+ *   deselect()                           optional: let go of the part picked on the model (a spool's picker takes its place)
  *   spoolTap                             optional: expose openSwap to the checks (?debug=1) as the room's spool tap
  *
  * What the Parts tab does not have: a part picked on the model (so no "This unit only"), the room and its spools, the
@@ -164,8 +165,18 @@ export function createPicker(env) {
     };
     if (!picker.classList.contains('open')) { env.phone.open(picker); requestAnimationFrame(() => requestAnimationFrame(go)); } else go();
   } }), 'offer:polymaker:shown');
-  function openPicker(key, scope = null) { st.regionScope = scope || null; st.pickToken = (st.pickToken || 0) + 1; st.strips = false; st.key = key; st.swap = null; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker); }   // the search and the material chip start afresh per region
-  function closePicker() { if (st.form) { cancelAnimationFrame(st.form.raf); st.form = null; stage.endPreview?.(); } st.key = null; st.swap = null; st.strips = false; renderAll(); if (env.phone) env.phone.collapse(picker); if (st.scHintDue) { st.scHintDue = false; showcaseHint(); } }
+  /* `opener` (2026-12-21, Joey: "Escape closes the top thing, then focus returns to what opened it"): a function that finds the
+     control the picker was opened from, asked when it closes, since every pick draws the panel again. It is given the spool
+     being changed, whose heading has moved to its new filament by then. None (a part or a spool clicked in the picture): the
+     focus is left alone, and so it is on a phone, where the sheet that opened it has stepped down. */
+  function openPicker(key, scope = null, opener = null) { st.opener = opener; st.regionScope = scope || null; st.pickToken = (st.pickToken || 0) + 1; st.strips = false; st.key = key; st.swap = null; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker); }   // the search and the material chip start afresh per region
+  function closePicker() {
+    if (st.form) { cancelAnimationFrame(st.form.raf); st.form = null; stage.endPreview?.(); }
+    const opener = st.opener, was = st.swap;
+    st.key = null; st.swap = null; st.strips = false; st.opener = null; renderAll();
+    if (env.phone) env.phone.collapse(picker); else if (opener) opener(was)?.focus();
+    if (st.scHintDue) { st.scHintDue = false; showcaseHint(); }
+  }
   /* THE SPOOL'S FILAMENT, EVERYWHERE (Joey 2026-10-26: "what if i could select a spool and change it's color, and doing so
      would replace everything in the build that used that same color, kind of a handy feature"). A spool in the room is a
      colour (done.js onSpool); what the build prints in it is every filament picked in that colour and every region still
@@ -174,16 +185,34 @@ export function createPicker(env) {
   /* `only` (2026-12-07): a filament's NAME, from the panel's "Change everywhere", whose heading names one filament: then it is
      that filament alone, not another of the same colour and no unpicked region that merely shares it (Sol 01a253a8). A spool
      in the room passes none: a spool is a colour. */
+  /* THE PARTS ARE REMEMBERED, NOT THE COLOR (2026-12-21; Joey: Mint to Cold White, then Wine, turned every white part of the
+     build Wine. "The picker remembers the parts it opened with, and every later pick changes only those until it closes").
+     The target was looked up again by its new filament after each pick, so the second pick took along whatever wore that
+     filament already. `slots` are the palette's entries those parts wear at the opening, [null, key] the build's own and
+     [unit, key] a unit's; every pick and the form's draft write those entries and no other (swapLook), and the words, the
+     swatch and the Buy say what they wear now (swapNow). */
   function swapTarget(hex, only = null) {
     const h = String(hex).toLowerCase(), fc = stage.filamentsInBuild();
     const fil = fc.filaments.filter((f) => f.hex.toLowerCase() === h && (!only || f.name === only)), bare = only ? [] : fc.unpicked.filter((u) => !u.stripe && u.hex.toLowerCase() === h);
     // a label stripe's spool is the label palette's (the Labels workspace), not a Colors pick: never swapped from here
     const keys = [...new Set([...fil.flatMap((f) => f.keys), ...bare.map((u) => u.key)])].filter((k) => !/:STRIPE@/.test(k));
     if (!keys.length) return null;
-    const feet = keys.every(isFeet);
-    return { hex: h, only, names: fil.map((f) => f.name), bare: bare.map((u) => u.key).filter((k) => isFeet(k) === feet), keys: keys.filter((k) => isFeet(k) === feet), feet, url: fil.length ? fil[0].url : null };
+    const feet = keys.every(isFeet), names = fil.map((f) => f.name), p = pal();
+    const wearing = (o) => Object.entries(o || {}).filter(([k, c]) => c && names.includes(c.name) && (!customOf(c) || String(c.hex).toLowerCase() === h) && isFeet(k) === feet).map(([k]) => k);
+    const own = [...new Set([...wearing(p.colors), ...bare.map((u) => u.key).filter((k) => isFeet(k) === feet)])];
+    const slots = [...own.map((k) => [null, k]), ...Object.entries(p.over || {}).flatMap(([u, o]) => wearing(o).map((k) => [u, k]))];
+    return { hex: h, names, slots, keys: keys.filter((k) => isFeet(k) === feet), feet, url: fil.length ? fil[0].url : null };
   }
-  function openSwap(hex, only = null) {
+  /* what the remembered parts wear now: after a pick, and after an Undo or a Redo while the picker is open */
+  function swapNow(t) {
+    const p = pal(), at = ([u, k]) => (p.on ? (u != null && (p.over[u] || {})[k]) || p.colors[k] || null : null);
+    if (!t.slots.length) return;
+    const worn = t.slots.map(at), first = worn.find(Boolean);
+    t.names = [...new Set(worn.filter(Boolean).map((c) => c.name))];
+    t.hex = String(first ? first.hex : stage.activeHex(t.slots[0][1])).toLowerCase();
+    t.url = first ? first.url || null : null;
+  }
+  function openSwap(hex, only = null, opener = null) {
     const t = swapTarget(hex, only);
     if (!t) {
       const h = String(hex).toLowerCase(), fc = stage.filamentsInBuild();
@@ -197,21 +226,27 @@ export function createPicker(env) {
       if (fc.unpicked.some((u) => u.stripe && u.hex.toLowerCase() === h)) say('That spool prints the label stripes: their color is set on each label, in Labels.');
       return;
     }
-    st.pickToken = (st.pickToken || 0) + 1; st.swap = t; st.key = null; st.strips = false; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker);
+    if (env.deselect) env.deselect();   // one selection at a time: a part picked on the model earlier gives way to the spool
+    st.opener = opener; st.pickToken = (st.pickToken || 0) + 1; st.swap = t; st.key = null; st.strips = false; st.query = ''; st.mat = 'all'; renderAll(); if (env.phone) env.phone.open(picker);
   }
   if (env.spoolTap && new URLSearchParams(location.search).get('debug')) window.__GEN2_SPOOL_TAP__ = openSwap;   // the room's spool tap, for checks (done.js onSpool)
-  /* the palette with a spool's parts in another filament: every region that wore it, and its unpicked ones (swapTo; the form's draft) */
+  /* the palette with a spool's parts in another filament (swapTo; the form's draft). A unit that an Undo took off the build
+     while the picker was open gets no color of its own back */
   function swapLook(t, fil) {
-    const mine = (k, c) => c && t.names.includes(c.name) && isFeet(k) === t.feet;
-    const p = pal(), map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, c]) => [k, mine(k, c) ? { ...fil } : c]));
-    return { colors: { ...map(p.colors), ...Object.fromEntries(t.bare.map((k) => [k, { ...fil }])) }, over: Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, map(o)])) };
+    const p = pal(), colors = { ...p.colors }, over = Object.fromEntries(Object.entries(p.over || {}).map(([u, o]) => [u, { ...o }]));
+    for (const [u, k] of t.slots) {
+      if (u == null) colors[k] = { ...fil };
+      else if (over[u] || store.state.placed.some((x) => String(x.id) === u)) (over[u] || (over[u] = {}))[k] = { ...fil };
+    }
+    return { colors, over };
   }
-  function swapTo(f) {
-    const t = st.swap; if (!t) return;
+  function swapTo(f, t = st.swap) {
+    if (!t) return;
     const fil = { name: f.label || f.name, hex: f.hex, url: f.url, ...(f.custom ? { custom: f.custom } : {}) };
+    store.flush();   // one undo step a pick: the store joins changes made within 350 ms, so two quick picks undid as one
     commitColors('color', () => stage.setPalette({ ...swapLook(t, fil), on: true }));
-    st.swap = swapTarget(fil.hex, t.only ? fil.name : null) || null;   // the picker stays on the spool, now in its new filament, for another try
-    renderAll();
+    store.flush();
+    renderAll();   // the picker stays on the same parts, now in their new filament, for another try
   }
   /* THE LIST KEEPS ITS PLACE (Joey, 2026-11-23: "when you place a color the filament list scrolls to the top each time, which
      become annoying the larger the list grows"). A pick re-renders the picker, and its scroller is rebuilt with it (the brand
@@ -244,7 +279,7 @@ export function createPicker(env) {
     const go = (open) => { open(); const b = picker.querySelector('.rtabs button.on'); if (b) b.focus({ preventScroll: true }); };
     const tab = (label, sw, on, title, open) => el('button.seg.sm' + (on ? '.on' : ''), { type: 'button', title, 'aria-pressed': String(on), onclick: () => { if (!on) go(open); } }, [sw, el('span', { text: label })]);
     const tabs = keys.map((k) => tab(regionOf(k.key), swOf(k.key), active === k.key, `Pick the filament for the ${regionOf(k.key).toLowerCase()} of every ${typePlural(k.key).replace(/s$/, '')}`, () => openPicker(k.key, st.regionScope)));
-    if (strips) tabs.push(tab('Strips', el('span.sws', { 'aria-hidden': 'true' }, SI.slots.slice(0, 3).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))), active === 'strips', 'Strip colors: one color, two-tone or a mix of up to 9', openStrips));
+    if (strips) tabs.push(tab('Strips', el('span.sws', { 'aria-hidden': 'true' }, SI.slots.slice(0, 3).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))), active === 'strips', 'Strip colors: one color, two-tone or a mix of up to 9', () => openStrips()));
     return el('div.track.rtabs', { role: 'group', 'aria-label': 'Part of it to color' }, tabs);
   }
   function renderPicker() {
@@ -266,6 +301,7 @@ export function createPicker(env) {
     picker.replaceChildren();
     picker.classList.toggle('forming', !!st.form);
     const key = st.key, swap = st.swap;
+    if (swap) swapNow(swap);
     // the spool whose picker this is, lit in the room; and a region's row picked, the spool it prints in (Astra's review,
     // brought by Joey 2026-10-28: "selecting its row could also briefly highlight the corresponding spool")
     if (env.selectSpool) env.selectSpool(swap ? swap.hex : key && stage.activeHex ? stage.activeHex(key) : null);
@@ -364,7 +400,8 @@ export function createPicker(env) {
   }
   /* the parts this tab can take along: Colors regions. A label stripe's spool is the Labels tab's (the record's label palette),
      so it is not counted in "the N parts" and not promised (Terra 01a2575d) */
-  const usesOf = (it) => stage.filamentsInBuild().filaments.filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.filter((k) => !/:STRIPE@/.test(k)).length, 0);
+  const everyWorn = () => { const fc = stage.filamentsInBuild(); return [...fc.filaments, ...(fc.shown ? fc.shown.filaments : [])]; };   // and what only the shown parts wear (a K-cup): no filament of the build, but a color an edit takes along
+  const usesOf = (it) => everyWorn().filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.filter((k) => !/:STRIPE@/.test(k)).length, 0);
   function openForm({ tpu, onPick, own = {}, id = null }) {
     const item = id ? readLibrary(storage()).items.find((it) => it.id === id) : null;
     if (id && !item) { say(myWhy('gone')); return; }
@@ -528,7 +565,7 @@ export function createPicker(env) {
       ]));
     }
     if (lib.last) {
-      const uses = stage.filamentsInBuild().filaments.filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
+      const uses = everyWorn().filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
       const text = lib.last.kind === 'delete' ? `${lib.last.name} deleted.${uses ? ` The ${n(uses, 'part')} that ${uses === 1 ? 'uses' : 'use'} it ${uses === 1 ? 'keeps its' : 'keep their'} color.` : ''}`
         : lib.last.kind === 'edit' ? `${lib.last.name} changed.` : `Added ${lib.last.added}, replaced ${lib.last.replaced}.`;
       brands.appendChild(el('p.note.mineundo', { role: 'status' }, [text, ' ', el('button.link', { type: 'button', text: 'Undo', title: 'Put My filaments back as it was before that change', onclick: () => { const link = st.editLink && st.editLink.rev === lib.rev ? st.editLink : null; const r = undoLast(storage()); if (!r.ok) say(myWhy(r.why)); else if (link) relink(link.now, link.was); st.editLink = null; redraw('.addown'); } })]));
@@ -634,7 +671,7 @@ export function createPicker(env) {
     const name = swapName(t);
     const brands = el('div.brands');
     const own = { hex: t.hex, perMove: true, useLabel: 'Save and use on these parts', draft: (entry) => swapLook(t, entry) };
-    const renderBrands = () => fillBrands(brands, { tpu: t.feet, active: t.names[0] || null, onPick: swapTo, own });
+    const renderBrands = () => fillBrands(brands, { tpu: t.feet, active: t.names[0] || null, onPick: (f) => swapTo(f, t), own });
     picker.append(...[
       el('div.head', {}, [el('h2.h2', {}, [el('b.region', { text: 'Spool' }), ` · ${name}`]), el('button.x', { title: 'Close', 'aria-label': 'Close the picker', onclick: closePicker }, [icon('x', { size: 16 })])]),
       el('p.note.swapnote', {}, [el('i.sw' + glitterClass(t.names.length === 1 ? t.names[0] : null), { style: swatchStyle(t.names.length === 1 ? t.names[0] : null, t.hex), 'aria-hidden': 'true' }), `Prints ${regionWords(t.keys).toLowerCase()}. Pick a filament and all of it takes it, in one undo step.`]),
@@ -665,7 +702,7 @@ export function createPicker(env) {
   const sameFil = (a, b) => !!filamentId(a) && filamentId(a) === filamentId(b);
   const stripState = () => { const S = stage.stripInfo(st.sel ? st.sel.id : null); return { S, slots: S.slots, backer: S.backer, step: stripStep(S.slots, S.backer) }; };
   const stepWord = (step, nslots) => step === 'one' ? 'One color' : step === 'two' ? 'Two-tone' : `${nslots} colors`;
-  function openStrips() { st.pickToken = (st.pickToken || 0) + 1; st.strips = true; st.key = null; st.swap = null; st.query = ''; st.mat = 'all'; st.stripSel = 1; st.stripMore = stripState().slots.length > 5; renderAll(); if (env.phone) env.phone.open(picker); }
+  function openStrips(opener = null) { st.opener = opener; st.pickToken = (st.pickToken || 0) + 1; st.strips = true; st.key = null; st.swap = null; st.query = ''; st.mat = 'all'; st.stripSel = 1; st.stripMore = stripState().slots.length > 5; renderAll(); if (env.phone) env.phone.open(picker); }
   function commitStrips(slots, backer) { commitColors('strips', () => stage.setStrips({ slots, backer })); }
   const colorMaterialOf = (b, c) => (lineMaterials(b.line).length <= 1 ? lineMaterials(b.line)[0] : wordMaterial(`${c.name} ${c.label}`));
   /* a new strip colour, in the spec's fill order: a filament already in this build, else the catalog (the rPLA line first),
@@ -768,7 +805,7 @@ export function createPicker(env) {
   /* the Colors list's row for the strips as a set: its swatches, the step and the parts */
   function stripsRow(SI) {
     const step = stripStep(SI.slots, SI.backer);
-    return el('button.crow.key.stripsrow' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: openStrips }, [
+    return el('button.crow.key.stripsrow' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: () => openStrips(() => root.querySelector('.stripsrow')) }, [
       el('span.sws', {}, SI.slots.slice(0, 5).map((f) => el('i.sw' + finishClass(f.name), { style: swatchStyle(f.name, f.hex) }))),
       el('span.lbl', {}, [el('b', { text: 'Chevron strips' }), el('span.cnt', { text: ` ×${SI.parts}` })]),
       el('span.fil', { text: SI.on ? stepWord(step, SI.slots.length) : 'Instruction color' }),

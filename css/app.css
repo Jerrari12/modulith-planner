@@ -1172,12 +1172,12 @@ html[data-ws="colors"] #ws-tools { left: 344px; right: 364px; }
 #ws-colors .fhead { display: flex; align-items: center; gap: var(--gap-ctl); min-height: 28px; }
 #ws-colors .fhead .sw { flex: none; width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(128,128,128,.35); position: relative; }
 #ws-colors .fhead .fname { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
-#ws-colors .fgroup.bare .fname, #ws-colors .fgroup.bought .fname { color: var(--ink-2); }
+#ws-colors .fgroup.bare .fname, #ws-colors .fgroup.shown .fname, #ws-colors .fgroup.bought .fname { color: var(--ink-2); }
 #ws-colors .fhead .swapall { flex: none; height: 28px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
 #ws-colors .fparts { margin-left: 7px; padding-left: 16px; border-left: 1px solid rgba(128,128,128,.28); flex-direction: row; flex-wrap: wrap; gap: 6px; }
 #ws-colors .fparts .crow { flex: none; min-height: 0; height: 30px; gap: 6px; }
 #ws-colors .fparts .crow > .sw { display: none; }   /* the heading wears the group's swatch; a part with no filament keeps its own */
-#ws-colors .fgroup.bare .fparts .crow > .sw { display: inline-block; }
+#ws-colors .fgroup.bare .fparts .crow > .sw, #ws-colors .fgroup.shown .fparts .crow > .sw { display: inline-block; }
 #ws-colors .fparts .crow .lbl { flex: none; }
 #ws-colors .fparts .crow .fil:empty { display: none; }
 #ws-colors .fparts .crow .own { margin-left: 0; }

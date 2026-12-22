@@ -1186,11 +1186,16 @@ function fitShadowCamera() {
    puts casters beside the build (setShadowExtent, done.js: the spool groups) has the camera fitted, in the light's own
    view, round the build and those boxes AND where their shadows fall: each corner carried along the light down to the
    level its box stands on. Very High's samples tilt the light by up to ACC_SUN_HALF_DEG, so each point is given room for
-   that tilt about the target. The map grows with the area, to keep the square's own texel, up to twice the tier's size. */
+   that tilt about the target. The map grows with the area, to keep the square's own texel, up to twice the tier's size.
+   The contact shading starts over when those boxes change (ao.rev; 2026-12-21): the spools are no instances of the build, so
+   nothing else told it one had gone, and with the visitor holding the camera a removed spool's dark outline stayed on the
+   desk and wall. Boxes that stand as they did (a spool only recolored) leave it alone. */
 function setShadowExtent(boxes) {
-  shadowExtra.length = 0;
-  for (const b of boxes || []) if (b && !b.isEmpty()) shadowExtra.push(b.clone());
+  const next = (boxes || []).filter((b) => b && !b.isEmpty()).map((b) => b.clone());
+  const moved = next.length !== shadowExtra.length || next.some((b, i) => !b.equals(shadowExtra[i]));
+  shadowExtra.length = 0; shadowExtra.push(...next);
   fitShadowCamera();
+  if (moved) ao.rev++;
 }
 function shadowFit(boxes, from, at, tiltDeg) {
   _fitCam.position.copy(from); _fitCam.lookAt(at); _fitCam.updateMatrixWorld(true);   // as three aims a directional light's shadow camera
@@ -11967,7 +11972,8 @@ function keysInBuild() {
     const t = typeByNode[inst.cfg.node]; if (!t || !inst.group) continue;
     const zones = new Set(); inst.group.traverse(o => { if (o.isMesh && o.userData.zone && !isStripeZone(o.userData.zone)) zones.add(o.userData.zone); });
     const billed = !inst.cfg.billedOn;   // a model billed on another part (a hinge's claws, on its body: generate.js `billedOn`) is not one more of them
-    for (const key of [t, ...[...zones].map(z => zoneKey(t, z))]) { const e = out.get(key) || { key, type: t, zone: key.includes(':') ? key.split(':')[1] : '', follows: paletteParentOf(key), count: 0, locked: colorLocked(t) }; if (!key.includes(':') && billed) e.count++; out.set(key, e); }
+    // `shown`: drawn for the picture and printed by nobody (a K-cup, generate.js `prop`): it keeps its row and its color, and is no filament of the build
+    for (const key of [t, ...[...zones].map(z => zoneKey(t, z))]) { const e = out.get(key) || { key, type: t, zone: key.includes(':') ? key.split(':')[1] : '', follows: paletteParentOf(key), count: 0, locked: colorLocked(t), shown: !!inst.cfg.prop }; if (!key.includes(':') && billed) e.count++; out.set(key, e); }
   }
   for (const e of out.values()) {
     if (e.zone) e.count = out.get(e.type) ? out.get(e.type).count : 0;
@@ -12001,22 +12007,27 @@ function identificationHex(key) {
      in that spool), any other colour as a bare colour.
    - A region left on an identification colour has no filament to buy, but it is still printed: it is listed in
      `unpicked` (in the colour the stage shows it) and counted once per colour that no picked filament already wears.
-   Returns { filaments: [{ name, hex, url, keys }], unpicked: [{ key, hex, stripe }], count }. */
+   - What the build only shows (a K-cup, generate.js `prop`; Joey, 2026-12-21: nobody prints one) is in none of these: it is
+     listed apart in `shown`, for a reader that needs its colour all the same (a look card's cache, a filament of the
+     visitor's own that it wears).
+   Returns { filaments: [{ name, hex, url, keys }], unpicked: [{ key, hex, stripe }], count, shown: { filaments, unpicked } }. */
 function filamentsInBuild(look = null) {
   const on = look ? true : useCustom;
   const colors = (look ? look.colors : customColors) || {};
   const over = (look ? look.over : overrides) || {};
   const idHex = identificationHex;
-  const fil = new Map(), loose = new Map();
+  const printed = { fil: new Map(), loose: new Map() }, shown = { fil: new Map(), loose: new Map() };
+  let into = printed;   // the instance being read: printed, or only shown
   /* WHICH PARTS WEAR IT (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"): each filament
      and each unpicked region also says which nodes wear it under which key (`nodes`), so the Parts tab can give a row the
      filaments of ITS parts. Without it a unit's own pick showed on every row of the type ("Red / Blue" on the door and on
      the other unit's faceplate alike), the grams split between them (parts.js regionsForNode) */
   // a filament of the visitor's own is its name AND its color and block: two that share a name are two rows, never one wrong one
-  const wear = (f, key, node) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], nodes: {}, ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); if (node) { const by = r.nodes[key] || (r.nodes[key] = {}); by[node] = (by[node] || 0) + 1; } };
-  const bare = (key, hex, stripe = false, node = null) => { const id = stripe ? 'stripe:' + hex : key; if (!loose.has(id)) loose.set(id, { key, hex, stripe, nodes: {} }); if (node) loose.get(id).nodes[node] = true; };
+  const wear = (f, key, node) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = into.fil.get(id); if (!r) into.fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], nodes: {}, ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); if (node) { const by = r.nodes[key] || (r.nodes[key] = {}); by[node] = (by[node] || 0) + 1; } };
+  const bare = (key, hex, stripe = false, node = null) => { const id = stripe ? 'stripe:' + hex : key; if (!into.loose.has(id)) into.loose.set(id, { key, hex, stripe, nodes: {} }); if (node) into.loose.get(id).nodes[node] = true; };
   for (const inst of instances.values()) {
     const t = typeByNode[inst.cfg.node]; if (!t || !inst.group || colorLocked(t)) continue;
+    into = inst.cfg.prop ? shown : printed;
     const zones = new Set(); inst.group.traverse(o => { if (o.isMesh) zones.add(o.userData.zone || ''); });
     const uid = inst.cfg.planned ? null : unitOf(inst);   // a planned part never takes a unit's own pick (materialFor)
     for (const z of zones) {
@@ -12035,10 +12046,10 @@ function filamentsInBuild(look = null) {
       if (key === STRIP_KEY) { const s = stripsFor(inst, colors, over, on); if (s) s.slots.forEach((f, i) => { if (i && f) wear(f, slotKey(i + 1), inst.cfg.node); }); }
     }
   }
-  const unpicked = [...loose.values()];
-  const worn = new Set([...fil.values()].map(f => f.hex.toLowerCase()));   // a stripe or a bare region in a colour a picked filament already prints is that spool
+  const filaments = [...printed.fil.values()], unpicked = [...printed.loose.values()];
+  const worn = new Set(filaments.map(f => f.hex.toLowerCase()));   // a stripe or a bare region in a colour a picked filament already prints is that spool
   const extra = new Set(unpicked.map(u => u.hex.toLowerCase()).filter(h => !worn.has(h)));
-  return { filaments: [...fil.values()], unpicked, count: fil.size + extra.size };
+  return { filaments, unpicked, count: filaments.length + extra.size, shown: { filaments: [...shown.fil.values()], unpicked: [...shown.loose.values()] } };
 }
 /* what the part card needs about one instance: its name, count, type, zones, the primary key, links, the unit it rides */
 function partInfo(instId) {
