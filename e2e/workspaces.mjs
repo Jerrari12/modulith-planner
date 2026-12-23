@@ -582,6 +582,38 @@ test('analytics: every buy link in Colors and Parts reports the stage\'s buy: ev
   await ctx.close();
 });
 
+/* A MODEL DOWNLOAD IS COUNTED (2026-12-22): the old planner sent out:<store> for every store click and linksite:<store> for a store
+   choice; the merged planner's Parts list sent neither from the 2026-10-23 cutover on, so the dashboard stopped counting its store
+   clicks. A part's model link reports out:<store> (main.js outEvent, from the link's host), a different store choice reports
+   linksite:<store>, the choice already on reports nothing, and a hardware link still reports buy: alone. The names are literals:
+   the dashboard matches them, and the old numbers only line up if they stay. */
+test('analytics: a model link reports out:<store>, a store choice linksite:<store>, a hardware link buy: only', async () => {
+  const { ctx, page, errors } = await open('parts');
+  await page.evaluate(() => { window.__opened = []; document.addEventListener('click', (e) => { const a = e.target.closest('a[target="_blank"]'); if (a) { window.__opened.push(a.href); e.preventDefault(); } }); });
+  const log = () => page.evaluate(() => window.__GEN2_VIEWER__.trackLog.filter((n) => /^(out|linksite|buy):/.test(n)));
+  await page.waitForSelector('#ws-parts .prow a.link', { timeout: 30_000 });
+  assert.deepEqual(await log(), [], 'opening the Parts list sends no out:, linksite: or buy:');
+  const model = page.locator('#ws-parts .prow').filter({ hasNot: page.locator('.badge', { hasText: /^BUY$/ }) }).locator('a.link').first();
+  const site = (name) => page.locator('#ws-parts .track.sites .seg', { hasText: name });
+  assert.equal((await model.textContent()).trim(), 'Printables ↗', 'Printables is the default store');
+  await model.click();
+  assert.deepEqual(await log(), ['out:printables'], 'a Printables link: one out:printables');
+  await site('Thangs').click();
+  await site('Thangs').click();   // the store already on: no second linksite:
+  assert.equal((await model.textContent()).trim(), 'Thangs ↗', 'the row now links Thangs');
+  await model.click();
+  assert.deepEqual(await log(), ['out:printables', 'linksite:thangs', 'out:thangs'], 'one linksite:thangs for the change, none for the repeat, then out:thangs');
+  const hw = page.locator('#ws-parts .prow').filter({ has: page.locator('.badge', { hasText: /^BUY$/ }) }).locator('a.link').first();
+  await hw.click();
+  const after = await log();
+  assert.equal(after.length, 4, `the hardware link adds one event: ${JSON.stringify(after)}`);
+  assert.match(after[3], /^buy:hardware:/, 'the hardware link reports buy:hardware:');
+  assert.equal(after.filter((n) => n.startsWith('out:')).length, 2, 'and no out:');
+  assert.equal((await page.evaluate(() => window.__opened)).length, 3, 'each click still opened its store');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE POLYMAKER OFFER (Joey 2026-11-04: "could we make it so each time they select a polymaker filament maybe something pops up? but
    if they close it or click the link it remembers to go away?"; Sol 01a1a971; worded support first, Joey the same day): a Polymaker
    pick brings a card that says buying it helps support MODULITH and the first order is 15% off (Joey's own words, 2026-11-05); the

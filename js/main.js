@@ -7171,6 +7171,14 @@ function outTarget(href) {
   } catch (e) { /* malformed href — fall through */ }
   return 'other';
 }
+/* A model download's event for the workspaces' own links (the Parts list, its "free to try" line, the Colors card):
+   out:<store> for Printables, Thangs, MakerWorld or Cults (STORES below), null for any other host, so a hardware or
+   filament link (buy:) can never also count as a download. The dashboard's downloads read these names; the old planner
+   sent them until the 2026-10-23 cutover, and the merged planner's Parts list never did until now. */
+function outEvent(href) {
+  const id = outTarget(href);
+  return STORE_BY_ID[id] ? 'out:' + id : null;
+}
 
 // ---------- model stores (Printables / Thangs / MakerWorld / Cults) ----------
 // A part's `links` object carries one url per store key. Rows show ONE button —
@@ -14233,6 +14241,9 @@ for (const m of ['toDataURL', 'toBlob']) {
     // the affiliate-click names (buy:hardware:<listing id>, buy:filament:<brand-line>), so the workspaces' buy links report
     // the same rows as the viewer's own
     buyEvent, buyFilamentEvent,
+    // a model store link's download event (out:<store>, null for any other host), and the click that sends it: the
+    // workspaces build their own links, and the store list stays here (OUT_HOSTS, STORES)
+    outEvent, trackOut: (href) => { const ev = outEvent(href); if (ev) track(ev); },
     // the Very High accumulation state and the live tier, so a screenshot harness (tools/golden-shots.mjs) can
     // wait for a CONVERGED frame (acc.n reaches ACC_SAMPLES) and prove the tier it asked for is the one drawing
     acc, ACC_SAMPLES, get quality() { return quality; },

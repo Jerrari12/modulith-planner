@@ -741,7 +741,7 @@ export function mountParts(stage, ctx) {
         el('span.lbl', { id: 'ws-parts-sites', text: 'Print files from' }),
         el('div.set', {}, [
           el('div.track.sites', { role: 'group', 'aria-labelledby': 'ws-parts-sites' }, STORES.map(([id, name]) =>
-            el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} try { sessionStorage.setItem(STORE_PICKED_KEY, arrivedFrom() || 'none'); } catch {} renderPanel(); } }))),
+            el('button.seg' + (st.site === id ? '.on' : ''), { text: name, 'aria-pressed': String(st.site === id), onclick: () => { const changed = st.site !== id; st.site = id; try { localStorage.setItem(STORE_KEY, id); } catch {} try { sessionStorage.setItem(STORE_PICKED_KEY, arrivedFrom() || 'none'); } catch {} if (changed) stage.track?.('linksite:' + id); renderPanel(); } }))),   // linksite:<store> only for a different store (a restored choice never passes here)
           el('span.say', { text: `Each part’s link opens its page on ${(STORES.find(([id]) => id === st.site) || STORES[0])[1]}.` }),
         ]),
         el('span.lbl', { text: 'Progress' }),
@@ -850,10 +850,10 @@ export function mountParts(stage, ctx) {
     const f = r.links?.tryFree; if (!f) return null;
     const s = f.find((x) => x.id === st.site) || f.find((x) => SHOWN.has(x.id));
     if (!s) return null;
-    return el('div.note.tryfree', {}, ['This size is free to try: ', el('a', { href: s.url, target: '_blank', rel: 'noopener', text: `${s.name} on ${s.label} ↗` })]);
+    return el('div.note.tryfree', {}, ['This size is free to try: ', el('a', { href: s.url, target: '_blank', rel: 'noopener', text: `${s.name} on ${s.label} ↗`, onclick: () => stage.trackOut?.(s.url) })]);
   }
   function storeLink(r, link, tag = 'a.link') {
-    return el(tag, { href: link.url, target: '_blank', rel: isPaid(link.url) ? 'noopener sponsored' : 'noopener', text: `${r.hardware ? 'Amazon' : (link.exact ? link.label : link.label + ' search')} ↗`, onclick: r.hardware ? () => stage.track(stage.buyEvent(link)) : null });
+    return el(tag, { href: link.url, target: '_blank', rel: isPaid(link.url) ? 'noopener sponsored' : 'noopener', text: `${r.hardware ? 'Amazon' : (link.exact ? link.label : link.label + ' search')} ↗`, onclick: r.hardware ? () => stage.track(stage.buyEvent(link)) : () => stage.trackOut?.(link.url) });   // a model page is a download: out:<store> (main.js outEvent), as the old planner sent until the 2026-10-23 cutover
   }
   /* the same link in the flow's card of a part or a bought item, and in a row's details in the phone's flow list (parts-flow.js
      cardLink, flow-list.js): the row's own link as a button, with the one line that discloses it when it earns a commission. A

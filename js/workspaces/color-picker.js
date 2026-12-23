@@ -888,7 +888,7 @@ export function createPicker(env) {
       const links = stage.partInfo(S.part.id)?.links || [];
       body.appendChild(el('p.note.buyer', {}, [
         `The planner’s arrangement is a guide. In the slicer you give each strip its filament: ${S.part.strips} strips on this ${S.part.size}${S.part.door ? ' door' : ''}. The Chevron files are Club files, also for sale.`,
-        links[0] ? el('a', { href: links[0].url, target: '_blank', rel: 'noopener', text: ` ${links[0].label || 'Chevron files'} ↗` }) : null,
+        links[0] ? el('a', { href: links[0].url, target: '_blank', rel: 'noopener', text: ` ${links[0].label || 'Chevron files'} ↗`, onclick: () => stage.trackOut?.(links[0].url) }) : null,
       ]));
     }
     // the filament list, for the swatch being edited
