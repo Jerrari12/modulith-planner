@@ -614,6 +614,25 @@ test('analytics: a model link reports out:<store>, a store choice linksite:<stor
   await ctx.close();
 });
 
+/* A PART THAT FAILS TO LOAD IS NAMED (Joey 2026-12-22): error:parts-missing says that a 3D part failed, and since this day a second
+   event, error:part-missing:<node>, says which one, so the broken file can be found. The first stays as it was: the dashboard counts it. */
+test('analytics: a part file that fails to load reports error:parts-missing and names the part', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+  contexts.add(ctx);
+  await ctx.addInitScript(FAST);
+  await ctx.route(/goatcounter|gc\.zgo/, (r) => r.abort());
+  await ctx.route(/Faceplate_Chevron_1W-1H\.lib\.glb/, (r) => r.abort());
+  const { page } = await open('build', { context: ctx });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__ && window.__GEN2_VIEWER__.manifest && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 90_000 });
+  const errs = () => page.evaluate(() => window.__GEN2_VIEWER__.trackLog.filter((n) => n.startsWith('error:part')));
+  assert.deepEqual(await errs(), [], 'the starting build loads every part');
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { const y = s.gridH * 2 - 2; s.faceStyle = 'chevron'; s.placed = [{ id: 50, x: 0, y, w: 1, hh: 2, fill: 'decor', shelves: 0 }]; s.nextId = 51; }, 'edit'));
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.trackLog.includes('error:parts-missing'), null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`no error:parts-missing; the log: ${JSON.stringify(await page.evaluate(() => window.__GEN2_VIEWER__.trackLog.slice(-10)))}`));
+  assert.deepEqual(await errs(), ['error:parts-missing', 'error:part-missing:Faceplate_Chevron_1W-1H'], 'the count, then the part by name');
+  await ctx.close();
+});
+
 /* THE POLYMAKER OFFER (Joey 2026-11-04: "could we make it so each time they select a polymaker filament maybe something pops up? but
    if they close it or click the link it remembers to go away?"; Sol 01a1a971; worded support first, Joey the same day): a Polymaker
    pick brings a card that says buying it helps support MODULITH and the first order is 15% off (Joey's own words, 2026-11-05); the

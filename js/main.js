@@ -5120,6 +5120,14 @@ async function loadTemplates() {
   }));
   if (missing.length) {
     track('error:parts-missing'); // covers a real asset gap AND a failed fetch — both leave a broken studio
+    /* and WHICH part (Joey 2026-12-22: the count alone never said which file was broken): error:part-missing:<node>, the
+       generator's own node name (never a URL), each once a page so a retry does not count it again. Every part when five or
+       fewer fail; more at once reads as the parts host or the network, not broken files, so that is one error:part-missing:many
+       (a cap that kept the first few would never name a later file - Terra 01a2a061). "part-missing", not "parts-missing", so
+       a dashboard that sums error:parts-missing still counts one per failure */
+    const named = missing.slice().sort();
+    if (named.length <= 5) for (const node of named) trackOnce('error:part-missing:' + String(node).replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 80));
+    else trackOnce('error:part-missing:many');
     throw new Error(`part model${missing.length > 1 ? 's' : ''} missing from the library: ${missing.sort().join(', ')}`);
   }
 }
