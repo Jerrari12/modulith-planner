@@ -211,9 +211,16 @@ const GEN2 = {
   // (Prusa's INDX page); K3 260 and Kobra X 260 (the makers' stores); K2 260,
   // K2 Pro 300, Centauri 2 256, Creator 5 / 5 Pro 256 (retailers and reviews
   // that agree). The MODULITH site's catalog reads this list.
+  // 2026-12-22 (a user's report): CORE One / One+ with INDX 248×205, against
+  // 250×220 without it (Prusa's CORE One+ INDX and conversion kit pages; 4 and
+  // 8 tools print the same area). "One/+" is Prusa's own short form for both
+  // machines, and short on purpose: spelled out, the name squeezes the build's
+  // name in the top bar and pushes the site's part pages past a 360 px phone.
+  // The top bar shows a label only up to its first " / ".
   printers: [
     { id: "any",        label: "Any printer / not sure", x: null, y: null },
     { id: "coreone",    label: "Prusa CORE One / One+",  x: 250, y: 220, group: "Prusa" },
+    { id: "coreoneindx", label: "Prusa CORE One/+ INDX", x: 248, y: 205, group: "Prusa" },
     { id: "coreonel",   label: "Prusa CORE One L",       x: 300, y: 300, group: "Prusa" },
     { id: "coreonelindx", label: "Prusa CORE One L + INDX", x: 298, y: 275, group: "Prusa" },
     { id: "mk4",        label: "Prusa MK4S / MK4 / MK3.9", x: 250, y: 210, group: "Prusa" },

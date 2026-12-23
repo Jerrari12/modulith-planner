@@ -57,6 +57,8 @@ test('bedLimits: the bill\'s rule - a Core One L prints a 3W 270 rail, not a 4W;
   assert.deepEqual(bedLimits(rec({ printer: 'any' }), GEN2), { rail: 4, bracket: 3 });
   assert.deepEqual(bedLimits(rec({ printer: 'coreonel' }), null), { rail: 4, bracket: 3 });
   assert.deepEqual(bedLimits(rec({ printer: 'mk4' }), GEN2), { rail: 1, bracket: 2 });   // 250 x 210: a 270 rail fits no way round; the bill still floors at 1W
+  assert.deepEqual(bedLimits(rec({ length: 185, printer: 'coreone' }), GEN2), { rail: 2, bracket: 3 });   // 250 x 220: a 3W bracket prints on the diagonal
+  assert.deepEqual(bedLimits(rec({ length: 185, printer: 'coreoneindx' }), GEN2), { rail: 2, bracket: 2 });   // 248 x 205 with INDX: too small for that diagonal
   assert.deepEqual(bedLimits(rec({ printer: 'custom', customBed: { x: 400, y: 400 } }), GEN2), { rail: 4, bracket: 3 });
   assert.deepEqual(bedLimits({ length: 270, printer: 'custom', customBed: { x: null, y: 400 } }, GEN2), { rail: 4, bracket: 3 }, 'a half-typed custom bed is no bed (the schema fills it before a record is saved)');
   assert.deepEqual(bedLimits(rec({ length: 185, printer: 'mini' }), GEN2), { rail: 1, bracket: 2 });   // 180 x 180: a 185 fits no way round
