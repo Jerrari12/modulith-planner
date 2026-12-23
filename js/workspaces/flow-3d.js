@@ -15,7 +15,7 @@
  */
 import * as THREE from 'three';
 import { loadSpool, makeSpool, SPOOL } from '../scenes/spool.js';
-import { layoutFloor, FLOOR, chipNames } from './flow-layout.js';
+import { layoutFloor, spoolWords, FLOOR, chipNames } from './flow-layout.js';
 
 const SPOOL_K = FLOOR.SPOOL_D / 200;   // the spool model is 200 mm across
 const STACK = SPOOL.half * 2 * SPOOL_K + 12;   // mm between stacked spools: the drum's width and its flanges
@@ -888,7 +888,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     }
     // a text summary for screen readers: the canvas itself says nothing (design review #5)
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `3D filament flow: ${flow.filaments.length} filament${flow.filaments.length === 1 ? '' : 's'} on ${flow.spools} spool${flow.spools === 1 ? '' : 's'}, ${Math.round(flow.grams)} g, to ${flow.parts.length} parts (${flow.pieces} pieces). Each part's pill opens its details.`);
+    canvas.setAttribute('aria-label', `3D filament flow: ${flow.filaments.length} filament${flow.filaments.length === 1 ? '' : 's'} on ${flow.spools} spool${flow.spools === 1 ? '' : 's'}, ${Math.round(flow.grams)} g, to ${flow.required} parts (${flow.pieces} pieces)${flow.parts.length > flow.required ? ` and ${flow.parts.length - flow.required} optional` : ''}. Each part's pill opens its details.`);
     view.box.setFromObject(world);
     const c = view.box.getCenter(new THREE.Vector3()), sz = view.box.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.z);
     floor.scale.set(r * 3, r * 3, 1); floor.position.set(c.x, 0, c.z);
@@ -1094,7 +1094,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       const ghost = MANUAL && view.zoom > cnum('pillzoom', 0.7) ? manualNames.get(t.id) : null;
       if (MANUAL && view.zoom > cnum('pillzoom', 0.7) && !ghost) continue;
       const fl = flow.filaments.find((x) => x.id === t.id);
-      const sub = `${fl.small ? 'small amount' : gramsText(fl.grams)} · ${fl.spools} spool${fl.spools === 1 ? '' : 's'}${fl.recommended > fl.spools ? ` (recommend ${fl.recommended})` : ''}`;
+      const sub = spoolWords(fl, gramsText);
       const el = pill([chips[flow.filaments.indexOf(fl)]], 'spool chip');
       const dot = document.createElement('i'); dot.style.background = input.D(fl.hex); el.prepend(dot);
       el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${labelOf(fl)}: ${sub}`);
@@ -1125,7 +1125,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
          should definitely change"), not the trunk's total */
       const picked = focus && focus.part != null && g.parts.includes(focus.part) ? flow.parts[focus.part] : null;
       // the part's share against its trunk's total (Joey: "118g/1.318g?"), one unit at the end to keep it short
-      const el = pill([picked ? `${Math.round(picked.grams).toLocaleString('en-US')} / ${gramsText(g.grams)}` : g.multi ? `${gramsText(g.grams)} · mixed` : gramsText(g.grams)], 'group' + (picked ? ' share' : ''));
+      const el = pill([picked ? `${Math.round(picked.grams).toLocaleString('en-US')} / ${gramsText(g.grams)}` : `${gramsText(g.grams)}${g.multi ? ' · mixed' : ''}${g.optional ? ' · optional' : ''}`], 'group' + (picked ? ' share' : ''));
       if (g.multi) el.title = 'Weighed whole: how much of each color is not known';
       el.dataset.group = String(gi);
       const a = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z - nd.tw / 2 - 45)), b = toScreen(new THREE.Vector3(nd.x - 60, 0, nd.z + nd.tw / 2 + 45));
@@ -1157,11 +1157,11 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       place(el, sp);
     });
     /* each part's xN on the floor beside it, sliding out along the floor with a leader only when it must. The picked part
-       first, then the heaviest: where two tags want one spot, the bigger part keeps it */
-    const ordered = parts.slice().sort((p, q) => (focus && focus.part === q.part) - (focus && focus.part === p.part) || input.flow.parts[q.part].grams - input.flow.parts[p.part].grams);
+       first, then the heaviest: where two tags want one spot, the bigger part keeps it, and a required part before an optional one */
+    const ordered = parts.slice().sort((p, q) => (focus && focus.part === q.part) - (focus && focus.part === p.part) || !!input.flow.parts[p.part].optional - !!input.flow.parts[q.part].optional || input.flow.parts[q.part].grams - input.flow.parts[p.part].grams);
     for (const p of ordered) {
       const fp = flow.parts[p.part], floored = fp.grams * plan.scale < plan.minW;
-      const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
+      const sub = [floored || fp.unpriced ? (fp.unpriced ? 'no estimate' : gramsText(fp.grams)) : null, fp.optional ? 'optional' : null].filter(Boolean).join(' · ');   // no size note here (Joey: it "makes the text bubble much larger"); the card and the hover name say it
       const have = input.done ? input.done[p.part] : 0, all = input.done && have >= fp.qty;
       const q = all ? `✓ ×${fp.qty}` : have ? `${have}/${fp.qty}` : `×${fp.qty}`;
       // a part in a row has one line, "×1 · 67 g", to fit the gap in front of it
@@ -1170,7 +1170,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       // a dashed band says why here: the notes that said it under the picture are gone (Terra 01a25882)
       if (floored && !fp.unpriced) el.title = 'Its band is dashed: too little filament to draw to scale';
       // a keyboard way in to every part (design review #5): Enter or Space opens its card
-      el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}: details`);
+      el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${input.nameOf ? input.nameOf(fp) : fp.name} ×${fp.qty}${fp.optional ? ', optional' : ''}: details`);
       const anchor = toScreen(new THREE.Vector3(p.box.max.x, 0, p.cz));
       const mine = focus && focus.part === p.part, bi = bayOf.get(p.part);
       const off = () => { el.classList.add('off'); el.style.transform = `translate(${Math.round(anchor.x)}px, ${Math.round(anchor.y)}px)`; };
@@ -2088,6 +2088,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
       x.fillStyle = INK; x.font = font(800, 15, sans, 'italic '); x.fillText('Fig. 1', capX, capY);
       x.fillStyle = SOFT; x.font = font(400, 12, sans, 'italic ');
       x.fillText(`Where ${gtxt(total)} of filament goes.`, capX, capY + S(19)); x.fillText('Ribbon width is weight.', capX, capY + S(36));
+      if (input.flow.parts.some((p) => p.optional)) x.fillText('Optional parts are drawn apart.', capX, capY + S(53));
     }
     // the page number, toward the near corner
     x.fillStyle = SOFT; x.font = font(400, 12, sans, 'italic '); x.textAlign = 'right';
@@ -2116,7 +2117,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     const tot = new Map(), got = new Map();
     const zones = typeof stage.keysInBuild === 'function' ? [...stage.keysInBuild()].map((e) => (typeof e === 'string' ? e : e.key)) : [];
     let pieces = 0, inHand = 0;
-    // every printed row, the optional ones too (progressRows: the parts tab's), else the flow's required parts
+    // every printed row, the optional ones too (progressRows: the parts tab's), else the flow's parts
     const rowsIn = input.progressRows || input.flow.parts.map((pt, i) => ({ name: pt.name || pt.key, qty: pt.qty, done: input.done[i] || 0 }));
     rowsIn.forEach((pt) => {
       const d = Math.min(pt.qty, pt.done || 0); pieces += pt.qty; inHand += d;
@@ -3068,7 +3069,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     if (hi != null && input.hardware && input.hardware[hi]) { canvas.style.cursor = 'pointer'; canvas.title = `${input.hardware[hi].name} ×${input.hardware[hi].qty} · bought, not printed`; return; }
     canvas.style.cursor = i != null ? 'pointer' : '';
     const pi = i != null ? parts.find((q) => q.part === i) : null;
-    canvas.title = pi && input.nameOf ? `${input.nameOf(input.flow.parts[i])} ×${input.flow.parts[i].qty}${pi.display > 1.01 ? ` (shown ${pi.display.toFixed(1)}× life size; actual ${displayInfo(pi).dims.join(' × ')} mm)` : ''}` : '';
+    canvas.title = pi && input.nameOf ? `${input.nameOf(input.flow.parts[i])} ×${input.flow.parts[i].qty}${input.flow.parts[i].optional ? ' · optional' : ''}${pi.display > 1.01 ? ` (shown ${pi.display.toFixed(1)}× life size; actual ${displayInfo(pi).dims.join(' × ')} mm)` : ''}` : '';
   }
   canvas.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'touch' && lift(e)) return;   // the end of a pinch
@@ -3151,7 +3152,8 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
     // the card goes beside the PART, as for a click on the part itself (beside its tag it covered the part)
     const pp = parts.find((q) => q.part === Number(el.dataset.part)), cr = canvas.getBoundingClientRect(), tb = el.getBoundingClientRect();
     const b = pp ? screenBox(pp.box) : null;
-    const r = b ? { left: cr.left + b.x, top: cr.top + b.y, right: Math.max(cr.left + b.x + b.w, tb.right), bottom: cr.top + b.y + b.h } : { left: tb.left, top: tb.top, right: tb.right, bottom: tb.bottom };
+    // and its bottom is the lower of the two: a phone's docked card then clears the tag that was tapped, not the part alone (2026-12-22)
+    const r = b ? { left: cr.left + b.x, top: cr.top + b.y, right: Math.max(cr.left + b.x + b.w, tb.right), bottom: Math.max(cr.top + b.y + b.h, tb.bottom) } : { left: tb.left, top: tb.top, right: tb.right, bottom: tb.bottom };
     onPick(Number(el.dataset.part), r, displayInfo(pp));
   });
 

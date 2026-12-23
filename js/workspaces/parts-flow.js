@@ -17,8 +17,8 @@
  */
 import { el } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { filamentFlow } from '../rules/filament-flow.js';
-import { chipNames } from './flow-layout.js';
+import { filamentFlow, piecesOf } from '../rules/filament-flow.js';
+import { chipNames, spoolWeight, spoolWords } from './flow-layout.js';
 
 const gramsText = (g) => `${Math.round(g).toLocaleString('en-US')} g`;
 /* a row's weight in words: "283 g for all 4", a single part plain "57 g" (it read "57 g for all 1") */
@@ -58,7 +58,13 @@ export function matchOf(flow, f) {
   flow.parts.forEach((p, i) => { if ((!f.colors.size || p.ids.some((id) => f.colors.has(id))) && (!f.types.size || f.types.has(p.section))) m.add(i); });
   return m;
 }
-export const matchGrams = (flow, m) => [...m].reduce((n, i) => n + flow.parts[i].grams, 0);
+/* the weight of what is in: the required parts', and the optional ones' apart, as the list keeps them */
+export const matchGrams = (flow, m, optional = false) => [...m].reduce((n, i) => n + (!!flow.parts[i].optional === optional ? flow.parts[i].grams : 0), 0);
+/* the same in words: "412 g", "412 g + 94 g optional", "94 g optional" */
+export function shownGrams(flow, m) {
+  const opt = [...m].filter((i) => flow.parts[i].optional).length;
+  return [opt < m.size || !opt ? gramsText(matchGrams(flow, m)) : null, opt ? `${gramsText(matchGrams(flow, m, true))} optional` : null].filter(Boolean).join(' + ');
+}
 /* THE FLOW OF WHAT IS IN: the matching parts under new indexes (nothing downstream may use an index of the whole flow), the
    groups they still form with their grams re-added, and the filaments those parts wear. A part keeps EVERY filament it
    prints in, picked or not: a faceplate found by its orange face still shows its black body's spool. A filament no shown
@@ -72,8 +78,8 @@ export function subFlow(flow, m) {
     return ps.length ? { ...g, parts: ps.map((i) => at.get(i)), grams: ps.reduce((n, i) => n + flow.parts[i].grams, 0), unpriced: ps.some((i) => flow.parts[i].unpriced) } : null;
   }).filter(Boolean);
   const worn = new Set(parts.flatMap((p) => p.ids));
-  return { ...flow, parts, groups, filaments: flow.filaments.filter((x) => worn.has(x.id)), grams: parts.reduce((n, p) => n + p.grams, 0),
-    pieces: parts.reduce((n, p) => n + p.qty, 0), filtered: { parts: parts.length, of: flow.parts.length } };
+  return { ...flow, parts, groups, filaments: flow.filaments.filter((x) => worn.has(x.id)), grams: matchGrams(flow, m), optionalGrams: matchGrams(flow, m, true),
+    pieces: piecesOf(parts), required: parts.filter((p) => !p.optional).length, filtered: { parts: parts.length, of: flow.parts.length } };
 }
 /* the picked chips' names, colors first, for the line that says what a list is filtered by */
 export function filterNames(flow, f) {
@@ -90,7 +96,7 @@ export function filterRows({ flow, f, types, liveColors = null, D, onToggle }) {
   const chip = (on, zero, kids, click, full = null) => el('button.pf-fchip' + (on ? '.on' : zero ? '.zero' : ''), { type: 'button', 'aria-pressed': String(on), title: !on && zero ? 'Nothing matches this with the other filter' : full, onclick: click }, [on ? el('span.tick', { 'aria-hidden': 'true', text: '✓' }) : null, ...kids].filter(Boolean));
   return [
     el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by color' }, [el('span.pf-flabel', { text: 'Color' }),
-      ...flow.filaments.map((fl, i) => chip(f.colors.has(fl.id), !!liveColors && !liveColors.has(fl.id), [el('i', { style: `background:${D(fl.hex)}` }), el('span.t', { text: names[i] }), el('span.n', { text: fl.small ? 'small amount' : gramsText(fl.grams) })], () => onToggle('colors', fl.id), names[i]))]),
+      ...flow.filaments.map((fl, i) => chip(f.colors.has(fl.id), !!liveColors && !liveColors.has(fl.id), [el('i', { style: `background:${D(fl.hex)}` }), el('span.t', { text: names[i] }), el('span.n', { text: spoolWeight(fl, gramsText) })], () => onToggle('colors', fl.id), names[i]))]),
     el('div.pf-frow', { role: 'group', 'aria-label': 'Filter by part type' }, [el('span.pf-flabel', { text: 'Part type' }),
       ...types.map((t) => chip(f.types.has(t.name), !t.count, [el('span.t', { text: t.name }), el('span.n', { text: String(t.count) })], () => onToggle('types', t.name)))]),
   ];
@@ -178,8 +184,9 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     lastOpen = { kind: 'part', key: p.key, tr, shown };
     card = el('div.pf-pop', { role: 'dialog', 'aria-label': nameOf(p) }, [
       el('h3', { text: nameOf(p) }),
-      el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}` }),
+      el('div.mono', { text: `×${p.qty} · ${rowGrams(p)}${p.optional ? ' · optional' : ''}` }),
       el('div.prints', {}, [prints.length ? 'Prints in ' : 'No filament yet', ...prints.flatMap((fl, k) => [k ? ' + ' : null, el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)])].filter(Boolean)),
+      p.optional ? el('div.dim', { text: 'Not counted in the build’s weight or spools.' }) : null,
       g && g.multi ? el('div.dim', { text: 'Weighed whole: how much of each color is not known.' }) : null,
       shown ? el('div.dim', { text: `Shown ${shown.factor.toFixed(1)}× life size to be visible. Actual size ${shown.dims.join(' × ')} mm.` }) : null,
       trackOf(p.key, { onTick: ticked }),
@@ -244,7 +251,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const n = flow.parts.filter((p) => p.ids.includes(id)).length;
     card = el('div.pf-pop.pf-spoolcard', { role: 'dialog', 'aria-label': labelOf(fl) }, [
       el('h3', {}, [el('span.sw', { style: `background:${displayHex(fl.hex, document.documentElement.dataset.mode || 'light')}` }), labelOf(fl)]),
-      el('div.mono', { text: `${fl.small ? 'small amount' : gramsText(fl.grams)} · ${fl.spools} spool${fl.spools === 1 ? '' : 's'}${fl.recommended > fl.spools ? ` (recommend ${fl.recommended})` : ''}` }),
+      el('div.mono', { text: spoolWords(fl, gramsText) }),
       el('div.dim', { text: `Showing the ${n} part${n === 1 ? '' : 's'} it prints.` }),
       el('div.acts', {}, [
         ...spoolActions(fl).map((a) => el('button.key.sm', { text: a.text, title: a.title || null, onclick: () => { closeCard(); a.run(); } })),
@@ -331,6 +338,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
   /* the bar and the filter's panel, from the figures; the panel opening or closing redraws these alone (`chromeOnly`) */
   function chrome({ whole, flow, f, match, facets, hardware }, progress, theme) {
     const spools = whole.spools;   // the list's own total (filamentUse), never re-added here
+    const extra = whole.parts.length - whole.required;   // the optional parts, said after the build's own figures
     /* nothing printed is in: say so, and where the rows are if the list has some (Hardware is bought, so it is never in the
        picture) rather than "Showing 0 of 14 parts · 0 g" (the design critique) */
     // (the tray shows bought rows a filter leaves in: then the picture is not empty, and the caption counts them)
@@ -352,8 +360,8 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
         !none ? act('.pf3-fit', 'Fit all', { title: 'Show the whole flow at once', hidden: !capped, onclick: () => flow3d && flow3d.frame(true) }, null, 'arrows-out') : null,
       ].filter(Boolean)),
       // the figures, a quiet caption on the row; filtered, they are the filter's, with the caveat that goes with it
-      el('span.mono.pf-figs' + (match ? '.on' : ''), { 'aria-live': 'polite', title: match && !none ? 'Band widths are scaled to what is shown; the spool figures are the whole build’s' : null, text: none || boughtOnly || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${gramsText(flow.grams)} · widths scaled to this view` : null)
-        || `${whole.pieces} required pieces · ${whole.parts.length} parts · ${gramsText(whole.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${whole.pieces} in hand` : ''}` }),
+      el('span.mono.pf-figs' + (match ? '.on' : ''), { 'aria-live': 'polite', title: match && !none ? 'Band widths are scaled to what is shown; the spool figures are the whole build’s' : null, text: none || boughtOnly || (match ? `Showing ${flow.parts.length} of ${whole.parts.length} parts · ${shownGrams(whole, match)} · widths scaled to this view` : null)
+        || `${whole.pieces} required pieces · ${whole.required} parts · ${gramsText(whole.grams)} · ${spools} spool${spools === 1 ? '' : 's'}${progress ? ` · ${progress.done} of ${whole.pieces} in hand` : ''}${extra ? ` · plus ${extra} optional${whole.optionalGrams >= 1 ? `, ${gramsText(whole.optionalGrams)}` : ''}` : ''}` }),
     );
     // the panel's chips are rebuilt with every change: the chip that was pressed keeps the focus
     side.hidden = !(filter && filterOpen);
@@ -374,7 +382,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     const theme = document.documentElement.dataset.mode || 'light';
     // Track my build: each part's pieces in hand (capped at what it needs), and the build's total for the header
     const done = input.inHand ? flow.parts.map((p) => Math.min(p.qty, input.inHand(p.key))) : null;
-    const progress = input.inHand ? { done: whole.parts.reduce((n, p) => n + Math.min(p.qty, input.inHand(p.key)), 0) } : null;
+    const progress = input.inHand ? { done: whole.parts.reduce((n, p) => n + (p.optional ? 0 : Math.min(p.qty, input.inHand(p.key))), 0) } : null;
     const empty = !!match && !match.size && !hardware.length;
     chrome(fig, progress, theme);
     if (chromeOnly) { layout(); return; }   // the picture is as it was; the clear area beside the panel or over the notes is not (layout)
@@ -400,7 +408,7 @@ export function mountPartsFlow({ root, toolbarEl, panel, dock, getInput, labelOf
     if (empty) { layout(); return; }
     layout();   // the row has its chips now: the clear area under it is final before the first frame
     ensure3d().then((v) => { if (!v || current !== flow || gone) return; layout(); v.draw({ flow, nodeOf, labelOf, nameOf, D: (h) => displayHex(h, theme), dark: theme === 'dark', gramsText, done, refit, colorsOn: fig.f ? fig.f.colors : null, hardware, title: titleOf(),
-      // every printed row's pieces in hand, the optional ones (side covers) too: the flow shows only what is required, the manual's sketch colours in all of it
+      // every printed row's pieces in hand, the optional ones (side covers) too: the manual's sketch colours in all of it
       progressRows: input.inHand ? (input.rows || []).filter((r) => !r.hardware && r.qty > 0).map((r) => ({ name: r.name, qty: r.qty, done: Math.min(r.qty, input.inHand(`${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}`)) })) : null }); });   // the list's rowKey (parts.js)   // title: the build's own name, if it was given one (the manual pencils it over its sketch)
   }
   sync();

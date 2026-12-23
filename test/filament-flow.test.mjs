@@ -1,6 +1,7 @@
 // THE FILAMENT FLOW'S FIGURES (2026-12-07, js/rules/filament-flow.js). The picture's one promise is that a band is as wide as
 // the grams it carries, so its figures must be the Parts list's own: every filament's total and spools equal the list's
 // Filament line for it, a row is never split by colour, and every printed row of a kit appears once with its quantity.
+// Optional parts are drawn since 2026-12-22, in groups of their own, and change none of those figures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { computeBom, bomRows } from '../js/rules/bom.js';
 import { sanitizeBuild } from '../js/rules/schema.js';
 import { filamentUse } from '../js/rules/filament-use.js';
 import { filamentFlow, MATERIAL_HEX, NO_PICK_HEX } from '../js/rules/filament-flow.js';
+import { layoutFloor, spoolWords } from '../js/workspaces/flow-layout.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console });
@@ -22,7 +24,7 @@ const kitRows = (id) => {
   return bomRows(computeBom(rec, GEN2) || [], null);
 };
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
-const sumBody = (flow, id) => flow.parts.reduce((n, p) => n + (p.body[id] || 0), 0);
+const sumBody = (flow, id) => flow.parts.reduce((n, p) => n + (p.optional ? 0 : p.body[id] || 0), 0);
 
 test('every kit: each filament carries the list\'s grams and spools, every printed row once, the groups add up', () => {
   const kits = readdirSync(join(root, 'builds')).filter((n) => n.endsWith('.json') && n !== 'index.json').map((n) => n.slice(0, -5));
@@ -30,9 +32,10 @@ test('every kit: each filament carries the list\'s grams and spools, every print
   for (const id of kits) {
     let rows; try { rows = kitRows(id); } catch { continue; }
     const use = filamentUse(rows), flow = filamentFlow(rows);
-    const printed = rows.filter((r) => !r.hardware && r.qty > 0 && !r.unreleased && !r.optional);
-    assert.equal(flow.parts.length, printed.length, `${id}: one entry per printed row`);
-    assert.equal(flow.pieces, printed.reduce((n, r) => n + r.qty, 0), `${id}: the pieces are the rows' quantities`);
+    const printed = rows.filter((r) => !r.hardware && r.qty > 0 && !r.unreleased), needed = printed.filter((r) => !r.optional);
+    assert.equal(flow.parts.length, printed.length, `${id}: one entry per printed row, the optional ones too`);
+    assert.equal(flow.required, needed.length, `${id}: the required rows`);
+    assert.equal(flow.pieces, needed.reduce((n, r) => n + r.qty, 0), `${id}: the pieces are the required rows' quantities`);
     near(flow.grams, use.grams, `${id}: total`);
     for (const l of use.lines) {
       const f = flow.filaments.find((x) => x.id === l.id);
@@ -41,14 +44,18 @@ test('every kit: each filament carries the list\'s grams and spools, every print
       assert.equal(f.spools, l.spools, `${id} ${l.id}: spools`);
       assert.equal(f.recommended, l.recommended, `${id} ${l.id}: recommended`);
     }
-    near(flow.groups.reduce((n, g) => n + g.grams, 0), use.grams, `${id}: the groups add up`);
+    const weigh = (opt) => flow.groups.filter((g) => g.optional === opt).reduce((n, g) => n + g.grams, 0);
+    near(weigh(false), use.grams, `${id}: the required groups add up`);
+    near(weigh(true), use.optionalGrams, `${id}: the optional groups add up to the list's optional grams`);
+    assert.ok(flow.groups.every((g) => g.parts.every((i) => flow.parts[i].optional === g.optional)), `${id}: no group mixes required and optional parts`);
     assert.deepEqual(flow.groups.flatMap((g) => g.parts).sort((a, b) => a - b), flow.parts.map((_, i) => i), `${id}: every part in exactly one group`);
   }
 });
 
-test('the stock 185 3W-2H kit, colours off: 18 rows, 51 pieces, one band a material (the planner\'s figures, 2026-12-07)', () => {
+test('the stock 185 3W-2H kit, colours off: 18 rows, 51 pieces, one band a material (the planner\'s figures, 2026-12-07), its 3 optional rows apart', () => {
   const flow = filamentFlow(kitRows('185-tabletop-3w2h'));
-  assert.equal(flow.parts.length, 18);
+  assert.equal(flow.required, 18);
+  assert.deepEqual(flow.parts.filter((p) => p.optional).map((p) => [p.name, p.qty]), [['GEN2 185 Side Cover - 1H', 4], ['GEN2 Drawer Stopper - Left', 6], ['GEN2 Drawer Stopper - Right', 6]]);
   assert.equal(flow.pieces, 51);
   assert.deepEqual(flow.filaments.map((f) => f.id), ['PLA', 'TPU', 'PETG']);
   near(flow.filaments[0].grams, 1467.92, 'PLA');
@@ -130,9 +137,36 @@ test('a filament worn only by an optional part is the list\'s spool too: the tot
   assert.deepEqual(opt.filaments.map((x) => x.id).sort(), use.lines.map((l) => l.id).sort());
 });
 
-test('bought hardware, unreleased and optional rows are not in the flow; optional grams are reported apart', () => {
+test('bought hardware and unreleased rows are not in the flow; an optional row is, in a group of its own, its grams apart', () => {
   const flow = filamentFlow([row('Case', 1), row('Case', 2, { optional: true, variant: 'x' }), row('Face', 9, { hardware: true }), row('Face', 9, { unreleased: true }), row('Case', 0)], { table });
-  assert.equal(flow.parts.length, 1);
-  assert.equal(flow.pieces, 1);
-  assert.equal(flow.optionalGrams, 200);
+  assert.deepEqual(flow.parts.map((p) => [p.name, p.qty, p.optional]), [['Case', 1, false], ['Case', 2, true]]);
+  assert.deepEqual([flow.pieces, flow.required, flow.grams, flow.optionalGrams], [1, 1, 100, 200], 'the build\'s figures are the required part\'s');
+  assert.deepEqual(flow.groups.map((g) => [g.optional, g.grams]), [[false, 100], [true, 200]], 'the same filament, two groups, the required one first');
+});
+
+test('drawing the optional parts moves none of the build\'s figures: with them or without them, the same totals and spools', () => {
+  const rows = kitRows('185-tabletop-3w2h'), withOpt = filamentFlow(rows), without = filamentFlow(rows.filter((r) => !r.optional));
+  assert.ok(withOpt.parts.length > without.parts.length, 'the control: the kit has optional parts');
+  for (const k of ['grams', 'spools', 'recommended', 'pieces', 'required', 'unpriced']) assert.equal(withOpt[k], without[k], k);
+  const figures = (fl) => fl.filaments.map((x) => [x.id, x.grams, x.spools, x.recommended]);
+  assert.deepEqual(figures(withOpt), figures(without));
+  assert.deepEqual(withOpt.groups.filter((g) => !g.optional).map((g) => [g.key, g.grams]), without.groups.map((g) => [g.key, g.grams]));
+});
+
+test('a filament only an optional part wears: a spool to leave from, no spool more for the build, and the plan lays out', () => {
+  // nothing picked for the optional drawer alone: the list has no "not picked" line, so the band would have had no spool
+  const rows = [row('Case', 1), row('Drawer', 4, { optional: true })];
+  const o = { regionsOf: (r) => (r.name === 'Case' ? regions.Case : null), filaments: [black], table };
+  const flow = filamentFlow(rows, o), np = flow.filaments.find((x) => x.id === 'no-pick');
+  assert.ok(np && np.noPick && np.optionalOnly && np.spools === 0 && np.hex === NO_PICK_HEX);
+  assert.equal(flow.spools, filamentUse(rows, o).spools, 'the build\'s spools are the list\'s');
+  assert.equal(flow.filaments.find((x) => x.id === 'Black').optionalOnly, false);
+  const plan = layoutFloor(flow, flow.parts.map(() => ({ w: 60, d: 60 })));
+  assert.deepEqual(plan.towers.find((t) => t.id === 'no-pick').stacks.map((s) => s.n), [1], 'one spool stands for it');
+  assert.ok(plan.bands.some((b) => b.kind === 'branch' && flow.parts[b.part].optional), 'the optional part has its band');
+  const words = (x) => spoolWords(x, (g) => `${Math.round(g)} g`);
+  assert.equal(words(np), 'optional parts only');
+  // a pick the list does count, worn by the optional part alone: its spool is said, its weight is no "small amount"
+  const white2 = filamentFlow(rows, { ...o, regionsOf: (r) => (r.name === 'Case' ? regions.Case : [{ zone: '', filaments: [white], bare: null }]), filaments: [black, white] }).filaments.find((x) => x.id === 'White');
+  assert.equal(words(white2), 'optional parts only · 1 spool');
 });

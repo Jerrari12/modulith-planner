@@ -66,6 +66,16 @@ test('collapse: 7 rows show whole; 8 show 6 and "2 more" with the grams they hid
   assert.equal(open.querySelector('.pfl-more').textContent, 'Show fewer');
 });
 
+test('an optional part says so in its row, its details and its group; a required one does not (2026-12-22)', () => {
+  const flow = flowOf(['P0', 'P1']);
+  flow.parts[1].optional = true;
+  flow.groups = [{ key: '["a"]', ids: ['a'], multi: false, optional: false, parts: [0], grams: 10 }, { key: 'optional ["a"]', ids: ['a'], multi: false, optional: true, parts: [1], grams: 11 }];
+  const w = draw(flow, { open: new Set(), spool: null, row: 'P1' });
+  assert.deepEqual(w.querySelectorAll('.pfl-sum').map((s) => s.textContent), ['10 g', '11 g · optional']);
+  assert.deepEqual(w.querySelectorAll('.pfl-name').map((s) => s.textContent), ['P0', 'P1Optional']);
+  assert.match(w.querySelector('.pfl-detail').textContent, /Optional: not counted in the build’s weight or spools\./);
+});
+
 // THE PAGE (2026-12-13): with `page` the list is printed as a page of the manual - light in both themes (data-mode="light" on
 // it), the desktop print's headings, a legend entry a spool, the Fig. 1 caption on the whole build's grams, and the bought rows
 // in a HARDWARE TO BUY box whose rows open their details as a part's do. A selected bought row is kept by its key like a part.

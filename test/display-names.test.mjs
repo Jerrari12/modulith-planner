@@ -15,6 +15,12 @@ test('a sized part reads Name, collection, size', () => {
   assert.equal(partName('GEN2 185 Shelf Inserts'), 'Shelf Inserts 185');
 });
 
+test('a side cover also says "side panel", the word users looked for; no other part changes (Joey 2026-12-22)', () => {
+  assert.equal(partName('GEN2 185 Side Cover - 1H'), 'Side Cover (side panel) 185 · 1H');
+  assert.equal(partName('GEN2 59 Side Cover - 0.5H'), 'Side Cover (side panel) 59 · 0.5H');
+  assert.equal(partName('GEN2 185 Cover Upper (CU) - 1W'), 'Cover Upper 185 (CU) · 1W');
+});
+
 test('a part with no collection number just loses the prefix; a non-GEN2 name is untouched', () => {
   assert.equal(partName('GEN2 QuickLock - Right'), 'QuickLock - Right');
   assert.equal(partName('GEN2 Decor Handles - Deco Series'), 'Decor Handles - Deco Series');

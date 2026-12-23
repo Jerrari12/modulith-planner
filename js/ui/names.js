@@ -5,7 +5,11 @@
      "GEN2 185 Case - 2W-1H"            -> "Case 185 · 2W-1H"
      "GEN2 185 Cover Lower (CL) - 1W"   -> "Cover Lower 185 (CL) · 1W"
      "GEN2 185-1W-1H Classic Drawer"    -> "Classic Drawer 185 · 1W-1H"
-     "GEN2 QuickLock - Right"           -> "QuickLock - Right"   (no collection number: the prefix just goes) */
+     "GEN2 QuickLock - Right"           -> "QuickLock - Right"   (no collection number: the prefix just goes)
+     "GEN2 185 Side Cover - 1H"         -> "Side Cover (side panel) 185 · 1H"
+   The last says the other word people look for (Joey, 2026-12-22): a user reported twice that the "side panels" were missing
+   from a list that had them as Side Cover. */
+const ALSO = { 'Side Cover': 'side panel' };
 export function partName(name) {
   const s = String(name ?? '');
   let m = /^GEN2 (\d+)-(\d+(?:\.\d+)?W-\d+(?:\.\d+)?H) (.+)$/.exec(s);
@@ -14,7 +18,7 @@ export function partName(name) {
   if (m) {
     const [, len, what, rest] = m;
     const paren = /^(.*?) (\([^)]*\))$/.exec(what);   // "Cover Lower (CL)": the number before the abbreviation
-    const named = paren ? `${paren[1]} ${len} ${paren[2]}` : `${what} ${len}`;
+    const named = paren ? `${paren[1]} ${len} ${paren[2]}` : `${what}${Object.hasOwn(ALSO, what) ? ` (${ALSO[what]})` : ''} ${len}`;
     return rest ? `${named} · ${rest}` : named;
   }
   return s.replace(/^GEN2 /, '');

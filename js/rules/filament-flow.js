@@ -13,7 +13,12 @@
  * says the shares are unknown.
  *
  * One entry per distinct parts-list row with its quantity, so a large build is no bigger here than a small one with the same
- * variety. Bought hardware, unreleased parts and optional parts are left out, as in the list's totals.
+ * variety. Bought hardware and unreleased parts are left out.
+ *
+ * OPTIONAL PARTS ARE DRAWN, AND COUNTED APART (Joey, 2026-12-22, after a user twice missed the side covers: they were in the
+ * list, tagged OPTIONAL, and nowhere in the picture, which did not say so). An optional part never shares a group with a
+ * required one, so every figure for the build - its pieces, grams and spools, a required group's grams - is the list's
+ * required total still, and an optional group is a band of its own that says it is optional.
  */
 import { PRINT_GRAMS } from '../catalog/print-grams.js';
 import { filamentUse, gramsOf, ownMaterial } from './filament-use.js';
@@ -28,19 +33,21 @@ const rowKey = (r) => `${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}
 
 /* rows: bomRows() output; regionsOf and filaments as filamentUse takes them (both left out while the colours are off).
    Returns {
-     colours, grams, spools, recommended, optionalGrams, unpriced, pieces,
-     filaments: [{ id, name, hex, material, noPick, grams, spools, recommended, small }]   - in display order (spoolOrder)
-     parts:     [{ key, name, variant, section, qty, grams, unpriced, ids, body: { id: grams } }]
-     groups:    [{ key, ids, multi, parts: [index into parts], grams, unpriced }]          - in display order
-   } */
+     colours, grams, spools, recommended, optionalGrams, unpriced, pieces, required,
+     filaments: [{ id, name, hex, material, noPick, grams, spools, recommended, small, optionalOnly }]   - in display order (spoolOrder)
+     parts:     [{ key, name, variant, section, qty, grams, optional, unpriced, ids, body: { id: grams } }]
+     groups:    [{ key, ids, multi, optional, parts: [index into parts], grams, unpriced }]          - in display order
+   }
+   pieces and required count the required parts alone (their pieces, their rows). optionalOnly: only optional parts wear it */
 export function filamentFlow(rows, { regionsOf = null, filaments = null, table = PRINT_GRAMS } = {}) {
   const colours = !!filaments;
   const use = filamentUse(rows, colours ? { regionsOf, filaments, table } : { table });
-  const parts = [];
+  const parts = [], met = new Map();   // met: the filaments the drawn parts wear, id -> { name, hex, material, noPick }
   for (const r of rows) {
-    if (r.hardware || !(r.qty > 0) || r.unreleased || r.optional) continue;
+    if (r.hardware || !(r.qty > 0) || r.unreleased) continue;
     const body = Object.create(null), ids = [];   // keyed by palette names, which a shared link can carry (a "__proto__" one too: Sol 01a25262)
     let unpriced = false;
+    const wear = (id, f) => { ids.push(id); if (!met.has(id)) met.set(id, f); };
     const give = (id, material, share) => {
       const g = gramsOf(r, material, table);
       if (g == null) { unpriced = true; return; }
@@ -48,37 +55,42 @@ export function filamentFlow(rows, { regionsOf = null, filaments = null, table =
     };
     if (!colours) {
       const m = ownMaterial(r, table);
-      if (m) { ids.push(m); give(m, m, 1); } else unpriced = true;
+      if (m) { wear(m, { name: m, material: m }); give(m, m, 1); } else unpriced = true;
     } else {
       const regions = regionsOf ? regionsOf(r) : null;
       const b = regions && regions.length ? regions.find((g) => !g.zone) || regions[0] : null;
       const picks = b ? b.filaments : [];
       const shares = picks.length + (b?.bare || !b ? 1 : 0);
-      for (const f of picks) { ids.push(f.name); give(f.name, f.material, 1 / shares); }
-      if (!b || b.bare) { ids.push(NO_PICK); give(NO_PICK, ownMaterial(r, table), 1 / shares); }
+      for (const f of picks) { wear(f.name, f); give(f.name, f.material, 1 / shares); }
+      if (!b || b.bare) { wear(NO_PICK, { name: NO_PICK, noPick: true }); give(NO_PICK, ownMaterial(r, table), 1 / shares); }
       // the zones that wear something else join the combination with no weight of their own
-      for (const g of regions || []) if (g !== b) for (const f of g.filaments) ids.push(f.name);
+      for (const g of regions || []) if (g !== b) for (const f of g.filaments) wear(f.name, f);
     }
     const grams = Object.values(body).reduce((n, g) => n + g, 0);
-    parts.push({ key: rowKey(r), name: r.name, variant: r.variant || null, section: r.section, qty: r.qty, grams, unpriced, ids: [...new Set(ids)], body });
+    parts.push({ key: rowKey(r), name: r.name, variant: r.variant || null, section: r.section, qty: r.qty, grams, optional: !!r.optional, unpriced, ids: [...new Set(ids)], body });
   }
 
   /* the filaments: the list's own lines, every one of them, so the totals and spools are the list's. A filament no drawn part
      wears (worn only by an optional part, or a pick on nothing) is still a spool the list counts, so it is drawn with no band
-     (Sol 01a25262: filtering it out left the header a spool short of the list) */
-  const lines = use.lines.map((l) => ({
+     (Sol 01a25262: filtering it out left the header a spool short of the list). A filament the list has NO line for, because
+     only an optional part wears it (nothing picked for the drawer stoppers alone), stands in the picture with no spools of its
+     own: its band needs a spool to leave, and the build's count must not gain one */
+  const listed = new Set(use.lines.map((l) => l.id)), needed = new Set(parts.filter((p) => !p.optional).flatMap((p) => p.ids));
+  const unlisted = [...met].filter(([id]) => !listed.has(id)).map(([id, f]) => ({ id, name: f.name, material: f.material || null, noPick: !!f.noPick, hex: f.hex || null, grams: 0, spools: 0, recommended: 0 }));
+  const lines = [...use.lines, ...unlisted].map((l) => ({
     id: l.id, name: l.name, material: l.material, noPick: !!l.noPick, grams: l.grams, spools: l.spools, recommended: l.recommended, small: !!l.small,
+    optionalOnly: met.has(l.id) && !needed.has(l.id),
     hex: l.noPick ? NO_PICK_HEX : l.hex || MATERIAL_HEX[l.material] || NO_PICK_HEX,
   }));
   const rank = new Map(lines.map((l, i) => [l.id, i]));
   for (const p of parts) p.ids.sort((a, b) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9));
 
-  /* the groups, by exact combination; parts keep the list's order inside a group */
+  /* the groups, by exact combination, the optional parts apart; parts keep the list's order inside a group */
   const byKey = new Map();
   parts.forEach((p, i) => {
-    const key = JSON.stringify(p.ids);   // never a joined string: a name holding the separator would merge two combinations
+    const key = (p.optional ? 'optional ' : '') + JSON.stringify(p.ids);   // never a joined string: a name holding the separator would merge two combinations
     let g = byKey.get(key);
-    if (!g) byKey.set(key, g = { key, ids: p.ids, multi: p.ids.length > 1, parts: [], grams: 0, unpriced: false });
+    if (!g) byKey.set(key, g = { key, ids: p.ids, multi: p.ids.length > 1, optional: p.optional, parts: [], grams: 0, unpriced: false });
     g.parts.push(i);
     g.grams += p.grams;
     g.unpriced = g.unpriced || p.unpriced;
@@ -87,17 +99,20 @@ export function filamentFlow(rows, { regionsOf = null, filaments = null, table =
   const order = spoolOrder(lines, groups);
   return {
     colours, grams: use.grams, spools: use.spools, recommended: use.recommended, optionalGrams: use.optionalGrams, unpriced: use.unpriced,
-    pieces: parts.reduce((n, p) => n + p.qty, 0),
+    pieces: piecesOf(parts), required: parts.filter((p) => !p.optional).length,
     filaments: order.map((id) => lines[rank.get(id)]), parts, groups,
   };
 }
 
+/* the pieces the build needs: the required parts', never the optional ones' */
+export const piecesOf = (parts) => parts.reduce((n, p) => n + (p.optional ? 0 : p.qty), 0);
+
 /* GROUP ORDER, so the bands cross as little as possible: the filaments heaviest first, each followed by its own one-filament
-   group and then the groups of several whose heaviest filament it is, heaviest first. A group with no filament (no figure,
-   no material) goes last. */
+   group and then the groups of several whose heaviest filament it is, heaviest first, and after them that filament's optional
+   groups in the same order. A group with no filament (no figure, no material) goes last. */
 export function orderGroups(groups, rank) {
   const lead = (g) => (g.ids.length ? Math.min(...g.ids.map((id) => rank.get(id) ?? 1e9)) : 1e9);
-  return groups.slice().sort((a, b) => lead(a) - lead(b) || a.ids.length - b.ids.length || b.grams - a.grams || (a.key < b.key ? -1 : 1));
+  return groups.slice().sort((a, b) => lead(a) - lead(b) || !!a.optional - !!b.optional || a.ids.length - b.ids.length || b.grams - a.grams || (a.key < b.key ? -1 : 1));
 }
 
 /* SPOOL ORDER: each spool sits at the mean position of the groups it feeds (a barycentre), ties broken by weight, so a spool

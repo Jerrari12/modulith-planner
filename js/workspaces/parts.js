@@ -398,7 +398,7 @@ export function mountParts(stage, ctx) {
     for (const t of [...st.filter.types]) if (!secs.has(t)) st.filter.types.delete(t);
   }
   /* is a LIST row in? Its type is its section; its colors are the flow's for that row, and for a row the flow leaves out
-     (an optional or unreleased printed part) what the flow would give it. Bought hardware wears no filament */
+     (an unreleased printed part) what the flow would give it. Bought hardware wears no filament */
   function rowFilter(flow, input) {
     const byKey = new Map(flow.parts.map((p) => [p.key, p.ids])), f = st.filter;
     const idsOf = (r) => { const k = rowKey(r); let ids = byKey.get(k); if (!ids) { ids = r.hardware ? [] : (FM.filamentFlow([{ ...r, optional: false, unreleased: false }], input.filaments ? { regionsOf: input.regionsOf, filaments: input.filaments } : {}).parts[0] || { ids: [] }).ids; byKey.set(k, ids); } return ids; };
@@ -545,7 +545,7 @@ export function mountParts(stage, ctx) {
   function boughtOf(rs) { return rs.filter((r) => r.hardware && r.qty > 0).map((r) => ({ key: rowKey(r), name: rowName(r), qty: r.qty, section: r.section, thumb: flowThumbOf(r), node: flowNode(r) })); }
   function flowListEl() {
     if (!FM) return el('div.pfl-wait', { text: flowFailed ? 'The flow did not load. Reload the page to try again.' : 'Loading the flow…' });
-    const { renderFlowList, displayHex, matchOf, matchGrams } = FM;
+    const { renderFlowList, displayHex, matchOf, shownGrams } = FM;
     const { input, flow } = flowNow();
     pruneFilter(flow, input.rows);
     const match = matchOf(flow, st.filter), picked = st.filter.colors.size + st.filter.types.size;
@@ -561,7 +561,7 @@ export function mountParts(stage, ctx) {
     // the Filter chip above the list (it opens the sheet); filtered, what the list now shows and a way back
     const bar = el('div.pfl-bar', {}, [
       el('button.pf-fchip' + (match ? '.on' : ''), { type: 'button', 'aria-haspopup': 'dialog', onclick: openSheet }, ['Filter', picked ? el('span.n', { text: String(picked) }) : null].filter(Boolean)),
-      match ? el('span.mono', { text: match.size ? `Showing ${match.size} of ${flow.parts.length} parts · ${gramsText(matchGrams(flow, match))}` : 'No printed part matches' }) : null,
+      match ? el('span.mono', { text: match.size ? `Showing ${match.size} of ${flow.parts.length} parts · ${shownGrams(flow, match)}` : 'No printed part matches' }) : null,
       match ? el('button.key.sm', { text: 'Clear', onclick: filterApi.clear }) : null,
     ].filter(Boolean));
     const list = renderFlowList({ flow, labelOf: flowLabelOf, nameOf: (p) => rowName(p), thumbOf: flowThumbOf, D: (h) => displayHex(h, theme), gramsText, done, match,

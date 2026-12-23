@@ -8262,6 +8262,16 @@ From the overwhelm review's top bar findings; Joey saw a mockup drawn on the liv
 - While Remove units is on, the placing bar's place on the stage says "Removing units · click a unit to remove it · Undo puts it back" with Done (the toolbar button's color was the only sign, and visitors could not find how to remove a unit). Done ends it and hands the keyboard to the toolbar's button.
 - The docks (Build, Labels, Parts) show the build's size with a letter on each number, "181 W × 140 H × 214 D mm", and "Width × height × depth" as the group's title.
 
+## 2026-12-22 - Parts: the optional parts are in the flow, counted apart; a side cover also says "side panel"
+
+A user reported twice that the side panels were missing from the parts list. They were in the list, as Side Cover with an OPTIONAL badge, and nowhere in the flow picture, which did not say it left them out. Joey, asked about drawing them there and about the shown name: "Yes, add both".
+
+- **The flow draws every printed row.** An optional part is in a group of its own (`js/rules/filament-flow.js`, `optional` on the part and the group), never with a required one, so the required figures are what they were: pieces, parts, grams, spools and the pieces in hand. The caption says the rest after them: "51 required pieces · 18 parts · 1,488 g · 6 spools · plus 3 optional, 85 g".
+- **Tagged where it is named:** the group's total, the part's tag, its card, the phone's Flow page and the Fig. 1 caption. Where tags compete for room, the required parts get theirs first, so a small phone shows an optional part's tag only zoomed in; the group's total says optional at any size.
+- **A filament only optional parts wear** says "optional parts only". If the list counts no spool for it (nothing picked, on the stoppers alone), one spool still stands in the picture for the band to leave from, and the build's count does not change.
+- **"Side Cover (side panel) 185 · 1H"** is the shown name only (`js/ui/names.js`): the list, cards, copied text and CSV. The row's own name and key stay "GEN2 185 Side Cover - 1H", which saved progress is kept by.
+- **Found on the way:** a phone's docked card measured the part and not the tag that was tapped, so the tag often ended under the card (6 of 14 on a 390 px phone). It now clears both.
+
 ## 2026-12-15 - Parts: a picture for every bought row
 
 Joey, looking at the Parts sheet on his phone: "I notice the hardware is missing images?". The Parts list had renders for only three of the bought items: the M3 button heads, the magnets and the wood screws. The M3×6 and M3×12 socket head screws, the M3 hex nut and the adhesive rubber feet showed only their cart, on every device. They had been left blank deliberately while nothing of them had been rendered. Since 2026-11-25 the website's purchased-hardware cards have studio renders of all nine items.

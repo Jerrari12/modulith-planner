@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 // a fake page, not jsdom: the deploy's unit job installs no packages (test/lib/fake-dom.mjs)
 import { installFakeDocument } from './lib/fake-dom.mjs';
 
-let matchOf, matchGrams, subFlow, renderFlowList;
+let matchOf, matchGrams, subFlow, shownGrams, renderFlowList;
 before(async () => {
   installFakeDocument();
-  ({ matchOf, matchGrams, subFlow } = await import('../js/workspaces/parts-flow.js'));
+  ({ matchOf, matchGrams, subFlow, shownGrams } = await import('../js/workspaces/parts-flow.js'));
   ({ renderFlowList } = await import('../js/workspaces/flow-list.js'));
 });
 
@@ -59,6 +59,17 @@ test('the flow of what is in: the matching parts under new indexes, their groups
   // the spools are the build's: their grams are not cut down to what is shown
   assert.deepEqual(sub.filaments.map((x) => [x.id, x.grams]), [['black', 165], ['orange', 35]]);
   assert.equal(fl.parts.length, 4, 'the whole flow is left as it was');
+});
+
+test('an optional part is shown and weighed apart: never in the required grams or pieces (2026-12-22)', () => {
+  const fl = flow(); fl.parts[3].optional = true; fl.groups[2].optional = true; fl.required = 3;   // the clip
+  const words = (f) => shownGrams(fl, matchOf(fl, f));
+  assert.equal(words(F([], ['Drawers'])), '150 g');
+  assert.equal(words(F([], ['Drawers', 'Cases & Extenders'])), '150 g + 20 g optional');
+  assert.equal(words(F([], ['Cases & Extenders'])), '20 g optional');
+  assert.equal(shownGrams(fl, new Set()), '0 g');
+  const sub = subFlow(fl, matchOf(fl, F([], ['Drawers', 'Cases & Extenders'])));
+  assert.deepEqual([sub.parts.length, sub.required, sub.pieces, sub.grams, sub.optionalGrams], [3, 2, 2, 150, 20]);
 });
 
 test('a part found by one color keeps every filament it prints in; a filament nothing shown wears is left out', () => {

@@ -2765,6 +2765,7 @@ html.ws-flow-top #ws-tools > * { display: none; }
 .pfl-thumb { flex: none; width: 34px; height: 34px; border-radius: 7px; background: var(--well); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .pfl-thumb img { width: 32px; height: 32px; object-fit: contain; }
 .pfl-name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; }
+.pfl-name small { display: block; font: 500 11px var(--font-mono); color: var(--ink-2); }   /* an optional part's tag, under its name */
 .pfl-qty { font: 700 12px var(--font-mono); }
 .pfl-g { font: 500 11px var(--font-mono); color: var(--ink-2); min-width: 48px; text-align: right; }
 .pfl-detail { margin: 0 0 6px 30px; padding: 8px 10px; border-radius: 8px; background: var(--well); font-size: 12px; display: flex; flex-direction: column; gap: 5px; }

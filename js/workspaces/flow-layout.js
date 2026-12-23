@@ -111,6 +111,8 @@ export const busOf = (g) => g.ids.length > 0 && g.parts.length > FLOOR.BUS_MIN;
    two towers wide just left of the bus, level with the middle of its rows. Its band comes in from the side and JOINS the
    bus there: the part of it for the rows above turns up, the rest turns down, each a quarter turn, and each half of the bus
    narrows away from the join as its rows take their grams. A gap is opened between two rows for the join. */
+/* how many spools stand for a filament: at least one, also where only optional parts wear it and the list counts none */
+const standing = (fl) => Math.max(1, fl.spools, fl.recommended);
 const towerGrid = (n) => { const count = Math.ceil(n / FLOOR.PER_TOWER), cols = Math.min(2, count); return { count, cols, lines: Math.ceil(count / Math.max(1, cols)) }; };
 export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   const F = FLOOR;
@@ -187,7 +189,7 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
         const sb = mine[split].bay, atEdge = split > 0 && mine[split - 1].bay !== sb;
         for (let q = b0; q < bays.length; q++) { if (q > sb || (q === sb && atEdge)) { bays[q].z0 += JG; bays[q].z1 += JG; } else if (q === sb) bays[q].z1 += JG; }
         z += JG;
-        const grid = towerGrid(Math.max(fl0.spools, fl0.recommended)), depth = grid.lines * F.SPOOL_D + (grid.lines - 1) * F.TOWER_GAP;
+        const grid = towerGrid(standing(fl0)), depth = grid.lines * F.SPOOL_D + (grid.lines - 1) * F.TOWER_GAP;
         heads.set(gi, { id: fl0.id, grid, depth, zE: (gap0 + gap1 + JG) / 2, r0, split: r0 + split, Wj });
       }
       groupZ.push(fl0 ? heads.get(gi).zE : top + W / 2); groupTop.push(top);   // its spools sit level with where its trunk arrives
@@ -222,7 +224,7 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   flow.groups.forEach((g, gi) => { for (const id of g.ids) feeds.get(id)?.push({ gi, grams: g.parts.reduce((n, pi) => n + (flow.parts[pi].body[id] || 0), 0) }); });
   const headFl = new Set([...heads.values()].map((h) => h.id));
   const blocks = flow.filaments.filter((fl) => !headFl.has(fl.id)).map((fl) => {
-    const n = Math.max(fl.spools, fl.recommended), h = F.SPOOL_D;
+    const n = standing(fl), h = F.SPOOL_D;
     const at = feeds.get(fl.id) || [], total = sum(at.map((a) => a.grams));
     const wt = (a) => Math.max(a.grams, 0.1 * total, 1e-6);
     /* a filament feeding a big group sits level with that group's elbow, so its trunk runs straight in (a light group
@@ -246,7 +248,7 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   // a big group's own spools: two towers wide, left of its bus, centred on its join
   const headTowers = [];
   for (const [gi, h] of heads) {
-    const fl = flow.filaments.find((x) => x.id === h.id), n = Math.max(fl.spools, fl.recommended), W = Math.max(F.MIN_W, flow.groups[gi].grams * scale);
+    const fl = flow.filaments.find((x) => x.id === h.id), n = standing(fl), W = Math.max(F.MIN_W, flow.groups[gi].grams * scale);
     const pitch = F.SPOOL_D + F.TOWER_GAP, right = F.BUS_R - W - F.BLOCK_X, z0 = h.zE - h.depth / 2, stacks = [];
     for (let t = 0; t < h.grid.count; t++) {
       const line = Math.floor(t / h.grid.cols), col = h.grid.cols - 1 - (t % h.grid.cols);   // the first tower nearest the bus
@@ -408,6 +410,11 @@ export function layoutFloor(flow, sizes, { lanes = 2 } = {}) {
   }
   return { dir: 'floor', scale, minW: F.MIN_W, parts, towers, bands, hairs, nodes, bays, rows, groupZ, nodeX, joinX, exitX, depth: Math.max(partsBottom, bottom) };
 }
+
+/* A SPOOL'S FIGURES IN WORDS, one wording for the picture, its card, the filter and the phone's list: "1,468 g", "small amount",
+   and "optional parts only" for a filament no required part wears (its weight is in none of the build's totals) */
+export const spoolWeight = (fl, gramsText) => (fl.optionalOnly ? 'optional parts only' : fl.small ? 'small amount' : gramsText(fl.grams));
+export const spoolWords = (fl, gramsText) => `${spoolWeight(fl, gramsText)}${fl.spools ? ` · ${fl.spools} spool${fl.spools === 1 ? '' : 's'}` : ''}${fl.recommended > fl.spools ? ` (recommend ${fl.recommended})` : ''}`;
 
 /* THE SPOOL CHIP (Joey: the filament titles "eat up a ton of space"; Astra 01a252b5): the material and a colour word,
    "PLA · Black", "TPU · Black"; the full name, grams and spools in a popover on hover, focus or a click. Two chips that would

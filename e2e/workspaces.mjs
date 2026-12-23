@@ -14170,6 +14170,24 @@ test('Parts: the filament flow - the 3D flow as the tab\'s background, the phone
   assert.ok(flow.listOnTop, 'the list lies over the flow and takes its own clicks');
   assert.ok(flow.tagsClear, `the flow's labels stand clear of the list and the dock (${flow.tags})`);
   assert.equal(flow.views, 0, 'one picture: no view switch, no flat Top-down drawing (Joey 2026-12-09), no Assembly');
+  /* OPTIONAL PARTS IN THE PICTURE (Joey, 2026-12-22: a user missed the side covers twice): each printed row of the list is a part
+     of the picture, an optional one says so on its label, and the caption's own figures stay the required parts'. The side cover's
+     shown name adds "side panel"; its key, which saved progress is kept by, is the old name */
+  const opt = await on.page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#ws-parts .prow')], qty = (r) => +r.querySelector('.qty').textContent.replace(/\D/g, '');
+    const bought = (r) => !!r.querySelector('.chip.cart'), extra = (r) => [...r.querySelectorAll('.badge')].some((x) => x.textContent === 'OPTIONAL');
+    const need = rows.filter((r) => !bought(r) && !extra(r)), opts = rows.filter((r) => !bought(r) && extra(r)), side = rows.find((r) => /Side Cover/.test(r.dataset.key));
+    return { need: need.length, pieces: need.reduce((n, r) => n + qty(r), 0), opts: opts.length, parts: window.__GEN2_FLOW3D__.parts.length, figs: document.querySelector('#ws-flow .pf-figs').textContent,
+      total: document.querySelector('#ws-parts').textContent.match(/([\d,]+ g) · (\d+ spools?)/).slice(1, 3),
+      tagged: [...document.querySelectorAll('#ws-flow .pf3-pill.qty:not(.hw)')].filter((t) => /optional$/.test(t.textContent) && /, optional: details$/.test(t.getAttribute('aria-label'))).length,
+      groups: [...document.querySelectorAll('#ws-flow .pf3-pill.group')].filter((t) => /· optional$/.test(t.textContent)).length,
+      side: side && [side.dataset.key.split('|').pop(), side.querySelector('.name').textContent] };
+  });
+  assert.ok(opt.opts > 0 && opt.need > 0, 'the control: the kit has optional and required parts: ' + JSON.stringify(opt));
+  assert.deepEqual([opt.parts, opt.tagged], [opt.need + opt.opts, opt.opts], 'every printed row is drawn, and the optional ones alone are tagged: ' + JSON.stringify(opt));
+  assert.ok(opt.groups > 0, 'an optional group says so on its band');
+  assert.ok(opt.figs.startsWith(`${opt.pieces} required pieces · ${opt.need} parts · ${opt.total[0]} · ${opt.total[1]}`) && new RegExp(` · plus ${opt.opts} optional, [\\d,]+ g$`).test(opt.figs), 'the caption counts the required parts, as the list does, and the optional ones after them: ' + JSON.stringify(opt));
+  assert.ok(/^GEN2 \d+ Side Cover - /.test(opt.side[0]) && /^Side Cover \(side panel\) \d+ · /.test(opt.side[1]), 'the side cover is shown with the words people look for, under its old key: ' + JSON.stringify(opt.side));
   /* THE VIEW MOVES AS THE HAND DOES (Joey, 2026-12-08: dragging "drags diagonally which feels unnatural" and "feels really
      restrictive"; a scroll bar on zooming in "feels unnecessary"). A plan that fits was pinned to its axis: a drag straight
      down slid it sideways along a diagonal. Now a drag of 90 px down moves the picture 90 px down, and no scroll bar shows
@@ -14514,7 +14532,7 @@ test('Parts: the flow\'s filters - a chip redraws the picture with only what is 
   const after = await read();
   assert.deepEqual([after.parts, after.towers, after.rows, after.line, after.on, after.clear], [before.parts, before.towers, before.rows, null, 0, false], 'Clear filters restores the picture and the list');
   // a type with nothing printed in it but something bought: the picture is the tray, and says so (it was an empty picture)
-  const boughtOnly = await page.evaluate(() => { const secs = new Map(); for (const r of document.querySelectorAll('#ws-parts .prow')) { let h = r.parentElement.previousElementSibling; const sec = h ? h.textContent : ''; const e = secs.get(sec) || { bought: 0, printed: 0 }; if (r.querySelector('.chip.cart')) e.bought++; else if (!r.querySelector('.badge')) e.printed++; secs.set(sec, e); } return [...secs].filter(([, e]) => e.bought && !e.printed).map(([n]) => n)[0] || null; });
+  const boughtOnly = await page.evaluate(() => { const secs = new Map(); for (const r of document.querySelectorAll('#ws-parts .prow')) { let h = r.parentElement.previousElementSibling; const sec = h ? h.textContent : ''; const e = secs.get(sec) || { bought: 0, printed: 0 }; if (r.querySelector('.chip.cart')) e.bought++; else if (!r.querySelector('.badge') || r.querySelector('.badge').textContent === 'OPTIONAL') e.printed++; secs.set(sec, e); } return [...secs].filter(([, e]) => e.bought && !e.printed).map(([n]) => n)[0] || null; });
   if (boughtOnly) {
     await page.locator('#ws-flow .pf-frow[aria-label="Filter by part type"] .pf-fchip', { hasText: new RegExp('^' + boughtOnly, 'i') }).click(); await settle(page, 900);
     const only = await page.evaluate(() => ({ figs: document.querySelector('#ws-flow .pf-figs').textContent, box: !document.querySelector('#ws-flow .pf-nonebox').hidden, items: window.__GEN2_FLOW3D__.world.children.filter((o) => o.userData.hwOf != null).length, parts: window.__GEN2_FLOW3D__.parts.length }));
@@ -14665,8 +14683,16 @@ test('Parts: Track my build keeps one count a row (an old Had folds in), and a p
     await page.waitForFunction(() => !!document.querySelector('#ws-flow .pf-pop .ctrack .ok'), null, { timeout: 15_000 }).catch(() => assert.fail('All did not finish the part in its card'));
   }
   assert.equal((await read()).text, `${q} of ${q}`, 'All ticks the rest');
-  // Track my build off: no counter in the card
   await page.keyboard.press('Escape');
+  // an optional part ticked off is kept as its own row's progress and never counts toward the required pieces in hand (2026-12-22)
+  const inHand = () => page.evaluate(() => { const r = document.querySelector('#ws-parts .prow[data-key*="Side Cover"]'); return [document.querySelector('#ws-flow .pf-figs').textContent.match(/(\d+ of \d+) in hand/)?.[1] || null, r ? r.querySelector('.counter .mono').textContent : null]; });
+  const h0 = await inHand();
+  assert.ok(h0[0] && h0[1] === '0', 'the control: pieces in hand are counted, no side cover yet: ' + JSON.stringify(h0));
+  await page.evaluate(() => { const b = document.querySelector('#ws-parts .prow[data-key*="Side Cover"] .counter').querySelectorAll('button'); b[b.length - 1].click(); });
+  await page.waitForFunction(() => document.querySelector('#ws-parts .prow[data-key*="Side Cover"] .counter .mono').textContent === '1', null, { timeout: 15_000 }).catch(() => assert.fail('the side cover\'s + did not count one'));
+  await settle(page, 400);
+  assert.deepEqual(await inHand(), [h0[0], '1'], 'the side cover is counted on its row, the required pieces in hand are as before');
+  // Track my build off: no counter in the card
   await btn(page, 'Track my build', '#ws-parts').click();
   await settle(page, 400);
   await page.locator('#ws-flow .pf3-pill.qty:not(.off)').first().click();
