@@ -1109,7 +1109,7 @@ export function mountColors(stage, ctx) {
         chip('Backer', info.type);
         const S = stage.stripInfo(sel.id), hexes = S.slots.map((f) => f.hex);
         const fill = hexes.length > 1 ? `linear-gradient(90deg, ${hexes.map((h, i) => `${h} ${Math.round(i / hexes.length * 100)}% ${Math.round((i + 1) / hexes.length * 100)}%`).join(', ')})` : hexes[0];
-        chips.appendChild(el('button.zchip.strips' + (st.strips ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: () => openStrips(() => card.querySelector('.zchip.strips')) }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
+        chips.appendChild(el('button.zchip.strips' + (st.strips || st.key === `${info.type}:FACE` ? '.on' : ''), { title: 'Strip colors: one color, two-tone or a mix of up to 9', onclick: () => openStrips(() => card.querySelector('.zchip.strips')) }, [el('i', { style: `background:${fill}` }), 'Strips', hexes.length > 1 ? el('span.tag', { text: String(S.k) }) : null]));
         for (const z of info.zones) if (z !== 'FACE') chip(ZONE_LABEL(z), `${info.type}:${z}`);
       } else {
         chip('Body', info.type);
@@ -1225,7 +1225,15 @@ export function mountColors(stage, ctx) {
   }
   function safeArea() { if (phone) { stage.setSafeArea({ left: phone.left(), right: phone.right(), top: phone.top(), bottom: phoneBottom() }); return; } stage.setSafeArea({ left: st.tucked ? 28 : 304 + 28, right: (st.key || st.strips ? 324 : 0) + 28, top: narrow() ? 134 : 90, bottom: st.tray ? 118 + 200 : 118 }); }
   function safe() { safeArea(); if (room && room.handle) room.handle.refit(); }   // the room's shot follows the free region too (the picker opening narrows it)
+  /* the bright outline goes round the region being colored, whether a click on the model, the card's chip or the panel chose it */
+  function markRegion() {
+    const info = st.sel ? stage.partInfo(st.sel.id) : null; let zone = null;
+    if (info && info.locked) zone = '';   // bought, not printed: the part itself
+    else if (info) { const key = st.strips ? `${info.type}:FACE` : st.key; if (key && key.split(':')[0] === info.type) { const z = key.slice(info.type.length + 1); if (!z || info.zones.includes(z)) zone = z; } }
+    stage.setSelRegion?.(zone);
+  }
   function renderAll() {
+    markRegion();
     if (st.simp && (st.key || st.swap || st.strips)) { st.simp = false; st.simpTarget = null; stage.endPreview?.(); }   // a part or a spool picked while Use fewer shows its proposal: one thing at a time
     renderPanel(); renderGallery(); renderTray(); renderSurprise(); renderSimplify(); renderPicker(); renderCard(); renderDock(); renderShop(); bar.sync(); if (phone) phone.refresh(); safe(); placeFloat(); }
   addEventListener('resize', safe, { signal });
@@ -1281,6 +1289,7 @@ export function mountColors(stage, ctx) {
   }
   if (back) panel.scrollTop = back.scroll;
   if (!phone) stage.watchHover?.('part');   // the row of the part under the pointer lights (onHover)
+  stage.setRegionPick?.(true);   // a click takes the region it lands on, the grip as well as the face (Joey 2026-12-22)
   /* ARRIVING TO CHANGE ONE PART'S COLOUR (the Parts tab's filament flow, 2026-12-07: a part's card offers "Change colour"):
      its region's picker opens, when the build has that region and it takes a filament */
   const openKey = ctx.memo && ctx.memo.colorsOpenKey;
@@ -1290,11 +1299,14 @@ export function mountColors(stage, ctx) {
     onHover(unitId, type) { light(type ? { type } : null); },
     onQuality(tier) { if (room && room.handle) room.handle.onQuality(tier); },   // the room re-aims its lights after the tier's rig reset
     onSelect(sel) {
+      if (st.form && sel && st.sel && st.sel.id === sel.id) return;   // adding a filament for one region: a click on another of the same part leaves the form as it is
       st.sel = sel;
       if (sel) {
-        const info = stage.partInfo(sel.id); if (info && !info.locked) { st.key = info.primaryKey; const g = PART_GROUPS.find((x) => x.types.includes(info.type)); if (g) st.shut[g.id] = false; } if (!info || info.owner == null) st.scope = 'all';
+        // the region clicked (sel.zone, '' the body); a part selected any other way, or a label's stripe, opens on its main one
+        const info = stage.partInfo(sel.id), z = sel.zone, onStrips = !!stage.isStripPart?.(sel.id) && (z === undefined || z === 'FACE');
+        if (info && !info.locked) { st.key = z === '' ? info.type : info.zones.includes(z) ? `${info.type}:${z}` : info.primaryKey; const g = PART_GROUPS.find((x) => x.types.includes(info.type)); if (g) st.shut[g.id] = false; } if (!info || info.owner == null) st.scope = 'all';
         // one selection at a time (2026-12-21): the part takes the place of a spool, a bolt's too, and of the strips unless it wears them
-        st.swap = null; st.opener = null; if (!stage.isStripPart?.(sel.id)) st.strips = false;
+        st.swap = null; st.opener = null; if (!onStrips) st.strips = false;
       }
       /* on a phone a tapped part answers with its card (over the collapsed handles) and the picker's handle, named after
          the region; a tap on a chip or the handle opens the picker. An open sheet covers both (13 over 12), so the sheets
@@ -1304,7 +1316,7 @@ export function mountColors(stage, ctx) {
       if (phone && sel && !phone.isOpen(picker)) phone.collapse();
       renderAll();
     },
-    unmount() { if (window.__GEN2_SPOOL_TAP__ === openSwap) delete window.__GEN2_SPOOL_TAP__; leaveRoom(); ac.abort(); unsub(); stage.watchHover?.(false); stage.endPreview?.(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); document.documentElement.classList.remove('ws-gallery'); root.remove(); },   // a look being shown never outlives the workspace, nor does the room
+    unmount() { if (window.__GEN2_SPOOL_TAP__ === openSwap) delete window.__GEN2_SPOOL_TAP__; leaveRoom(); ac.abort(); unsub(); stage.watchHover?.(false); stage.setRegionPick?.(false); stage.endPreview?.(); stage.setSelected(null); stage.setSafeArea(null); if (phone) phone.destroy(); document.documentElement.classList.remove('ws-gallery'); root.remove(); },   // a look being shown never outlives the workspace, nor does the room
     get cardsPending() { return cards.pending; },   // for the pacing check: how many cards the gallery still owes
     get tray() { return trayLooks.map((t) => t.name); },   // the finalists, for a check
     get surprise() { return { names: sp.cands.map((c) => c.name), colors: sp.cands.map((c) => c.colors), style: sp.style, cap: sp.cap, ownedOnly: sp.ownedOnly, locks: Object.keys(sp.locks), short: sp.short, seed: sp.seed }; },   // the candidates, for a check

@@ -5323,7 +5323,7 @@ function buildInstances() {
   for (const inst of instances.values()) scene.remove(inst.group); // tear down a previous mount
   instances.clear();
   caseOwnerCache = null;   // the case index -> unit map follows the mount
-  clearSelOutline();   // the hull references the old meshes
+  clearSelOutline(); setHoverRegion(null);   // the hull references the old meshes
   tileSeen = {};
   for (const cfg of manifest.instances) {
     const group = new THREE.Group();
@@ -8587,11 +8587,20 @@ let selOutline = null;
    and over the plate (Joey: "is the highlight clipping into the drawer?"). */
 const SEL_LAYER = 1;
 let selMembers = [], selFx = null;
+/* ONE REGION OF A PART (Joey 2026-12-22: "it just feels frustrating when i can easily select the grip or obvious parts but it
+   defaults to face"). Only while a workspace asks for it (setRegionPick: Colors). A tap says which region it landed on, the
+   bright outline goes round the region being colored with the unit's own outline faint behind it, and the region under the
+   pointer is lifted slightly with a light edge, so what a click takes is seen first. Both live in the outline's mask, one
+   channel each, so nothing in the scene changes and a hover asks for one frame, never a new mean (drawNextFrame).
+   A region is a mesh's zone: '' is the part's body, 'FACE', 'GRIP', 'GRIP ACCENT' and so on (the GLB's own names). */
+const REGION_LAYER = 4, HOVER_LAYER = 5, THIN_LAYER = 6;   // worn only inside drawSelOutline: 3 is the glass, 29 and up see-into's and the blank slate's
+let regionPick = false, selRegion = null, hoverRegion = null;   // the selected part's zone, or null for the whole unit; { id, zone } under the pointer
 const _selClear = new THREE.Color();
 function ensureSelFx() {
   if (selFx) return selFx;
   const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
-  const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  // laid over the black occluders one channel at a time: red the selection, green the unit behind a selected region, blue the hover
+  const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   const occMat = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });   // everything else, for depth: the outline follows VISIBLE selected surfaces (Astra 2026-10-14)
   const mat = new THREE.ShaderMaterial({
     // sRGB components, not a THREE.Color: a raw shader writes to the canvas unconverted, and Color stores linear (Sol 01a1330b)
@@ -8599,21 +8608,27 @@ function ensureSelFx() {
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tMask; uniform vec2 uTexel; uniform vec3 uColor; varying vec2 vUv;
-      float m(vec2 o) { return texture2D(tMask, vUv + o * uTexel).r; }   // red: the occluders are black, the selection white
+      vec3 m(vec2 o) { return texture2D(tMask, vUv + o * uTexel).rgb; }   // the occluders are black; a channel each for the selection, its unit, the hover
       void main() {
-        float c = m(vec2(0.0));
-        float ring = 0.0, g1 = 0.0, g2 = 0.0, g3 = 0.0, inner = 1.0;
+        vec3 c = m(vec2(0.0));
+        vec3 near = vec3(0.0), ring = vec3(0.0), g1 = vec3(0.0); float g2 = 0.0, g3 = 0.0, inner = 1.0;
         for (int i = 0; i < 16; i++) {
           float a = float(i) * 0.39269908;
           vec2 d = vec2(cos(a), sin(a));
+          vec3 n = m(d * 1.4); near = max(near, n); inner = min(inner, n.r);
           ring = max(ring, m(d * 2.2));
-          g1 = max(g1, m(d * 3.4)); g2 = max(g2, m(d * 4.6)); g3 = max(g3, m(d * 6.0));   // the glow fades out in three steps (Sol 01a1330b)
-          inner = min(inner, m(d * 1.4));
+          g1 = max(g1, m(d * 3.4)); g2 = max(g2, m(d * 4.6).r); g3 = max(g3, m(d * 6.0).r);   // the glow fades out in three steps (Sol 01a1330b)
         }
-        if (c > 0.5) { if (inner < 0.5) gl_FragColor = vec4(1.0, 1.0, 1.0, 0.85); else discard; return; }
-        if (ring > 0.5) { gl_FragColor = vec4(uColor, 0.95); return; }
-        if (g1 > 0.5) { gl_FragColor = vec4(uColor, 0.3); return; }
+        if (c.r > 0.5) { if (inner < 0.5) gl_FragColor = vec4(1.0, 1.0, 1.0, 0.85); else discard; return; }
+        if (c.r > 0.2) { if (c.b > 0.5) gl_FragColor = vec4(1.0, 1.0, 1.0, 0.35); else discard; return; }   // a thin region keeps its own color inside another's outline
+        if (ring.r > 0.5) { gl_FragColor = vec4(uColor, 0.95); return; }
+        // the region under the pointer: a slight lift, a light edge, and a dark one outside it so it reads on a white part too
+        if (c.b > 0.5) { gl_FragColor = vec4(1.0, 1.0, 1.0, 0.12); return; }
+        if (near.b > 0.5) { gl_FragColor = vec4(1.0, 1.0, 1.0, 0.8); return; }
+        if (g1.r > 0.5) { gl_FragColor = vec4(uColor, 0.3); return; }
+        if (ring.b > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.3); return; }
         if (g2 > 0.5) { gl_FragColor = vec4(uColor, 0.16); return; }
+        if (c.g < 0.5 && near.g > 0.5) { gl_FragColor = vec4(uColor, 0.5); return; }   // the unit a selected region belongs to
         if (g3 > 0.5) { gl_FragColor = vec4(uColor, 0.06); return; }
         discard;
       }`,
@@ -8626,9 +8641,18 @@ function ensureSelFx() {
 }
 function clearSelOutline() {
   for (const inst of selMembers) inst.group.traverse(o => { if (o.isMesh) o.layers.disable(SEL_LAYER); });
-  selMembers = [];
+  selMembers = []; selRegion = null;   // the workspace says the region again with each selection
   invalidateFrame();
 }
+/* which region of the selected part the bright outline is round (its zone, '' the body), or null for the whole unit */
+function setSelRegion(zone) { if (selRegion === zone) return; selRegion = zone; drawNextFrame(); }
+function setHoverRegion(r) {
+  if (r === hoverRegion || (r && hoverRegion && r.id === hoverRegion.id && r.zone === hoverRegion.zone)) return;
+  hoverRegion = r; drawNextFrame();
+}
+/* on: a tap tells onSelect the zone it landed on, another region of the selected part included */
+function setRegionPick(on) { regionPick = !!on; if (!on) { setSelRegion(null); setHoverRegion(null); } }
+const regionMeshes = (inst, zone) => { const out = []; inst.group.traverse(o => { if (o.isMesh && (o.userData.zone || '') === zone) out.push(o); }); return out; };
 function unitMembers(host) {
   // the host and every instance whose `rides` chain reaches it (faceplate, handle, accent, label, cover)
   const out = [host];
@@ -8647,7 +8671,13 @@ function showSelOutline(members) {
 }
 /* drawn after the frame's composite (the loop), never into the accumulation or the AO passes */
 function drawSelOutline() {
-  if (!selMembers.length || !selMembers.some(i => i.group.visible)) return;
+  const unit = selMembers.length > 0 && selMembers.some(i => i.group.visible);
+  const picked = unit && selRegion != null ? instances.get(selectedId) : null, over = hoverRegion ? instances.get(hoverRegion.id) : null;
+  const sel = picked && picked.group.visible ? regionMeshes(picked, selRegion) : [];
+  const hov = over && over.group.visible && !(sel.length && over === picked && hoverRegion.zone === selRegion) ? regionMeshes(over, hoverRegion.zone) : [];   // the selected region needs no hover
+  if (!unit && !hov.length) return;
+  // the grip's accent is about as thin as the outline round the grip, which would paint it over: marked, so it is left as it is
+  const thin = [...new Set([sel.length && picked, hov.length && over])].flatMap(i => (i ? [...THIN_ZONES].flatMap(z => regionMeshes(i, z)) : [])).filter(o => !sel.includes(o));
   const fx = ensureSelFx();
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   if (fx.rt.width !== size.x || fx.rt.height !== size.y) fx.rt.setSize(size.x, size.y);
@@ -8663,10 +8693,20 @@ function drawSelOutline() {
     scene.traverse(o => { if ((o.userData.ghost || o.isSprite || o.isLine || o.isLineSegments || o === refl.mesh) && o.visible) { o.visible = false; hidden.push(o); } });
     scene.overrideMaterial = fx.occMat;
     renderer.render(scene, camera);
-    // pass 2: the selected unit in white, depth-tested against pass 1
-    scene.overrideMaterial = fx.maskMat; camera.layers.set(SEL_LAYER); renderer.autoClear = false;
-    renderer.render(scene, camera);
+    // pass 2: the selected unit, its region and the hovered one, each in its channel, depth-tested against pass 1
+    scene.overrideMaterial = fx.maskMat; renderer.autoClear = false;
+    const lay = (layer, r, g, b) => { fx.maskMat.color.setRGB(r, g, b); camera.layers.set(layer); renderer.render(scene, camera); };
+    for (const o of sel) o.layers.enable(REGION_LAYER);
+    for (const o of hov) o.layers.enable(HOVER_LAYER);
+    for (const o of thin) o.layers.enable(THIN_LAYER);
+    if (unit) lay(SEL_LAYER, sel.length ? 0 : 1, sel.length ? 1 : 0, 0);
+    if (sel.length) lay(REGION_LAYER, 1, 0, 0);
+    if (hov.length) lay(HOVER_LAYER, 0, 0, 1);
+    if (thin.length) lay(THIN_LAYER, 0.35, 0, 0);   // under the shader's half: marked, not selected
   } finally {
+    for (const o of sel) o.layers.disable(REGION_LAYER);
+    for (const o of hov) o.layers.disable(HOVER_LAYER);
+    for (const o of thin) o.layers.disable(THIN_LAYER);
     while (hidden.length) hidden.pop().visible = true;
     scene.background = prevBg; scene.overrideMaterial = prevOv; camera.layers.mask = prevMask;
     renderer.setRenderTarget(null); renderer.setClearColor(prevClear, prevAlpha); renderer.autoClear = prevAuto;
@@ -8755,8 +8795,13 @@ function spotScreens() {
     return { x: g.userData.spot.x, y: g.userData.spot.y, sx: r.left + (c.x + 1) / 2 * r.width, sy: r.top + (1 - c.y) / 2 * r.height, hovered: spotHover === g };
   });
 }
-function setSelected(id) {
-  if (selectedId === id) return;
+/* what onSelect is told; `zone` only when a tap named one (setRegionPick) */
+function selectionOf(inst, zone) {
+  const node = inst.cfg.node;
+  return { id: inst.cfg.id, node, type: typeByNode[node], owner: unitOf(inst), label: (partInfoByNode[node] || { label: node }).label, ...(zone === undefined ? {} : { zone }) };
+}
+function setSelected(id, zone) {
+  if (selectedId === id) { if (id && zone !== undefined && typeof opts !== 'undefined' && opts.onSelect) opts.onSelect(selectionOf(instances.get(id), zone)); return; }   // the same part, maybe another of its regions
   schedulePaidNote(); // the card's paid links come and go with the selection
   // "did they discover tap-to-identify at all" — once per session, because the
   // answer is a yes/no about the feature, not a per-tap volume metric
@@ -8947,7 +8992,7 @@ function setSelected(id) {
     // handle rides its drawer, which carries the unit id); covers, rails, feet and QuickLocks have none
     const owner = unitOf(inst);
     if (quiet) showSelOutline(owner != null ? unitInstances(owner).filter(i => i.group.visible) : [inst]);
-    if (opts.onSelect) opts.onSelect({ id, node: inst.cfg.node, type: selType, owner, label: info.label });
+    if (opts.onSelect) opts.onSelect(selectionOf(inst, zone));
   }
 }
 
@@ -11089,8 +11134,7 @@ canvas.addEventListener('pointerup', e => {
   ), camera);
   // faceplate isolation: only the plate + its dressing are tappable (mid-fade
   // parts are still technically visible — anything else counts as empty space)
-  const pickable = [...instances.values()].filter(i => i.group.visible && !i.cfg.prop &&
-    (!fpFocus.id || i.cfg.id === fpFocus.id || fpFocus.mates.has(i.cfg.id)));
+  const pickable = tapParts();
   const hits = ray.intersectObjects(pickable.map(i => i.group), true);
   if (measure.on) { // measure mode swallows taps: surface point, not part identity
     // on a plate boot the slab is a legitimate target too — free points on the
@@ -11106,10 +11150,38 @@ canvas.addEventListener('pointerup', e => {
   // a tap target nearer than the build takes the tap (setTapTargets: the Done room's spools on the Colors stage)
   if (tapTargets && tapTargets.onTap(ray, hits.length ? hits[0].distance : Infinity, e)) return;
   if (!hits.length) { setSelected(null); return; }
-  let o = hits[0].object;
-  while (o && !o.userData.instanceId) o = o.parent;
-  setSelected(o ? o.userData.instanceId : null);
+  const at = instances.get(instanceIdOf(hits[0].object));
+  setSelected(at ? at.cfg.id : null, at && regionPick ? regionNear(e, at, hits[0].object) : undefined);
 });
+/* the parts a tap may pick: what is on screen, less the props (a mug, the K-cups) and what faceplate isolation set aside */
+function tapParts() {
+  return [...instances.values()].filter(i => i.group.visible && !i.cfg.prop && (!fpFocus.id || i.cfg.id === fpFocus.id || fpFocus.mates.has(i.cfg.id)));
+}
+function instanceIdOf(o) { while (o && !o.userData.instanceId) o = o.parent; return o ? o.userData.instanceId : null; }
+/* A THIN REGION IS HIT FROM NEAR IT: the grip's accent is a strip about 6 px tall on a 1440 px screen and 3 on a phone, inside a
+   grip of about 95 and 21 (measured at the arrival view, 2026-12-22). A pointer this close to it on the same part means it.
+   Looked for at half the reach too, or a 3 px strip half a pixel away is stepped over; and only where it can be seen, not
+   behind another part (Sol 01a2a13d). The strip alone is cast against first: the whole build only once it is in line. */
+const THIN_ZONES = new Set(['GRIP ACCENT']), THIN_REACH_PX = 4;
+function regionNear(e, inst, mesh) {
+  const zone = mesh.userData.zone || '', thin = THIN_ZONES.has(zone) ? [] : [...THIN_ZONES].flatMap(z => regionMeshes(inst, z));
+  if (!thin.length) return zone;
+  for (const px of [THIN_REACH_PX / 2, THIN_REACH_PX]) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    castAt({ clientX: e.clientX + dx * px, clientY: e.clientY + dy * px });
+    if (!ray.intersectObjects(thin, false).length) continue;
+    const h = ray.intersectObjects(tapParts().map(i => i.group), true)[0];
+    if (h && thin.includes(h.object)) return h.object.userData.zone;
+  }
+  return zone;
+}
+/* { inst, zone } a tap here would select, or null: nothing, or a spool of the room in front of the build (tapTargets.covers) */
+function regionAtEvent(e) {
+  castAt(e);
+  const h = ray.intersectObjects(tapParts().map(i => i.group), true)[0];
+  if (!h || (tapTargets && tapTargets.covers && tapTargets.covers(ray, h.distance))) return null;
+  const inst = instances.get(instanceIdOf(h.object));
+  return inst ? { inst, zone: regionNear(e, inst, h.object) } : null;
+}
 /* THE TAP TARGETS (2026-10-26, the Done room's spools on the Colors stage; Joey: "what if i could select a spool and change
    it's color"): { onTap(ray, buildDistance, event), onDown?(ray, event) } or null. The owner casts the ray against its own scene (what hides
    its targets is its to know: Sol 01a17823, a mug in front of a spool) and returns true when the tap was its, which then
@@ -11535,9 +11607,11 @@ function hoverPart(e) {
     let hit = null; const over = ev.type === 'pointermove' && ev.pointerType !== 'touch' && !ev.buttons;
     if (over) {
       const t = performance.now();
-      hit = build ? instanceAtEvent(ev) : null;
+      const at = build ? regionAtEvent(ev) : null; hit = at ? at.inst : null;
+      if (regionPick) setHoverRegion(at ? { id: hit.cfg.id, zone: at.zone } : null);
       const took = performance.now() - t; if (took > 4) partHover.at = t + took * 11;
     }
+    if (!over) setHoverRegion(null);
     const type = hit ? typeByNode[hit.cfg.node] || null : null;
     if (type === partHover.type) return;
     partHover.type = type; opts.onHover(hit ? unitOf(hit) : null, type);
@@ -11545,7 +11619,7 @@ function hoverPart(e) {
 }
 function watchHover(on) {
   hoverWatch = on === 'part' ? 'part' : !!on;
-  if (hoverWatch !== 'part') partHover.type = null;
+  if (hoverWatch !== 'part') { partHover.type = null; setHoverRegion(null); }
   if (!hoverWatch && hoverId != null) { hoverId = null; if (typeof opts !== 'undefined' && opts.onHover) opts.onHover(null); }
 }
 function hoverAt(e) {
@@ -14569,7 +14643,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     // the Build workspace's editing surface (phase 3): the record swap, unit identity, the overlays and the carry
     update: updateBuild, setLabels, selectUnit, peekUnit, unpeek, unitHasDrawer, slideUnitDrawer, setInteriorHidden, interiorState, setMotionFull, motionFull: () => motionFull, setReliefOverride, reliefOverride: () => reliefOverride, warmRelief, reliefLive: () => reliefApplied, setLens, lens: () => (lens ? { ...lens } : null), accTotal, accumulates: () => !!QUALITY[quality].accum, unitPartBox, reliefBand: { pitchMm: LAYER_PITCH_MM, cutoffPx: LAYER_DETAIL_DEFAULTS.cutoffPxPerLayer }, unitOf: (instId) => unitOf(instances.get(instId)), unitBox, unitScreen, spotScreens, idleStats: () => ({ skipped: idle.skipped, drawn: idle.drawn, woken: idle.woken }), spotWorld,
     setBlank, get blank() { return blankState.on; },   // the blank slate: a record with no units (2026-12-07)
-    setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover,
+    setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover, setRegionPick, setSelRegion, regionMarks: () => ({ sel: selRegion, hover: hoverRegion && { ...hoverRegion } }),
     // the parts drawer (M2, 2026-11-05): a generated body in a drawer's place, the rest ghosted, the camera on the open drawer, outlines on the editor's own objects
     setDrawerBody, drawerGroupOf, isolateUnit, frameUnit, endFrameUnit, setOutlineObjects, partMaterial: (type, zone = '') => baseMatFor(type, zone), selLayer: SEL_LAYER, markShadowDirty,
     unitAt: (clientX, clientY) => (build ? unitAtEvent({ clientX, clientY }) : null),   // the unit under a page point (a drag from a panel ends over the canvas)

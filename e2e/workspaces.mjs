@@ -12572,6 +12572,103 @@ test('Colors: Chevron strip colours - the Coffee palette mixes every Chevron fac
 /* THE FILAMENT LIST KEEPS ITS PLACE (2026-11-23, Joey: "when you place a color the filament list scrolls to the top each time,
    which become annoying the larger the list grows"). A pick re-renders the picker; the scroll is carried across, and only
    opening the picker afresh (another region, the strip panel) starts it at the top. Desktop, where the brand list scrolls. */
+/* a point on the page well inside one region of a part (its instance id, the mesh's zone, '' the body), the model at rest and
+   uncovered there; `off` steps up from the region's top edge at that column instead, for a near miss */
+async function regionSpot(page, id, zone, off = null) {
+  await page.waitForFunction(() => { const c = window.__GEN2_VIEWER__.camera, k = c.matrixWorld.elements.concat(c.projectionMatrix.elements).map((n) => n.toFixed(3)).join(), w = (window.__still ||= {}); if (w.k !== k) { w.k = k; w.at = performance.now(); } return performance.now() - w.at > 500; }, null, { timeout: 30_000 });
+  const at = await page.evaluate(({ id, zone, off }) => {
+    const v = window.__GEN2_VIEWER__, T = v.THREE, cv = v.renderer.domElement, r = cv.getBoundingClientRect(), ray = new T.Raycaster();
+    const P = [...v.instances.values()].filter((i) => i.group.visible && !i.cfg.prop).map((i) => i.group);
+    const box = new T.Box3().setFromObject(v.instances.get(id).group), xs = [], ys = [];
+    for (let k = 0; k < 8; k++) { const q = new T.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(v.camera); xs.push(r.left + (q.x + 1) / 2 * r.width); ys.push(r.top + (1 - q.y) / 2 * r.height); }
+    const hit = (x, y) => { if (document.elementFromPoint(x, y) !== cv) return null; ray.setFromCamera(new T.Vector2((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2), v.camera); const h = ray.intersectObjects(P, true)[0]; if (!h) return null; let o = h.object; while (o && !o.userData.instanceId) o = o.parent; return o.userData.instanceId === id ? h.object.userData.zone || '' : null; };
+    const x0 = Math.min(...xs), w = Math.max(...xs) - x0, y0 = Math.min(...ys), y1 = Math.max(...ys); let best = null;
+    for (const f of [0.35, 0.45, 0.25, 0.55]) { const x = Math.round(x0 + w * f); let run = []; for (let y = y0; y <= y1 + 1; y += 1) { if (hit(x, y) === zone) run.push(y); else { if (run.length > (best ? best.n : 0)) best = { x, y: run[run.length >> 1], top: run[0], n: run.length }; run = []; } } }
+    if (!best) return null; if (off != null) { const y = best.top - off; return { x: best.x, y, on: hit(best.x, y) }; } return best;
+  }, { id, zone, off });
+  assert.ok(at, `${id}: no uncovered point on its ${zone || 'body'}`);
+  return at;
+}
+const wideFaceplate = (page) => page.evaluate(() => { const v = window.__GEN2_VIEWER__; return [...v.instances.values()].find((i) => /^Faceplate_ClassicDecor_2W/.test(i.cfg.node)).cfg.id; });
+const chipOn = (page, want, why) => page.waitForFunction((w) => document.querySelector('#ws-partcard .zchip.on')?.textContent === w, want, { timeout: 15_000 })
+  .catch(async () => assert.fail(`${why}: the card's lit chip is ${await page.evaluate(() => document.querySelector('#ws-partcard .zchip.on')?.textContent ?? 'none')}, not ${want}`));
+/* Joey, 2026-12-22: "it just feels frustrating when i can easily select the grip or obvious parts but it defaults to face" */
+test('Colors: a click on a faceplate takes the region it lands on - the grip, the face, the thin accent from a few pixels off; the pointer shows it first, and Build still takes the drawer', async () => {
+  const { ctx, page, errors } = await open('colors');
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length && !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-colors .prow'), null, { timeout: 90_000 });
+  const fp = await wideFaceplate(page), marks = () => page.evaluate(() => window.__GEN2_VIEWER__.regionMarks());
+  const hovers = async (zone, why) => page.waitForFunction(({ id, zone }) => { const h = window.__GEN2_VIEWER__.regionMarks().hover; return zone === null ? h === null : !!h && h.id === id && h.zone === zone; }, { id: fp, zone }, { timeout: 15_000 }).catch(async () => assert.fail(`${why}: ${JSON.stringify(await marks())}`));
+  // before any click the pointer says which region a click would take, and leaving the model says none
+  let p = await regionSpot(page, fp, 'GRIP');
+  await page.mouse.move(p.x, p.y); await hovers('GRIP', 'the pointer on the grip');
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.selectedId ?? null), null, 'pointing selects nothing');
+  await page.mouse.click(p.x, p.y);
+  await chipOn(page, 'Grip', 'a click on the grip');
+  assert.match(await text(page, '#ws-picker h2'), /^Grip · All faceplates/, 'the picker opens on the grip');
+  assert.equal((await marks()).sel, 'GRIP', 'the outline is round the grip');
+  // another region of the same part, which used to do nothing
+  p = await regionSpot(page, fp, 'FACE');
+  await page.mouse.move(p.x, p.y); await hovers('FACE', 'the pointer on the face');
+  assert.equal((await marks()).sel, 'GRIP', 'pointing at the face leaves the grip selected');
+  await page.mouse.click(p.x, p.y);
+  await chipOn(page, 'Face', 'a click on the face of the same faceplate');
+  assert.match(await text(page, '#ws-picker h2'), /^Face · All faceplates/);
+  // the accent is a few pixels tall: just above it is the grip's surface, and still means the accent; well above it is the grip
+  p = await regionSpot(page, fp, 'GRIP ACCENT', 2.5);
+  assert.equal(p.on, 'GRIP', 'the control: the pixel clicked is on the grip');
+  await page.mouse.click(p.x, p.y);
+  await chipOn(page, 'Grip accent', 'a click 2.5 px above the accent');
+  p = await regionSpot(page, fp, 'GRIP ACCENT', 9);
+  await page.mouse.click(p.x, p.y);
+  await chipOn(page, 'Grip', 'a click 9 px above the accent');
+  p = await regionSpot(page, fp, 'GRIP ACCENT', 1);
+  assert.equal(p.on, 'GRIP', 'the control: the pixel clicked is on the grip');
+  await page.mouse.click(p.x, p.y);
+  await chipOn(page, 'Grip accent', 'a click 1 px above the accent');
+  // the card's chips still choose, and the outline follows them
+  await page.locator('#ws-partcard .zchip', { hasText: /^Body$/ }).click();
+  await chipOn(page, 'Body', 'the Body chip');
+  assert.equal((await marks()).sel, '', 'the outline follows the chip');
+  // a color picked goes to the region clicked, and to no other
+  p = await regionSpot(page, fp, 'GRIP');
+  await page.mouse.click(p.x, p.y); await chipOn(page, 'Grip', 'the grip again');
+  const worn = () => page.evaluate(() => { const c = window.__GEN2_VIEWER__.palette().colors; return ['GRIP', 'FACE'].map((z) => c[`Faceplate:${z}`]?.name ?? null); }), was = await worn();
+  const sw = page.locator('#ws-picker .brands .sw:not(.on):not(.addown)').first(); await sw.scrollIntoViewIfNeeded(); await sw.click();   // not the Add your own button, the list's first
+  await page.waitForFunction((w) => { const g = window.__GEN2_VIEWER__.palette().colors['Faceplate:GRIP']; return g && g.name !== w; }, was[0], { timeout: 15_000 }).catch(async () => assert.fail(`the pick did not reach the grip: ${JSON.stringify([was, await worn()])}`));
+  assert.equal((await worn())[1], was[1], 'the face keeps its color');
+  // off the model nothing is lifted
+  await page.mouse.move(700, 5); await hovers(null, 'the pointer off the model');
+  // Build selects the drawer, as before: no region is named or outlined there
+  await page.locator('#ws-bar button, #ws-tabs button, header button', { hasText: /^Build$/ }).first().click();
+  await page.waitForSelector('#ws-lib', { timeout: 30_000 });
+  p = await regionSpot(page, await wideFaceplate(page), 'GRIP');
+  await page.mouse.click(p.x, p.y);
+  await page.waitForSelector('#ws-insp:not([hidden])', { timeout: 15_000 });
+  assert.deepEqual(await marks(), { sel: null, hover: null }, 'Build outlines the whole drawer');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+test('Colors on the phone: a tap on the grip names the grip on its card and on the picker\'s handle; a tap on the face, the face', async () => {
+  const { ctx, page, errors } = await open('colors', { phone: true });
+  await page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length && !window.__GEN2_VIEWER__.regenBusy && document.querySelector('#ws-colors'), null, { timeout: 90_000 });
+  const fp = await wideFaceplate(page);
+  for (const [zone, word] of [['GRIP', 'Grip'], ['FACE', 'Face']]) {
+    // the middle of the wider stretch above the accent: a finger, so no nearer to it than its reach
+    const p = zone === 'GRIP' ? await regionSpot(page, fp, 'GRIP ACCENT', 7) : await regionSpot(page, fp, zone);
+    if (zone === 'GRIP') assert.equal(p.on, 'GRIP', 'the control: the pixel tapped is on the grip');
+    await page.touchscreen.tap(p.x, p.y);
+    await chipOn(page, word, `a tap on the ${word.toLowerCase()}`);
+    assert.match(await text(page, '#ws-picker .sheet-handle .ttl'), new RegExp(`^${word} · `), 'the picker\'s handle is named after it');
+    assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.regionMarks().hover), null, 'a finger points at nothing');
+  }
+  // the accent is about 3 px tall here: a tap just above it means it, and is not stepped over (Sol 01a2a13d)
+  const near = await regionSpot(page, fp, 'GRIP ACCENT', 0.6);
+  assert.equal(near.on, 'GRIP', 'the control: the pixel tapped is on the grip');
+  await page.touchscreen.tap(near.x, near.y);
+  await chipOn(page, 'Grip accent', 'a tap just above the accent');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
 test('Colors: a pick keeps the filament list where it was; opening another region starts it at the top; the strip panel too', async () => {
   const rec = { mount: 'tabletop', length: 185, printer: 'any', faceStyle: 'chevron', doorStyle: 'chevron', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder',
     removedStoppers: [], gridW: 3, gridH: 1, sideCovers: true, plateParts: {}, nextId: 3, labelStyle: null, buildId: 'e2escroll001',

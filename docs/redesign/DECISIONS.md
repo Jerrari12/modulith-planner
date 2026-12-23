@@ -8335,3 +8335,23 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   they were (Terra 01a2a11b: ticking an ABS as owned is not enough on its own).
 - **Weight:** the parts are sliced in PLA, PETG and TPU only, so an ABS spool is estimated from the PLA figure. ABS is lighter
   per volume, so the estimate runs a little high.
+
+## 2026-12-22 · Colors: a click takes the region it lands on
+
+- **Asked:** Joey, 2026-12-22: "when i click the faceplate it always defaults to the Face color", and "you can still select the
+  color in the bottom menu, it just feels frustrating when i can easily select the grip or obvious parts but it defaults to
+  face". So the region clicked is the one colored, and the pointer shows it first.
+- **The click:** the grip opens the picker on Grip, the face on Face, the body's edge on Body; the same for every part with more
+  than one region (side covers, labels). Another region of the part already selected counts too, where a second click used to
+  do nothing. The card's chips and the panel still choose, and the outline follows them. A part selected any other way opens on
+  its main region, as before. While the form for a filament of one's own is open, a click on the same part leaves it alone.
+- **The pointer:** the region under it is lifted slightly with a light edge (a dark one outside it, for a white part). Neutral:
+  orange stays the selection's. None on touch, while a button is down, or where a spool of the room stands in front.
+- **The selection:** the bright orange outline goes round the region being colored, a faint one round its unit. Only in Colors
+  (`setRegionPick`): Build, Labels and Parts outline the whole unit.
+- **A thin region is hit from 4 px away** (`THIN_ZONES`: the grip's accent, about 6 px tall at 1440 x 900 and 3 on a phone,
+  inside a grip of about 95 and 21), where it can be seen. It also keeps its own color inside the grip's outline, which would paint it over.
+- **Cost:** all of it is drawn over the finished frame, in the outline's own mask: a hover asks for one frame and never restarts
+  Very High's held picture. A look under the pointer took about what it did (5.7 ms at the median on a 360-part build, 6.1 for
+  the old look in the same run), and a slow look still rests eleven times as long as it took.
+- **A Chevron part's strips** light the Strips chip when clicked, since that is what is being colored.

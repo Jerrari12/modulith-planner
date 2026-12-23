@@ -2215,7 +2215,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
         return /^wall_/.test(h.object.name) ? 'wall' : h.object.name === 'desk_top' ? 'desk' : null;
       };
       parts.surfaceHit = surfaceHit;
-      stage.setTapTargets({ onTap: (r, buildAt) => {
+      stage.setTapTargets({ covers: (r, buildAt) => !!spoolHit(r, buildAt), onTap: (r, buildAt) => {
         const s = spoolHit(r, buildAt);
         if (s) { onSpool(s.userData.spool.color); return true; }
         const f = onSurface ? surfaceHit(r, buildAt) : null;
