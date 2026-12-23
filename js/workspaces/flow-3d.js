@@ -2154,7 +2154,7 @@ export function createFlow3D(host, { stage, spoolUrl = SPOOL.glb, onPick = null,
   const cards = new Map();
   const cardKey = (look, opts) => {
     const fc = typeof stage.filamentsInBuild === 'function' ? stage.filamentsInBuild(look) : null;
-    return JSON.stringify([stage.sceneRev, fc && fc.filaments.map((f) => [f.hex, f.name, f.keys]), fc && fc.unpicked.map((u) => [u.key, u.hex]), fc && fc.shown, stage.quality, stage.stageTheme, look, opts.width, opts.height]);
+    return JSON.stringify([stage.sceneRev, fc && fc.filaments.map((f) => [f.hex, f.name, f.keys]), fc && fc.unpicked.map((u) => [u.key, u.hex]), stage.quality, stage.stageTheme, look, opts.width, opts.height]);
   };
   function cardOf(look, opts) {
     const key = cardKey(look, opts), rev = stage.sceneRev;

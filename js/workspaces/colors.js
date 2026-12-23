@@ -60,21 +60,22 @@ const HINTS = {
   surprise: { title: 'Generate looks', text: 'Three color combinations made for this build under your rules: a style, a filament cap, the filaments you own. Try them on the model first.', video: 'img/hints/colors-surprise.mp4' },
   simplify: { title: 'Use fewer', text: 'The same look in fewer filaments: which regions would share one, shown before anything changes. Apply is one undo step.', video: 'img/hints/colors-simplify.mp4' },
 };
-const TYPE_LABEL = { Case: 'Case', CaseExtender: 'Case extender', SideCover: 'Side cover', Drawer: 'Drawer body', Faceplate: 'Faceplate', Accent: 'Accent', Label: 'Label', Handle: 'Handle', CoverL: 'Cover (lower)', CoverU: 'Cover (upper)', CoverGlass: 'Glass top cover', Insert: 'Drawer insert', FootrailL: 'Foot rail (lower)', FootrailU: 'Foot rail (upper)', Foot: 'Foot', Rail: 'Rail', Bracket: 'Wall bracket', QuickLock: 'QuickLock', CabinetHinge: 'Cabinet hinge', CabinetLatch: 'Door latch', Stopper: 'Stopper', MagnetClip: 'Magnet clip', PushClick: 'Push-Click piece', Magnet: 'Magnet', Screw: 'Screw', Latch: 'Push latch', ShelfInsert: 'Shelf deck', ShelfLip: 'Shelf lip', BackCover: 'Back cover', HingePin: 'Hinge pin', KCup: 'K-cup', GlassTop: 'Glass cutting board' };
-// every type the generator makes needs a word in both tables, or the list shows its code name ("HingePin", "KCup", "GlassTop" until 2026-12-09; test/colors-type-labels.test.mjs)
+const TYPE_LABEL = { Case: 'Case', CaseExtender: 'Case extender', SideCover: 'Side cover', Drawer: 'Drawer body', Faceplate: 'Faceplate', Accent: 'Accent', Label: 'Label', Handle: 'Handle', CoverL: 'Cover (lower)', CoverU: 'Cover (upper)', CoverGlass: 'Glass top cover', Insert: 'Drawer insert', FootrailL: 'Foot rail (lower)', FootrailU: 'Foot rail (upper)', Foot: 'Foot', Rail: 'Rail', Bracket: 'Wall bracket', QuickLock: 'QuickLock', CabinetHinge: 'Cabinet hinge', CabinetLatch: 'Door latch', Stopper: 'Stopper', MagnetClip: 'Magnet clip', PushClick: 'Push-Click piece', Magnet: 'Magnet', Screw: 'Screw', Latch: 'Push latch', ShelfInsert: 'Shelf deck', ShelfLip: 'Shelf lip', BackCover: 'Back cover', HingePin: 'Hinge pin', GlassTop: 'Glass cutting board' };
+// every type the generator makes needs a word in both tables, or the list shows its code name ("HingePin", "GlassTop" until 2026-12-09;
+// test/colors-type-labels.test.mjs). Not the K-cups: a prop has no row (Joey 2026-12-22)
 /* ZONE_LABEL, isPaid and short are exported: the Parts list words a row's zones, filament names and buy links as this tab does */
 // a label stripe's zone names its meaning ('STRIPE@sky-blue': label-look.js stripePieceZone) and reads as "Metric stripe"
 const stripeWord = (z) => { const c = /^STRIPE@/.test(z) ? STRIPE_COLOURS.find((x) => 'STRIPE@' + x.colour === z) : null; return c ? c.name + ' stripe' : null; };
 export const ZONE_LABEL = (z) => /^FACE\/[2-9]$/.test(z) ? `Strip color ${z.slice(5)}` : z === 'FACE' ? 'Face' : z === 'GRIP' ? 'Grip' : z === 'GRIP ACCENT' ? 'Grip accent' : z === 'TEXT' ? 'Label text' : stripeWord(z) || z.charAt(0) + z.slice(1).toLowerCase();
 const keyLabel = (key) => { const [t, z] = key.split(':'); return (TYPE_LABEL[t] || t) + (z ? ' · ' + ZONE_LABEL(z) : ''); };
-const TYPE_PLURAL = { Case: 'cases', CaseExtender: 'case extenders', SideCover: 'side covers', Drawer: 'drawer bodies', Faceplate: 'faceplates', Accent: 'accents', Label: 'labels', Handle: 'handles', CoverL: 'lower covers', CoverU: 'upper covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'lower foot rails', FootrailU: 'upper foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'wall brackets', QuickLock: 'QuickLocks', CabinetHinge: 'cabinet hinges', CabinetLatch: 'door latches', Stopper: 'stoppers', MagnetClip: 'magnet clips', PushClick: 'Push-Click pieces', Magnet: 'magnets', Screw: 'screws', Latch: 'push latches', ShelfInsert: 'shelf decks', ShelfLip: 'shelf lips', BackCover: 'back covers', HingePin: 'hinge pins', KCup: 'K-cups', GlassTop: 'glass cutting boards' };
+const TYPE_PLURAL = { Case: 'cases', CaseExtender: 'case extenders', SideCover: 'side covers', Drawer: 'drawer bodies', Faceplate: 'faceplates', Accent: 'accents', Label: 'labels', Handle: 'handles', CoverL: 'lower covers', CoverU: 'upper covers', CoverGlass: 'glass top covers', Insert: 'drawer inserts', FootrailL: 'lower foot rails', FootrailU: 'upper foot rails', Foot: 'feet', Rail: 'rails', Bracket: 'wall brackets', QuickLock: 'QuickLocks', CabinetHinge: 'cabinet hinges', CabinetLatch: 'door latches', Stopper: 'stoppers', MagnetClip: 'magnet clips', PushClick: 'Push-Click pieces', Magnet: 'magnets', Screw: 'screws', Latch: 'push latches', ShelfInsert: 'shelf decks', ShelfLip: 'shelf lips', BackCover: 'back covers', HingePin: 'hinge pins', GlassTop: 'glass cutting boards' };
 export const typePlural = (key) => TYPE_PLURAL[key.split(':')[0]] || (key.split(':')[0].toLowerCase() + 's');
 /* THE PANEL'S GROUPS (Joey's Colors mockup, 2026-12-22), in its order: every type the generator makes has a place on purpose
    (test/colors-type-labels.test.mjs). A cabinet door is a Faceplate to the palette; a shelf sits where a drawer would; a type
    missing here lands with the hardware. */
 const PART_GROUPS = [
   { id: 'fronts', label: 'Faceplates & handles', types: ['Faceplate', 'Handle', 'Accent', 'Label', 'BackCover'] },
-  { id: 'drawers', label: 'Drawers & inserts', types: ['Drawer', 'Insert', 'ShelfInsert', 'ShelfLip', 'KCup'] },
+  { id: 'drawers', label: 'Drawers & inserts', types: ['Drawer', 'Insert', 'ShelfInsert', 'ShelfLip'] },
   { id: 'cases', label: 'Cases & covers', types: ['Case', 'CaseExtender', 'SideCover', 'CoverU', 'CoverL', 'CoverGlass', 'GlassTop'] },
   { id: 'hardware', label: 'Mounting & hardware', types: ['FootrailU', 'FootrailL', 'Foot', 'Rail', 'Bracket', 'QuickLock', 'CabinetHinge', 'CabinetLatch', 'HingePin', 'Stopper', 'MagnetClip', 'PushClick', 'Magnet', 'Screw', 'Latch'] },
 ];
@@ -148,7 +149,7 @@ const HERO_MAX_W = 1280, HERO_SAMPLES = 4;
 const heroSize = (cssW, dpr) => { const w = Math.round(Math.min(HERO_MAX_W, Math.max(HERO.w, (cssW || 0) * (dpr || 1)))); return { w, h: Math.round(w * 3 / 4) }; };
 const cardCache = new Map(); const CARD_CACHE_MAX = 60;
 const wornSig = (w) => [w.filaments.map((f) => [f.hex, f.name, f.keys]), w.unpicked.map((u) => [u.key, u.hex])];
-function lookSig(stage, look) { const fc = stage.filamentsInBuild(look); return JSON.stringify([...wornSig(fc), wornSig(fc.shown)]); }   // a card draws the K-cups too, though no filament of the build prints them
+function lookSig(stage, look) { return JSON.stringify(wornSig(stage.filamentsInBuild(look))); }
 const cardKey = (stage, look, w, h, samples = 0) => JSON.stringify([stage.sceneRev, lookSig(stage, look), stage.quality, stage.stageTheme, w, h, samples]);
 function toCanvas(card) {
   const { width: W, height: H, pixels } = card;
@@ -454,8 +455,8 @@ export function mountColors(stage, ctx) {
       for (const k of keys) { if (seen.has(k) && seen.get(k) !== id) mixed = true; seen.set(k, id); }
       const e = out.get(id); if (e) e.keys.push(...keys); else out.set(id, { f, hex, keys: [...keys] });
     };
-    for (const f of [...fc.filaments, ...fc.shown.filaments]) { const ks = f.keys.filter(mine); if (ks.length) add(ks, f, f.hex); }
-    for (const u of [...fc.unpicked, ...fc.shown.unpicked]) if (!u.stripe && mine(u.key)) add([u.key], null, u.hex);
+    for (const f of fc.filaments) { const ks = f.keys.filter(mine); if (ks.length) add(ks, f, f.hex); }
+    for (const u of fc.unpicked) if (!u.stripe && mine(u.key)) add([u.key], null, u.hex);
     return { list: [...out.values()].sort((a, b) => b.keys.includes(main) - a.keys.includes(main)), mixed };
   }
   function renderPanel() {
@@ -543,18 +544,18 @@ export function mountColors(stage, ctx) {
     const placed = new Set(PART_GROUPS.flatMap((g) => g.types));
     const at = (key) => panel.querySelector(`.crow[data-key="${CSS.escape(key)}"]`);
     const partRow = (type, keys) => {
-      const main = keys.find((k) => k.zone === 'FACE') || keys.find((k) => !k.zone) || keys[0], { locked, shown, count } = main;
+      const main = keys.find((k) => k.zone === 'FACE') || keys.find((k) => !k.zone) || keys[0], { locked, count } = main;
       const w = wornBy(fc, type, main.key), list = locked || !w.list.length ? [{ f: null, hex: stage.activeHex(main.key) }] : w.list;
       const on = st.key ? st.key.split(':')[0] === type : st.strips && type === 'Faceplate', label = cap(typePlural(type));
       const wears = list.map((x) => (x.f ? x.f.name : 'no filament picked')).join(', ');
-      const tag = locked ? 'Bought' : w.mixed ? 'Mixed' : shown ? 'Not printed' : !list[0].f ? 'No filament' : null;
+      const tag = locked ? 'Bought' : w.mixed ? 'Mixed' : !list[0].f ? 'No filament' : null;
       worn4.set(type, list.filter((x) => x.f).map((x) => filId(x.f)));
       const cv = el('canvas.ppic', { width: PIC.w, height: PIC.h, 'aria-hidden': 'true' });
       pics.push(() => picture(cv, type, live, [w.list.map((x) => [x.f ? filId(x.f) : '', x.f?.custom || 0, x.hex, x.keys]), type === 'Faceplate' && SI ? [SI.slots, SI.backer] : 0]));
       const openAt = (key) => openPicker(key, null, () => at(key) || at(main.key));   // a region's own chip goes with the selection: its part's row then takes the focus
       const row = el('button.crow.prow' + (on ? '.on' : ''), { 'data-f': 'row:' + type, 'data-key': main.key, 'data-type': type, disabled: locked, 'aria-pressed': locked ? null : String(on),
-        title: locked ? `${label} ×${count} · bought, not printed: no filament to pick` : `${label} ×${count} · ${wears}${w.mixed ? ' · units differ' : ''}${shown ? ' · shown, not printed' : ''}`,
-        'aria-label': locked ? `${label}: bought, not printed` : `${label}: ${wears}${w.mixed ? ', mixed' : ''}${shown ? ', shown, not printed' : ''}. Change color`,
+        title: locked ? `${label} ×${count} · bought, not printed: no filament to pick` : `${label} ×${count} · ${wears}${w.mixed ? ' · units differ' : ''}`,
+        'aria-label': locked ? `${label}: bought, not printed` : `${label}: ${wears}${w.mixed ? ', mixed' : ''}. Change color`,
         onclick: () => openAt(main.key), ...lights({ type }) }, [
         cv, el('span.lbl', { text: label }), tag ? el('span.mix', { text: tag }) : null,
         el('span.psws', {}, list.slice(0, 3).map((x) => swatch(x.f, x.hex))),
@@ -579,7 +580,7 @@ export function mountColors(stage, ctx) {
       ].filter(Boolean)));
     }
     panel.appendChild(parts);
-    picture(pic, null, live, [wornSig(fc), wornSig(fc.shown), p.over || {}, SI ? [SI.slots, SI.backer] : 0]);
+    picture(pic, null, live, [wornSig(fc), p.over || {}, SI ? [SI.slots, SI.backer] : 0]);
     for (const draw of pics) draw();
 
     /* THE PLATE FINISH, FOLDED (2026-12-07): one row, closed until asked for, saying which finish is on. It is the build's:

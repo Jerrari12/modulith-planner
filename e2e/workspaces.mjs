@@ -10346,32 +10346,36 @@ test('Colors: the spool picker lets go of a drawer picked before it; Escape clos
   await ctx.close();
 });
 
-/* THE K-CUPS ARE SHOWN, NOT PRINTED (2026-12-21). Joey: "K-cups count as a filament in the dock and get a spool on the desk,
-   though nobody prints them"; wanted: "K-cups aren't counted and get no spool. Keep any existing way to change how K-cups
-   look." The printed insert that holds them still counts. */
+/* THE K-CUPS ARE A PROP (2026-12-22). Joey, of their row in the panel: "i don't think we should include the k-cup at all, it's
+   just a prop". They stand in their insert as before, with no row and no color to pick, and a color stored for them while
+   they had a row (until this day) is ignored: nothing in the panel could change it back. Since 2026-12-21 they are no
+   filament of the build and have no spool; the printed insert that holds them still counts. */
 const CUPS = { mount: 'tabletop', length: 240, gridW: 4, gridH: 4, nextId: 2, buildId: 'e2ecups0012', placed: [{ id: 1, x: 0, y: 6, w: 4, hh: 2, fill: 'decor', shelves: 0, insert: 'kcup' }] };
-test('Colors: the K-cups are no filament of the build, picked or not, and their row still changes how they look', async () => {
+test('Colors: the K-cups are a prop - in their insert on the model, with no row in the panel, no filament of the build, and a color stored for them ignored', async () => {
   const { ctx, page, errors } = await open('colors', { query: hashOfRec(CUPS) });
-  await partRow(page, 'KCup').waitFor({ timeout: 30_000 }).catch(() => assert.fail('no row for the K-cups'));
+  await partRow(page, 'Insert').waitFor({ timeout: 30_000 }).catch(() => assert.fail('no row for the insert that holds the cups'));
   await settle(page, 600);
   const read = () => page.evaluate(() => {
-    const v = window.__GEN2_VIEWER__, f = v.filamentsInBuild(), R = document.querySelector('#ws-colors .prow[data-type="KCup"]');
-    let cup = null; for (const i of v.instances.values()) if (i.cfg.type === 'KCup' && !cup) i.group.traverse((o) => { if (o.isMesh && !o.userData.cupLid && !cup) cup = '#' + o.material.color.getHexString(); });
-    return { count: f.count, keys: [...f.filaments.flatMap((x) => x.keys), ...f.unpicked.map((u) => u.key)], cup, dock: document.querySelector('#ws-dock').textContent, swatches: [...document.querySelectorAll('#ws-colors .fsw')].map((x) => x.title), fils: f.filaments.map((x) => x.name), tag: R.querySelector('.mix').textContent, group: R.closest('.pgroup').dataset.group, says: R.title };
+    const v = window.__GEN2_VIEWER__, f = v.filamentsInBuild(), cups = [...v.instances.values()].filter((i) => i.cfg.type === 'KCup'), worn = new Set();
+    for (const i of cups) i.group.traverse((o) => { if (o.isMesh && !o.userData.cupLid) worn.add('#' + o.material.color.getHexString()); });
+    return { cups: cups.filter((i) => i.group.visible).length, worn: [...worn], count: f.count, keys: [...f.filaments.flatMap((x) => x.keys), ...f.unpicked.map((u) => u.key)], rows: v.keysInBuild().map((k) => k.key),
+      types: [...document.querySelectorAll('#ws-colors .prow')].map((x) => x.dataset.type), panel: document.querySelector('#ws-colors').textContent, dock: document.querySelector('#ws-dock').textContent, swatches: [...document.querySelectorAll('#ws-colors .fsw')].map((x) => x.title), fils: f.filaments.map((x) => x.name) };
   });
   const a = await read();
-  assert.ok(!a.keys.includes('KCup'), 'the cups are in no filament of the build and no unpicked region');
+  assert.ok(a.cups > 0, 'the control: the cups stand on the model');
+  assert.ok(!a.types.includes('KCup') && !/k-cup|not printed/i.test(a.panel), 'no row for them (' + a.types + ')');
+  assert.ok(!a.rows.includes('KCup') && !a.keys.includes('KCup'), 'and they are no part to color and no filament');
   assert.ok(a.keys.includes('Insert'), 'the insert that holds them is printed and counts');
   assert.ok(a.dock.startsWith(a.count + ' filaments'), 'the Dock counts without them (' + a.dock + ')');
   assert.deepEqual(a.swatches, a.fils, 'and so do the swatches');
-  assert.deepEqual([a.tag, a.group], ['Not printed', 'drawers'], 'their row, with the insert that holds them, says so'); assert.match(a.says, /no filament picked · shown, not printed$/);
-  await page.locator('#ws-colors .crow[data-key="KCup"]').click();
-  await page.locator('#ws-picker .brands .sw[aria-label="Panchroma Wine Red"]').first().click();
+  // what a build saved while they had a row may hold: the build's pick, and a unit's own
+  const red = { name: 'Panchroma Wine Red', hex: '#7E2432' };
+  await page.evaluate((red) => window.__GEN2_VIEWER__.setPalette({ colors: { ...window.__GEN2_VIEWER__.palette().colors, Insert: red, KCup: red }, over: { 1: { KCup: red } }, on: true }), red);
   await settle(page, 600);
   const b = await read();
-  assert.equal(b.cup, '#7e2432', 'the cups wear the pick');
-  assert.notEqual(a.cup, b.cup);
-  assert.deepEqual([b.count, b.keys, b.dock, b.swatches], [a.count, a.keys, a.dock, a.swatches], 'and it is still no filament of the build'); assert.match(b.says, /Wine Red · shown, not printed$/);
+  assert.ok(b.fils.includes(red.name), 'the control: the insert took the pick');
+  assert.deepEqual([b.cups, b.worn], [a.cups, ['#f1ede4']], 'the cups draw in their own color all the same');
+  assert.deepEqual([b.types, b.worn], [a.types, a.worn]);
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });

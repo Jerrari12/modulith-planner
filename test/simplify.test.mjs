@@ -187,12 +187,12 @@ test('worn: an unpicked cabinet hinge or latch wears the QuickLock pick; its own
   assert.equal(worn({ QuickLock: ql, CabinetLatch: silver }, keys, { 7: { QuickLock: red } })['7@CabinetLatch'], undefined, 'unless the build picked the latch');
 });
 
-test('a K-cup is no filament of the build: shown, not printed, it takes no place in the look worn and in no simplification', () => {
+test('a K-cup is a prop (keysInBuild leaves it out): a color stored for one takes no place in the look worn and in no simplification', () => {
   const l = looks[0], cup = { name: 'Panchroma Wine Red', hex: BY_LABEL.get('Panchroma Wine Red').hex };
-  const keys = ROOT.concat([key('KCup', { shown: true })]), colors = { ...l.colors, KCup: cup };
+  const keys = ROOT, colors = { ...l.colors, KCup: cup };
   assert.deepEqual(worn(colors, keys, { 1: { KCup: cup } }), worn(l.colors, ROOT), 'the look worn is the look without the cups');
   const n0 = filamentsOf(worn(l.colors, ROOT)).length;
   const r = simplify({ colors, keys, target: n0 - 1 }), plain = simplify({ colors: l.colors, keys: ROOT, target: n0 - 1 });
   assert.deepEqual([r.count, r.changes], [plain.count, plain.changes], 'one filament fewer is one the build prints in');
-  assert.deepEqual(r.colors.KCup, cup, 'and the cups keep theirs');
+  assert.deepEqual(r.colors.KCup, cup, 'and what was stored is left as it was');
 });

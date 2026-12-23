@@ -34,12 +34,12 @@ const same = (a, b) => !!a && !!b && a.name === b.name;
 export function worn(colors, keys, over = null) {
   const out = {};
   for (const k of keys) {
-    if (k.locked || k.shown || HARDWARE.has(k.key)) continue;   // `shown`: a K-cup, which nobody prints (keysInBuild)
+    if (k.locked || HARDWARE.has(k.key)) continue;
     const f = colors[k.key] || (k.key.includes(':') && !k.ownColor ? colors[bodyOf(k.key)] : null) || (!k.key.includes(':') && k.follows ? colors[k.follows] : null);   // a cabinet hinge or latch follows the QuickLocks until picked (keysInBuild)
     if (f && f.hex) out[k.key] = f;
   }
   if (over) for (const [uid, o] of Object.entries(over)) for (const k of keys) {
-    if (k.locked || k.shown || HARDWARE.has(k.key) || !o) continue;
+    if (k.locked || HARDWARE.has(k.key) || !o) continue;
     const f = o[k.key] || (k.key.includes(':') && !colors[k.key] && !k.ownColor ? o[bodyOf(k.key)] : null)   // a unit's zone follows its own body pick when the build has not picked the zone (the stage's rule)
       || (!k.key.includes(':') && k.follows && !colors[k.key] ? o[k.follows] : null);   // and a cabinet hinge or latch the unit's QuickLock pick (overrideFor)
     if (f && f.hex) out[`${uid}@${k.key}`] = f;

@@ -403,8 +403,7 @@ export function createPicker(env) {
   }
   /* the parts this tab can take along: Colors regions. A label stripe's spool is the Labels tab's (the record's label palette),
      so it is not counted in "the N parts" and not promised (Terra 01a2575d) */
-  const everyWorn = () => { const fc = stage.filamentsInBuild(); return [...fc.filaments, ...(fc.shown ? fc.shown.filaments : [])]; };   // and what only the shown parts wear (a K-cup): no filament of the build, but a color an edit takes along
-  const usesOf = (it) => everyWorn().filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.filter((k) => !/:STRIPE@/.test(k)).length, 0);
+  const usesOf = (it) => stage.filamentsInBuild().filaments.filter((f) => wearsItem(f, it)).reduce((s, f) => s + f.keys.filter((k) => !/:STRIPE@/.test(k)).length, 0);
   function openForm({ tpu, onPick, own = {}, id = null }) {
     const item = id ? readLibrary(storage()).items.find((it) => it.id === id) : null;
     if (id && !item) { say(myWhy('gone')); return; }
@@ -568,7 +567,7 @@ export function createPicker(env) {
       ]));
     }
     if (lib.last) {
-      const uses = everyWorn().filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
+      const uses = stage.filamentsInBuild().filaments.filter((f) => f.custom && f.name === lib.last.name).reduce((s, f) => s + f.keys.length, 0);
       const text = lib.last.kind === 'delete' ? `${lib.last.name} deleted.${uses ? ` The ${n(uses, 'part')} that ${uses === 1 ? 'uses' : 'use'} it ${uses === 1 ? 'keeps its' : 'keep their'} color.` : ''}`
         : lib.last.kind === 'edit' ? `${lib.last.name} changed.` : `Added ${lib.last.added}, replaced ${lib.last.replaced}.`;
       brands.appendChild(el('p.note.mineundo', { role: 'status' }, [text, ' ', el('button.link', { type: 'button', text: 'Undo', title: 'Put My filaments back as it was before that change', onclick: () => { const link = st.editLink && st.editLink.rev === lib.rev ? st.editLink : null; const r = undoLast(storage()); if (!r.ok) say(myWhy(r.why)); else if (link) relink(link.now, link.was); st.editLink = null; redraw('.addown'); } })]));

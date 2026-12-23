@@ -5161,6 +5161,7 @@ function altMatFor(type) {
 }
 
 let typeByNode = {}, partInfoByNode = {};
+const propTypes = new Set();   // the types the build only shows (generate.js `prop`: the K-cups); filled where typeByNode is, and it only grows too
 
 // GLB templates are cached across re-mounts — only newly-needed nodes load (e.g.
 // turning magnet closure ON pulls in the clip/magnet GLBs the first time).
@@ -9764,8 +9765,12 @@ const snapshotUserPalette = () => { userPalette = structuredClone(customColors);
 // purchased hardware (wood screws, magnets — every row of the type is `purchased`)
 // isn't printed, so it can't take a filament color: no picker, and any stored/
 // preset tint for the type is ignored — it always renders its manifest color.
+// A prop is the same (Joey 2026-12-22, of the K-cups: "it's just a prop"): nobody prints one, so a color stored for it
+// before then is ignored too, and it draws in its own.
 const colorLocked = type => {
-  const rows = manifest.parts.filter(p => p.type === paletteKeyOf(type).split(':')[0]); // zone keys lock with their base type; a door's material with the Faceplate rows
+  const base = paletteKeyOf(type).split(':')[0]; // zone keys lock with their base type; a door's material with the Faceplate rows
+  if (propTypes.has(base)) return true;
+  const rows = manifest.parts.filter(p => p.type === base);
   return rows.length > 0 && rows.every(p => p.purchased);
 };
 // key = a part TYPE ('Faceplate') or a zone of one ('Faceplate:GRIP'). A zone
@@ -11611,7 +11616,7 @@ async function drawThumb(s, { plain = false } = {}) {
   const m = gen.manifest;
   for (const part of m.parts) { if (!typeByNode[part.node]) typeByNode[part.node] = part.type; if (!partInfoByNode[part.node]) partInfoByNode[part.node] = part; }
   // a model with no parts-list row of its own names its type on the instance (a cabinet hinge's claws: the hinge prints as one part, billed on its body)
-  for (const inst of m.instances) if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type;
+  for (const inst of m.instances) { if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type; if (inst.prop) propTypes.add(inst.type); }
   /* nodeAlias (generate.js): a node drawn as PART of a billed one takes that part's type and info. Without it an
      unbilled node has no type, adoptTemplate throws inside loadTemplates' catch, and the mount fails reporting the
      model "missing from the library" - which is exactly how the Push-Click fold halves first failed (2026-12-18). */
@@ -12134,15 +12139,15 @@ function endPreview() {
   applyPalette(); refreshMaterials();
   return true;
 }
-/* every (type, zone) a mounted part draws, with how many parts carry it and whether it is purchased hardware */
+/* every (type, zone) a mounted part draws, with how many parts carry it and whether it is purchased hardware. A prop (a K-cup,
+   generate.js `prop`) is no part of the build: it has no row and no color to pick (Joey 2026-12-22) */
 function keysInBuild() {
   const out = new Map();
   for (const inst of instances.values()) {
-    const t = typeByNode[inst.cfg.node]; if (!t || !inst.group) continue;
+    const t = typeByNode[inst.cfg.node]; if (!t || !inst.group || inst.cfg.prop) continue;
     const zones = new Set(); inst.group.traverse(o => { if (o.isMesh && o.userData.zone && !isStripeZone(o.userData.zone)) zones.add(o.userData.zone); });
     const billed = !inst.cfg.billedOn;   // a model billed on another part (a hinge's claws, on its body: generate.js `billedOn`) is not one more of them
-    // `shown`: drawn for the picture and printed by nobody (a K-cup, generate.js `prop`): it keeps its row and its color, and is no filament of the build
-    for (const key of [t, ...[...zones].map(z => zoneKey(t, z))]) { const e = out.get(key) || { key, type: t, zone: key.includes(':') ? key.split(':')[1] : '', follows: paletteParentOf(key), count: 0, locked: colorLocked(t), shown: !!inst.cfg.prop }; if (!key.includes(':') && billed) e.count++; out.set(key, e); }
+    for (const key of [t, ...[...zones].map(z => zoneKey(t, z))]) { const e = out.get(key) || { key, type: t, zone: key.includes(':') ? key.split(':')[1] : '', follows: paletteParentOf(key), count: 0, locked: colorLocked(t) }; if (!key.includes(':') && billed) e.count++; out.set(key, e); }
   }
   for (const e of out.values()) {
     if (e.zone) e.count = out.get(e.type) ? out.get(e.type).count : 0;
@@ -12176,27 +12181,24 @@ function identificationHex(key) {
      in that spool), any other colour as a bare colour.
    - A region left on an identification colour has no filament to buy, but it is still printed: it is listed in
      `unpicked` (in the colour the stage shows it) and counted once per colour that no picked filament already wears.
-   - What the build only shows (a K-cup, generate.js `prop`; Joey, 2026-12-21: nobody prints one) is in none of these: it is
-     listed apart in `shown`, for a reader that needs its colour all the same (a look card's cache, a filament of the
-     visitor's own that it wears).
-   Returns { filaments: [{ name, hex, url, keys }], unpicked: [{ key, hex, stripe }], count, shown: { filaments, unpicked } }. */
+   - What the build only shows (a K-cup, generate.js `prop`; Joey, 2026-12-21: nobody prints one) never counts either: it is
+     color-locked, as bought hardware is.
+   Returns { filaments: [{ name, hex, url, keys }], unpicked: [{ key, hex, stripe }], count }. */
 function filamentsInBuild(look = null) {
   const on = look ? true : useCustom;
   const colors = (look ? look.colors : customColors) || {};
   const over = (look ? look.over : overrides) || {};
   const idHex = identificationHex;
-  const printed = { fil: new Map(), loose: new Map() }, shown = { fil: new Map(), loose: new Map() };
-  let into = printed;   // the instance being read: printed, or only shown
+  const fil = new Map(), loose = new Map();
   /* WHICH PARTS WEAR IT (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"): each filament
      and each unpicked region also says which nodes wear it under which key (`nodes`), so the Parts tab can give a row the
      filaments of ITS parts. Without it a unit's own pick showed on every row of the type ("Red / Blue" on the door and on
      the other unit's faceplate alike), the grams split between them (parts.js regionsForNode) */
   // a filament of the visitor's own is its name AND its color and block: two that share a name are two rows, never one wrong one
-  const wear = (f, key, node) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = into.fil.get(id); if (!r) into.fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], nodes: {}, ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); if (node) { const by = r.nodes[key] || (r.nodes[key] = {}); by[node] = (by[node] || 0) + 1; } };
-  const bare = (key, hex, stripe = false, node = null) => { const id = stripe ? 'stripe:' + hex : key; if (!into.loose.has(id)) into.loose.set(id, { key, hex, stripe, nodes: {} }); if (node) into.loose.get(id).nodes[node] = true; };
+  const wear = (f, key, node) => { const mine = customOf(f); const id = (f.name || f.hex) + (mine ? '|' + String(f.hex).toLowerCase() + '|' + mine.material + '|' + finishKey(f) : ''); let r = fil.get(id); if (!r) fil.set(id, r = { name: f.name || f.hex, hex: f.hex, url: f.url, keys: [], nodes: {}, ...materialOfEntry(f), ...(mine ? { custom: mine } : {}) }); if (!r.keys.includes(key)) r.keys.push(key); if (node) { const by = r.nodes[key] || (r.nodes[key] = {}); by[node] = (by[node] || 0) + 1; } };
+  const bare = (key, hex, stripe = false, node = null) => { const id = stripe ? 'stripe:' + hex : key; if (!loose.has(id)) loose.set(id, { key, hex, stripe, nodes: {} }); if (node) loose.get(id).nodes[node] = true; };
   for (const inst of instances.values()) {
     const t = typeByNode[inst.cfg.node]; if (!t || !inst.group || colorLocked(t)) continue;
-    into = inst.cfg.prop ? shown : printed;
     const zones = new Set(); inst.group.traverse(o => { if (o.isMesh) zones.add(o.userData.zone || ''); });
     const uid = inst.cfg.planned ? null : unitOf(inst);   // a planned part never takes a unit's own pick (materialFor)
     for (const z of zones) {
@@ -12215,10 +12217,10 @@ function filamentsInBuild(look = null) {
       if (key === STRIP_KEY) { const s = stripsFor(inst, colors, over, on); if (s) s.slots.forEach((f, i) => { if (i && f) wear(f, slotKey(i + 1), inst.cfg.node); }); }
     }
   }
-  const filaments = [...printed.fil.values()], unpicked = [...printed.loose.values()];
+  const filaments = [...fil.values()], unpicked = [...loose.values()];
   const worn = new Set(filaments.map(f => f.hex.toLowerCase()));   // a stripe or a bare region in a colour a picked filament already prints is that spool
   const extra = new Set(unpicked.map(u => u.hex.toLowerCase()).filter(h => !worn.has(h)));
-  return { filaments, unpicked, count: filaments.length + extra.size, shown: { filaments: [...shown.fil.values()], unpicked: [...shown.loose.values()] } };
+  return { filaments, unpicked, count: filaments.length + extra.size };
 }
 /* what the part card needs about one instance: its name, count, type, zones, the primary key, links, the unit it rides */
 function partInfo(instId) {
@@ -13506,7 +13508,7 @@ async function mountManifest(m) {
   openDoor = null; fitExtras.door = null;   // a remount brings new instances; Build re-opens what it was peeking at through peekUnit
   heldDrawer = null;
   Object.assign(typeByNode, Object.fromEntries(m.parts.map(p => [p.node, p.type])));
-  for (const inst of m.instances) if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type;   // a model billed on another part's row (a hinge's claws)
+  for (const inst of m.instances) { if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type; if (inst.prop) propTypes.add(inst.type); }   // a model billed on another part's row (a hinge's claws)
   Object.assign(partInfoByNode, Object.fromEntries(m.parts.map(p => [p.node, p])));
   // nodeAlias (generate.js), here too: this is the fill loadTemplates below depends on (see the preview twin above)
   for (const [node, target] of Object.entries(m.nodeAlias || {})) {
