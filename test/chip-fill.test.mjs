@@ -24,8 +24,9 @@ test('groups by material in the planner\'s order, PLA when nothing says; coloure
     { hex: '#202020', name: 'TPU Black', mat: 'TPU' },
     { hex: '#3050ff', name: 'Blue' }, { hex: '#ff3020', name: 'Red' }, { hex: '#ffffff', name: 'White' },
     { hex: '#111111', name: 'Black' }, { hex: '#30d040', name: 'Green' }, { hex: '#ffcc00', name: 'PETG Yellow', mat: 'PETG' },
+    { hex: '#ad2723', name: 'ABS Pro Voron Red', mat: 'ABS' },
   ], mat);
-  assert.deepEqual(g.map((x) => x.material), ['PLA', 'PETG', 'TPU']);
+  assert.deepEqual(g.map((x) => x.material), ['PLA', 'PETG', 'ABS', 'TPU']);
   assert.deepEqual(g[0].chips.map((c) => c.name), ['Red', 'Green', 'Blue', 'White', 'Black']);
   assert.ok(CHIP_MATERIALS.every((m, i, a) => i === 0 || a.indexOf(m) > a.indexOf(a[i - 1])));
 });

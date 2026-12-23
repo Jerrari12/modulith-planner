@@ -712,7 +712,7 @@ export function createPicker(env) {
   function nextStripFilament(taken) {
     const used = taken.filter((f) => f && f.hex);
     const far = (f) => used.every((u) => !sameFil(u, f) && dE(u.hex, f.hex) >= 10);
-    for (const f of stage.filamentsInBuild().filaments) { if (TPU_LABELS.has(f.name) || materialOfName(f.name) === 'PETG') continue; const g = { name: f.name, hex: f.hex, url: f.url }; if (far(g)) return g; }
+    for (const f of stage.filamentsInBuild().filaments) { if (TPU_LABELS.has(f.name) || ['PETG', 'ABS'].includes(materialOfName(f.name))) continue; const g = { name: f.name, hex: f.hex, url: f.url }; if (far(g)) return g; }
     const lines = [...FILAMENT_DB.filter((b) => b.line === 'rPLA'), ...FILAMENT_DB.filter((b) => b.line !== 'rPLA')];
     for (const b of lines) {
       if (/TPU/.test(b.line)) continue;

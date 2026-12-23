@@ -154,10 +154,10 @@ test('who wears it: the family by default, none under =off; the grip whatever it
   assert.equal(G.glitterWanted('all', 'Case', partMaterialSpec('Case')), true);
 });
 
-test('the catalog decides: Prusament\'s five Galaxy colours, Polymaker\'s four PETG Galaxy rows and its six Galaxy PLA, by their field and never their name', () => {
+test('the catalog decides: Prusament\'s five Galaxy colours, Polymaker\'s four PETG Galaxy rows, its six Galaxy PLA and its two ABS Pro Galaxy rows, by their field and never their name', () => {
   const family = FILAMENT_DB.flatMap((b) => b.colors.filter((c) => c.finish === 'glitter').map((c) => c.label)).sort();
   assert.deepEqual(family, ['Panchroma Galaxy Black', 'Panchroma Galaxy Dark Blue', 'Panchroma Galaxy Dark Green', 'Panchroma Galaxy Dark Grey', 'Panchroma Galaxy Dark Red',
-    'Panchroma Hedgehog Makes - Galaxy Red', 'Polymaker PETG Galaxy Black', 'Polymaker PETG Galaxy Blue', 'Polymaker PETG Galaxy Dark Grey', 'Polymaker PETG Galaxy Red',
+    'Panchroma Hedgehog Makes - Galaxy Red', 'Polymaker ABS Pro Galaxy Black', 'Polymaker ABS Pro Galaxy Dark Grey', 'Polymaker PETG Galaxy Black', 'Polymaker PETG Galaxy Blue', 'Polymaker PETG Galaxy Dark Grey', 'Polymaker PETG Galaxy Red',
     'Prusament Galaxy Black', 'Prusament Galaxy Green', 'Prusament Galaxy Purple', 'Prusament Galaxy Red', 'Prusament Galaxy Silver',
     // the store's Glitter tag on the Prusament PLA and PETG lines (2026-11-23)
     'Prusament PETG Prusa Galaxy Black', 'Prusament PETG Yellow Gold', 'Prusament PLA Marble Grey', 'Prusament PLA Opal Green']);

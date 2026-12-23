@@ -2,7 +2,7 @@
    in the build and material label chip to organize the different materials used").
 
    A Filament Sample Chip Drawer on the stage holds one chip in every filament the build is printed in, sorted behind a black
-   title piece per material (PLA, PETG, TPU): open the drawer and the build's own colours stand in its lanes. The chips ride
+   title piece per material (PLA, PETG, ABS, TPU): open the drawer and the build's own colours stand in its lanes. The chips ride
    the drawer (they are children of its body), so a peek, a deep pull or a step's glide carries them.
 
    PLACEMENT is the release's comb, the numbers generate.js's CHIPS carries and the listing rig stands chips by
@@ -25,7 +25,7 @@ export const CHIP_FLOOR = 0.5;
 export const CHIP_INSET = { Classic: 20.0, Decor: 4.3 };
 export const TITLE_PIECE = { w: 29.75, d: 5.75, h: 17.0, cap: 3.0, leg: 1.75, legPitch: 4.0 };
 /** The order the material groups take in a drawer, front lane first: the order the planner's material chips show them. */
-export const CHIP_MATERIALS = ['PLA', 'PETG', 'TPU'];
+export const CHIP_MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU'];
 
 const hexRgb = (hex) => {
   const h = String(hex || '').replace('#', '');
@@ -45,7 +45,7 @@ const neutral = ([, s, l]) => s < 0.15 || l < 0.1 || l > 0.93;
 
 /**
  * The build's filaments as chip groups. `entries` are { hex, name } (name: the filament's label, or null when the palette
- * names none); the same filament twice is one chip (by name, else by hex). `materialOf(entry)` answers PLA / PETG / TPU, or
+ * names none); the same filament twice is one chip (by name, else by hex). `materialOf(entry)` answers PLA / PETG / ABS / TPU, or
  * null for PLA. Groups come in CHIP_MATERIALS order (any other material after them, alphabetically); in a group, the coloured
  * chips by hue, then the neutrals light to dark, as the listing images sort them.
  */

@@ -70,6 +70,11 @@ const PM_TPU90 = POLY_LINK('polyflex-tpu90');
 /* Joey's minted Galaxy PLA handle (2026-11-04, sent as https://shop.polymaker.com/JERRARI?q=galaxy-pla). Followed that day: it
    lands on /products/galaxy-pla carrying utm_campaign=JERRARI and ref=superfiliate-JERRARI. */
 const PM_GALAXY = POLY_LINK('galaxy-pla');
+/* Joey's minted ABS handles (2026-12-22, sent as https://shop.polymaker.com/JERRARI?q=polymaker-abs-pro-iqucc4 and
+   ?q=polymaker-abs-max-joriip). Followed that day: they land on /products/polymaker-abs-pro and /products/polymaker-abs-max
+   carrying utm_campaign=JERRARI and ref=superfiliate-JERRARI. */
+const PM_ABS_PRO = POLY_LINK('polymaker-abs-pro-iqucc4');
+const PM_ABS_MAX = POLY_LINK('polymaker-abs-max-joriip');
 const POLAR = 'https://polarfilament.com/products';   // Polar Filament's product pages (the Polar block, 2026-10-26)
 const POLYMAKER_URL = PM(44863271895097);
 const FILAMENT_DB = [
@@ -238,6 +243,37 @@ const FILAMENT_DB = [
     { name: 'PolyFlex TPU90 Grey',           hex: '#80837C', id: 39574341255225 },
     { name: 'PolyFlex TPU90 Polymaker Teal', hex: '#01ACBA', id: 39574341189689 },
   ].map(f => ({ ...f, label: `Polymaker ${f.name}`, url: PM_TPU90 })) },
+  /* Polymaker ABS (Joey, 2026-12-22: "i want to add some new colors from polymaker", with his two links): the catalog's first
+     ABS. ⚠ HEXES ARE THE SHOP'S OWN PUBLISHED SWATCH VALUES (`--custom-swatch-hex` on each product page, read that day in the
+     pages' color order) and ids the 1 kg variants from the same pages' product JSON. ⚠ BUT THE TWO GALAXY ROWS ARE BORROWED: the
+     shop and Polymaker's table (wiki.polymaker.com, HEX Codes and Transmission Distances) print none for ABS Pro's, so they
+     wear that table's codes for the same two names in its other ABS, PolyLite ABS (PE01056, PE01038). The Dark Grey spool's
+     photo reads #464847 beside #474648; its Black's reads #2D2E2E, where the same photo of Black #040403 reads #222324.
+     ⚠ GRADIENT FIRE AND GRADIENT ICE ARE DELIBERATELY ABSENT (45547885822009, 45547885854777): their color changes along the
+     spool, orange to red and dark to light blue, no code is published, and a filament here is one flat color. */
+  { brand: 'Polymaker', line: 'ABS Pro', url: PM_ABS_PRO, colors: [
+    { name: 'ABS Pro Black',            hex: '#040403', id: 45547885461561 },
+    { name: 'ABS Pro White',            hex: '#EBECE9', id: 45547885494329 },
+    { name: 'ABS Pro Grey',             hex: '#C6CDD3', id: 45547898077241 },
+    { name: 'ABS Pro Blue',             hex: '#1B3373', id: 45547885527097 },
+    { name: 'ABS Pro Red',              hex: '#F53649', id: 45547885559865 },
+    { name: 'ABS Pro Green',            hex: '#50A260', id: 45547885592633 },
+    { name: 'ABS Pro Voron Red',        hex: '#AD2723', id: 45547885625401 },
+    { name: 'ABS Pro Polymaker Teal',   hex: '#46DBD1', id: 45547885723705 },
+    { name: 'ABS Pro Yellow',           hex: '#FAD341', id: 45547885756473 },
+    { name: 'ABS Pro Orange',           hex: '#FE9B42', id: 45547885789241 },
+    { name: 'ABS Pro Dark Grey',        hex: '#818892', id: 46211936354361 },
+    { name: 'ABS Pro Galaxy Black',     hex: '#212721', id: 45547885658169, finish: 'glitter' },
+    { name: 'ABS Pro Galaxy Dark Grey', hex: '#474648', id: 45547885690937, finish: 'glitter' },
+  ].map(f => ({ ...f, label: `Polymaker ${f.name}`, url: PM_ABS_PRO })) },
+  { brand: 'Polymaker', line: 'ABS Max', url: PM_ABS_MAX, colors: [
+    { name: 'ABS Max Black', hex: '#040403', id: 45547979997241 },
+    { name: 'ABS Max White', hex: '#EBECE9', id: 45547980030009 },
+    { name: 'ABS Max Grey',  hex: '#C6CDD3', id: 45547980062777 },
+    { name: 'ABS Max Blue',  hex: '#1B3373', id: 45547980095545 },
+    { name: 'ABS Max Red',   hex: '#F53649', id: 45547980128313 },
+    { name: 'ABS Max Green', hex: '#50A260', id: 45547980161081 },
+  ].map(f => ({ ...f, label: `Polymaker ${f.name}`, url: PM_ABS_MAX })) },
   { brand: 'Elegoo', line: 'PLA / PETG', url: 'https://amzn.to/3QWCdV6', colors: [
     { name: 'PETG Black', label: 'Elegoo PETG Black', hex: '#232427', url: 'https://amzn.to/3QWCdV6', pick: true },
     // PLA Black is the Classic faceplate BODY default (Joey 2026-07-25)

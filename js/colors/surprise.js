@@ -83,7 +83,7 @@ export function catalog(db = FILAMENT_DB) {
   const list = [];
   for (const b of db) for (const c of b.colors) {
     const [L, C, h] = lch(c.hex);
-    list.push({ i: list.length, name: c.label, hex: c.hex, url: c.url, L, C, h, lab: hexToLab(c.hex), silk: /Silk/.test(b.line) || c.finish === 'silk', tpu: /TPU/.test(b.line), translucent: !!c.translucent, cls: C < 10 ? 'neutral' : C < 25 ? 'muted' : C < 45 ? 'mid' : 'vivid' });
+    list.push({ i: list.length, name: c.label, hex: c.hex, url: c.url, L, C, h, lab: hexToLab(c.hex), silk: /Silk/.test(b.line) || c.finish === 'silk', tpu: /TPU/.test(b.line), abs: /\bABS\b/.test(b.line), translucent: !!c.translucent, cls: C < 10 ? 'neutral' : C < 25 ? 'muted' : C < 45 ? 'mid' : 'vivid' });
   }
   const n = list.length, de = new Float32Array(n * n);
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) de[a * n + b] = de[b * n + a] = deltaE00(list[a].lab, list[b].lab);
@@ -218,7 +218,7 @@ export function surprise({ style = 'workshop', cap = 3, owned = null, locks = {}
   const fixed = {};
   for (const [role, f] of Object.entries(locks)) { const c = f && cat.byName.get(f.name); if (c && ROLE_KEYS[role]) fixed[role] = c; }
   const ownedSet = owned ? new Set(owned) : null;
-  const pool = cat.list.filter((c) => !c.translucent && !c.tpu && (!ownedSet || ownedSet.has(c.name)));   // TPU is the feet's alone
+  const pool = cat.list.filter((c) => !c.translucent && !c.tpu && (ownedSet ? ownedSet.has(c.name) : !c.abs));   // TPU is the feet's alone; ABS needs an enclosed printer, so a look proposes it only from the visitor's own shelf (owned only, and ABS on it) or when it is locked
   const hardware = cat.byName.get(HARDWARE) || cat.list[0];
   const feet = cat.byName.get(FEET) || cat.list[0];
   const looks = []; const seen = new Set();

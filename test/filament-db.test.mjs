@@ -30,6 +30,8 @@ const LABEL_PREFIX = {
   'PolyFlex™ TPU95': 'Polymaker ',   // the feet's TPU (2026-10-21)
   'PolyFlex™ TPU90': 'Polymaker ',
   PETG: 'Polymaker ',
+  'ABS Pro': 'Polymaker ',            // the first ABS (2026-12-22)
+  'ABS Max': 'Polymaker ',
   'PLA / PETG': null,                 // Elegoo, explicit per row
   PLA: 'Printed Solid ',
   'Burnt Titanium PLA': null,         // ERYONE, explicit per row
@@ -43,7 +45,7 @@ const prefixOf = (b) => Object.hasOwn(BRAND_LINE_PREFIX, `${b.brand}|${b.line}`)
 
 test('the catalog is the shape main.js reads', () => {
   assert.ok(Array.isArray(FILAMENT_DB), 'FILAMENT_DB is an array');
-  assert.equal(FILAMENT_DB.length, 16, 'sixteen brand entries (the two PolyFlex TPU lines joined 2026-10-21, Polar Filament PLA 2026-10-26, Prusament Galaxy PLA 2026-11-01, Panchroma Galaxy PLA 2026-11-04, Prusament rPLA, PLA, PLA Blend and PETG 2026-11-23)');
+  assert.equal(FILAMENT_DB.length, 18, 'eighteen brand entries (Polymaker ABS Pro and ABS Max joined 2026-12-22; before them the two PolyFlex TPU lines joined 2026-10-21, Polar Filament PLA 2026-10-26, Prusament Galaxy PLA 2026-11-01, Panchroma Galaxy PLA 2026-11-04, Prusament rPLA, PLA, PLA Blend and PETG 2026-11-23)');
 
   for (const b of FILAMENT_DB) {
     const where = `${b.brand} / ${b.line}`;
@@ -74,7 +76,7 @@ test('every colour carries the four fields a consumer may rely on', () => {
       if ('pickNote' in c) assert.ok(c.pick === true, `${where}: pickNote without pick`);
     }
   }
-  assert.equal(n, 228, 'two hundred and twenty-eight colours (2 measured Elegoo PLA joined 2026-12-07; before them: Jessie Neon Yellow joined 2026-10-18, ten PolyFlex TPU 2026-10-21, 44 Polar PLA 2026-10-26, 5 Prusament Galaxy PLA 2026-11-01, 6 Panchroma Galaxy PLA 2026-11-04, 4 Prusament rPLA, 22 Prusament PLA, 7 PLA Blend and 16 PETG 2026-11-23)');
+  assert.equal(n, 247, 'two hundred and forty-seven colours (13 ABS Pro and 6 ABS Max joined 2026-12-22; before them: 2 measured Elegoo PLA joined 2026-12-07; before them: Jessie Neon Yellow joined 2026-10-18, ten PolyFlex TPU 2026-10-21, 44 Polar PLA 2026-10-26, 5 Prusament Galaxy PLA 2026-11-01, 6 Panchroma Galaxy PLA 2026-11-04, 4 Prusament rPLA, 22 Prusament PLA, 7 PLA Blend and 16 PETG 2026-11-23)');
 });
 
 test('⚔ every label is unique across every brand', () => {
@@ -87,7 +89,7 @@ test('⚔ every label is unique across every brand', () => {
     }
   }
   assert.deepEqual(clashes, [], 'labels collide, and customColors keys on them');
-  assert.equal(seen.size, 228, 'every colour contributed a distinct label');
+  assert.equal(seen.size, 247, 'every colour contributed a distinct label');
 });
 
 test('⚔ each brand builds its labels the way its block says it does', () => {
@@ -115,4 +117,15 @@ test('the labels the presets and the Classic faceplate hard-code still resolve',
     'ERYONE Burnt Titanium',
     'Polymaker PolyFlex TPU95 Black',   // the feet's default (main.js FEET_TPU)
   ]) assert.ok(all.has(label), `no catalog colour labelled "${label}"`);
+});
+
+test('Polymaker ABS Pro and ABS Max (2026-12-22): Joey\'s two links, the shop\'s color codes, and no gradient spool', () => {
+  const line = (l) => FILAMENT_DB.find((b) => b.brand === 'Polymaker' && b.line === l), pro = line('ABS Pro'), max = line('ABS Max');
+  assert.deepEqual([pro.colors.length, max.colors.length], [13, 6]);
+  for (const [b, q] of [[pro, 'polymaker-abs-pro-iqucc4'], [max, 'polymaker-abs-max-joriip']]) for (const u of [b.url, ...b.colors.map((c) => c.url)]) assert.equal(u, `https://shop.polymaker.com/JERRARI?q=${q}`, b.line);
+  // one color, one code: the six names both lines sell carry the same published value
+  for (const c of max.colors) assert.equal(c.hex, pro.colors.find((p) => p.name === c.name.replace('Max', 'Pro')).hex, c.name);
+  assert.deepEqual(pro.colors.filter((c) => c.finish).map((c) => [c.name, c.finish]), [['ABS Pro Galaxy Black', 'glitter'], ['ABS Pro Galaxy Dark Grey', 'glitter']]);
+  // Gradient Fire and Gradient Ice change color along the spool: a filament here is one flat color, so they stay out
+  assert.deepEqual(pro.colors.filter((c) => /Fire|Ice/.test(c.name)), []);
 });

@@ -8314,3 +8314,24 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
 - **Orange is the selection only.** Save and Apply are ink; what the pointer is on gets a neutral edge, from the panel or from the model (`watchHover('part')`).
 - **Also from the mockup:** a button that hides the panel, and a Colors chip that brings it back (desktop only).
 - **Gone:** the opening instructions, the catalog paragraph (the filament search's placeholder says "Search 228 filaments", counted live) and the filament count on the heading (the Dock has it).
+
+## 2026-12-22 · Polymaker's ABS Pro and ABS Max join the catalog, its first ABS
+
+- **Asked:** Joey, 2026-12-22: "i want to add some new colors from polymaker", with the ABS Pro page and two minted links,
+  `?q=polymaker-abs-pro-iqucc4` and `?q=polymaker-abs-max-joriip`. Followed that day, both land on their product page
+  carrying `utm_campaign=JERRARI` and `ref=superfiliate-JERRARI`.
+- **The list:** 13 ABS Pro (Black, White, Grey, Blue, Red, Green, Voron Red, Polymaker Teal, Yellow, Orange, Dark Grey, Galaxy
+  Black, Galaxy Dark Grey) and 6 ABS Max (Black, White, Grey, Blue, Red, Green): 247 filaments. Each hex is the shop's own
+  published swatch value, each id the 1 kg variant; Dark Grey was sold out that day, and stock is not tracked here.
+- **The two Galaxy hexes are borrowed.** Neither the shop nor Polymaker's table prints one for ABS Pro's, so they wear the
+  table's codes for the same two names in PolyLite ABS (`#212721`, `#474648`). Its Dark Grey sits beside the spool photo's
+  `#464847`. A published or measured hex replaces them. Both carry `finish: 'glitter'`.
+- **Left out: Gradient Fire and Gradient Ice** (the shop's "Fire" and "Ice"). Their color changes along the spool, no code is
+  published, and a filament here is drawn in one flat color (the Polar rule: skip what cannot be drawn accurately).
+- **ABS is a material now:** a chip and a purple tag in the picker, after PETG; a title piece of its own in the chip drawer; its
+  name on the room's spool tags. A new Chevron strip color skips it, as it does PETG.
+- **Generate looks does not propose ABS** from the whole catalog, since it needs an enclosed printer. A roll kept to the
+  visitor's own shelf (the owned-only option) uses the ABS on it, and a locked ABS is kept. So the other looks are the ones
+  they were (Terra 01a2a11b: ticking an ABS as owned is not enough on its own).
+- **Weight:** the parts are sliced in PLA, PETG and TPU only, so an ABS spool is estimated from the PLA figure. ABS is lighter
+  per volume, so the estimate runs a little high.

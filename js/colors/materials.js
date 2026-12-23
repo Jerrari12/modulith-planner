@@ -8,12 +8,12 @@
    Black", "PLA Grey"). Pure and DOM-free, so test/materials.test.mjs checks it without a browser; colors.js renders. */
 
 /** The materials, in the order the chips and the tags show them. */
-export const MATERIALS = ['PLA', 'PETG', 'TPU'];
+export const MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU'];   // ABS since 2026-12-22 (Polymaker ABS Pro and ABS Max)
 
-/** A line's materials from its name: a TPU line is TPU only; otherwise PLA and/or PETG, in MATERIALS order. */
-export const lineMaterials = (line) => (/TPU/.test(line) ? ['TPU'] : ['PLA', 'PETG'].filter((m) => line.includes(m)));
+/** A line's materials from its name: a TPU line is TPU only, an ABS line ABS only; otherwise PLA and/or PETG, in MATERIALS order. */
+export const lineMaterials = (line) => (/TPU/.test(line) ? ['TPU'] : /\bABS\b/.test(line) ? ['ABS'] : ['PLA', 'PETG'].filter((m) => line.includes(m)));
 
-/** The material a colour's own words name (PLA, PETG or TPU as a whole word, so "PLATINUM" says nothing), or null. For
+/** The material a colour's own words name (PLA, PETG, ABS or TPU as a whole word, so "PLATINUM" says nothing), or null. For
     a two-material line's colours, and for an "In this build" colour the catalogue does not know: a shared or uploaded
     palette can name anything, and "PETG Blue" should still answer the PETG chip (Terra 01a16a51). */
 export const wordMaterial = (text, among = MATERIALS) => { const words = String(text || '').toUpperCase().split(/[\s/]+/); return among.find((m) => words.includes(m)) || null; };   // any case: "petg Blue" is PETG (Terra 01a16a51, round 2)
@@ -50,9 +50,9 @@ export const labelMaterials = (db) => new Map(db.flatMap((b) => b.colors.map((c)
 export const lineType = (line) => String(line).replace(/\S+™\s*/g, '').trim() || String(line);
 
 /* types inside a brand: plain PLA, then the PLA finishes in the order the catalog's biggest brand lists them, then any
-   other PLA, then PETG, then TPU; equal ranks keep the catalog's order */
+   other PLA, then PETG, then ABS, then TPU; equal ranks keep the catalog's order */
 const TYPE_ORDER = ['PLA', 'Silk PLA', 'Translucent PLA', 'Galaxy PLA'];
-const typeRank = (t) => { const i = TYPE_ORDER.indexOf(t); return i >= 0 ? i : /TPU/.test(t) ? 300 : /PETG/.test(t) ? 200 : 100; };
+const typeRank = (t) => { const i = TYPE_ORDER.indexOf(t); return i >= 0 ? i : /TPU/.test(t) ? 300 : /\bABS\b/.test(t) ? 250 : /PETG/.test(t) ? 200 : 100; };
 
 /** The brand pinned first (Joey's one direct affiliation, and well regarded); every other brand follows alphabetically. */
 export const PINNED_BRAND = 'Polymaker';

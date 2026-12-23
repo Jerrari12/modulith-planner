@@ -199,7 +199,7 @@ export function makeSpool(geo, color, { plastic = SPOOL.plastic, silkEnv = null 
  * sticker on the flange for the views the tag misses, and one order of words on both, "TPU / 95A · BLACK / Polymaker ·
  * PolyFlex": the material, then its grade or finish and colour, then its maker and line, smaller. done.js
  * placeSpoolMarks hangs the tags and lays the stickers. */
-export const MATERIAL_COLOURS = { PLA: '#2a64c4', PETG: '#ad5a0c', TPU: '#1b7a50' };
+export const MATERIAL_COLOURS = { PLA: '#2a64c4', PETG: '#ad5a0c', ABS: '#8a3a9c', TPU: '#1b7a50' };
 /* a filament's label words (main.js filamentsInBuild: material, props, brand, line, colourName; hex), or null when it says
    no material: `detail` its grade or finish and its colour ("95A · BLACK"), `maker` its brand and line ("POLYMAKER ·
    POLYFLEX") */

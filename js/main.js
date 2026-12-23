@@ -9359,18 +9359,18 @@ const TPU_LABELS = new Set(FILAMENT_DB.filter((b) => /TPU/.test(b.line)).flatMap
    material; where a line sells two, the one the colour's own name carries), here so main.js imports nothing new; its
    brand and its line (the ™ and the material words off: "Polymaker", "Panchroma"), its colour's own name, and the properties its
    line and name carry (FILAMENT_PROPS). A name the catalogue lacks is read by its own words, with no brand */
-const MATERIAL_WORDS = ['PLA', 'PETG', 'TPU'];
+const MATERIAL_WORDS = ['PLA', 'PETG', 'ABS', 'TPU'];
 const wordsOf = (s) => String(s || '').toUpperCase().split(/[\s/]+/);
 const FILAMENT_PROPS = [[/silk/i, 'SILK'], [/matte/i, 'MATTE'], [/translucent|transparent|\bclear\b/i, 'TRANSLUCENT'], [/carbon|\bCF\b/i, 'CARBON FIBER'], [/\bHT\b|high[- ]?temp/i, 'HIGH TEMP'], [/high[- ]?speed|\bHS\b|\bHF\b/i, 'HIGH SPEED'], [/glow/i, 'GLOW'], [/marble/i, 'MARBLE'], [/wood/i, 'WOOD'], [/sparkle|glitter|galaxy/i, 'SPARKLE'], [/dual|tri[- ]?colou?r|rainbow/i, 'MULTICOLOR'], [/TPU\s*(\d{2})A?\b/i, (m) => `${m[1]}A`]];   // "TPU95" and "TPU 95A" alike (Sol 01a1839e)
 const propsOf = (text) => FILAMENT_PROPS.map(([re, say]) => { const m = String(text || '').match(re); return m ? (typeof say === 'function' ? say(m) : say) : null; }).filter(Boolean);
 // a line's own name, the ™ and the material words off ("Panchroma™ Silk PLA" -> "Panchroma"; "PETG" -> ""); the tag prints
 // "BRAND · LINE" (Astra 2026-10-28: "for two black PLAs, the product line becomes more important")
-const lineName = (b) => String(b.line).replace(/™/g, '').replace(/\b(PLA|PETG|TPU\d*|Silk|Translucent)\b/gi, '').replace(/\s*\/\s*/g, ' ').replace(/\s+/g, ' ').trim();
+const lineName = (b) => String(b.line).replace(/™/g, '').replace(/\b(PLA|PETG|ABS|TPU\d*|Silk|Translucent)\b/gi, '').replace(/\s*\/\s*/g, ' ').replace(/\s+/g, ' ').trim();
 const LABEL_MATERIAL = new Map(FILAMENT_DB.flatMap((b) => {
-  const ms = /TPU/.test(b.line) ? ['TPU'] : ['PLA', 'PETG'].filter((m) => b.line.includes(m));
+  const ms = /TPU/.test(b.line) ? ['TPU'] : /\bABS\b/.test(b.line) ? ['ABS'] : ['PLA', 'PETG'].filter((m) => b.line.includes(m));
   return b.colors.map((c) => {
     const props = propsOf(`${b.line} ${c.name || ''}`);
-    return [c.label, { material: ms.length <= 1 ? ms[0] || null : ms.find((m) => wordsOf(`${c.name || ''} ${c.label || ''}`).includes(m)) || null, silk: props.includes('SILK'), props, brand: b.brand, line: lineName(b) || null, colourName: String(c.name || '').replace(/\b(PLA|PETG|TPU\d*|PolyFlex|Silk|Translucent)\b/gi, '').replace(/\s+/g, ' ').trim() || c.name || null }];
+    return [c.label, { material: ms.length <= 1 ? ms[0] || null : ms.find((m) => wordsOf(`${c.name || ''} ${c.label || ''}`).includes(m)) || null, silk: props.includes('SILK'), props, brand: b.brand, line: lineName(b) || null, colourName: String(c.name || '').replace(/\b(PLA|PETG|ABS (?:Pro|Max)|TPU\d*|PolyFlex|Silk|Translucent)\b/gi, '').replace(/\s+/g, ' ').trim() || c.name || null }];
   });
 }));
 const materialOfFilament = (name) => LABEL_MATERIAL.get(name) || { material: MATERIAL_WORDS.find((m) => wordsOf(name).includes(m)) || null, silk: /silk/i.test(name || ''), props: propsOf(name), brand: null, line: null, colourName: null };

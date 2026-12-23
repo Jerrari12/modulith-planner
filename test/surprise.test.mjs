@@ -143,6 +143,17 @@ test('M13: three candidates in one call, the whole catalog, every style and cap:
   assert.ok(ms[150] <= 60 && ms[299] <= 400, `median ${ms[150].toFixed(1)} ms, max ${ms[299].toFixed(1)} ms`);
 });
 
+test('ABS (2026-12-22): no look proposes it from the whole catalog; a roll kept to an owned shelf uses the ABS on it, and a locked ABS is kept', () => {
+  const abs = catalog().list.filter((c) => c.abs).map((c) => c.name), isAbs = new Set(abs);
+  assert.equal(abs.length, 19, 'the control: the catalog has ABS to propose');
+  for (const style of IDS) for (const cap of CAPS) for (let seed = 1; seed <= 40; seed++) for (const l of surprise({ style, cap, seed }).looks) for (const n of printedNames(l)) assert.ok(!isAbs.has(n), `${style}/${cap}/seed ${seed}: ${n}`);
+  const owned = abs.filter((x) => /Pro (Black|White|Grey|Red|Orange|Yellow|Blue)$/.test(x)); let looks = 0;
+  for (let seed = 1; seed <= 20; seed++) for (const l of surprise({ style: 'any', cap: 3, seed, owned }).looks) { looks++; for (const n of printedNames(l)) assert.ok(isAbs.has(n), n); assert.deepEqual(problems(l, { cap: 3, owned: new Set(owned) }), []); }
+  assert.ok(looks >= 20, `an all-ABS shelf rolls looks (${looks})`);
+  const red = BY_LABEL.get('Polymaker ABS Pro Voron Red'), locked = surprise({ style: 'any', cap: 3, seed: 3, locks: { shell: { name: red.label, hex: red.hex, url: red.url } } }).looks;
+  assert.ok(locked.length && locked.every((l) => l.colors.Case.name === red.label), 'a locked ABS shell is kept');
+});
+
 test('the same seed and settings give the same looks; a different seed gives different ones', () => {
   const a = surprise({ style: 'any', cap: 4, seed: 42 }), b = surprise({ style: 'any', cap: 4, seed: 42 }), c = surprise({ style: 'any', cap: 4, seed: 43 });
   assert.deepEqual(a.looks.map((l) => l.colors), b.looks.map((l) => l.colors));
