@@ -23,7 +23,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { plainHash } from '../build-link.js';   // the mugs seed on the build's plain link, packed or not (2026-11-30)
 import { loadSpool, makeSpool, disposeSpool, makeTag, makeSticker, STICKER, disposeMark, tagInfo, MATERIAL_COLOURS } from './spool.js';
-import { clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, mugPlanFor, cookieSpot, cookieSeen, COOKIE, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
+import { outsideRadius, clampToInterior, insideRoom, slideProps, fitSlides, contactFootprint, maskQuad, gapDrop, STEAM, steamRate, steamSize, steamSlices, steamBeat, steamShown, driftFor, driftKind, driftCss, driftWanted, GRAMMAR, BEAT, beatAt, rngFrom, planCycle, mixShot, fitShot, blendShot, nearPlane, rowsOf, around, drawHold, paceOf, varyShot, bagNext, viewBlocked, cameraInProp, RARE_SHOTS, RARE_SHARE, hoverAt, DRIFT, MUGS, mugPlan, mugPlanFor, cookieSpot, cookieSeen, COOKIE, buildFacts, unlockedSayings, spoolPlan, SPOOL_MAX, SPOOL_HIGH, stackCap, stackPoses, hashSeed, pickSpots, apartFrom, mugFace, deskSpots, sayingLayout, MUG_SHOT_SHARE, BUILD_VIEWS, easeSine, grammarMode, driftTooSlow, entranceTooSlow, DRAWER, drawerBeat, drawerOutAt, drawerBackAt, aimAt, pickDrawerUnit, reliefResolves, lensFor, roomAnchor, WALL_PAINTS, DESK_FINISHES, wallFactor, wallWeight, bounceK, hexToLinear, linearToHex, deskLook, roomFloor } from './done-fit.js';
 
 const ROOM_GLB = 'scenes/home-office/room.glb';
 const ROOM_JSON = 'scenes/home-office/room.json';
@@ -339,7 +339,13 @@ function steamMaterials(r, size) {
    view. So the outer wall (and the handle) are lit here instead of read from the bake: the bake's mean (its last mip) for
    the level, the room's sun across the normal for the shape (a wrap of 0.55 + 0.9 Lambert about the horizontal, its mean
    round the cylinder 1), and a darker foot where the desk shades it. Lit from the right side however the mug is turned;
-   the inside keeps its bake. `uMugFoot` 0 for the handle. */
+   the inside keeps its bake. `uMugFoot` 0 for the handle.
+   AN EMPTY MUG'S INSIDE (2026-12-24; `uMugEmpty` 1: every mug but the coffee's). They are the coffee's mesh again, and its
+   bake was made with the coffee in it: black from the coffee's surface down (0, 0, 0 measured), which the glaze's sheen
+   turned the room's brown, a stain in a clean cup (Joey, 2026-12-23: "coffee color texture along the inside"). So its
+   inside is lit here too, as the outer wall is, times what a point that deep sees of the opening: the view factor of a
+   disk from the wall of an open cylinder, x radii down (0.5 at the rim), twice it so the rim meets the outside, over a
+   floor of light a white cup hands round itself. The sheen's reflection dims with it: it is of the room, not of the cup. */
 const MUG_GLAZE_ROUGH = 0.12;
 const MUG_LIGHT_GLSL = '#if defined( USE_MAP ) && defined( USE_ENVMAP )\n'
   + '\tif ( dot( vMugP.xz, vMugP.xz ) >= uMugR2 ) {\n'
@@ -348,6 +354,12 @@ const MUG_LIGHT_GLSL = '#if defined( USE_MAP ) && defined( USE_ENVMAP )\n'
   + '\t\tfloat mugL = ( 0.55 + 0.9 * mugLam + 0.25 * max( mugN.y, 0.0 ) ) / ( 0.55 + 0.9 / 3.14159265 );\n'
   + '\t\tfloat mugFootK = mix( 1.0, mix( 0.8, 1.0, smoothstep( 0.0, 0.3, ( vMugP.y - uMugY0 ) / uMugH ) ), uMugFoot );\n'
   + '\t\tdiffuseColor.rgb = diffuse * textureLod( map, vMapUv, 12.0 ).rgb * uMugGain * mugL * mugFootK;\n'
+  + '\t} else if ( uMugEmpty > 0.0 ) {\n'
+  + '\t\tvec3 mugN = normalize( vSheenN );\n'
+  + '\t\tfloat mugX = max( uMugY0 + uMugH - vMugP.y, 0.0 ) / sqrt( uMugR2 );\n'
+  + '\t\tmugOpen = clamp( ( mugX * mugX + 2.0 ) / sqrt( mugX * mugX + 4.0 ) - mugX, 0.0, 1.0 );\n'
+  + '\t\tfloat mugL = ( 0.55 + 0.9 * max( dot( mugN.xz, uMugSun ), 0.0 ) * mugOpen + 0.25 * max( mugN.y, 0.0 ) ) / ( 0.55 + 0.9 / 3.14159265 );\n'
+  + '\t\tdiffuseColor.rgb = diffuse * textureLod( map, vMapUv, 12.0 ).rgb * uMugGain * mugL * mix( 0.42, 1.0, mugOpen );\n'
   + '\t}\n#endif\n';
 const MUG_GAIN = 2.0;   // the bake's mean takes in its dark inside and foot: the outer wall's level over it (1.12, 1.4, then 1.6 drew the white mugs grey)
 const MUG_PRINT_GLSL = '\tfloat mugTh = atan( vMugP.x, vMugP.z ) - uMugTurn;\n'
@@ -360,21 +372,22 @@ const MUG_PRINT_GLSL = '\tfloat mugTh = atan( vMugP.x, vMugP.z ) - uMugTurn;\n'
   + '\tvec4 mugInk = ( mugUv.y < 0.0 || mugUv.y > 1.0 || mugR2 < uMugR2 ) ? vec4( 0.0 ) : textureGrad( uMugPrint, mugUv, mugDx, mugDy );\n'
   + '\tdiffuseColor.rgb *= mix( uMugBody, mugInk.rgb, mugInk.a );\n';
 /* `env`: the room's environment as captured, `sunDir`: its sun (room.json), about the horizontal (the room is not turned) */
-function glaze(m, { body, tex = null, turn = 0, y0 = 0, h = 1, r = 0, foot = 1, bounce = !!m.userData.bounce, env = null, sunDir = null }) {
+function glaze(m, { body, tex = null, turn = 0, y0 = 0, h = 1, r = 0, foot = 1, empty = false, bounce = !!m.userData.bounce, env = null, sunDir = null }) {
   addSheen(m);
   m.userData.sheen.on.value = 1; m.userData.sheen.rough.value = MUG_GLAZE_ROUGH;
   m.envMap = env;
   const prev = m.onBeforeCompile;
   const sd = sunDir || [-1, 1, 1], sl = Math.hypot(sd[0], sd[2]) || 1;
   const u = { uMugBody: { value: body }, uMugPrint: { value: tex }, uMugTurn: { value: turn }, uMugY0: { value: y0 }, uMugH: { value: h }, uMugR2: { value: (r * 0.97) ** 2 },
-    uMugSun: { value: new THREE.Vector2(sd[0] / sl, sd[2] / sl) }, uMugGain: { value: MUG_GAIN }, uMugFoot: { value: foot } };
+    uMugSun: { value: new THREE.Vector2(sd[0] / sl, sd[2] / sl) }, uMugGain: { value: MUG_GAIN }, uMugFoot: { value: foot }, uMugEmpty: { value: empty ? 1 : 0 } };
   m.userData.mug = u;
   m.onBeforeCompile = (sh, rr) => {
     if (prev) prev.call(m, sh, rr);
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'varying vec3 vMugP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvMugP = position;');
-    sh.fragmentShader = 'uniform vec3 uMugBody;\nuniform sampler2D uMugPrint;\nuniform float uMugTurn;\nuniform float uMugY0;\nuniform float uMugH;\nuniform float uMugR2;\nuniform vec2 uMugSun;\nuniform float uMugGain;\nuniform float uMugFoot;\nvarying vec3 vMugP;\n'
-      + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + MUG_LIGHT_GLSL + (tex ? MUG_PRINT_GLSL : '\tdiffuseColor.rgb *= uMugBody;\n'));
+    sh.fragmentShader = 'uniform vec3 uMugBody;\nuniform sampler2D uMugPrint;\nuniform float uMugTurn;\nuniform float uMugY0;\nuniform float uMugH;\nuniform float uMugR2;\nuniform vec2 uMugSun;\nuniform float uMugGain;\nuniform float uMugFoot;\nuniform float uMugEmpty;\nvarying vec3 vMugP;\nfloat mugOpen = 1.0;\n'
+      + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + MUG_LIGHT_GLSL + (tex ? MUG_PRINT_GLSL : '\tdiffuseColor.rgb *= uMugBody;\n'))
+        .replace('float sF = uSheen *', 'float sF = mugOpen * uSheen *');
   };
   const key = 'done-mug|' + (bounce ? 'bounce|' : '') + (tex ? 'print' : 'glaze');
   m.customProgramCacheKey = () => key;
@@ -1756,7 +1769,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
          in twenty). With ?debug, ?mugs=hotmakes stands one, to look at it: one mug alone, since a pair of two would keep
          both its mugs and leave none to take (Terra 01a25898). */
       : mugPlanFor(plainHash(location.hash) || q.get('build') || 'room', { count: /^hotmakes(-cookie)?$/.test(m0 || '') ? 1 : m0 != null && /^\d+$/.test(m0) ? +m0 : null, extra: unlockedSayings(bf), force: /^hotmakes(-cookie)?$/.test(m0 || '') ? m0 : null });   // ?mugs=hotmakes-cookie: with its cookie
-    const made = { mats: [], meshes: [], masks: [], texs: [], plan, placed: [], facts: bf };
+    const made = { mats: [], meshes: [], masks: [], texs: [], geos: [], plan, placed: [], facts: bf };
     parts.mugs = made;
     subj.mugs = [];
     const gone = () => parts.mugs !== made;
@@ -1809,6 +1822,25 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     const upright = mug.quaternion.equals(new THREE.Quaternion());
     const axis = mug.position.clone().add(bb.getCenter(new THREE.Vector3()).multiply(mug.scale));   // the mug's axis at home, in the room's frame
     const handleHome = handle ? { p: handle.position.clone(), q: handle.quaternion.clone() } : null;
+    /* AN EMPTY MUG'S HANDLE, ended in the wall (done-fit.js outsideRadius): cut half way through it, about the mug's own axis,
+       once for all of them. The coffee's mug keeps the whole ring, which its coffee covers. */
+    let cutHandle = null;
+    const emptyHandle = () => {
+      if (cutHandle || !upright) return cutHandle || handle.geometry;
+      const g = handle.geometry, P = g.attributes.position, v = new THREE.Vector3(), pos = [];
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).multiply(handle.scale).applyQuaternion(handleHome.q).add(handleHome.p).sub(axis); pos.push(v.x, v.y, v.z); }
+      const cut = outsideRadius(pos, g.index ? g.index.array : pos.map((_, i) => i).slice(0, P.count), r * mug.scale.x * 0.95);
+      cutHandle = new THREE.BufferGeometry();
+      for (const [name, at] of Object.entries(g.attributes)) {
+        const n = at.itemSize, out = new Float32Array(cut.verts.length * n);
+        cut.verts.forEach(([a, b, t], k) => { for (let c = 0; c < n; c++) out[k * n + c] = at.getComponent(a, c) + (at.getComponent(b, c) - at.getComponent(a, c)) * t; });
+        cutHandle.setAttribute(name, new THREE.BufferAttribute(out, n));
+      }
+      cutHandle.setIndex(cut.index);
+      if (cutHandle.attributes.normal) cutHandle.normalizeNormals();
+      made.geos.push(cutHandle);
+      return cutHandle;
+    };
     /* the BODY turns too, its bake with it: the bake carries the handle's joints (two dark marks where the handle meets the
        body), which a print turned alone left behind, ghosts beside the logo (the 2026-10-25 shots). The bake's lit side
        turns with it, a smaller wrong on a white cylinder than the marks. The print is in the body's own frame, so it turns
@@ -1837,14 +1869,14 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
         if (q0 && (d.x || d.z)) { q0.position.add({ x: p.x - home.x, y: 0, z: p.z - home.z }); q0.userData.doneShadow.moved = { x: p.x - home.x, z: p.z - home.z }; }   // the move, for a reader of the quads
       } else {         // A FURTHER MUG: the room's mesh again with its own glaze, and the coffee mug's shadow again under it
         const mb = copyOf(src.body, fn.body);
-        glaze(mb, { ...lit, body: linear(look.body), tex, y0: bb.min.y, h, r, bounce: bounce.body });
+        glaze(mb, { ...lit, body: linear(look.body), tex, y0: bb.min.y, h, r, bounce: bounce.body, empty: true });
         b = new THREE.Mesh(mug.geometry, mb);
         b.position.copy(mug.position).sub(made.placed[0].d).add(d); b.quaternion.copy(turnQ(turn)); b.scale.copy(mug.scale);   // from home: the coffee has moved already
         const meshes = [b];
         if (handle && src.handle) {
           const mh = copyOf(src.handle, fn.handle);
           glaze(mh, { ...lit, body: linear(look.body), foot: 0, bounce: bounce.handle });
-          hd = new THREE.Mesh(handle.geometry, mh); hd.scale.copy(handle.scale); place(hd, turn, d);
+          hd = new THREE.Mesh(emptyHandle(), mh); hd.scale.copy(handle.scale); place(hd, turn, d);
           meshes.push(hd);
         }
         for (const o of meshes) { o.name = 'done-mug-more'; o.castShadow = false; o.receiveShadow = false; o.raycast = () => {}; o.userData.doneRoom = true; group.add(o); made.meshes.push(o); }
@@ -2393,7 +2425,7 @@ export function enterDoneScene(stage, { say, reduced = matchMedia('(prefers-redu
     if (parts.steam) { for (const o of [parts.steam.mesh, parts.steam.mist]) { o.geometry.dispose(); o.material.dispose(); } parts.steam = null; }   // the meshes leave with the room
     if (parts.pane) { const m = parts.pane; m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); parts.pane = null; }
     if (parts.spools) { clearSpoolMarks(); for (const r of parts.spools.groups) { r.traverse((o) => { if (o.userData.spool) disposeSpool(o); }); r.removeFromParent(); } for (const d of parts.spools.discs) { d.removeFromParent(); d.geometry.dispose(); d.material.dispose(); } parts.spools = null; }   // the spools' geometry is shared and stays
-    if (parts.mugs) { for (const o of [...parts.mugs.meshes, ...parts.mugs.masks]) o.removeFromParent(); for (const t of parts.mugs.texs) t.dispose(); if (parts.mugs.cookie) parts.mugs.cookie.dispose(); parts.mugs = null; }   // the second mug and its shadow out (their geometry is the cached load's; their materials go with parts.mats)
+    if (parts.mugs) { for (const o of [...parts.mugs.meshes, ...parts.mugs.masks]) o.removeFromParent(); for (const t of [...parts.mugs.texs, ...parts.mugs.geos]) t.dispose(); if (parts.mugs.cookie) parts.mugs.cookie.dispose(); parts.mugs = null; }   // the second mug and its shadow out (their geometry is the cached load's; their materials go with parts.mats)
     subj.mugs = null;
     removeEventListener('resize', refit);
     document.removeEventListener('visibilitychange', onVisibility);

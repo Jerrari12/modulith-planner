@@ -16585,6 +16585,44 @@ test('the phone tool row never scrolls: one 3D/2D button, Remove stays, Measure 
   await ctx.close();
 });
 
+/* AN EMPTY MUG IS CLEAN INSIDE, WITH ONE HANDLE (Joey, 2026-12-23: "the empty coffee cup has like coffee color texture along
+   the inside and the handle repeats inside"). Every mug but the coffee's is the coffee mug's mesh again: its inside was baked
+   black under the coffee, and its handle is a ring that runs through the wall. A pinned build whose plan stands two. */
+test('the final scene: an empty mug is clean inside and its handle ends in its wall; the coffee keeps its own', { skip: ROOM_SOFT_SKIP }, async () => {
+  const rec = { mount: 'tabletop', length: 240, faceStyle: 'essential', handleStyle: 'deco', wallStagger: false, backCover: false, topCover: 'glass', feet: 'tpu', removedStoppers: [], sideCovers: true, gridW: 6, gridH: 4, nextId: 2, buildId: 'mugprobed12',
+    placed: [{ id: 1, x: 0, y: 6, w: 1, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }] };
+  const { ctx, page, errors } = await open('colors', { query: `&done=room&mugs=3&spools=off&variety=off#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}` });
+  await page.waitForFunction(() => document.documentElement.dataset.done === 'room' && window.__GEN2_DONE__ && window.__GEN2_DONE__.mugs && window.__GEN2_DONE__.mugs.count >= 2, null, { timeout: 60_000 }).catch(() => assert.fail('no empty mug stood in the room'));
+  const got = await page.evaluate(async () => {
+    const v = window.__GEN2_VIEWER__, V = v.camera.position.constructor, out = [], room = v.scene.getObjectByName('done-room'), c = document.getElementById('stage');
+    const bodies = [], handles = [];
+    room.updateMatrixWorld(true);
+    room.traverse((o) => { if (!o.isMesh || !/^(mug|mug_handle|done-mug-more)$/.test(o.name) || !o.material.userData.mug) return; (o.material.userData.mug.uMugR2.value > 0 ? bodies : handles).push(o); });
+    v.setCamFree(true);
+    for (const b of bodies) {
+      b.geometry.computeBoundingBox();
+      const box = b.geometry.boundingBox.clone().applyMatrix4(b.matrixWorld), mid = box.min.clone().add(box.max).multiplyScalar(0.5), h = box.max.y - box.min.y, r = h * 41 / 96;
+      // its handle, the nearest one: how near the mug's axis it comes
+      const nearest = Math.min(...handles.map((g) => { const P = g.geometry.attributes.position, q = new V(); let d = Infinity, reach = 0; for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i).applyMatrix4(g.matrixWorld); const w = Math.hypot(q.x - mid.x, q.z - mid.z); d = Math.min(d, w); reach = Math.max(reach, w); } return reach < r * 2.2 ? d : Infinity; }));
+      // and the light on its far inside wall, looked at from above: 15 to 55 mm under the rim
+      v.controls.target.copy(mid); v.camera.fov = 30; v.camera.position.set(mid.x, mid.y + h * 2.6, mid.z + h * 2.3); v.controls.update(); v.invalidateFrame();
+      let last = ''; for (let same = 0, t = 0; same < 3 && t < 10_000; t += 150) { await new Promise((ok) => setTimeout(ok, 150)); const now = v.camera.projectionMatrix.elements.concat(v.camera.position.toArray()).map((n) => n.toFixed(4)).join(); same = now === last ? same + 1 : 0; last = now; }
+      const img = await createImageBitmap(await new Promise((ok) => c.toBlob(ok, 'image/png'))), cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+      const px = []; v.camera.updateMatrixWorld();
+      for (let d = 15; d <= 55; d += 5) for (const a of [-25, 0, 25]) { const t = a * Math.PI / 180, p = new V(mid.x + Math.sin(t) * h * 36.8 / 96, box.max.y - d * h / 96, mid.z - Math.cos(t) * h * 36.8 / 96).project(v.camera), q = g.getImageData(Math.round((p.x + 1) / 2 * img.width), Math.round((1 - p.y) / 2 * img.height), 1, 1).data; px.push((q[0] + q[1] + q[2]) / 3); }
+      out.push({ coffee: b.name === 'mug', white: Math.min(...b.material.userData.mug.uMugBody.value.toArray()) > 0.5, handle: nearest / r, inside: Math.round(px.reduce((x, y) => x + y, 0) / px.length) });
+    }
+    return out;
+  });
+  const empties = got.filter((m) => !m.coffee), full = got.find((m) => m.coffee);
+  assert.ok(full && full.handle < 0.4, `the control: the coffee's handle is the whole ring (${JSON.stringify(got)})`);
+  assert.ok(empties.length >= 1 && empties.some((m) => m.white), `an empty white mug stands (${JSON.stringify(got)})`);
+  for (const m of empties) assert.ok(m.handle > 0.94 && m.handle < 1, `its handle ends in the wall, not in the cup (${JSON.stringify(got)})`);
+  for (const m of empties.filter((x) => x.white)) assert.ok(m.inside > 60, `and it is clean inside (${JSON.stringify(got)})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE RARE HOTMAKES MUG (Joey, 2026-12-08: "a rare coffee cup that is Hotmakes branded, maybe some random but themed hotmakes
    saying on the back, and always #hotmakes"). About one build in twenty draws it by its link (done-fit.test.mjs checks the
    odds and that every other mug stays as it was); here ?mugs=hotmakes stands one, and the scene draws it: the logo's blue

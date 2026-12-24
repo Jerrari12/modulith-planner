@@ -1160,3 +1160,23 @@ test('the HotMakes cookie: it lies on a ring about its mug, in the first free di
   assert.ok(cookieSeen(cam, mug, p) && near(Math.hypot(p.x, p.z), COOKIE.ring), JSON.stringify(p));
   assert.ok(near(p.x, -COOKIE.ring) && Math.abs(p.z) < 1e-6, `two eighths on from straight behind (${JSON.stringify(p)})`);
 });
+
+/* AN EMPTY MUG'S HANDLE ENDS IN ITS WALL (Joey, 2026-12-23: "the handle repeats inside"): a ring through a wall is cut there */
+import { outsideRadius } from '../js/scenes/done-fit.js';
+test('outsideRadius: a ring through a mug\'s wall keeps only what is outside it, cut at the wall, and its outside untouched', () => {
+  // the room's own handle: a 30 mm ring of 6 mm bar standing 48 mm from the axis; the cup's wall runs 37 to 41 mm out
+  const U = 48, V = 12, pos = [], index = [];
+  for (let u = 0; u < U; u++) for (let v = 0; v < V; v++) { const a = (u / U) * 2 * Math.PI, b = (v / V) * 2 * Math.PI, q = 30 + 6 * Math.cos(b); pos.push(48 + q * Math.cos(a), q * Math.sin(a), 6 * Math.sin(b)); }
+  for (let u = 0; u < U; u++) for (let v = 0; v < V; v++) { const at = (i, j) => (i % U) * V + (j % V); index.push(at(u, v), at(u + 1, v), at(u, v + 1), at(u + 1, v), at(u + 1, v + 1), at(u, v + 1)); }
+  const far = (x, z) => Math.hypot(x, z), area = (P, I) => { let t = 0; for (let f = 0; f < I.length; f += 3) { const [a, b, c] = [0, 1, 2].map((k) => P[I[f + k]]), u = b.map((n, k) => n - a[k]), w = c.map((n, k) => n - a[k]); t += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return t; };
+  const all = Array.from({ length: pos.length / 3 }, (_, i) => pos.slice(3 * i, 3 * i + 3));
+  assert.ok(all.some((q) => far(q[0], q[2]) < 13), 'the control: the ring stands well inside the cup');
+  const cut = outsideRadius(pos, index, 39), P = cut.verts.map(([a, b, t]) => all[a].map((n, k) => n + (all[b][k] - n) * t));
+  assert.ok(Math.min(...P.map((q) => far(q[0], q[2]))) > 39 - 1e-4, 'nothing is left inside the cut');
+  assert.ok(P.some((q) => Math.abs(far(q[0], q[2]) - 39) < 1e-3), 'and it reaches the cut');
+  const whole = index.reduce((l, _, f) => (f % 3 || ![0, 1, 2].every((k) => far(all[index[f + k]][0], all[index[f + k]][2]) >= 39) ? l : l.concat(index.slice(f, f + 3))), []);
+  assert.ok(area(P, cut.index) >= area(all, whole) && area(P, cut.index) < area(all, index) * 0.85, 'every triangle outside is kept, and the inner part is gone');
+  const none = outsideRadius(pos, index, 1);
+  assert.equal(none.index.length, index.length, 'a cut that touches nothing keeps every triangle');
+  assert.deepEqual(outsideRadius(pos, index, 500).index, [], 'and one past it all keeps none');
+});

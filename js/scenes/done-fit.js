@@ -1067,6 +1067,33 @@ export function hashSeed(text) {
   for (let i = 0; i < String(text).length; i++) { h ^= String(text).charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
 }
+/* A mug's handle ended in its wall (2026-12-24). The room's handle is a whole ring run through the wall, its inner part
+ * hidden under the coffee; in an empty mug that part stood in the cup, a second handle (Joey, 2026-12-23: "the handle
+ * repeats inside"). Returns the triangles of a mesh (`pos` xyz triples in the mug's own frame, its axis the y axis;
+ * `index`) lying at `r` or more from the axis, the ones that cross it cut there, as { verts: [[a, b, t], ...], index }:
+ * vertex n is a's attributes moved t of the way to b's, so the caller can carry normals and uvs with it. An edge with both
+ * ends outside is left whole though its middle may dip in (Terra 01a2a638): by 0.07 mm at most on this handle's 4.7 mm
+ * edges, out of sight in a 4 mm wall. A mesh of long edges would need them split first. */
+export function outsideRadius(pos, index, r) {
+  const far = (i) => Math.hypot(pos[3 * i], pos[3 * i + 2]), verts = [], out = [], seen = new Map();
+  const add = (a, b, t) => { const k = `${a}|${b}|${t.toFixed(6)}`; let n = seen.get(k); if (n == null) { n = verts.push([a, b, t]) - 1; seen.set(k, n); } return n; };
+  const cross = (i, o) => {   // the point `r` from the axis on the edge from i (inside) to o (outside), by halving: exact enough at 24
+    let lo = 0, hi = 1; const at = (t) => Math.hypot(pos[3 * i] + (pos[3 * o] - pos[3 * i]) * t, pos[3 * i + 2] + (pos[3 * o + 2] - pos[3 * i + 2]) * t);
+    for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (at(m) < r) lo = m; else hi = m; }
+    return add(i, o, hi);
+  };
+  for (let f = 0; f < index.length; f += 3) {
+    const tri = [index[f], index[f + 1], index[f + 2]], keep = tri.map((i) => far(i) >= r), poly = [];
+    if (!keep.some(Boolean)) continue;
+    for (let e = 0; e < 3; e++) {
+      const a = tri[e], b = tri[(e + 1) % 3], ka = keep[e], kb = keep[(e + 1) % 3];
+      if (ka) poly.push(add(a, a, 0));
+      if (ka !== kb) poly.push(ka ? cross(b, a) : cross(a, b));
+    }
+    for (let k = 1; k + 1 < poly.length; k++) out.push(poly[0], poly[k], poly[k + 1]);
+  }
+  return { verts, index: out };
+}
 /* The mugs a build gets (Joey 2026-10-25: "maybe sometimes there's no mugs, other times there might be two or 3 mugs, they
  * don't have to be grouped together either, their position and rotation could be pretty random as long as they don't
  * block the build or clip into any other objects"): how many (MUG_COUNTS, the share of builds for 0, 1, 2 and 3), whether

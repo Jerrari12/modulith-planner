@@ -8470,3 +8470,14 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   drops a triangle the push turned over (`hlHullMat`), for every part, not only faceplates.
 - **The printable Essential files are sound.** All 55 files of v2602 (STL and 3MF): PrusaSlicer reports every mesh manifold.
   Each plate is two closed volumes on purpose, body and 0.8 mm face, touching at one plane. No print file was changed.
+
+## 2026-12-24 · The room: an empty mug is clean inside, and its handle ends in its wall
+
+- **Asked:** Joey, 2026-12-23: "the empty coffee cup has like coffee color texture along the inside and the handle repeats
+  inside", "looks really broken".
+- **Cause:** every mug but the coffee's is the coffee mug's mesh again. Its inside was baked with the coffee in it, black from
+  the coffee's surface down (0, 0, 0 read from the room's own map), which the glaze's sheen turned brown. Its handle is a
+  whole ring that runs through the wall and reaches 25 mm into the cup, where the coffee hides it.
+- **Done (done.js, done-fit.js):** an empty mug's inside is lit in the glaze, as its outside already was, and dims with depth
+  by how much of the opening a point sees (`uMugEmpty`); its handle is cut half way through the wall (`outsideRadius`). The
+  coffee mug keeps its bake and its ring. No bake was redone and `room.glb` is unchanged.
