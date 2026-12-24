@@ -611,6 +611,8 @@ html.cinema.scene-idle, html.cinema.scene-idle * { cursor: none !important; }
 #ws-player .row3 .seg { white-space: nowrap; }
 #ws-player .row3 .key { height: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 #ws-player .row3 .key.on { font-weight: 700; padding: 0 14px; }
+/* the opening's Start is the way into the guide, so it is the one filled button there, as Pick colors and Start assembly are on the other tabs (2026-12-23) */
+#ws #ws-player .key.on.start, [data-mode="dark"] #ws #ws-player .key.on.start { background: var(--orange); border-color: var(--orange-edge); color: var(--on-orange); box-shadow: var(--cta-shadow); }
 html[data-ws="assemble"] #ws-tools { left: 320px; right: 20px; }
 
 /* ---- Parts: the list panel, its rows, the progress counters (the artboard's values) ---- */

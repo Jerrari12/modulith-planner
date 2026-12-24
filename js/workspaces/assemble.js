@@ -675,7 +675,7 @@ export function mountAssemble(stage, ctx) {
         el('button.key.sq', { 'aria-label': 'Replay step', title: 'Replay this step', disabled: isDone || onCover, onclick: () => stage.replay() }, [icon('arrow-counter-clockwise')]),
         // at the end, the Next slot is the way into the final scene (behind the flag); without it, "Finished", as before
         // inside a folded step "Next case →" / "Next drawer →"; the word goes on a phone, where the beat line already says it
-        el('button.key.next' + ((!isDone || canScene) ? '.on' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : firstJob ? stage.goTo(firstJob.firstPage) : doneNext()) },   // a folded last step plays its beats before Done; with check-offs, Next checks off first; the opening's names the first job
+        el('button.key.next' + ((!isDone || canScene) ? '.on' : '') + (isOpening ? '.start' : ''), { disabled: isDone && !canScene, onclick: () => (isDone ? enterScene() : firstJob ? stage.goTo(firstJob.firstPage) : doneNext()) },   // a folded last step plays its beats before Done; with check-offs, Next checks off first; the opening's names the first job
           firstJob ? ['Start', el('span.unit', { text: ` with the ${firstJob.name.toLowerCase()}` }), ' \u2192'] : isDone ? [canScene ? 'Watch the final scene' : 'Finished'] : checks && cs !== 'done' ? ['Done', el('span.unit', { text: ', next' }), more ? el('span.unit', { text: ` ${bi.unit || 'part'}` }) : null, ' →']
             : more ? ['Next', el('span.unit', { text: ` ${bi.unit || 'part'}` }), ' →'] : ['Next →']),
       ]),
