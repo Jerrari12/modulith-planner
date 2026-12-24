@@ -26,24 +26,12 @@ export function computeBom(build, GEN2) {
   const openBinOk = (p, len = build.length) => !!p && p.fill === "classic" && p.w >= 1 && p.w <= 4 &&
     GEN2.openBin.lengths.includes(+len) && GEN2.openBin.heights.includes(p.hh / 2);
   const isOpenBin = (p, len = build.length) => openBinOk(p, len) && p.variant === "openBin";
-  function bedSize() {
-    if (build.printer === "any") return null;
-    if (build.printer === "custom") {
-      const { x, y } = build.customBed;
-      return x > 0 && y > 0 ? { x, y } : null;
-    }
-    const p = GEN2.printers.find((p) => p.id === build.printer);
-    return p && p.x ? { x: p.x, y: p.y } : null;
-  }
-  function fitsBed(fw, fl) {
-    const bed = bedSize();
-    if (!bed) return true;
-    return (fw <= bed.x && fl <= bed.y) || (fw <= bed.y && fl <= bed.x);
-  }
+  /* the catalog's one rule since 2026-12-23, round beds included (data.js bedOf, railFits) */
+  const bedSize = () => GEN2.bedOf(build.printer, build.customBed);
   function maxRailW() {
     let max = 1;
     GEN2.railWidths.forEach((w) => {
-      if (fitsBed(w * GEN2.units.widthMM, build.length || 0)) max = Math.max(max, w);
+      if (GEN2.railFits(bedSize(), w, build.length || 0)) max = Math.max(max, w);
     });
     return build.railMaxW ? Math.min(max, build.railMaxW) : max;   // the record's own cap, whatever the bed (schema.js BUILD_FIELDS)
   }

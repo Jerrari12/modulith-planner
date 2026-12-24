@@ -8376,8 +8376,28 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   the X1's, so a build saved on it opens as it did, on the same bed.
 - **Sizes:** each was looked up again in a second place. Where two disagree the smaller is listed (js/catalog/data.js says
   which). The Ender Extender 400 has one source.
-- **Not in the list:** round beds (Prusa HT90, FLSUN, SeeMeCNC, LDO's Delta Flyer) until a bed can have a diameter: `x: null` means
-  no limit, so everything would fit. Belt printers, and frames whose builder picks the size: Custom covers those.
+- **Not in the list:** round beds, until a bed can have a diameter (next entry). Belt printers, and frames whose builder picks the
+  size: Custom covers those.
 - **Counted:** `printer:<id>` when a new build is started or the printer changes, `printer:skipped` when a new build is left on Any
   printer, and `bed:<x>x<y>` to the nearest 5 mm for a typed bed. The last `printer:` event was on 2026-10-22: the cutover lost it.
   A new build reloads 200 ms after Start build and events leave 400 ms apart, so the page that comes back sends them.
+
+## 2026-12-23 · Round beds: the Prusa HT90 and six other deltas
+
+- **Asked:** Joey, 2026-12-23: "start on the round beds for the HT90". With it the FLSUN V400, S1 and T1, SeeMeCNC's Artemis and
+  Rostock MAX v4, and LDO's Delta Flyer.
+- **One rule:** what lies on a bed was worked out in five places (Build, the parts list, the model, the setup sheet, the wall
+  brackets), all for a width and a depth. They ask the catalog now (`bedOf`, `fitsBed`, `classicFits`, `railFits` in
+  js/catalog/data.js). A rectangular bed answers as it did, for every printer, width and length.
+- **Round:** a part fits when its diagonal is no longer than the bed is across. Checked against the smallest circle round each of
+  the 766 printed files: a case without its corner disks always needs less, by 2.6 mm or more. With its disks a 2W 240 case needs
+  306, so on the HT90 it goes without them. The planner has always gone by the case without disks.
+- **Classic drawers:** the handle stands out in the middle, where a round bed is longest, so it costs 2 mm and not the 10 it costs a
+  rectangular one. The old sum would have refused the 2W 240 on the HT90; the drawer needs 289 of its 300.
+- **Rails:** an under-table rail is longer than its collection's name (a 270 rail is 286), but at 240. Round beds go by the rail itself.
+- **`x` and `y` on a round entry** are the largest square on it (212 for the HT90), for readers that know only rectangles: the site's
+  and the Club's copies refuse some parts that would fit, and never the other way.
+- **Open:** where no rail fits, the parts list still bills 1W sections, as it always has (Sol 01a2a634): the Artemis at 270, a Voron V0
+  at 115, The 100 at 165. And a rectangular bed still takes a rail by the case's length: a QIDI Q2, a Snapmaker U1 and a TAZ 6 are
+  billed 3W 270 rails, 286 mm long on beds of 270 and 280.
+- **Not looked at:** height, and a delta's circle narrowing near its top. A typed bed is rectangular only.

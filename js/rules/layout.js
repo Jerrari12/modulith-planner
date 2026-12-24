@@ -25,20 +25,9 @@ export function layoutRules(build, GEN2, deps = {}) {
   const gridfinityOk = (p, len = build.length) => !!p && p.fill === "decor" &&
     GEN2.gridfinity.lengths.includes(+len) && GEN2.gridfinity.heights.includes(p.hh / 2);
   const isGridfinity = (p, len = build.length) => gridfinityOk(p, len) && p.variant === "gridfinity";
-  function bedSize() {
-    if (build.printer === "any") return null;
-    if (build.printer === "custom") {
-      const { x, y } = build.customBed;
-      return x > 0 && y > 0 ? { x, y } : null;
-    }
-    const p = GEN2.printers.find((p) => p.id === build.printer);
-    return p && p.x ? { x: p.x, y: p.y } : null;
-  }
-  function fitsBed(fw, fl) {
-    const bed = bedSize();
-    if (!bed) return true;
-    return (fw <= bed.x && fl <= bed.y) || (fw <= bed.y && fl <= bed.x);
-  }
+  /* the bed and what lies on it: the catalog's one rule since 2026-12-23, round beds included (data.js bedOf, fitsBed) */
+  const bedSize = () => GEN2.bedOf(build.printer, build.customBed);
+  const fitsBed = (fw, fl) => GEN2.fitsBed(bedSize(), fw, fl);
   function caseFits(w) {
     return fitsBed(w * GEN2.units.widthMM, build.length || 0);
   }
@@ -55,13 +44,13 @@ export function layoutRules(build, GEN2, deps = {}) {
   function fillFits(w, fill) {
     if (!caseFits(w)) return false;
     if (fill === "classic") {
-      return fitsBed(w * GEN2.units.widthMM, (build.length || 0) + GEN2.classicHandleExtraMM);
+      return GEN2.classicFits(bedSize(), w, build.length || 0);
     }
     return true;
   }
   function fitProblem(w, fill) {
     const bed = bedSize();
-    const bedTxt = bed ? `${bed.x}×${bed.y}mm bed` : "";
+    const bedTxt = bed ? (bed.d ? `${bed.d}mm round bed` : `${bed.x}×${bed.y}mm bed`) : "";
     if (!caseFits(w)) {
       return `Case (${w * GEN2.units.widthMM}×${build.length}mm) won't fit your ${bedTxt}`;
     }
@@ -73,7 +62,7 @@ export function layoutRules(build, GEN2, deps = {}) {
   function maxRailW() {
     let max = 1;
     GEN2.railWidths.forEach((w) => {
-      if (fitsBed(w * GEN2.units.widthMM, build.length || 0)) max = Math.max(max, w);
+      if (GEN2.railFits(bedSize(), w, build.length || 0)) max = Math.max(max, w);
     });
     return build.railMaxW ? Math.min(max, build.railMaxW) : max;   // the record's own cap, whatever the bed (schema.js BUILD_FIELDS)
   }

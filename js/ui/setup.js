@@ -94,21 +94,19 @@ const UNIT_W = G?.units?.widthMM || 88;
 /* the bed a printer choice means: null = any printer */
 export function bedOf(printer, customBed) {
   if (!printer || printer === 'any') return null;
-  if (printer === 'custom') { const x = Number(customBed?.x), y = Number(customBed?.y); return x > 0 && y > 0 ? { x, y } : null; }
-  const p = (G?.printers || []).find((q) => q.id === printer);
-  return p && p.x ? { x: p.x, y: p.y } : null;
+  return G ? G.bedOf(printer, customBed) : null;
 }
 /* the widest case that prints at this length on this bed (0 = not even 1W); any printer = 4 */
 export function maxW(len, bed) {
   if (!bed) return 4;
-  for (let k = 4; k >= 1; k--) if ((k * UNIT_W <= bed.x && len <= bed.y) || (k * UNIT_W <= bed.y && len <= bed.x)) return k;
+  for (let k = 4; k >= 1; k--) if (G.fitsBed(bed, k * UNIT_W, len)) return k;
   return 0;
 }
 export function fitLine(len, printer, customBed) {
   const bed = bedOf(printer, customBed);
   if (!bed) return 'Any printer · every size is available. Pick a printer to gray out the sizes that won’t fit its bed.';
-  const k = maxW(len, bed);
-  return k ? `Bed ${bed.x}×${bed.y} · at ${len} mm you can print cases up to ${k}W.` : `Bed ${bed.x}×${bed.y} · a ${len} mm case won’t fit this bed even at 1W. Pick a shorter length or another printer.`;
+  const k = maxW(len, bed), what = bed.d ? `Round bed, ${bed.d} mm across` : `Bed ${bed.x}×${bed.y}`;
+  return k ? `${what} · at ${len} mm you can print cases up to ${k}W.` : `${what} · a ${len} mm case won’t fit this bed even at 1W. Pick a shorter length or another printer.`;
 }
 /* WHICH PRINTER PEOPLE HAVE, as event names (2026-12-23): this is what decides which machines the list holds. The old planner
    sent `printer:<id>` and the cutover (2026-10-23) lost it. `was` and `now`: { printer, customBed }. A new build always says
@@ -281,7 +279,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
       const groups = new Map();
       for (const p of G?.printers || []) { const g = p.group || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
       for (const [g, list] of groups) {
-        const opts = list.map((p) => el('option', { value: p.id, text: p.x ? `${p.label} (${p.x}×${p.y})` : p.label }));
+        const opts = list.map((p) => el('option', { value: p.id, text: p.d ? `${p.label} (round, ${p.d})` : p.x ? `${p.label} (${p.x}×${p.y})` : p.label }));
         if (g) sel.appendChild(el('optgroup', { label: g }, opts)); else for (const o of opts) sel.appendChild(o);
       }
       sel.appendChild(el('option', { value: 'custom', text: 'Custom bed size…' }));

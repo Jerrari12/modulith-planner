@@ -959,8 +959,8 @@ export function migrateOfficialBuild(b, v) {
    widths and are tiled greedy, biggest-first, over each run - and the parts list (js/rules/bom.js railSections /
    wallSections, the planner's own rule) caps the width at what the chosen printer's bed prints. Until now the generator
    always reached for 4W, so on a Core One L (300 x 300) an 11W under-table row was billed 3W+3W+3W+2W while the model
-   showed 4W+4W+3W - a user's report, 2026-10-19 (docs/redesign/DECISIONS.md). The limits are the bill's own rules,
-   restated here against the catalog so the three views agree:
+   showed 4W+4W+3W - a user's report, 2026-10-19 (docs/redesign/DECISIONS.md). The limits are the bill's own rules, asked
+   of the catalog (data.js bedOf, railFits; round beds since 2026-12-23), so the three views agree:
      rail    = the widest of railWidths whose section (w x 88 by the length) fits the bed either way round, never
                below 1 (bom.js maxRailW); no bed = 4. A record's own railMaxW caps it further, whatever the bed
                (schema.js BUILD_FIELDS): the under-table kits carry 2 since 2026-10-31.
@@ -973,20 +973,16 @@ export function migrateOfficialBuild(b, v) {
    the goldens were recorded with. */
 const UNLIMITED = { rail: 4, bracket: 3 };
 export function bedOfBuild(build, catalog) {
-  if (!build || !catalog || !build.printer || build.printer === 'any') return null;
-  if (build.printer === 'custom') { const x = Number(build.customBed?.x), y = Number(build.customBed?.y); return x > 0 && y > 0 ? { x, y } : null; }
-  const p = (catalog.printers || []).find((q) => q.id === build.printer);
-  return p && p.x ? { x: p.x, y: p.y } : null;
+  return build && catalog ? catalog.bedOf(build.printer, build.customBed) : null;
 }
 export function bedLimits(build, catalog) {
   const bed = bedOfBuild(build, catalog);
   // a kit file and a #build= link reach the generator unsanitized, so only a whole width counts as a cap: anything else would tile by NaN
   const capped = (limits) => (Number.isInteger(build?.railMaxW) && build.railMaxW >= 1 ? { ...limits, rail: Math.min(limits.rail, build.railMaxW) } : limits);
   if (!bed) return capped({ ...UNLIMITED });
-  const len = +build.length || 0, unit = catalog.units?.widthMM || 88;
-  const fits = (fw, fl) => (fw <= bed.x && fl <= bed.y) || (fw <= bed.y && fl <= bed.x);
+  const len = +build.length || 0;
   let rail = 1;
-  for (const w of catalog.railWidths || [1, 2, 3, 4]) if (fits(w * unit, len)) rail = Math.max(rail, w);
+  for (const w of catalog.railWidths || [1, 2, 3, 4]) if (catalog.railFits(bed, w, len)) rail = Math.max(rail, w);
   const bracket = typeof catalog.wallMount?.maxW === 'function' ? catalog.wallMount.maxW(bed) : UNLIMITED.bracket;
   return capped({ rail, bracket });
 }

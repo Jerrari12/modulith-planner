@@ -228,10 +228,13 @@ const GEN2 = {
   // prints 110 on a 120 plate, and the Q1 Pro loses 5 mm at the back to two
   // notches. The V-Core sizes are the V-Core 3 and 4 alike. The Micron+ is
   // listed as sold, 180 (one config stops at 173 in X; no case size changes).
-  // The Ender Extender 400 has one source only. Left out: round beds (Prusa
-  // HT90, FLSUN, SeeMeCNC, LDO's Delta Flyer), since a bed here is x and y and
-  // `x: null` means "no limit"; belt printers; frames whose builder picks the
-  // size (HevORT, BLV, Mercury One.1), which is what Custom is for.
+  // The Ender Extender 400 has one source only. Left out: belt printers, and
+  // frames whose builder picks the size (HevORT, BLV, Mercury One.1), which is
+  // what Custom is for.
+  // Round beds, the same day (Joey: "start on the round beds for the HT90"):
+  // `d` is the diameter, the makers' own figure, and x and y the largest square
+  // on it, so a reader that knows only x and y stays on the bed (bedOf, below).
+  // The Delta Flyer is sold as 115 and its slicer profile stops at 110.
   printers: [
     { id: "any",        label: "Any printer / not sure", x: null, y: null },
     { id: "coreone",    label: "Prusa CORE One / One+",  x: 250, y: 220, group: "Prusa" },
@@ -242,6 +245,7 @@ const GEN2 = {
     { id: "mk3",        label: "Prusa MK3S+ / MK3.5",    x: 250, y: 210, group: "Prusa" },
     { id: "mini",       label: "Prusa Mini",             x: 180, y: 180, group: "Prusa" },
     { id: "xl",         label: "Prusa XL / XL+",         x: 360, y: 360, group: "Prusa" },
+    { id: "ht90",       label: "Prusa Pro HT90",         x: 212, y: 212, d: 300, group: "Prusa" },
     { id: "bambux1",    label: "Bambu X1 / X1E",         x: 256, y: 256, group: "Bambu Lab" },
     { id: "bambup1",    label: "Bambu P1S / P1P",        x: 256, y: 256, group: "Bambu Lab" },
     { id: "bambua1",    label: "Bambu A1",               x: 256, y: 256, group: "Bambu Lab" },
@@ -293,6 +297,11 @@ const GEN2 = {
     { id: "ankerm5",    label: "AnkerMake M5",           x: 235, y: 235, group: "AnkerMake" },
     { id: "ankerm5c",   label: "AnkerMake M5C",          x: 220, y: 220, group: "AnkerMake" },
     { id: "arco",       label: "Phrozen Arco",           x: 300, y: 300, group: "Phrozen" },
+    { id: "flsunv400",  label: "FLSUN V400",             x: 212, y: 212, d: 300, group: "FLSUN" },
+    { id: "flsuns1",    label: "FLSUN S1",               x: 226, y: 226, d: 320, group: "FLSUN" },
+    { id: "flsunt1",    label: "FLSUN T1",               x: 183, y: 183, d: 260, group: "FLSUN" },
+    { id: "artemis",    label: "SeeMeCNC Artemis",       x: 205, y: 205, d: 290, group: "SeeMeCNC" },
+    { id: "rostock4",   label: "Rostock MAX v4",         x: 197, y: 197, d: 280, group: "SeeMeCNC" },
     { id: "taz6",       label: "LulzBot TAZ 6 / TAZ Pro", x: 280, y: 280, group: "LulzBot" },
     { id: "lulzmini3",  label: "LulzBot Mini 3",         x: 180, y: 180, group: "LulzBot" },
     { id: "voronv0",    label: "Voron V0",               x: 120, y: 120, group: "Voron" },
@@ -305,6 +314,7 @@ const GEN2 = {
     { id: "ratrig500",  label: "Rat Rig V-Core 500",     x: 500, y: 500, group: "Rat Rig" },
     { id: "annexk3",    label: "Annex K3",               x: 180, y: 180, group: "Kits and community" },
     { id: "blackbox",   label: "BlackBox CE",            x: 300, y: 300, group: "Kits and community" },
+    { id: "deltaflyer", label: "Delta Flyer",            x: 77, y: 77, d: 110, group: "Kits and community" },
     { id: "ender3ng",   label: "Ender 3 NG",             x: 232, y: 232, group: "Kits and community" },
     { id: "enderext400", label: "Ender Extender 400",     x: 400, y: 400, group: "Kits and community" },
     { id: "enderwire",  label: "Enderwire",              x: 220, y: 220, group: "Kits and community" },
@@ -390,17 +400,59 @@ const GEN2 = {
   railScrews: (w) => 2 + 2 * w,
 
   /* -----------------------------------------------------------------------
+     DOES IT LIE ON THIS BED: the one rule for the layout, the parts list, the
+     model and the setup sheet (2026-12-23; until then each had its own copy).
+     A bed is { x, y } in mm, or round: { x, y, d }, where d is the diameter
+     and x and y are the largest square on it, for a reader that knows only
+     rectangles (it refuses parts that would fit, never the other way).
+     A rectangle lies on a round bed when its diagonal is no longer than d.
+     Measured on all 766 printed files that day, by the smallest circle round
+     each: a case without its corner disks needs 2.6 mm less than the diagonal
+     of w x 88 by the length, at the least; with them 8 to 9 mm more, so a 2W
+     240 case (306) goes on a 300 bed only without its disks.
+     ----------------------------------------------------------------------- */
+  bedOf(printer, custom) {
+    if (!printer || printer === "any") return null;
+    if (printer === "custom") {
+      const x = Number(custom && custom.x), y = Number(custom && custom.y);
+      return x > 0 && y > 0 ? { x, y } : null;
+    }
+    const p = GEN2.printers.find((q) => q.id === printer);
+    return p && p.x ? (p.d ? { x: p.x, y: p.y, d: p.d } : { x: p.x, y: p.y }) : null;
+  },
+  fitsBed(bed, w, l) {
+    if (!bed) return true;
+    if (bed.d) return Math.hypot(w, l) <= bed.d;
+    return (w <= bed.x && l <= bed.y) || (w <= bed.y && l <= bed.x);
+  },
+  // A Classic drawer is narrower than its case, and its handle stands out in
+  // the middle, where a round bed is longest: the circle round it is at most
+  // 1.9 mm past the case's diagonal (270 1W), and under it from 2W up.
+  classicFits(bed, w, len) {
+    if (bed && bed.d) return Math.hypot(w * GEN2.units.widthMM, len) + 2 <= bed.d;
+    return GEN2.fitsBed(bed, w * GEN2.units.widthMM, len + GEN2.classicHandleExtraMM);
+  },
+  // An under-table rail is longer than the case it holds, but at 240. A round
+  // bed goes by the rail itself; a rectangular one still by the case's length.
+  railLengthMM: { 59: 75, 115: 131, 165: 179, 185: 201, 240: 240, 270: 286 },
+  railFits(bed, w, len) {
+    return GEN2.fitsBed(bed, w * GEN2.units.widthMM, (bed && bed.d && GEN2.railLengthMM[len]) || len);
+  },
+
+  /* -----------------------------------------------------------------------
      Wall mounts: sectional like rails, in 1W / 2W / 3W. Sections install
      side by side to expand the mountable area. 2 screws per 1W.
      Fit rule: 1W/2W fit if the section length fits either bed axis; the
      3W section (264mm) can be printed diagonally on beds at least Prusa
-     Core One sized (~250×220mm and up).
+     Core One sized (~250×220mm and up). On a round bed the 56 mm high section
+     lies along the middle.
      ----------------------------------------------------------------------- */
   wallMount: {
     widths: [1, 2, 3],
     screwsPer1W: 2,
     maxW(bed) {
       if (!bed) return 3;
+      if (bed.d) return [3, 2].find((w) => Math.hypot(w * 88, 56) <= bed.d) || 1;
       const long = Math.max(bed.x, bed.y), short = Math.min(bed.x, bed.y);
       if (long >= 250 && short >= 220) return 3; // diagonal trick
       if (long >= 2 * 88) return 2;
