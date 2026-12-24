@@ -504,6 +504,8 @@ export async function boot() {
   {
     let note = null;
     try { note = sessionStorage.getItem('gen2-setup-note'); if (note) sessionStorage.removeItem('gen2-setup-note'); } catch { /* no storage */ }
+    /* the printer the sheet was saved with, counted here because its page was gone before the event could leave (setup.js apply) */
+    try { const events = JSON.parse(sessionStorage.getItem('gen2-setup-events') || '[]'); sessionStorage.removeItem('gen2-setup-events'); for (const n of events) if (/^(printer:[a-z0-9]+|bed:\d+x\d+)$/.test(n)) stage.track?.(n); } catch { /* counting only */ }
     if (stood) {
       const m = store.state.mount;
       note = note || `As saved, this build didn’t reach its ${m === 'tabletop' ? 'table' : m === 'wall' ? 'brackets' : 'rails'} · it now does.`;

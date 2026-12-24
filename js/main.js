@@ -214,6 +214,8 @@ let OFFICIAL = null; // {id, title, tagline} once the kit file loads
 // the beacon is blocked or absent — analytics must NEVER be able to break the viewer.
 // Every name comes from a fixed vocabulary (kit ids, store ids, preset names, brand
 // slugs, step numbers): no user-entered values, no colour hexes, no search terms.
+// One exception, 2026-12-23: a custom bed's size, rounded to 5 mm (`bed:250x220`, js/ui/setup.js
+// printerEvents). It says which printer is missing from the list, and nothing about the person.
 //
 // Unlike the planner — whose events are all click-driven, long after load — this
 // module fires open:/collection:/error: DURING boot, which can beat count.js's async

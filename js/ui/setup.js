@@ -110,6 +110,16 @@ export function fitLine(len, printer, customBed) {
   const k = maxW(len, bed);
   return k ? `Bed ${bed.x}×${bed.y} · at ${len} mm you can print cases up to ${k}W.` : `Bed ${bed.x}×${bed.y} · a ${len} mm case won’t fit this bed even at 1W. Pick a shorter length or another printer.`;
 }
+/* WHICH PRINTER PEOPLE HAVE, as event names (2026-12-23): this is what decides which machines the list holds. The old planner
+   sent `printer:<id>` and the cutover (2026-10-23) lost it. `was` and `now`: { printer, customBed }. A new build always says
+   it, 'skipped' when it was left on Any printer; an edit only when the printer or the typed bed is another one. A typed bed
+   goes out rounded to 5 mm, enough to see which machine is missing */
+export function printerEvents(was, now, fresh) {
+  const id = now.printer || 'any', bed = id === 'custom' ? bedOf(id, now.customBed) : null, old = bedOf('custom', was.customBed);
+  if (!fresh && id === (was.printer || 'any') && (!bed || (old && old.x === bed.x && old.y === bed.y))) return [];
+  const mm = (n) => Math.round(n / 5) * 5;
+  return [fresh && id === 'any' ? 'printer:skipped' : `printer:${id}`, ...(bed ? [`bed:${mm(bed.x)}x${mm(bed.y)}`] : [])];
+}
 /* the units of a record that are not in another length's lineup */
 export function strandedAt(record, len) {
   try { const R = layoutRules({ ...record, length: len }, G); return (record.placed || []).filter((p) => !R.sizeExists(p.w, p.hh / 2, p.fill)); } catch { return []; }
@@ -344,6 +354,7 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
       }
     }
     const mountChange = !fresh && draft.mount !== s0.mount;   // read before the commit: s0 is the live record
+    const events = printerEvents(s0, draft, fresh);
     if (first) { try { stage.track?.('firstrun:started'); } catch { /* counting only */ } }
     store.flush();
     store.commit((s, R) => { applyDraft(s, R); }, 'setup');
@@ -356,6 +367,9 @@ export function openSetup(stage, ctx, { step = 'mount', fresh = false, first = f
     // return, the remount or "Setup applied." (the guard's review, 2026-10-22)
     if (ctx.builds?.stale) { veil.remove(); document.removeEventListener('keydown', onKey, true); return; }
     close();
+    /* events leave 400 ms apart (main.js paceSend) and the reload comes after 200, so the page that comes back sends them (app.js) */
+    let kept = false; if (sceneChange && events.length) { try { sessionStorage.setItem('gen2-setup-events', JSON.stringify(events)); kept = true; } catch { /* no storage: sent now, as far as they get */ } }
+    if (!kept) for (const n of events) { try { stage.track?.(n); } catch { /* counting only */ } }
     if (sceneChange) { ctx.say('Rebuilding the scene…'); setTimeout(() => location.reload(), 200); }
     else {
       /* a printer change alters the model too since 2026-10-19 (the under-table rails' and wall brackets' sections follow

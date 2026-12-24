@@ -8365,3 +8365,17 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   Very High's held picture. A look under the pointer took about what it did (5.7 ms at the median on a 360-part build, 6.1 for
   the old look in the same run), and a slow look still rests eleven times as long as it took.
 - **A Chevron part's strips** light the Strips chip when clicked, since that is what is being colored.
+
+## 2026-12-23 · Printers: 43 more, hobbyist kits among them, and picks are counted again
+
+- **Asked:** Joey, from research on what people print on: add the common machines the list missed, and the kits people build and
+  bring to RMRRF, MRRF and 3D Printopia (LDO, West3D, KB3D). "Give each of them their own entry."
+- **One entry a machine:** the top bar shows a name up to its first " / ", so a Micron+ in a shared entry would read "Positron".
+  Only close relatives share one (Kobra 2 / Pro / Neo). Nine older names were widened the same way. No id changed.
+- **Sizes:** each was looked up again in a second place. Where two disagree the smaller is listed (js/catalog/data.js says
+  which). The Ender Extender 400 has one source.
+- **Not in the list:** round beds (Prusa HT90, FLSUN, SeeMeCNC, LDO's Delta Flyer) until a bed can have a diameter: `x: null` means
+  no limit, so everything would fit. Belt printers, and frames whose builder picks the size: Custom covers those.
+- **Counted:** `printer:<id>` when a new build is started or the printer changes, `printer:skipped` when a new build is left on Any
+  printer, and `bed:<x>x<y>` to the nearest 5 mm for a typed bed. The last `printer:` event was on 2026-10-22: the cutover lost it.
+  A new build reloads 200 ms after Start build and events leave 400 ms apart, so the page that comes back sends them.

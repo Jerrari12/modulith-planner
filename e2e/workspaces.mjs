@@ -7928,6 +7928,8 @@ test('the setup sheet: New build, Wall Mount at 115 with a printer, Start build 
   const s = await S(page);
   assert.equal(s.printer, 'mk4');
   assert.equal(s.placed.length, 0, 'a new build starts empty (2026-12-07): the first unit is the visitor’s own');
+  // which printer it is for, counted once: said by the page that came back, since the reload beats the event (setup.js printerEvents, 2026-12-23)
+  assert.deepEqual(await page.evaluate(() => window.__GEN2_VIEWER__.trackLog.filter((x) => /^(printer|bed):/.test(x))), ['printer:mk4']);
   assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.blank), true, 'and the stage is blank');
   assert.equal(await page.evaluate(() => document.title), 'E2E wall · MODULITH Planner');
   assert.equal(await page.getAttribute('#ws-top .chip-btn.mount', 'aria-label'), 'Wall Mount · 115 mm');
