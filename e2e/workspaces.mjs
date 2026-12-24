@@ -1431,6 +1431,195 @@ test('Build: a unit placed through the store reaches the stage; move, remove and
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
+/* AN EDIT WHOSE PART FILES DO NOT COME (2026-12-23, main.js showBlocked). The veil stayed over the page until a reload, over Undo
+   too, and called every such part missing from the library. The parts are answered per file: `how(file)` is null (as usual), an
+   HTTP status, 'net' (no connection), or a promise to wait for first (a slow one) */
+async function openParting(ws, opts = {}) {
+  const o = await open(ws, opts), fault = { how: null, asked: 0 };
+  await o.ctx.route('**/gen2-parts/parts/**/*.glb*', async (r) => {
+    fault.asked++;
+    const h = await (fault.how && fault.how(r.request().url().split('/').pop()));
+    return h === 'net' ? r.abort('internetdisconnected') : h ? r.fulfill({ status: h, body: '', headers: { 'access-control-allow-origin': '*' } }) : r.fallback();
+  });
+  return { ...o, fault, broke: () => o.errors.filter((e) => !/Failed to load resource/.test(e)) };
+}
+const rowOnTop = (page, w = 2, hh = 4) => page.evaluate(([w, hh]) => window.__GEN2_STORE__.commit((s) => {
+  const x0 = Math.min(...s.placed.map((u) => u.x)), x1 = Math.max(...s.placed.map((u) => u.x + u.w)), y0 = Math.min(...s.placed.map((u) => u.y));
+  for (const u of s.placed) u.y += hh;
+  s.gridH += Math.ceil(hh / 2); for (let x = x0; x < x1; x += w) s.placed.push({ id: s.nextId++, x, y: y0, w, hh, fill: 'decor', shelves: 0 });
+}, 'edit'), [w, hh]);
+const veilIs = (page, up) => page.waitForFunction((up) => document.getElementById('blocked-overlay').classList.contains('hidden') !== up, up, { timeout: 60_000 });
+const veilSays = (page) => page.evaluate(() => ({ title: document.getElementById('blocked-title').textContent, reason: document.getElementById('blocked-reason').textContent, again: !document.getElementById('blocked-again').classList.contains('hidden') }));
+/* what stands in the 3D view: is it the saved build, whole, with its own steps, and at the finished one. units: every unit of the
+   record has parts on the stage and no other has: v.build is the new record's from the moment a redraw begins */
+const unitsDrawn = () => { const own = new Set([...window.__GEN2_VIEWER__.instances.values()].map((i) => i.cfg.owner).filter((o) => o != null)), ids = window.__GEN2_STORE__.state.placed.map((u) => u.id); return own.size === ids.length && ids.every((i) => own.has(i)); };
+const standing = async (page) => ({ ...await page.evaluate(() => {
+  const v = window.__GEN2_VIEWER__, all = [...v.instances.values()], sig = (l) => l.map((u) => [u.x, u.y, u.w, u.hh].join()).sort().join(' ');
+  return { saved: sig(window.__GEN2_STORE__.state.placed) === sig(v.build.placed), whole: all.length === v.manifest.instances.length, finished: v.cur === v.manifest.steps.length && all.every((i) => i.group.visible), dims: v.dimsOn };
+}), units: await page.evaluate(unitsDrawn) });
+const DRAWN = { saved: true, whole: true, finished: true, dims: false, units: true };
+const dockSays = (page) => page.locator('#ws-dock').innerText().then((t) => t.replace(/\s+/g, ' '));
+const toolbarBtn = (page, name) => page.locator(`#ws-tools button[aria-label="${name}"]`);
+test('an edit whose part files do not arrive: it says so and keeps the controls; Undo clears it, and Try again draws it', async () => {
+  const { ctx, page, fault, broke } = await openParting('build');
+  fault.how = () => 'net'; await rowOnTop(page); await veilIs(page, true);
+  const said = await veilSays(page);
+  assert.deepEqual([said.title, said.again], ['Some parts didn’t load', true]);
+  assert.doesNotMatch(await page.locator('#blocked-overlay').innerText(), /library|in the planner|planner board/i);
+  /* a build with nothing wrong in it: the Dock does not call it an issue, and gives the record's size, not the old scene's */
+  assert.match(await dockSays(page), /^Layout valid 4 units 176W × 224H × 185D/);
+  await toolbarBtn(page, 'Undo').click(); await veilIs(page, false);   // a real click: the veil lay over Undo. No connection yet: what was drawn before needs none
+  assert.deepEqual(await standing(page), DRAWN);
+  await toolbarBtn(page, 'Redo').click(); await veilIs(page, true);
+  const asked = fault.asked; await page.locator('#blocked-again').press('Enter');
+  for (let t = 0; fault.asked === asked && t < 300; t++) await sleep(100);
+  assert.ok(fault.asked > asked, 'Try again asks for the files again');
+  await page.waitForFunction(() => !document.getElementById('blocked-again').disabled && document.activeElement.id === 'blocked-again', null, { timeout: 60_000 });   // still no connection: it can be pressed again
+  assert.equal(await page.locator('#blocked-overlay').isVisible(), true);
+  fault.how = null; await page.locator('#blocked-again').click(); await veilIs(page, false);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.cur === window.__GEN2_VIEWER__.manifest.steps.length, null, { timeout: 60_000 });
+  assert.deepEqual(await standing(page), DRAWN);
+  /* any later change that can be drawn does it too, with nothing pressed */
+  fault.how = () => 429; await rowOnTop(page, 1, 4); await veilIs(page, true);
+  fault.how = null; await rowOnTop(page, 2, 2); await veilIs(page, false);
+  assert.deepEqual(await standing(page), DRAWN);
+  /* a Build style pick redraws on its own way (adopt): the veil goes with it, and nothing is left behind in the Dock */
+  fault.how = () => 'net'; await rowOnTop(page, 1, 6); await veilIs(page, true);
+  fault.how = null; await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click();
+  await page.locator('#ws-lib button', { hasText: 'Essential' }).first().click(); await veilIs(page, false);
+  await page.waitForFunction(() => /^Layout valid/.test(document.querySelector('#ws-dock').innerText.trim()), null, { timeout: 60_000 });
+  assert.deepEqual(await standing(page), DRAWN);
+  assert.ok(await page.evaluate(() => [...window.__GEN2_VIEWER__.instances.values()].some((i) => /^Faceplate_Essential/.test(i.cfg.node))), 'in the style picked');
+  /* a part the library does not have is ours to fix, and says so as it did */
+  fault.how = (f) => (/_Case/.test(f) ? 404 : null); await rowOnTop(page, 2, 6); await veilIs(page, true);
+  const gap = await veilSays(page);
+  assert.deepEqual([gap.title, gap.again], ['Fix the build in the planner', false]);
+  assert.match(gap.reason, /^This layout can’t be shown: part model missing from the library: 185-2W-3H_Case$/);
+  await toolbarBtn(page, 'Undo').click(); await veilIs(page, false);
+  assert.deepEqual(broke(), []);
+  await ctx.close();
+});
+test('an edit whose part files do not arrive, seen from the other tabs and from an empty build', async () => {
+  const { ctx, page, fault, broke } = await openParting('build', { query: '&opening=1' });
+  const tab = async (ws) => { await page.evaluate((w) => window.__GEN2_CTX__().switchTo(w), ws); await page.waitForFunction((w) => document.documentElement.dataset.ws === w, ws); };
+  const steps = () => page.locator('#ws-steps .step').count();
+  await tab('assemble'); const before = await steps(); await page.locator('#ws-blocks .block').first().waitFor({ state: 'visible' }); await tab('build');
+  fault.how = () => 'net'; await rowOnTop(page); await veilIs(page, true);
+  await tab('assemble');
+  assert.equal(await steps(), before, 'the old build stands under the veil, with its own steps');
+  assert.equal(await page.locator('#ws-blocks').evaluate((e) => getComputedStyle(e).display), 'none', 'the stage labels lay over the card');
+  fault.how = null; await page.locator('#blocked-again').click(); await veilIs(page, false);
+  await page.waitForFunction((n) => document.querySelectorAll('#ws-steps .step').length > n, before, { timeout: 60_000 });   // the steps are the new build's
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.cur), 1, 'on the overview, where it was');
+  await tab('colors'); fault.how = () => 'net';
+  await tab('build'); await rowOnTop(page, 1, 4); await veilIs(page, true);
+  await tab('colors'); assert.doesNotMatch(await dockSays(page), /mm/, 'no size: the 3D view has the old build');
+  const caughtUp = async () => { await page.waitForFunction(() => !window.__GEN2_VIEWER__.undrawn && !window.__GEN2_VIEWER__.regenBusy); await page.waitForFunction(unitsDrawn, null, { timeout: 60_000 }); };
+  await toolbarBtn(page, 'Undo').click(); await veilIs(page, false); await caughtUp();
+  fault.how = null; await toolbarBtn(page, 'Redo').click(); await caughtUp();   // and Redo, with no veil up to say it is behind
+  await toolbarBtn(page, 'Undo').click(); await caughtUp(); fault.how = () => 'net';
+  /* a tab with no Try again in sight (Parts is a page of its own): Build asks once more as it opens */
+  await tab('build'); await rowOnTop(page, 2, 6); await veilIs(page, true); await tab('parts'); fault.how = null; await tab('build'); await veilIs(page, false);
+  await caughtUp();
+  assert.equal((await standing(page)).saved, true);
+  /* the first unit of an empty build: Undo is back to empty, with nothing to wait for */
+  await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed = []; }, 'edit')); await page.waitForFunction(() => window.__GEN2_VIEWER__.blank);
+  await page.evaluate(() => window.__GEN2_STORE__.flush());
+  fault.how = () => 'net'; await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.gridW = 3; s.gridH = 2; s.placed = [{ id: s.nextId++, x: 0, y: 0, w: 3, hh: 4, fill: 'decor', shelves: 0 }]; }, 'edit')); await veilIs(page, true);
+  await toolbarBtn(page, 'Undo').click(); await veilIs(page, false);
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.blank), true);
+  fault.how = null; await toolbarBtn(page, 'Redo').click(); await page.waitForFunction(() => !window.__GEN2_VIEWER__.blank && window.__GEN2_VIEWER__.build.placed.length === 1 && window.__GEN2_VIEWER__.instances.size === window.__GEN2_VIEWER__.manifest.instances.length, null, { timeout: 60_000 });
+  assert.equal(await page.locator('#blocked-overlay').isVisible(), false);
+  assert.deepEqual(broke(), []);
+  await ctx.close();
+});
+test('a tab opened while an edit is still loading its part files, and labels typed while one has not come', async () => {
+  const { ctx, page, fault, broke } = await openParting('build', { query: '&opening=1' });
+  const tab = async (ws) => { await page.evaluate((w) => window.__GEN2_CTX__().switchTo(w), ws); await page.waitForFunction((w) => document.documentElement.dataset.ws === w, ws); };
+  const drawn = (n) => page.waitForFunction((n) => { const v = window.__GEN2_VIEWER__; return v.build.placed.length === n && v.instances.size === v.manifest.instances.length && v.instances.size > 49; }, n, { timeout: 60_000 });
+  /* the old build stands whole until every file is here: a tab opened meanwhile threw on a page the new one had, and stayed dead */
+  const all = []; fault.how = () => new Promise((r) => { all.push(r); });
+  await rowOnTop(page); await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 4);
+  await tab('assemble'); const n = await page.locator('#ws-steps .step').count(); assert.ok(n > 5);
+  fault.how = null; all.forEach((r) => r(null));
+  await drawn(4); await page.waitForFunction((n) => document.querySelectorAll('#ws-steps .step').length > n, n, { timeout: 60_000 });
+  assert.equal(await page.evaluate(() => window.__GEN2_VIEWER__.cur), 1);
+  assert.equal(await page.locator('#ws').count(), 1);
+  const slowly = () => { const wait = []; fault.how = () => new Promise((r) => { wait.push(r); }); return (how = null) => { fault.how = () => how; wait.forEach((r) => r(how)); }; };
+  const settled = () => page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  /* a Build style pick left while it loads: Assemble's steps are the new style's too (Essential names its handles, EdgeLabel has none) */
+  const face = (key) => page.evaluate(async (k) => { const v = window.__GEN2_VIEWER__; await v.applyFaceplateStyle(v.availableFaceplateStyles().find((x) => x.key === k)); window.__GEN2_STORE__.load(v.build, 'adopt'); }, key);
+  await tab('build'); await face('essential');
+  let come = slowly(); await page.locator('#ws-lib button[role="tab"]:has-text("Build style")').click(); await page.locator('#ws-lib .faces button.face', { hasText: 'EdgeLabel' }).first().click();
+  await tab('assemble'); const listed = () => page.locator('#ws-steps').innerText(); assert.match(await listed(), /Faceplates & handles/);
+  come(); await page.waitForFunction(() => /Faceplates/.test(document.getElementById('ws-steps').innerText) && !/Faceplates & handles/.test(document.getElementById('ws-steps').innerText), null, { timeout: 60_000 });
+  /* taken back in Colors while it loads, and then it does not come: nothing is missing, so nothing says so */
+  await tab('build'); come = slowly(); await rowOnTop(page, 1, 6); await page.waitForFunction(() => window.__GEN2_VIEWER__.regenBusy); await tab('colors');
+  await toolbarBtn(page, 'Undo').click(); come('net'); await settled(); await page.waitForFunction(unitsDrawn, null, { timeout: 60_000 }); await page.waitForTimeout(400); await settled();
+  assert.equal(await page.locator('#blocked-overlay').isVisible(), false, 'the change it is about was taken back');
+  assert.ok(await page.evaluate(unitsDrawn));
+  /* Labels opened while an edit loads: the Dock has the new build's size once it is there */
+  await tab('build'); come = slowly(); await rowOnTop(page, 2, 6); await page.waitForFunction(() => window.__GEN2_VIEWER__.regenBusy); await tab('labels'); come(); await settled();
+  await page.waitForFunction(() => { const s = window.__GEN2_VIEWER__.buildSize(); return s && document.querySelector('#ws-dock').innerText.includes(`${Math.round(s.y)}H`); }, null, { timeout: 60_000 }).catch(async () => assert.fail(`Labels' Dock kept the old size: ${await dockSays(page)}`));
+  /* Labels, over an edit that did not load: a label typed is not a reason to ask for the part again, and Enter goes on to the next drawer */
+  await tab('build'); await page.evaluate(async () => { const v = window.__GEN2_VIEWER__; await v.applyFaceplateStyle(v.availableFaceplateStyles().find((x) => x.key === 'edgelabel')); window.__GEN2_STORE__.load(v.build, 'adopt'); });
+  fault.how = () => 'net'; await rowOnTop(page, 1, 4); await veilIs(page, true); await tab('labels');
+  await page.waitForFunction(() => !document.getElementById('blocked-again').disabled && document.querySelectorAll('.dcell').length > 3, null, { timeout: 60_000 });
+  await page.waitForTimeout(500);   // Labels asked once more as it opened
+  assert.equal(await page.locator('#ws-ghosts').evaluate((e) => getComputedStyle(e).display), 'none', 'the drawers\' "+ label" pills lay over the card');
+  await page.locator('.dcell').first().click(); await page.locator('input.qwords').fill('SCREWS'); const asked = fault.asked, was = await page.locator('.dcell.sel').getAttribute('data-unit');
+  await page.locator('input.qwords').press('Enter');
+  await page.waitForFunction((u) => { const c = document.querySelector('.dcell.sel'); return c && c.dataset.unit !== u && window.__GEN2_STORE__.state.labelList?.labels?.length === 1; }, was, { timeout: 60_000 });
+  await page.waitForTimeout(400); assert.equal(fault.asked, asked);
+  fault.how = null; await page.locator('#blocked-again').click(); await veilIs(page, false);
+  /* the first unit of an empty build, taken back while it loads: an empty stage, with no measurements left on it */
+  await tab('build'); await page.evaluate(() => { window.__GEN2_STORE__.commit((s) => { s.placed = []; }, 'edit'); window.__GEN2_STORE__.flush(); }); await page.waitForFunction(() => window.__GEN2_VIEWER__.blank);
+  come = slowly(); await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.gridW = 3; s.gridH = 2; s.placed = [{ id: s.nextId++, x: 0, y: 0, w: 3, hh: 4, fill: 'decor', shelves: 0 }]; }, 'edit'));
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.regenBusy); await tab('colors'); await toolbarBtn(page, 'Undo').click(); come(); await settled(); await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(() => [window.__GEN2_STORE__.state.placed.length, window.__GEN2_VIEWER__.blank, window.__GEN2_VIEWER__.dimsOn]), [0, true, false]);
+  assert.deepEqual(broke(), []);
+  await ctx.close();
+});
+test('Colors: Undo and Redo of a build plate finish bring the panel\'s pictures along', async () => {
+  const { ctx, page, errors } = await open('build');
+  await page.evaluate(async () => { const v = window.__GEN2_VIEWER__; await v.applyFaceplateStyle(v.availableFaceplateStyles().find((x) => x.key === 'essential')); window.__GEN2_STORE__.load(v.build, 'adopt'); window.__GEN2_STORE__.flush(); window.__GEN2_CTX__().switchTo('colors'); });
+  const pic = page.locator('.prow[data-type="Faceplate"] canvas.ppic').first(); await pic.waitFor({ timeout: 60_000 });
+  /* the picture, once it has stood still for two seconds; and until it is the one `want`ed */
+  const now = () => pic.evaluate((c) => c.toDataURL());
+  const drawn = async () => { for (let was = await now(), same = 0, t = 0; t < 120; t++) { await sleep(500); const is = await now(); same = is === was ? same + 1 : 0; was = is; if (same === 4) return is; } assert.fail('the picture kept changing'); };
+  const becomes = async (want, say) => { for (let t = 0; t < 60; t++) { if (await now() === want) return; await sleep(250); } assert.fail(say); };
+  const powder = await drawn();
+  if (await page.getAttribute('.platefold', 'aria-expanded') !== 'true') await page.locator('.platefold').click();
+  await page.locator('.seg[data-plate]', { hasText: 'Holographic' }).first().click();
+  await page.waitForFunction(() => /holo/i.test(window.__GEN2_STORE__.state.buildPlate || ''), null, { timeout: 60_000 }); await page.waitForFunction(() => !window.__GEN2_VIEWER__.regenBusy);
+  const holo = await drawn(); assert.notEqual(holo, powder, 'the control: the finish shows in the picture');
+  await toolbarBtn(page, 'Undo').click(); await page.waitForFunction(() => !/holo/i.test(window.__GEN2_STORE__.state.buildPlate || '')); await becomes(powder, 'Undo: the picture is the old finish\'s again');
+  await toolbarBtn(page, 'Redo').click(); await page.waitForFunction(() => /holo/i.test(window.__GEN2_STORE__.state.buildPlate || '')); await becomes(holo, 'Redo: and the new one\'s');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+test('the viewer in a window of its own: Try again after an option that did not load, and a layout the planner blocks stays blocked', async () => {
+  const { ctx, page, fault, broke } = await openParting('build');
+  const rec = await page.evaluate(() => window.__GEN2_STORE__.serialize());
+  const [view] = await Promise.all([page.waitForEvent('popup'), page.evaluate(([u, r]) => { window.kid = window.open(u + '#build=' + btoa(unescape(encodeURIComponent(JSON.stringify(r)))), 'kid', 'width=1200,height=800'); }, [`${base}/index.html?debug=1`, rec])]);
+  const thrown = []; view.on('pageerror', (e) => thrown.push(e.message));   // `errors` is the opener's
+  await view.waitForFunction(() => window.__GEN2_VIEWER__?.manifest && !document.getElementById('loading-overlay'), null, { timeout: 90_000 });
+  assert.equal(await view.evaluate(() => document.documentElement.dataset.ws || ''), '', 'the plain viewer');
+  const face = (key) => view.evaluate((k) => window.__GEN2_VIEWER__.applyFaceplateStyle(window.__GEN2_VIEWER__.availableFaceplateStyles().find((x) => x.key === k)), key);
+  fault.how = () => 'net'; await face('edgelabel'); await veilIs(view, true);
+  assert.equal((await veilSays(view)).title, 'Some parts didn’t load');
+  fault.how = null; await view.locator('#blocked-again').click(); await veilIs(view, false);
+  /* the planner's own block is the planner's to lift: an option it sends meanwhile redraws the old layout under it */
+  const post = (m) => page.evaluate((m) => window.kid.postMessage(m, location.origin), m), count = () => view.evaluate(() => window.__GEN2_VIEWER__.instances.size), had = await count();
+  await post({ gen2: 'layoutBlocked', reason: 'A case is floating' }); await veilIs(view, true);
+  await post({ gen2: 'buildOptions', opts: { backCover: !rec.backCover, buildId: rec.buildId } });
+  await view.waitForFunction((n) => window.__GEN2_VIEWER__.instances.size !== n, had, { timeout: 60_000 });
+  assert.deepEqual(await veilSays(view), { title: 'Fix the build in the planner', reason: 'A case is floating', again: false });
+  assert.equal(await view.locator('#blocked-overlay').isVisible(), true);
+  await post({ gen2: 'layout', build: { ...rec, placed: rec.placed.slice(0, -1) } }); await veilIs(view, false);
+  assert.deepEqual([...broke(), ...thrown], []);
+  await ctx.close();
+});
 
 /* THE PARTS DRAWER (M2/M3, 2026-11-05, behind ?partsdrawer=1; docs/parts-drawer/SPEC.md, DECISIONS 2026-11-05): the third Decor
    drawer variant and its compartment editor. The generator runs in a worker (js/parts-drawer/worker.js) with the local
@@ -12297,8 +12486,9 @@ test('Build: a back cover on a Decor drawer says the tear-away front comes out f
    instances are still the stage's. A Parts tab switch in that window paints them (its goTo is an applyState): with the
    type map already replaced by the new build's, an old node the new build no longer had found no type, colorLocked threw
    and the list drew no rows - the back-cover case above flaked on it when its GLBs were slow. A palette repaint in the
-   same window walks the NEW manifest's parts, so a map swapped in only after the GLBs fails there instead; both are
-   checked. Here the window is held open: every part GLB waits until the case lets it go.
+   same window walked the NEW manifest's parts then, so a map swapped in only after the GLBs failed there instead. Here the
+   window is held open: every part GLB waits until the case lets it go. Since 2026-12-23 the manifest waits
+   with the instances (main.js mountManifest: the files first, then the swap), so in the window the old build stands whole.
    ⚠ The hold is a gate the handler itself waits on, then falls back from; never page.unroute. Playwright (1.63)
    continues a removed handler's held requests to the next handler on its own, so a fallback after the unroute handled
    each one twice: under GEN2_PARTS_LOCAL=1 the second pass reached local-parts.mjs's fulfill and rejected "Route is
@@ -12312,17 +12502,15 @@ test('Build: a Parts switch while a layout change still waits on its GLBs throws
   await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.backCover = true; s.placed = [{ id: 'g1', x: 0, y: s.gridH * 2 - 6, w: 1, hh: 6, fill: 'decor', shelves: 0 }]; s.nextId = 100; s.gridW = 1; }, 'edit'));
   await page.waitForFunction(() => window.__GEN2_VIEWER__.regenBusy && window.__GEN2_VIEWER__.build.placed.length === 1, null, { timeout: 30_000 });
   for (let t = 0; !held && t < 300; t++) await sleep(100);
-  // the controls: the mount is waiting on a GLB, the stage still holds an instance whose node the new build has not, and
-  // the Parts switch will page (an applyState over those instances)
+  // the controls: the mount is waiting on a GLB, and what stands meanwhile is the old build, whole: its manifest, its
+  // instances and its last step agree, so a tab that opens finds the page it asks for
   const window_ = await page.evaluate(() => {
     const v = window.__GEN2_VIEWER__, now = new Set(v.manifest.instances.map((i) => i.node));
-    return { busy: v.regenBusy, stale: [...v.instances.values()].filter((i) => !now.has(i.cfg.node)).length, pages: v.cur !== v.manifest.steps.length };
+    return { busy: v.regenBusy, stale: [...v.instances.values()].filter((i) => !now.has(i.cfg.node)).length, all: v.instances.size === v.manifest.instances.length, end: v.cur === v.manifest.steps.length, cover: [...now].some((n) => /^BackCover_/.test(n)) };
   });
   assert.ok(held > 0 && window_.busy, `the control: the mount waits on held GLBs (${held} held)`);
-  assert.ok(window_.stale > 0, 'the control: an old instance whose node the new build no longer has is still on the stage');
-  assert.ok(window_.pages, 'the control: the Parts switch pages the stage');
-  // the window's other side: a repaint walks the NEW manifest's parts (the checklist's primaryKey), so their nodes need
-  // their types in the same window as the old instances' do
+  assert.deepEqual([window_.stale, window_.all, window_.end, window_.cover], [0, true, true, false], 'the old build stands whole until the files are here');
+  // a repaint in the window walks the manifest's parts (the checklist's primaryKey) and the instances
   const repaint = await page.evaluate(() => { try { window.__GEN2_VIEWER__.applyPalette(); return 'ok'; } catch (e) { return String((e && e.stack) || e).split('\n').slice(0, 3).join(' | '); } });
   assert.equal(repaint, 'ok', 'a palette repaint in the window');
   await page.click('#ws-tabs .tab:has-text("Parts")');

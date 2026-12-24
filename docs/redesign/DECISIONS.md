@@ -8421,3 +8421,24 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   plain viewer, follows the computer's, and that viewer's bars go away with it.
 - **A product's preview frame** keeps one line: the site puts its own picture back, and the page round it has the rest.
 - **Counted:** `no3d:builds`, `no3d:catalog` and `no3d:copy` beside `error:webgl`, so it can be seen whether anyone goes on.
+
+## 2026-12-23 · An edit whose part files do not arrive: the cover comes off again
+
+- **Asked:** Joey, 2026-12-23. An edit that needs a part not loaded yet, while the connection drops or the parts host refuses,
+  covered the page with "Fix the build in the planner" and a part "missing from the library". Undo, Redo, further edits and
+  the connection coming back all left it there, over a build that was drawn again, until a reload.
+- **Off with the next redraw that works** (`regenerate`), but only a cover the redraw itself put up (`ownVeil`). One the
+  planner's window sent (`layoutBlocked`) waits for that window's next layout, since an option can redraw the old one under it.
+- **The words:** a file that did not come (no connection, a refusal, cut off halfway) reads "Some parts didn't load", with Try
+  again. Only a 404 or 410 is a part we do not have, and keeps the old words. The Dock does not call either an issue: nothing in
+  the build is wrong. While the cover is up no size is read off the old scene (`buildSize`).
+- **Over the 3D view, not the page:** in the planner the cover lay over Undo, the tabs and every panel, so with a mouse or a
+  finger no later change could be made. It is under them now, its card in the middle of what the panels leave free.
+- **The files first, then the swap** (`mountManifest`). The new manifest used to stand over the old parts while its files loaded,
+  and for good when one failed: a step or a tab opened then threw, and the tab stayed dead. The old build is whole until every
+  file is here.
+- **Every tab catches up.** Build and Labels draw their record themselves; under the others app.js does (`again`, `landed`), and
+  the tab stands up again on it, so Assemble's steps are the build's. Try again is in reach in all but Parts, a page of its own
+  over the 3D view; Build and Labels ask once more as they open.
+- **Seen, left as it was:** with nothing failing, an Undo in Colors of a change made in Build changes the record and not the 3D
+  view, until the next edit in Build.

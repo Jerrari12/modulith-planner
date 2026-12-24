@@ -244,21 +244,28 @@ export function mountBuild(stage, ctx) {
          what it holds (main.js setBlank) and the one starting "+" is measured from it; the next unit rebuilds the scene */
       if (!rec.placed.length) {
         st.stageErrors = null; lastSig = null;
-        if (!stage.blank) { if (st.peeking != null) { stage.unpeek(); st.peeking = null; } measureOn = false; stage.setDims(false); stage.setBlank(true); }
+        if (!stage.blank || stage.undrawn) { if (st.peeking != null) { stage.unpeek(); st.peeking = null; } measureOn = false; stage.setDims(false); stage.setBlank(true); }
         renderAll(); return;
       }
       const gen = tryShow(rec);
       if (!gen.manifest) { st.stageErrors = gen.errors || ['This layout can’t be shown.']; renderAll(); return; }
       st.stageErrors = null;
       const sig = sigOf(gen.manifest);
-      if (sig !== lastSig) {
+      if (sig !== lastSig || stage.undrawn) {   // undrawn: the last one's part files did not come, and its veil says so (main.js showBlocked)
         lastSig = sig; syncing = true;
         /* a peeked drawer stays open across the rebuild (Joey 2026-10-25: Standard -> Gridfinity on an open drawer loaded it
            closed under a "Close it" button that did nothing). The rebuild replaces every instance, so the stage's open
            drawer is let go first (its dims pills come back) and the same unit is peeked again on the new one */
         const peeked = st.peeking;
         if (peeked != null) stage.unpeek();
-        try { const r = await stage.update(rec, gen); if (!r.ok) st.stageErrors = r.errors; else { stage.setBlank(false); stage.skipToEnd(); stage.setDims(measureOn); } }
+        try {
+          const r = await stage.update(rec, gen);
+          if (signal.aborted) { ctx.landed(r.ok, rec); return; }   // another tab is up by now
+          if (S().placed.length) stage.setBlank(false);
+          if (r.ok) { stage.skipToEnd(); stage.setDims(measureOn); }
+          else if (!stage.undrawn) st.stageErrors = r.errors;
+          underVeil();
+        }
         finally { syncing = false; }
         if (st.selId != null && !stage.selectUnit(st.selId)) { st.selId = null; st.sel = null; }
         // still the peeked unit (a select or a removal during the await may have let it go - Terra 01a175a2); gone, or a
@@ -271,6 +278,7 @@ export function mountBuild(stage, ctx) {
     }).catch((e) => { console.error(e); st.stageErrors = [String(e?.message || e)]; renderAll(); });
     return queue;
   }
+  function underVeil() { if (phone && stage.undrawn) phone.collapse(); }   // an open sheet leaves its card no room
   const unsub = store.subscribe((state, why) => { if (why === 'adopt') return; renderAll(); syncStage(); });
   /* an option the stage applied itself (Build style's toggles regenerate on their own): take its record back
      into the store as one undo step, without a second regenerate */
@@ -279,12 +287,14 @@ export function mountBuild(stage, ctx) {
     const g = tryShow(stage.build); if (g.manifest) lastSig = sigOf(g.manifest);
     const keep = st.selId;
     store.load(stage.build, 'adopt'); st.selId = keep; S().selectedUnit = keep;
+    if (signal.aborted) { ctx.landed(!stage.undrawn); return; }   // another tab is up by now
     /* a style swap rebuilds the stage itself, under an open drawer or door ("a remount brings new instances; Build re-opens
        what it was peeking at through peekUnit", main.js), but only syncStage re-opened it: after a faceplate pick the cabinet's
        door stood shut under "Close door" (the full pass's B4, 2026-12-12). Re-open it here too; one that can't be (gone, a
        shelf now) lets the button say Open again */
     if (st.peeking != null) st.peeking = stage.peekUnit(st.peeking, { hold: true }) ? st.peeking : null;
     stage.setDims(measureOn);   // the finished step the rebuild lands on shows the W/H/L callouts by itself: Measure stays the visitor's (as syncStage)
+    underVeil();
     renderAll();
   }
   /* SETTLING (Joey, 2026-10-25, replacing the 2026-10-21 "drop only, hold what was already over a gap"): after every
@@ -2059,7 +2069,7 @@ export function mountBuild(stage, ctx) {
   stage.setDims(false);
   // the blank slate follows the record (a remount, a boot on an empty build, a return from another workspace after an Undo
   // there emptied it). A record with units over a blank stage is rebuilt, never just shown: what the stage holds is a stand-in
-  if (!S().placed.length) { if (!stage.blank) stage.setBlank(true); } else if (stage.blank) { lastSig = null; syncStage(); }
+  if (!S().placed.length) { if (!stage.blank) stage.setBlank(true); } else if (stage.blank || stage.undrawn) { lastSig = null; syncStage(); }
   renderAll();
   /* THE FIRST-RUN TIPS (js/ui/coach.js): the first time this browser meets a blank build, three tips walk to the first unit -
      what to add, its size, the "+" - and a closing one says where the setup lives and where the parts list is. Each goes
@@ -2098,6 +2108,8 @@ export function mountBuild(stage, ctx) {
       if (phone) { if (st.selId !== before) phone.collapse(insp); phone.refresh(); safe(); }
     },
     onContext: openMenu,
+    /* Try again, on the veil over an edit whose part did not load (main.js showBlocked) */
+    onAgain(changed) { if (changed) lastSig = null; return syncStage(); },
     /* the stage changed its quality tier (the pill, or the auto-downgrade from the render loop): the product previews are
        drawn for a tier, as the model is (it is in stage.thumb's key), so each picture on the page is drawn again for the
        new one. In place: the old picture stays until the new one is ready, and nothing else is rebuilt, so a tier change

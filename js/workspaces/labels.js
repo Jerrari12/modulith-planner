@@ -136,21 +136,23 @@ export function mountLabels(stage, ctx) {
   /* a record of another mount or length is the setup sheet's reload, not a scene this stage can show (its parts pool and
      mount scene are fixed at boot) - the same wait as Build's syncStage, 2026-10-19 */
   const otherScene = (rec) => !!stage.build && (rec.mount !== stage.build.mount || +rec.length !== +stage.build.length);
-  function syncStage() {
+  function syncStage(anew = false) {
     queue = queue.then(async () => {
       const rec = store.serialize();
       if (otherScene(rec)) return;
       const gen = tryGen(rec);
       if (!gen.manifest) return;
       const sig = sigOf(gen.manifest);
-      if (sig !== lastSig) {
-        lastSig = sig; const r = await stage.update(rec, gen); if (r.ok) { stage.skipToEnd(); stage.setDims(false); }
+      if (sig !== lastSig || (anew && stage.undrawn)) {   // only a label changed: not a reason to ask again for a part that did not come
+        lastSig = sig; const r = await stage.update(rec, gen);
+        if (signal.aborted) { ctx.landed(r.ok, rec); return; }   // another tab is up by now
+        if (r.ok) { stage.skipToEnd(); stage.setDims(false); }
         /* the dock's size line and the View toolbar read the stage: drawn again now that it has rebuilt (an undo from here
            left them stale, the GPU pass 2026-10-23). Only those: a whole renderAll() here would rebuild an open label editor
            from the stored label and wipe a word being typed while the stage rebuilt (Terra 01a16a49, and the 2026-10-18 lesson) */
         renderDock(); bar.sync();
       }
-      else stage.setLabels(rec);
+      else { stage.setLabels(rec); if (anew) { renderDock(); bar.sync(); } }   // drawn by another tab's edit since this one opened: its size too
       if (st.selId != null && !S().placed.some((u) => u.id === st.selId)) { st.selId = null; st.sel = null; }
     }).catch((e) => console.error(e));
     return queue;
@@ -1501,6 +1503,7 @@ export function mountLabels(stage, ctx) {
   const steps = stage.manifest?.steps?.length ?? 0;
   if (steps && stage.cur !== steps) stage.goTo(steps, { animate: false });
   stage.setDims(false);
+  if (stage.undrawn) syncStage(true);   // an edit made in Build that could not be drawn there
   renderAll();
   loadLabelList().then((mod) => {
     if (signal.aborted) return;
@@ -1524,6 +1527,7 @@ export function mountLabels(stage, ctx) {
 
   return {
     onHover(unitId) { if (L) hoverPreview(unitId); },
+    onAgain(changed) { if (changed) lastSig = null; return syncStage(true); },   // Try again, on the veil over an edit whose part did not load (main.js showBlocked)
     onSelect(sel) {
       st.sel = sel;
       const owner = sel ? (sel.owner ?? stage.partInfo?.(sel.id)?.owner ?? null) : null;

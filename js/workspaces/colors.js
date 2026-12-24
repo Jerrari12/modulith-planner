@@ -1140,7 +1140,7 @@ export function mountColors(stage, ctx) {
     dock.replaceChildren(
       el('button.status.stack', { title: count ? 'Filaments in this build · the shopping list' : 'No filament picked yet', disabled: !count, onclick: () => { if (st.shop) { st.shop = false; renderShop(); renderCard(); } else openShop(); } }, [el('span.stacks', {}, (fc ? [...fc.filaments, ...fc.unpicked] : []).slice(0, 6).map((f) => el('i', { style: `background:${f.hex}` }))), count ? `${n(count, 'filament')} · Shop` : 'Instruction colors']),
       el('div.group', {}, [el('span.big', { text: String(store.state.placed.length) }), el('span.unit-lbl', { text: store.state.placed.length === 1 ? 'unit' : 'units' })]),
-      el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })]),
+      ...(dims ? [el('div.group', {}, [el('span.big', { text: dims }), el('span.unit-lbl', { text: 'mm' })])] : []),   // none while the last edit is not drawn (stage.buildSize)
       /* THE SHOWCASE (Joey 2026-10-26: "in the color tab, we should somehow also work in the final scene but call it
          something else, like that way after selecting your colors and stuff you can also view it in this way"): the final
          scene, in these colours, opened from here and back here on its Back (assemble.js THE SHOWCASE). In the dock since

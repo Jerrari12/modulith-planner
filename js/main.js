@@ -3474,6 +3474,7 @@ function makeRoom(kind, box) {
 function setSafeArea(rect, { refit = true, pan = false } = {}) {
   const next = rect ? { left: +rect.left || 0, right: +rect.right || 0, top: +rect.top || 0, bottom: +rect.bottom || 0 } : null;
   safeArea = next;
+  placeVeil();
   // pan: true - the area and the picture's pan both follow and the camera stays: a workspace that frames its own shot (the
   // parts drawer's editor, stage.frameUnit) and must not be re-fitted to the whole build under it
   if (pan) { panArea = next; return; }
@@ -3652,6 +3653,10 @@ function no3d(box) {
   copy.hidden = false;
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Link copied'; } catch { copy.textContent = 'Couldn’t copy it'; } });
 }
+// A FILE THAT DID NOT COME IS NOT A FILE WE DO NOT HAVE (2026-12-23): the host answers 404 for that, and only then is a part
+// missing. No connection, a refusal (the parts host turns away a busy address for a while) or a file cut off halfway may well
+// load on the next try
+function notThere(e) { return !!e && !!e.response && (e.response.status === 404 || e.response.status === 410); }
 if (IS_PART) {
   // product-preview embed: the slug resolves through the REAL generator
   // (resolvePartPreview) into a one-part manifest the normal mount consumes.
@@ -5194,20 +5199,19 @@ const propTypes = new Set();   // the types the build only shows (generate.js `p
 
 // GLB templates are cached across re-mounts — only newly-needed nodes load (e.g.
 // turning magnet closure ON pulls in the clip/magnet GLBs the first time).
-const templates = {};
-async function loadTemplates() {
-  const need = [...new Set(manifest.instances.map(i => i.node))].filter(n => !templates[n]);
+const templates = {}, arrived = {};   // arrived: read, and waiting for the mount to give them their materials (adoptTemplates)
+async function loadTemplates(m) {
+  const need = [...new Set(m.instances.map(i => i.node))].filter(n => !templates[n] && !arrived[n]);
   // A missing GLB used to reject the bare Promise.all and HANG the app on the
   // loading spinner forever (2026-07-25: classic 3H drawers on 115/240/270 —
   // the generator guards that gap now, but ANY future asset gap must fail as a
   // readable message, not a hang). Collect every failure and throw ONE error
   // naming the nodes; boot routes it to bootFail, regenerate to showBlocked.
   const missing = [];
+  let lost = false;   // one of them is a file that did not come, not one that is not there (notThere)
   await Promise.all(need.map(async node => {
-    try {
-      const gltf = await loader.loadAsync(partUrl(node));
-      templates[node] = adoptTemplate(gltf.scene, typeByNode[node], node);
-    } catch (e) { missing.push(node); }
+    try { arrived[node] = (await loader.loadAsync(partUrl(node))).scene; }
+    catch (e) { missing.push(node); if (!notThere(e)) lost = true; }
   }));
   if (missing.length) {
     track('error:parts-missing'); // covers a real asset gap AND a failed fetch — both leave a broken studio
@@ -5219,7 +5223,14 @@ async function loadTemplates() {
     const named = missing.slice().sort();
     if (named.length <= 5) for (const node of named) trackOnce('error:part-missing:' + String(node).replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 80));
     else trackOnce('error:part-missing:many');
-    throw new Error(`part model${missing.length > 1 ? 's' : ''} missing from the library: ${missing.sort().join(', ')}`);
+    throw Object.assign(new Error(`part model${missing.length > 1 ? 's' : ''} missing from the library: ${missing.sort().join(', ')}`), { lost });
+  }
+}
+function adoptTemplates() {
+  for (const [node, root] of Object.entries(arrived)) {
+    delete arrived[node];
+    try { templates[node] = adoptTemplate(root, typeByNode[node], node); }
+    catch (e) { throw new Error(`part model that could not be used: ${node} (${(e && e.message) || e})`); }
   }
 }
 // 2-zone parts (EdgeLabel body+grip) arrive as two primitives carrying named
@@ -5241,8 +5252,7 @@ function adoptTemplate(sceneRoot, type, node) {
   try { stampStrips(sceneRoot, node); }
   catch (e) { stripNodes.delete(node); console.warn(`[chevron strips] ${node}: ${(e && e.message) || e} - one colour`); }
   /* ⚠ A PART WHOSE BED FACES CANNOT BE STAMPED STAYS PLAIN, IT DOES NOT FAIL THE LOAD. This runs
-     inside loadTemplates' per-node try, whose catch reports a MISSING GLB - a throw here would tell
-     the user a file is absent that is not. Without the attribute the finish's contact weight reads
+     inside a mount (adoptTemplates), and a throw here would stop it halfway. Without the attribute the finish's contact weight reads
      0, so the part simply wears no finish. */
   try { stampBedFaces(sceneRoot, mt, node); }   // the MATERIAL type, so the stamp and the material ask the same pose
   catch (e) { console.warn(`[bed finish] ${node}: ${(e && e.message) || e} - left plain`); }
@@ -5390,7 +5400,9 @@ function hideForBlank() { for (const inst of instances.values()) inst.group.trav
 let blankTick = 0;
 function keepBlank() { if (blankState.on && ++blankTick % 6 === 0) hideForBlank(); }
 function setBlank(on) {
-  on = !!on; if (on === blankState.on) return;
+  on = !!on;
+  if (on && ownVeil) hideBlocked();   // no units: no part is waited for
+  if (on === blankState.on) return;
   blankState.on = on;
   if (on) { setSelected(null); hideForBlank(); }
   else for (const inst of instances.values()) inst.group.traverse(o => { o.layers.set(0); });
@@ -11721,8 +11733,8 @@ async function drawThumb(s, { plain = false } = {}) {
   // a model with no parts-list row of its own names its type on the instance (a cabinet hinge's claws: the hinge prints as one part, billed on its body)
   for (const inst of m.instances) { if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type; if (inst.prop) propTypes.add(inst.type); }
   /* nodeAlias (generate.js): a node drawn as PART of a billed one takes that part's type and info. Without it an
-     unbilled node has no type, adoptTemplate throws inside loadTemplates' catch, and the mount fails reporting the
-     model "missing from the library" - which is exactly how the Push-Click fold halves first failed (2026-12-18). */
+     unbilled node has no type, adoptTemplate throws and the mount fails naming the model - which is exactly how the
+     Push-Click fold halves first failed (2026-12-18). */
   for (const [node, target] of Object.entries(m.nodeAlias || {})) {
     if (!typeByNode[node] && typeByNode[target]) typeByNode[node] = typeByNode[target];
     if (!partInfoByNode[node] && partInfoByNode[target]) partInfoByNode[node] = partInfoByNode[target];
@@ -12352,8 +12364,8 @@ async function updateBuild(nb, pre) {
   build = nb; originalBuild = structuredClone(nb);
   if (plateMoved && PLATE_FINISHES.includes(nb.buildPlate || 'powder')) resetPlateMaterials();
   setSpots(null); setFlags([]); setFlexMarks([]);
-  await regenerate(gen);
-  return { ok: true };
+  const failed = await regenerate(gen);
+  return failed ? { ok: false, errors: [failed] } : { ok: true };
 }
 /* Only the labels changed (the words and badges on the drawers, the label list, the style): copy them into the build and
    redraw the label meshes in place - no regenerate, since the manifest does not depend on them and regenerate() would
@@ -13384,8 +13396,36 @@ let syncBuildToPlanner = () => {
 // so the next legal layout regenerates in place. Mount/length changes reload
 // onto the new hash instead (backdrop + parts pool are page-lifetime).
 let booted = false, layoutRetryTimer = 0, optsRetryTimer = 0;
-const showBlocked = r => { $('blocked-reason').textContent = r; $('blocked-overlay').classList.remove('hidden'); };
-const hideBlocked = () => $('blocked-overlay').classList.add('hidden');
+/* AN EDIT WHOSE PARTS DID NOT LOAD PUTS THE VEIL UP TOO (regenerate), AND TAKES IT DOWN (2026-12-23). Only a layout from the
+   planner's window ever took it down, so in the merged planner it stayed over a build that was drawn again, until a reload.
+   ownVeil: it is regenerate's, and its next redraw that works hides it. One the planner's window put up waits for that
+   window: a build option can redraw the old layout under it. `lost`: the files did not come (notThere), which is nobody's
+   build to fix, so it says that and has Try again */
+let ownVeil = false;
+const VEIL = { title: $('blocked-title').textContent, hint: $('blocked-hint').textContent };
+const LOST = { title: 'Some parts didn’t load', reason: 'Their files didn’t arrive. Check your connection, then try again. If it happens again, wait a few minutes first.', hint: 'Your change is kept, and shows here once the files load.' };
+function showBlocked(reason, { own = false, lost = false } = {}) {
+  ownVeil = own;
+  $('blocked-title').textContent = lost ? LOST.title : VEIL.title;
+  $('blocked-reason').textContent = reason;
+  $('blocked-hint').textContent = lost ? LOST.hint : VEIL.hint;
+  $('blocked-again').classList.toggle('hidden', !lost);
+  $('blocked-overlay').classList.remove('hidden');
+}
+function hideBlocked() { ownVeil = false; $('blocked-overlay').classList.add('hidden'); }
+/* the card in the middle of what the workspace's panels leave free, as the build is: on a phone on its side a sheet covers the lower right */
+function placeVeil() { const a = safeArea; $('blocked-overlay').style.padding = a ? `${a.top}px ${a.right}px ${a.bottom}px ${a.left}px` : ''; }
+/* in the planner the workspaces redraw (app.js onAgain): the record is theirs, and Measure, the selection and an open drawer are
+   theirs to put back. The button rests a moment, or a press with no connection would show nothing at all */
+$('blocked-again').onclick = async () => {
+  const b = $('blocked-again'), had = document.activeElement === b; b.disabled = true;
+  const redraw = async () => {
+    if (typeof opts !== 'undefined' && opts.onAgain) return opts.onAgain();
+    const on = dims.on; await regenerateLatest(); setDims(on);
+  };
+  try { await Promise.all([redraw(), new Promise(r => setTimeout(r, 600))]); }
+  finally { b.disabled = false; if (had && document.activeElement === document.body) b.focus({ preventScroll: true }); }   // a disabled button lets go of the keyboard
+};
 /* The no-op/echo guard for an incoming layout. WARNING: every per-unit field
    the generator READS must appear here, or a layout that changes only that
    field is misread as an echo and DROPPED. It must also stay in step with the
@@ -13566,15 +13606,11 @@ async function onPlannerMessage(d) {
 // lights, table/wall/surface and the tween/camera state are page-lifetime and
 // live outside this.
 async function mountManifest(m) {
-  assembly = null;
+  let folded = null;
   if ((FOLD || OPENING || HELP || PAYOFF || QLCLOSE) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
     if (QLCLOSE) try { m = { ...m, steps: quickLockClose(m) }; } catch (e) { console.warn('quicklock close-up skipped', e); }
-    try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; assembly = { plan }; } catch (e) { console.warn('fold skipped', e); }
+    try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; folded = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
-  manifest = m;
-  beat = 0;
-  ao.rev++;   // the parts are about to be rebuilt - never accumulate over stale normals
-  sceneRev++;   // a new finished build: the look cards re-snapshot, and the Colors workspace's cached cards are stale
   // a label's raised text is its own colour zone (label-text.js), dark like the generator's until a filament is picked
   // for it. Set before any material is built, so the zone's first material is already the right colour.
   if (m.instances.some((c) => LABEL_TEXT_NODES.has(c.node)) && !m.colors[zoneKey('Label', LABEL_TEXT_ZONE)]) {
@@ -13600,28 +13636,40 @@ async function mountManifest(m) {
   // "MODULITH Planner" there too and not the generator's bare name (2026-10-19)
   if (!document.documentElement.dataset.ws) document.title = tabTitle(m.title);
   /* ⚠ A MOUNT ADDS THE NEW BUILD'S ROWS TO THESE MAPS; IT NEVER REPLACES THEM. Until loadTemplates has the new GLBs the
-     OLD instances are still the stage's, and what runs in that window reads their nodes here: a Parts tab switch is a
-     goTo, so an applyState over them. Replaced by the new build's maps, an old node the new build no longer had found no
-     type, materialFor's colorLocked(zoneKey(undefined)) threw, and the Parts list drew no rows (found 2026-10-21
-     deploying the cover seams; the back-cover e2e case flaked on it). Replacing them AFTER the await breaks the other
-     side: a palette repaint in the same window walks the NEW manifest's parts (renderChecklist's primaryKey), and
-     activeHex threw on their missing types (the e2e case measures both). No node changed type across a sweep of 72,480
-     generated manifests (DECISIONS 2026-10-21), so maps that only grow answer for both builds, and a node in both takes
-     the new build's row. drawThumb already adds its previews' parts to the same maps. */
-  openDoor = null; fitExtras.door = null;   // a remount brings new instances; Build re-opens what it was peeking at through peekUnit
-  heldDrawer = null;
+     OLD build is still the stage's, its instances and its manifest, and what runs in that window reads their nodes here: a
+     Parts tab switch is a goTo, so an applyState over them. Replaced by the new build's maps, an old node the new build no
+     longer had found no type, materialFor's colorLocked(zoneKey(undefined)) threw, and the Parts list drew no rows (found
+     2026-10-21 deploying the cover seams; the back-cover e2e case flaked on it). And adoptTemplates needs the new rows as
+     soon as the files are here. No node changed type across a sweep of 72,480 generated manifests (DECISIONS 2026-10-21),
+     so maps that only grow answer for both builds, and a node in both takes the new build's row. drawThumb already adds its
+     previews' parts to the same maps. */
   Object.assign(typeByNode, Object.fromEntries(m.parts.map(p => [p.node, p.type])));
   for (const inst of m.instances) { if (inst.type && !typeByNode[inst.node]) typeByNode[inst.node] = inst.type; if (inst.prop) propTypes.add(inst.type); }   // a model billed on another part's row (a hinge's claws)
   Object.assign(partInfoByNode, Object.fromEntries(m.parts.map(p => [p.node, p])));
-  // nodeAlias (generate.js), here too: this is the fill loadTemplates below depends on (see the preview twin above)
+  // nodeAlias (generate.js), here too: this is the fill adoptTemplates below depends on (see the preview twin above)
   for (const [node, target] of Object.entries(m.nodeAlias || {})) {
     if (typeByNode[target]) typeByNode[node] = typeByNode[target];
     if (partInfoByNode[target]) partInfoByNode[node] = partInfoByNode[target];
   }
+  /* THE FILES FIRST, THEN THE SWAP, WITH NO WAIT IN IT (2026-12-23). The manifest used to be the new build's while its files
+     loaded, over the old build's instances and pages: a tab opened meanwhile stepped onto a page they had not got and threw,
+     and so did everything after a file that never came. Until they are all here, the old build stands whole.
+     sceneRev moves before the wait: Colors redraws its panel in the same tick as an Undo of a plate finish, and asks for its
+     pictures by that number. They are drawn once the scene is (its pumps wait for regenBusy) */
+  sceneRev++;   // a new finished build: the look cards re-snapshot, and the Colors workspace's cached cards are stale
+  await loadTemplates(m);
+  const atEnd = cur === manifest.steps.length;   // for regenerate: does the stage show the finished build, now that it goes
+  assembly = folded;
+  manifest = m;
+  beat = 0;
+  ao.rev++;   // the parts are about to be rebuilt - never accumulate over stale normals
+  lookItems = null;   // a look card drawn during the wait took its snapshot of the old parts
+  openDoor = null; fitExtras.door = null;   // a remount brings new instances; Build re-opens what it was peeking at through peekUnit
+  heldDrawer = null;
   syncBedFinish();   // before any material is built: the plate decides which program they get
   dropStaleAxisMaterials();   // and a faceplate or handle FAMILY change decides which way their layers run
   ensureMaterials();
-  await loadTemplates();
+  adoptTemplates();
   if (plateActive()) ensurePlateUVs();   // plate GLBs ship position+normal only
   buildInstances();
   attachLabelTexts();
@@ -13642,10 +13690,12 @@ async function mountManifest(m) {
   buildPages();
   renderChecklist();
   applyStageTheme(stageTheme); // re-assert the stage (boot, regenerate, and the wall-mount bg path)
+  return atEnd;
 }
 
 // regenerate: re-run the generator on the (mutated) build and re-mount, keeping
 // the current step. Generated builds only — static kits have no `build`.
+// Returns why the scene could not be redrawn, when it could not.
 let regenBusy = false;
 /* a regenerate that waits its turn instead of being dropped: regenerate() returns at once while one is running, so a second
    quick pick of a door style or a handle series changed the record and never drew it, and the workspace's adopt() then
@@ -13665,7 +13715,7 @@ async function regenerate(pre) {
   // a faceplate pick in Build then left every faceplate, accent and label hidden (the full pass's B8 / L5, 2026-12-12)
   // And a stage that showed the finished build shows the new one finished, however many steps it grew by (Build's style
   // picks run here with previewMode off: a style that adds a step would otherwise stop one short of it)
-  const atEnd = cur === manifest.steps.length;
+  let atEnd = false;
   const keepOf = (n) => (previewMode || atEnd ? n : Math.min(cur, n)); // step indices are stable (deterministic gen)
   // every options toggle lives INSIDE the parts panel, so it's open right now —
   // keep it open through goTo(), whose default policy would close it whenever a
@@ -13673,15 +13723,17 @@ async function regenerate(pre) {
   // so `keep` no longer lands on the auto-open final step).
   const panelOpen = !$('checklist-panel').classList.contains('hidden');
   try {
-    await mountManifest(gen.manifest);
+    atEnd = await mountManifest(gen.manifest);
   } catch (e) {
     // missing GLB mid-regenerate (loadTemplates throws with the node names):
     // veil the stage with the reason instead of hanging — and NEVER leave
     // regenBusy latched, or applyRemoteLayout's retry loop spins forever
     regenBusy = false;
-    showBlocked('This layout can’t be shown: ' + ((e && e.message) || e));
-    return;
+    const lost = !!(e && e.lost), why = lost ? LOST.reason : 'This layout can’t be shown: ' + ((e && e.message) || e);
+    if (ownVeil || $('blocked-overlay').classList.contains('hidden')) showBlocked(why, { own: true, lost });
+    return lost ? LOST.title + '. ' + why : why;
   }
+  if (ownVeil) hideBlocked();
   applyPalette(); // re-tint any custom filament colors onto the fresh materials
   // the generator rebuilds handles as the planner-level default (blockbar → A);
   // re-apply the specific variant the user picked so it survives the regenerate
@@ -14668,9 +14720,10 @@ for (const m of ['toDataURL', 'toBlob']) {
     // the filament palette: the presets, the active colour of a part key, and the saved-palette switch
     applyPreset, PRESETS, activeHex, applyPalette,
     // the finished build's overall W×H×L in mm, the number the cover's "mm · W·H·L" chip shows
-    buildSize() { return assembledBox.isEmpty() ? null : assembledBox.getSize(new THREE.Vector3()); },
+    buildSize() { return ownVeil || assembledBox.isEmpty() ? null : assembledBox.getSize(new THREE.Vector3()); },
     // the Build workspace's editing surface (phase 3): the record swap, unit identity, the overlays and the carry
     update: updateBuild, setLabels, selectUnit, peekUnit, unpeek, unitHasDrawer, slideUnitDrawer, setInteriorHidden, interiorState, setMotionFull, motionFull: () => motionFull, setReliefOverride, reliefOverride: () => reliefOverride, warmRelief, reliefLive: () => reliefApplied, setLens, lens: () => (lens ? { ...lens } : null), accTotal, accumulates: () => !!QUALITY[quality].accum, unitPartBox, reliefBand: { pitchMm: LAYER_PITCH_MM, cutoffPx: LAYER_DETAIL_DEFAULTS.cutoffPxPerLayer }, unitOf: (instId) => unitOf(instances.get(instId)), unitBox, unitScreen, spotScreens, idleStats: () => ({ skipped: idle.skipped, drawn: idle.drawn, woken: idle.woken }), spotWorld,
+    get undrawn() { return ownVeil; },   // the last edit is not drawn, its part files not having come (showBlocked)
     setBlank, get blank() { return blankState.on; },   // the blank slate: a record with no units (2026-12-07)
     setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover, setRegionPick, setSelRegion, regionMarks: () => ({ sel: selRegion, hover: hoverRegion && { ...hoverRegion } }),
     // the parts drawer (M2, 2026-11-05): a generated body in a drawer's place, the rest ghosted, the camera on the open drawer, outlines on the editor's own objects

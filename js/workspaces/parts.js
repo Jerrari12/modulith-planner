@@ -1040,7 +1040,7 @@ export function mountParts(stage, ctx) {
     dock.replaceChildren(
       el('button.status' + (bad ? '.issue' : ''), { text: bad ? 'Fix the layout' : 'Layout valid', title: bad ? block.text : 'Every unit is supported and in the collection', onclick: bad ? () => ctx.switchTo('build') : null }),
       el('div.group', {}, [el('span.big', { text: String(build?.placed?.length ?? 0) }), el('span.unit-lbl', { text: (build?.placed?.length ?? 0) === 1 ? 'unit' : 'units' })]),
-      el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims)), el('span.unit-lbl', { text: 'mm' })]),
+      ...(dims ? [el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims)), el('span.unit-lbl', { text: 'mm' })])] : []),   // none while the last edit is not drawn (stage.buildSize)
     );
     dock.firstChild.prepend(el('span.dot'));
     if (st.tracking) {

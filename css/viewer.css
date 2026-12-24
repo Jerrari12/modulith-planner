@@ -990,6 +990,9 @@ body.embed-preview.embed-hint-on #embed-hint {
   backdrop-filter: blur(2px);
 }
 #blocked-overlay.hidden { display: none; }
+/* in the planner it covers the 3D view and not the controls round it (#ws, 20): Undo is the way back from an edit whose
+   part did not load, and it lay under the veil with everything else (2026-12-23) */
+html[data-ws] #blocked-overlay { z-index: 19; }
 .blocked-card {
   max-width: 420px; margin: 16px;
   background: #fff; border-radius: 14px;
@@ -1001,6 +1004,14 @@ body.embed-preview.embed-hint-on #embed-hint {
 .blocked-card h2 { margin: 10px 0 8px; font-size: 17px; color: var(--ink); }
 #blocked-reason { margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
 .blocked-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+@media (max-height: 480px) { html[data-ws] .blocked-icon { display: none; } html[data-ws] .blocked-card { padding: 14px 22px; } }   /* a phone on its side: the words and the button first */
+#blocked-again {
+  min-height: 44px; margin: 6px 0 16px; padding: 0 20px; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600; border: 1px solid #e5560a; border-radius: 11px; background: #ff6a1a; color: #19191b;
+}
+#blocked-again:hover { background: #ff7d36; }
+#blocked-again:disabled { opacity: .6; cursor: progress; }
+#blocked-again:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* the planner refused this window's last change (main.js noteRelayRejected): non-modal, top of the stage, above the veil */
 #relay-rejected {
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 61;

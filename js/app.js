@@ -82,6 +82,7 @@ export async function boot() {
   document.documentElement.dataset.mode = initialMode();
   document.documentElement.classList.toggle('ws-phone', isPhone());   // the phone chrome (bottom tabs, sheets) below 1024 px
   let current = null;   // the mounted workspace's handle
+  let drew = null;   // what again() last drew under the tab on screen (null: it had nothing to catch up on)
   /* the stale-tab guard keeps this page's base per history entry too (its key in history.state, kept by every
      replaceState here): read before anything writes the address, to tell a page coming back (Back, Forward, F5) from a new one */
   const PAGE_KEY = 'gen2Page';
@@ -138,6 +139,7 @@ export async function boot() {
     onSelect: (sel) => current?.onSelect?.(sel),
     onPage: (i) => current?.onPage?.(i),
     onCamFree: (on) => current?.onCamFree?.(on),
+    onAgain: () => again(),
     onContext: (info) => current?.onContext?.(info),
     onHover: (unitId, type) => current?.onHover?.(unitId, type),
     onQuality: (tier) => { document.getElementById('ws-tools')?.dispatchEvent(new Event('quality')); current?.onQuality?.(tier); },   // an automatic step moves the pill too
@@ -456,19 +458,44 @@ export async function boot() {
       restored() { if (labelCopy && typeof store.state.buildId === 'string') markRestoredLabels(copies, store.state.buildId, labelCopy.savedAt); labelCopy = null; },
     },
     openSetup: (step, fresh = false, more = {}) => openSetup(stage, { store, builds: ctx.builds, say: toast, remount: () => ctx.remount() }, { step, fresh, ...more }),
+    /* a redraw has ended that the tab on screen did not begin (again() below, or an edit left loading in Build or Labels):
+       the tab stands up again on what is drawn now, its steps and counts being the build's. tried: the record it drew, or could
+       not, where an Undo may have come since: then the one of now is drawn, and a veil over a change taken back goes */
+    landed(ok, tried = null) {
+      if (!store.state.placed.length) { stage.setDims(false); stage.setBlank(true); return; }
+      if (tried && shape(tried) !== shape(store.serialize())) { again(true); return; }
+      if (!ok) return;
+      stage.setBlank(false); stage.setDims(false);
+      if (current?.onAgain) { stage.skipToEnd(); current.onAgain(); } else ctx.remount();
+    },
     remount() { if (current) { const ws = current.name; current.unmount(); current = { name: ws, ...WORKSPACES[ws](stage, ctx) }; } },
     switchTo(ws) {
       if (!WORKSPACES[ws] || (current && current.name === ws)) return;
       /* an empty build (2026-12-07) has nothing for Colors, Labels, Parts or Assemble to show, and the stage holds only a
          hidden stand-in: those tabs wait for the first unit. At boot (no workspace yet) the page opens on Build instead */
       if (ws !== 'build' && !store.state.placed.length) { if (current) { toast('Place a unit first · the other tabs work on the units in your build.'); return; } ws = 'build'; }
-      current?.unmount();
+      current?.unmount(); drew = null;
       document.documentElement.dataset.ws = ws;
       const q = new URLSearchParams(location.search); q.set('ws', ws);
       history.replaceState(history.state, '', `${location.pathname}?${q}${location.hash}`);
       current = { name: ws, ...WORKSPACES[ws](stage, ctx) };
     },
   };
+  /* THE RECORD, DRAWN UNDER A TAB THAT DOES NOT DRAW IT ITSELF (2026-12-23; Build and Labels do, their onAgain): Try again on
+     the veil over an edit whose part files did not come (main.js showBlocked), and an Undo or Redo under it or after it. One at a
+     time, each on the record as it is when its turn comes */
+  let turn = Promise.resolve();
+  const shape = (rec) => { try { return JSON.stringify(generateManifest(rec, { voids: true }).manifest); } catch { return ''; } };
+  function again(changed = false) {   // changed: the 3D view has another record than the one of now, whatever the tab last drew
+    if (current?.onAgain) return current.onAgain(changed);
+    return turn = turn.then(async () => {
+      const rec = store.serialize(), now = shape(rec);
+      if (!rec.placed.length || (!changed && !stage.undrawn && now === drew)) return;
+      const { ok } = await stage.update(rec); if (ok) drew = now;
+      ctx.landed(ok);
+    }).catch((e) => console.error(e));
+  }
+  store.subscribe((state, why) => { if ((why === 'undo' || why === 'redo') && (stage.undrawn || drew != null) && current && !current.onAgain) again(); });
   /* AN EMPTY BUILD LIVES IN BUILD (Sol 01a253a7): switchTo keeps a visitor from leaving Build with no units, but an Undo in
      Colors or Labels can take the last unit away under them (the history is one). The page then goes back to Build, which
      blanks the stage; said once, so the jump has a reason. After the store's own subscribers have run */
