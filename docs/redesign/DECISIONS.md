@@ -8366,12 +8366,14 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   the old look in the same run), and a slow look still rests eleven times as long as it took.
 - **A Chevron part's strips** light the Strips chip when clicked, since that is what is being colored.
 
-## 2026-12-23 · Printers: 43 more, hobbyist kits among them, and picks are counted again
+## 2026-12-23 · Printers: 46 more, hobbyist kits among them, and picks are counted again
 
 - **Asked:** Joey, from research on what people print on: add the common machines the list missed, and the kits people build and
   bring to RMRRF, MRRF and 3D Printopia (LDO, West3D, KB3D). "Give each of them their own entry."
 - **One entry a machine:** the top bar shows a name up to its first " / ", so a Micron+ in a shared entry would read "Positron".
-  Only close relatives share one (Kobra 2 / Pro / Neo). Nine older names were widened the same way. No id changed.
+  Only close relatives share one (Kobra 2 / Pro / Neo). Seven older names were widened the same way. No id changed.
+- **The P1, the A1 and the MK3S+ too** (Joey: "Yes, split them"): their owners read "Bambu X1" and "Prusa MK4S". `bambux1` stays
+  the X1's, so a build saved on it opens as it did, on the same bed.
 - **Sizes:** each was looked up again in a second place. Where two disagree the smaller is listed (js/catalog/data.js says
   which). The Ender Extender 400 has one source.
 - **Not in the list:** round beds (Prusa HT90, FLSUN, SeeMeCNC, LDO's Delta Flyer) until a bed can have a diameter: `x: null` means

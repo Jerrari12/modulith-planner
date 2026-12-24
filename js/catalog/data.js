@@ -217,9 +217,12 @@ const GEN2 = {
   // machines, and short on purpose: spelled out, the name squeezes the build's
   // name in the top bar and pushes the site's part pages past a 360 px phone.
   // The top bar shows a label only up to its first " / ".
-  // 2026-12-23 (Joey's research, then every size looked up again): nine names
-  // widened and 43 printers added. Kits get an entry each, since the top bar
-  // would call a Micron+ "Positron"; only close relatives share one. Where two
+  // 2026-12-23 (Joey's research, then every size looked up again): seven names
+  // widened and 46 printers added. Kits get an entry each, since the top bar
+  // would call a Micron+ "Positron"; only close relatives share one. For the
+  // same reason the P1 and the A1 left `bambux1`, which an A1's owner read as
+  // "Bambu X1": the id stays the X1's, so older builds open as before, and the
+  // MK3S+ has its own beside the MK4S. Where two
   // sources disagree the smaller bed is listed: the VzBot 330 prints 320×315 on
   // a 330 plate, RailCore's own config stops at 290, The 100's at 157, the Rook
   // prints 110 on a 120 plate, and the Q1 Pro loses 5 mm at the back to two
@@ -235,10 +238,13 @@ const GEN2 = {
     { id: "coreoneindx", label: "Prusa CORE One/+ INDX", x: 248, y: 205, group: "Prusa" },
     { id: "coreonel",   label: "Prusa CORE One L / L+",  x: 300, y: 300, group: "Prusa" },
     { id: "coreonelindx", label: "Prusa CORE One L + INDX", x: 298, y: 275, group: "Prusa" },
-    { id: "mk4",        label: "Prusa MK4S / MK4 / MK3.9 / MK3S+", x: 250, y: 210, group: "Prusa" },
+    { id: "mk4",        label: "Prusa MK4S / MK4 / MK3.9", x: 250, y: 210, group: "Prusa" },
+    { id: "mk3",        label: "Prusa MK3S+ / MK3.5",    x: 250, y: 210, group: "Prusa" },
     { id: "mini",       label: "Prusa Mini",             x: 180, y: 180, group: "Prusa" },
     { id: "xl",         label: "Prusa XL / XL+",         x: 360, y: 360, group: "Prusa" },
-    { id: "bambux1",    label: "Bambu X1 / X1E / P1 / A1", x: 256, y: 256, group: "Bambu Lab" },
+    { id: "bambux1",    label: "Bambu X1 / X1E",         x: 256, y: 256, group: "Bambu Lab" },
+    { id: "bambup1",    label: "Bambu P1S / P1P",        x: 256, y: 256, group: "Bambu Lab" },
+    { id: "bambua1",    label: "Bambu A1",               x: 256, y: 256, group: "Bambu Lab" },
     { id: "a1mini",     label: "Bambu A1 mini",          x: 180, y: 180, group: "Bambu Lab" },
     { id: "a2l",        label: "Bambu A2L",              x: 330, y: 320, group: "Bambu Lab" },
     { id: "h2d",        label: "Bambu H2D / H2C / H2D Pro", x: 325, y: 320, group: "Bambu Lab" },

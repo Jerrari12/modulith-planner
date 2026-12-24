@@ -26,7 +26,12 @@ test('a maker is one heading in the menu, not two', () => {
 test('a printer added since then is named on its own in the top bar', () => {
   const short = (p) => p.label.split(' / ')[0], all = LIST.map(short), added = LIST.filter((p) => !WERE.split(' ').includes(p.id));
   for (const p of added) { assert.equal(all.filter((n) => n === short(p)).length, 1, short(p)); assert.ok(short(p).length <= 'Prusa CORE One L + INDX'.length, short(p)); }
-  for (const name of ['Positron', 'Micron+', 'Salad Fork 180', 'Ender Extender 400', 'Rat Rig V-Core 400', 'Creality Hi', 'SPARKX i7']) assert.ok(all.includes(name), name);
+  for (const name of ['Positron', 'Micron+', 'Salad Fork 180', 'Ender Extender 400', 'Rat Rig V-Core 400', 'Creality Hi', 'SPARKX i7', 'Bambu X1', 'Bambu P1S', 'Bambu A1', 'Prusa MK4S', 'Prusa MK3S+']) assert.ok(all.includes(name), name);
+});
+
+test('the machines that left an entry have the bed they had in it', () => {
+  const bed = (id) => [of(id).x, of(id).y];
+  for (const id of ['bambup1', 'bambua1']) assert.deepEqual(bed(id), bed('bambux1')); assert.deepEqual(bed('mk3'), bed('mk4'));
 });
 
 test('what the smaller beds hold', () => {
