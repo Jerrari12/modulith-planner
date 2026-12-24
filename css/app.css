@@ -61,9 +61,9 @@ html[data-ws] #stage-wrap { inset: 0 !important; top: 0 !important; bottom: 0 !i
 /* ---- THE LOADING SCREEN (2026-12-23) ---- from the first paint (index.html's head script sets data-ws and data-mode) until
    the stage's first frame (main.js removes #loading-overlay): the starter build's three drawers slide into their case, one by
    one. Only transform and opacity move, on boxes of their own, so the browser keeps it going while the boot holds the page. */
-.lc-art, .lc-mark { display: none; }   /* the old viewer keeps its ring */
-html[data-ws] #loading-overlay { background: #EEF0F3; gap: 0; --lc-top: #45474F; --lc-side: #24252A; --lc-front: #33353C; --lc-open: #121317; --lc-tray: #5A5D68; }   /* the light stage's own colour */
-html[data-ws][data-mode="dark"] #loading-overlay { background: #0D0E21; --lc-top: #4C4F5C; --lc-side: #2B2D37; --lc-front: #3A3D49; --lc-open: #090A12; --lc-tray: #666A7A; }   /* the dark stage's */
+.lc-art, #loading-overlay .lc-mark { display: none; }   /* the old viewer keeps its ring, and the page for a browser with no 3D (.no-3d, viewer.css) its own logo and look */
+html[data-ws] #loading-overlay:not(.no-3d) { background: #EEF0F3; gap: 0; --lc-top: #45474F; --lc-side: #24252A; --lc-front: #33353C; --lc-open: #121317; --lc-tray: #5A5D68; }   /* the light stage's own colour */
+html[data-ws][data-mode="dark"] #loading-overlay:not(.no-3d) { background: #0D0E21; --lc-top: #4C4F5C; --lc-side: #2B2D37; --lc-front: #3A3D49; --lc-open: #090A12; --lc-tray: #666A7A; }   /* the dark stage's */
 html[data-ws] #loading-overlay .spinner { width: auto; height: auto; border: 0; border-radius: 0; animation: none; }
 html[data-ws] #loading-overlay .lc-art { display: block; position: relative; width: 150px; height: 132px; margin-bottom: 26px; }
 .lc-art span, .lc-art i, .lc-art svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
@@ -76,11 +76,11 @@ html[data-ws] #loading-overlay .lc-art { display: block; position: relative; wid
 @keyframes lc-b { 0%, 13% { transform: translate(-22.02%, 16.28%); opacity: 0; animation-timing-function: var(--ease-out); } 18% { opacity: 1; } 31%, 84% { transform: none; opacity: 1; animation-timing-function: ease-in; } 94%, 100% { transform: translate(-22.02%, 16.28%); opacity: 0; } }
 @keyframes lc-c { 0%, 26% { transform: translate(-22.02%, 16.28%); opacity: 0; animation-timing-function: var(--ease-out); } 31% { opacity: 1; } 44%, 84% { transform: none; opacity: 1; animation-timing-function: ease-in; } 94%, 100% { transform: translate(-22.02%, 16.28%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lc-art i { animation: none !important; } }   /* a closed case, still */
-html[data-ws] #loading-overlay .lc-mark { display: block; width: 148px; height: auto; margin-bottom: 12px; transition: opacity 150ms; }
+html[data-ws] #loading-overlay:not(.no-3d) .lc-mark { display: block; width: 148px; height: auto; margin-bottom: 12px; transition: opacity 150ms; }
 body:has(> #ws) #loading-overlay .lc-mark { opacity: 0; }   /* the top bar brings its own; the drawing keeps its place, and the words move up into the mark's */
 body:has(> #ws) #loading-text { transform: translateY(-44px); }
 @media (max-height: 420px) { html[data-ws] #loading-overlay .lc-art { width: 90px; height: 79px; margin-bottom: 12px; } body:has(> #ws) #loading-text { transform: translateY(-60px); } }   /* a phone on its side: clear of the top bar and the sheet */
-html[data-ws] #loading-text { min-height: 20px; max-width: min(460px, calc(100vw - 40px)); line-height: 20px; text-align: center; color: var(--ink-2); }
+html[data-ws] :not(.no-3d) > #loading-text { min-height: 20px; max-width: min(460px, calc(100vw - 40px)); line-height: 20px; text-align: center; color: var(--ink-2); }
 html[data-ws] #loading-text strong { color: var(--ink); }
 
 /* ---- primitives ---- */

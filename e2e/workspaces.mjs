@@ -355,7 +355,7 @@ test('the loading screen shows before the main code, in the visitor\'s theme, wi
     const s = await before(path, 'dark');
     assert.deepEqual([s.old.length > 0, s.art, s.mark, s.ring], [true, false, false, true], `${path} keeps the old viewer's page`);
   }
-  // no WebGL: the message takes the drawing's place, on both
+  // no WebGL: the page for it takes the drawing's place, on both, in its own look: one logo, its own ground, its words not centered
   for (const path of ['', '?build=185-tabletop-2w2h']) {
     const c = await freshContext();
     await c.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : get.call(this, k, ...a); }; });
@@ -363,6 +363,10 @@ test('the loading screen shows before the main code, in the visitor\'s theme, wi
     await page.goto(`${base}/${path}`, { waitUntil: 'load', timeout: 90_000 });
     await page.waitForSelector('#loading-text:has-text("This browser can’t show 3D")', { timeout: 60_000 });
     assert.equal(await page.locator('.spinner, .lc-art').count(), 0, `${path || 'the planner'}: nothing goes on loading beside the message`);
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.getElementById('loading-overlay'), probe = box.appendChild(document.createElement('i')); probe.style.background = 'var(--base)';
+      return { logos: [...box.querySelectorAll('img')].filter((e) => e.checkVisibility()).length, ground: getComputedStyle(box).backgroundColor === getComputedStyle(probe).backgroundColor, align: getComputedStyle(document.getElementById('loading-text')).textAlign };
+    }), { logos: 1, ground: true, align: 'start' }, `${path || 'the planner'}: the loading screen's styles stay off it`);
     await c.close();
   }
 });
