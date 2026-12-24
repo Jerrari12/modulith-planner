@@ -12468,7 +12468,8 @@ test('Build: a back cover on a Decor drawer says the tear-away front comes out f
   await page.waitForSelector('#ws-lib .bc-hint', { timeout: 30_000 });
   assert.equal(await text(page, '#ws-lib .bc-hint'), 'Not on the Gridfinity drawers: their tear-away front does the same job.');
   await page.evaluate(() => window.__GEN2_STORE__.commit((s) => { s.placed = [{ id: 'g1', x: 0, y: s.gridH * 2 - 6, w: 1, hh: 6, fill: 'decor', shelves: 0, variant: 'gridfinity' }]; s.nextId = 100; s.gridW = 1; }, 'edit'));
-  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 1 && window.__GEN2_VIEWER__.build.placed[0].hh === 6 && /tear-away front out first/.test(document.querySelector('#ws-lib .bc-hint')?.textContent || ''), null, { timeout: 60_000 });
+  // (the manifest too: it is the old build's until the new one's part files are here, 2026-12-23, and the read below came too early on the runner)
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.build.placed.length === 1 && window.__GEN2_VIEWER__.build.placed[0].hh === 6 && window.__GEN2_VIEWER__.manifest.instances.some((i) => /^DecorDrawer_185-1W-3H$/.test(i.node)) && /tear-away front out first/.test(document.querySelector('#ws-lib .bc-hint')?.textContent || ''), null, { timeout: 60_000 });
   assert.equal(await text(page, '#ws-lib .bc-hint'), "Take each drawer's tear-away front out first - left in, it and the cover interfere.");
   assert.ok(await page.evaluate(() => window.__GEN2_VIEWER__.manifest.instances.some((i) => /^BackCover_/.test(i.node)) && window.__GEN2_VIEWER__.manifest.instances.some((i) => /^DecorDrawer_185-1W-3H$/.test(i.node))), 'the stage: a standard 3H drawer with its cover');
   // the Parts list's row, from the same record (the 3H drawer's cover)
