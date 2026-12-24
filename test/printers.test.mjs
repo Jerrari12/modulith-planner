@@ -75,7 +75,30 @@ test('the HT90: what the setup sheet, the layout, the parts list and the model s
 test('a rectangular bed holds what it held', () => {
   for (const p of LIST.filter((q) => !q.d)) for (const w of [1, 2, 3, 4]) for (const len of [59, 115, 165, 185, 240, 270]) {
     const bed = GEN2.bedOf(p.id), was = (a, b) => (a <= p.x && b <= p.y) || (a <= p.y && b <= p.x);
-    assert.deepEqual([GEN2.fitsBed(bed, w * 88, len), GEN2.classicFits(bed, w, len), GEN2.railFits(bed, w, len)], [was(w * 88, len), was(w * 88, len + 10), was(w * 88, len)], `${p.id} ${w}W ${len}`);
+    assert.deepEqual([GEN2.fitsBed(bed, w * 88, len), GEN2.classicFits(bed, w, len)], [was(w * 88, len), was(w * 88, len + 10)], `${p.id} ${w}W ${len}`);
+  }
+});
+
+/* RAILS BY THEIR OWN LENGTH (2026-12-23). A 270 rail is 286 mm, so a 270 bed holds the 270 case and not its rail */
+const railRow = (id, len) => { const kit = JSON.parse(readFileSync(new URL('../builds/185-undertable-3w2h.json', import.meta.url), 'utf8')).build, b = { ...kit, railMaxW: null, length: len, printer: id };
+  return { limit: bedLimits(b, GEN2).rail, rows: computeBom(b, GEN2).flatMap((s) => s.items).filter((i) => /Under Table Rails/.test(i.name)) }; };
+test('a bed that holds the case and not its rail: which printers, and what the parts list tells them', () => {
+  const odd = LIST.flatMap((p) => [59, 115, 165, 185, 240, 270].filter((len) => GEN2.fitsBed(GEN2.bedOf(p.id), 88, len) && GEN2.railLies(GEN2.bedOf(p.id), 1, len) !== 'straight').map((len) => `${p.id} ${len} ${GEN2.railLies(GEN2.bedOf(p.id), 1, len)}`));
+  assert.equal(odd.sort().join(', '), 'artemis 270 null, qidiq2 270 corner, snapmakeru1 270 corner, taz6 270 corner, the100 165 null, voronv0 115 null');
+  for (const id of ['qidiq2', 'snapmakeru1', 'taz6']) {
+    const { limit, rows } = railRow(id, 270), bed = `${of(id).x}×${of(id).y} mm bed`;
+    assert.equal(limit, 1); assert.deepEqual(rows.map((r) => r.variant), ['1W section']); assert.match(rows[0].note, new RegExp(`286 mm long: lay it from corner to corner on your ${bed}\\.$`));
+  }
+  assert.match(railRow('voronv0', 115).rows[0].note, /131 mm long and won't fit your 120×120 mm bed, so print it on a larger printer\.$/); assert.match(railRow('artemis', 270).rows[0].note, /won't fit your 290 mm round bed/);
+  for (const [id, len, w] of [['coreonel', 270, 3], ['xl', 270, 4], ['mini', 165, 2], ['coreone', 240, 2], ['ht90', 240, 2]]) { const { limit, rows } = railRow(id, len); assert.equal(limit, w, `${id} ${len}`); assert.match(rows[0].note, /sizes listed\.$/); }
+  assert.equal(railRow('any', 270).limit, 4); assert.match(railRow('any', 270).rows[0].note, /sizes listed\.$/);
+});
+test('a turned rectangle: the corner-to-corner sum against turning it by a tenth of a degree at a time', () => {
+  for (const len of [59, 115, 165, 185, 240, 270]) for (let x = 90; x <= 300; x += 7) for (let y = 90; y <= x; y += 7) {
+    const long = GEN2.railLengthMM[len], turned = Array.from({ length: 901 }, (_, i) => (i * Math.PI) / 1800).some((t) => { const c = Math.cos(t), s = Math.sin(t), w = 88 * c + long * s, h = 88 * s + long * c; return (w <= x - 0.05 && h <= y - 0.05) || (w <= y - 0.05 && h <= x - 0.05); });
+    if (turned) assert.ok(GEN2.railFits({ x, y }, 1, len), `${len} turns to fit ${x} x ${y}`);
+    const near = Array.from({ length: 901 }, (_, i) => (i * Math.PI) / 1800).some((t) => { const c = Math.cos(t), s = Math.sin(t), w = 88 * c + long * s, h = 88 * s + long * c; return (w <= x + 0.3 && h <= y + 0.3) || (w <= y + 0.3 && h <= x + 0.3); });
+    if (!near) assert.ok(!GEN2.railFits({ x, y }, 1, len), `${len} cannot lie on ${x} x ${y}`);
   }
 });
 

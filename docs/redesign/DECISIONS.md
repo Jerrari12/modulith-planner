@@ -8397,7 +8397,17 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
 - **Rails:** an under-table rail is longer than its collection's name (a 270 rail is 286), but at 240. Round beds go by the rail itself.
 - **`x` and `y` on a round entry** are the largest square on it (212 for the HT90), for readers that know only rectangles: the site's
   and the Club's copies refuse some parts that would fit, and never the other way.
-- **Open:** where no rail fits, the parts list still bills 1W sections, as it always has (Sol 01a2a634): the Artemis at 270, a Voron V0
-  at 115, The 100 at 165. And a rectangular bed still takes a rail by the case's length: a QIDI Q2, a Snapmaker U1 and a TAZ 6 are
-  billed 3W 270 rails, 286 mm long on beds of 270 and 280.
+- **Rails on rectangular beds** still went by the case's length here: fixed in the next entry.
 - **Not looked at:** height, and a delta's circle narrowing near its top. A typed bed is rectangular only.
+
+## 2026-12-23 · Under-table rails go by their own length
+
+- **Found** while measuring for the round beds: a 270 rail is 286 mm long, and the planner judged it as 270. A QIDI Q2, a Snapmaker U1
+  (270 x 270) and a LulzBot TAZ 6 (280 x 280) were billed 3W 270 rails, 264 x 286. Joey: "Yes, fix them".
+- **Now:** every bed goes by the rail itself (`railLies` in js/catalog/data.js). Those three get 1W sections, which lie from corner to
+  corner, and the parts list says so on the rail's row. PrusaSlicer takes that rail turned 45 degrees on both beds, and refuses the
+  3W one either way.
+- **Where no rail fits,** the row says that too: a Voron V0 at 115, The 100 at 165, the round Artemis at 270. The list keeps the 1W
+  sections, since the build needs them whoever prints them.
+- **Only the 1W is tried from corner to corner:** wider ones would need a bed that holds them straight anyway, or nearly.
+- Nothing else changes: the other 90 printers get the rails they got.

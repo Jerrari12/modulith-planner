@@ -732,6 +732,7 @@ export function computeBom(build, GEN2) {
       glassTop: glassIds.size ? build.placed.filter((p) => glassIds.has(p.id)).map((p) => p.w) : null,
       coverRuns: glassIds.size ? coverRunsBesideGlass(glassIds) : null,
       railMix: mix,
+      bed: bedSize(),
       railScrews: Object.entries(mix).reduce((sum, [w, n]) => sum + n * GEN2.railScrews(+w), 0),
       wallMix: mixOf(wallSections()),
     };

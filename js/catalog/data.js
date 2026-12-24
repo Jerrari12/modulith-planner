@@ -432,12 +432,26 @@ const GEN2 = {
     if (bed && bed.d) return Math.hypot(w * GEN2.units.widthMM, len) + 2 <= bed.d;
     return GEN2.fitsBed(bed, w * GEN2.units.widthMM, len + GEN2.classicHandleExtraMM);
   },
-  // An under-table rail is longer than the case it holds, but at 240. A round
-  // bed goes by the rail itself; a rectangular one still by the case's length.
+  // An under-table rail is longer than the case it holds, but at 240 (measured
+  // on the files), so a bed that holds the case may not hold its rail: a 270
+  // rail is 286 mm. railLies says how one goes on: 'straight', 'corner' (from
+  // corner to corner, asked of the 1W only) or null. Until 2026-12-23 a
+  // rectangular bed went by the case's length, and a QIDI Q2, a Snapmaker U1
+  // and a TAZ 6 were billed 3W 270 rails.
   railLengthMM: { 59: 75, 115: 131, 165: 179, 185: 201, 240: 240, 270: 286 },
-  railFits(bed, w, len) {
-    return GEN2.fitsBed(bed, w * GEN2.units.widthMM, (bed && bed.d && GEN2.railLengthMM[len]) || len);
+  // the round bed a 1W rail needs, measured: its corners are cut, so less than
+  // its diagonal. The 1W is the last one to try, so it is asked exactly
+  rail1WRoundMM: { 59: 110, 115: 146, 165: 190, 185: 211, 240: 254, 270: 293 },
+  railLies(bed, w, len) {
+    const wide = w * GEN2.units.widthMM, long = GEN2.railLengthMM[len] || len;
+    if (GEN2.fitsBed(bed, wide, long)) return "straight";
+    if (w !== 1) return null;
+    if (bed.d) return GEN2.rail1WRoundMM[len] <= bed.d ? "straight" : null;
+    // a p x q rectangle turned inside an a x b one, p longer than a (Carver 1957)
+    const p = Math.max(wide, long), q = Math.min(wide, long), a = Math.max(bed.x, bed.y), b = Math.min(bed.x, bed.y), s = p * p + q * q;
+    return p > a && q <= b && b * s >= 2 * p * q * a + (p * p - q * q) * Math.sqrt(s - a * a) ? "corner" : null;
   },
+  railFits(bed, w, len) { return GEN2.railLies(bed, w, len) !== null; },
 
   /* -----------------------------------------------------------------------
      Wall mounts: sectional like rails, in 1W / 2W / 3W. Sections install
@@ -468,11 +482,17 @@ const GEN2 = {
        ctx.railMix    — {width: count} rail sections chosen to fit the
                         user's printer (e.g. {2:2, 1:1} for 5W on a Core One)
        ctx.railScrews — total screws for that mix
+       ctx.bed        — the chosen printer's bed (bedOf), or null
      ----------------------------------------------------------------------- */
   mountBom: {
     "under-table": (ctx) => {
       const items = [];
       const sections = Object.entries(ctx.railMix).sort((a, b) => b[0] - a[0]);
+      // a rail that does not lie straight on the chosen bed says so
+      const lies = GEN2.railLies(ctx.bed, 1, ctx.len), long = GEN2.railLengthMM[ctx.len] || ctx.len;
+      const bed = !ctx.bed ? "" : ctx.bed.d ? `${ctx.bed.d} mm round bed` : `${ctx.bed.x}×${ctx.bed.y} mm bed`;
+      const how = lies === "straight" ? "" : lies === "corner" ? ` This one is ${long} mm long: lay it from corner to corner on your ${bed}.`
+        : ` This one is ${long} mm long and won't fit your ${bed}, so print it on a larger printer.`;
       sections.forEach(([w, count]) => {
         items.push({
           // matches the product page name exactly (renamed 2026-07-29) — the
@@ -481,7 +501,7 @@ const GEN2 = {
           name: `GEN2 Under Table Rails - ${ctx.len}`,
           variant: `${w}W section`,
           qty: count,
-          note: "All rail widths are in the same download · print the section sizes listed.",
+          note: "All rail widths are in the same download · print the section sizes listed." + how,
           // ⚠ CORE, not option. An under-table build cannot hang without its
           // rails, so they are core FOR THIS RESOLVED ARCHITECTURE; the basis
           // records which mount put them here. Typing mount parts `option`
