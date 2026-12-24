@@ -344,8 +344,7 @@ try {
 } catch (e) {
   track('error:webgl');
   postToEmbedder({ gen2: 'partError', reason: 'webgl', message: 'WebGL unavailable' });
-  bootFail('<strong>This browser can’t show 3D</strong><br><br>The Build Studio needs WebGL. Try a different browser, or turn on hardware acceleration in your browser’s settings.',
-    'WebGL unavailable: ' + e.message);
+  bootFail(IS_PART || IS_EMBED ? '<strong>This browser can’t show 3D</strong>' : NO_3D(), 'WebGL unavailable: ' + e.message, IS_PART || IS_EMBED ? null : no3d);
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 /* A SOFTWARE RASTERISER (SwiftShader, llvmpipe, Microsoft's Basic Render Driver): WebGL on the CPU, a browser with no GPU
@@ -3619,11 +3618,39 @@ const decodeBuild = h => { const raw = JSON.parse(decodeURIComponent(escape(atob
 // THE MESSAGE IS TEXT. A share link's own fields reach the generator's errors (`"${build.mount}" mounts aren't supported`).
 // Written into innerHTML raw, a crafted #build= link ran script on this origin (found 2026-10-15, checked on loopback)
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function bootFail(html, log) {
+function bootFail(html, log, then) {
   const box = document.getElementById('loading-overlay');
   box.querySelector('.spinner')?.remove();
   document.getElementById('loading-text').innerHTML = html;
+  try { then?.(box); } catch { /* the message is up; its extras are not worth losing the reason over */ }
   throw new Error(log);
+}
+/* A BROWSER WITH NO 3D AT ALL (2026-12-23). It got two gray lines that called this the Build
+   Studio, and nowhere to go. It says what to try, and leads to the two places that work without 3D. A frame on another page
+   (a product's preview, an embed) keeps one line: the page round it has the rest. Function declarations, both: the renderer
+   above asks for them long before this line is reached */
+function NO_3D() {
+  return `<img src="img/modulith-logo.svg" alt="MODULITH" width="166" height="36">
+    <h1>This browser can’t show 3D</h1>
+    <p>The MODULITH Planner draws your build in 3D. This browser has that turned off, or doesn’t support it.</p>
+    <h2>To get it working</h2>
+    <ul><li>Turn on <b>hardware acceleration</b> in the browser’s settings, then restart the browser.</li>
+      <li>Update the browser, or try a different one.</li>
+      <li>Open this page on your phone or another computer.<button type="button" data-no3d="copy" hidden>Copy the link</button></li></ul>
+    <h2>Or keep looking without it</h2>
+    <div class="go"><a class="main" data-no3d="builds" href="https://modulith.systems/builds/">See the Starter Builds</a><a data-no3d="catalog" href="https://modulith.systems/catalog/">Browse the Catalog</a></div>`;
+}
+function no3d(box) {
+  box.classList.add('no-3d');
+  /* the planner's own theme; the plain viewer, which has none yet at this point, follows the computer */
+  box.dataset.mode = document.documentElement.dataset.mode || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  /* nothing behind it is for pressing, by Tab either */
+  for (let n = box; n && n !== document.body; n = n.parentElement) for (const other of n.parentElement.children) if (other !== n) other.inert = true;
+  for (const n of box.querySelectorAll('[data-no3d]')) n.addEventListener('click', () => track('no3d:' + n.dataset.no3d));
+  /* the address holds the build, so the link opens the same one elsewhere */
+  const copy = box.querySelector('button'); if (!navigator.clipboard) return;
+  copy.hidden = false;
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Link copied'; } catch { copy.textContent = 'Couldn’t copy it'; } });
 }
 if (IS_PART) {
   // product-preview embed: the slug resolves through the REAL generator

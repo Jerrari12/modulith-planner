@@ -8411,3 +8411,13 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   sections, since the build needs them whoever prints them.
 - **Only the 1W is tried from corner to corner:** wider ones would need a bed that holds them straight anyway, or nearly.
 - Nothing else changes: the other 90 printers get the rails they got.
+
+## 2026-12-23 · A browser with no 3D gets a page, not two lines
+
+- **Asked:** Joey, from the telemetry's "No-3D dead end". The message was two gray lines on a light
+  ground whatever the theme, called this the Build Studio, and led nowhere.
+- **Now:** the logo, the planner's own name, what to try (hardware acceleration, another browser, another device with the link copied),
+  and two ways on that work without 3D: the Starter Builds and the Catalog. In the planner's theme; a shared build, which opens in the
+  plain viewer, follows the computer's, and that viewer's bars go away with it.
+- **A product's preview frame** keeps one line: the site puts its own picture back, and the page round it has the rest.
+- **Counted:** `no3d:builds`, `no3d:catalog` and `no3d:copy` beside `error:webgl`, so it can be seen whether anyone goes on.

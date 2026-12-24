@@ -620,6 +620,35 @@ test('analytics: a model link reports out:<store>, a store choice linksite:<stor
   await ctx.close();
 });
 
+/* A BROWSER WITH NO 3D (2026-12-23): it got two gray lines and nowhere to go. It says what to try, copies the
+   address (which holds the build) and leads to the two pages that work without 3D. A shared build opens in the plain viewer, whose
+   Back and Next stood round the message with nothing to step. A product's preview frame keeps its one line */
+test('a browser with no 3D: what to try, the link to take along, and two ways on; a preview frame keeps one line', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 675 }, colorScheme: 'dark', permissions: ['clipboard-read', 'clipboard-write'] });
+  contexts.add(ctx);
+  await ctx.route(/goatcounter|gc\.zgo/, (r) => r.abort());
+  await ctx.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/i.test(kind) ? null : get.call(this, kind, ...a); }; });
+  const page = await ctx.newPage(), log = () => page.evaluate(() => window.__GEN2_VIEWER__.trackLog.slice());
+  for (const path of ['?ws=build&debug=1', '?build=240-undertable-3w2h&debug=1']) {
+    await page.goto(`${base}/index.html${path}`);
+    await page.waitForSelector('#loading-overlay.no-3d h1', { timeout: 30_000 });
+    assert.match(await page.locator('#loading-text').innerText(), /can’t show 3D[\s\S]*MODULITH Planner[\s\S]*hardware acceleration/);
+    assert.deepEqual(await page.locator('.no-3d .go a').evaluateAll((l) => l.map((x) => x.href)), ['https://modulith.systems/builds/', 'https://modulith.systems/catalog/']);
+    assert.deepEqual(await page.evaluate(() => [[20, 20], [innerWidth - 20, 20], [20, innerHeight - 20], [innerWidth - 20, innerHeight - 20]].map(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.no-3d'))), [true, true, true, true], `${path}: nothing of the viewer's round it`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${path}: no sideways scroll at 360 px`);
+    const met = []; for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); met.push(await page.evaluate(() => document.activeElement?.dataset?.no3d || document.activeElement?.tagName)); }
+    assert.deepEqual(met.slice(0, 3), ['copy', 'builds', 'catalog'], `${path}: Tab meets its own three and nothing behind them`);
+  }
+  await page.click('.no-3d button');
+  await page.waitForFunction(() => document.querySelector('.no-3d button').textContent === 'Link copied');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), page.url());
+  assert.deepEqual(await log(), ['error:webgl', 'no3d:copy']);
+  await page.goto(`${base}/index.html?part=185-decor-drawer-1w-1h&mode=preview&rid=e2e&debug=1`);
+  await page.waitForFunction(() => /can’t show 3D/.test(document.getElementById('loading-text').textContent), null, { timeout: 30_000 });
+  assert.equal(await page.locator('#loading-text').innerText(), 'This browser can’t show 3D');
+  await ctx.close();
+});
+
 /* A PART THAT FAILS TO LOAD IS NAMED (Joey 2026-12-22): error:parts-missing says that a 3D part failed, and since this day a second
    event, error:part-missing:<node>, says which one, so the broken file can be found. The first stays as it was: the dashboard counts it. */
 test('analytics: a part file that fails to load reports error:parts-missing and names the part', async () => {
