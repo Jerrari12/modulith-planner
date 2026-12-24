@@ -4021,6 +4021,104 @@ test('Assemble up close: the first QuickLock pair one at a time, L then R tagged
   await ctx.close();
 });
 
+/* A TAKEN CAMERA LASTS UNTIL THE NEXT STEP OR SHOT (Joey, 2026-12-23: "after I move the camera a little, the guided camera never
+   comes back", and the handle's screws went in unseen). His step: an Essential front with a Deco Handle. A camera taken in Build
+   is given back on the way in; one taken inside the front's beat goes back to the guide at the next shot, round behind the plate
+   for the screws; a hand still on the camera holds the step at that shot until it lets go; and leaving the close-up half way
+   (Next, Mark all done) brings the room back. The step runs in slow motion and is paused to orbit in it, so a slow machine does
+   not miss the moment. */
+const essentialPair = (id) => Buffer.from(JSON.stringify({ mount: 'tabletop', length: 240, faceStyle: 'essential', handleStyle: 'deco', wallStagger: false, backCover: false, topCover: 'glass', feet: 'tpu',
+  removedStoppers: [], sideCovers: true, gridW: 6, gridH: 4, nextId: 3, buildId: id,
+  placed: [{ id: 1, x: 2, y: 6, w: 2, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }, { id: 2, x: 2, y: 4, w: 2, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }] }), 'utf8').toString('base64');
+test('Assemble: a camera the visitor moved goes back to the guide at the next step and at the next shot (the screws behind a front), and a held one holds the step', async () => {
+  const { ctx, page, errors } = await open('build', { stages: true, query: `&done=off#build=${essentialPair('e2ecamback1')}` });
+  const free = () => page.evaluate(() => window.__GEN2_VIEWER__.camFree);
+  const drag = async () => { await page.mouse.move(700, 330); await page.mouse.down(); await page.mouse.move(760, 350, { steps: 8 }); };
+  // the boot's fly-in over, then a zoom at a point with no unit under it (a drag that starts on a unit in Build moves the unit)
+  await page.evaluate(() => { window.__e2eCam = null; window.__e2eSame = 0; });
+  await page.waitForFunction(() => { const c = JSON.stringify(window.__GEN2_VIEWER__.probe().camera); window.__e2eSame = window.__e2eCam === c ? window.__e2eSame + 1 : 0; window.__e2eCam = c; return window.__e2eSame >= 2; }, null, { polling: 300, timeout: 30_000 });
+  const spot = await page.waitForFunction(() => { const c = document.querySelector('canvas'); for (const [x, y] of [[640, 160], [520, 200], [760, 200], [900, 300], [640, 660], [420, 400], [860, 400]]) if (document.elementFromPoint(x, y) === c && window.__GEN2_VIEWER__.unitAt(x, y) == null) return [x, y]; return false; }, null, { timeout: 30_000 })
+    .then((h) => h.jsonValue()).catch(() => assert.fail('no point on the stage is clear of the build and the panels'));
+  await page.mouse.move(spot[0], spot[1]); await page.mouse.wheel(0, 800);
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.camFree === true, null, { timeout: 15_000 }).catch(() => assert.fail('the control: a zoom in Build takes the camera'));
+  await page.evaluate(() => window.__GEN2_CTX__().switchTo('assemble'));
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'assemble' && window.__GEN2_VIEWER__.cur === 1, null, { timeout: 60_000 });
+  assert.equal(await free(), false, 'the camera taken in Build is the guide\'s again in Assemble');
+  // into the front's step, stopped as its first front's handle comes in: the build away, the plate up close, the screws still to come
+  const toHandle = async () => {
+    await page.evaluate(() => {
+      const v = window.__GEN2_VIEWER__; v.setSlow(true);
+      v.goTo(v.manifest.steps.findIndex((s) => /^Faceplates/.test(s.title)) + 1);
+      window.__fp = v.manifest.steps[v.cur - 1].beats[0].phases.find((ph) => ph.enter).enter[0].id.slice(2);
+    });
+    await page.evaluate(() => new Promise((ok) => { const v = window.__GEN2_VIEWER__, look = () => { if (v.instances.get('h' + window.__fp).group.visible) { v.setPaused(true); ok(); } else requestAnimationFrame(look); }; look(); }));
+  };
+  const screwsIn = () => page.evaluate(() => window.__GEN2_VIEWER__.instances.get(`hs${window.__fp}_0`).group.visible);
+  // behind the plate and close: the guided screw shot
+  const atScrews = (what) => page.waitForFunction(() => { const v = window.__GEN2_VIEWER__, c = v.camera.position, t = v.controls.target; return v.instances.get(`hs${window.__fp}_0`).group.visible && c.z < t.z - 40 && c.distanceTo(t) < 260 && v.camFree === false; }, null, { timeout: 30_000 }).catch(() => assert.fail(what));
+  await toHandle();
+  await drag(); await page.mouse.up();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.camFree === true, null, { timeout: 15_000 }).catch(() => assert.fail('an orbit inside the step did not take the camera'));
+  await page.evaluate(() => window.__GEN2_VIEWER__.setPaused(false));
+  await atScrews('after an orbit while the handle went on, the camera did not go round to the screws');
+  // left half way: the next front plays with the room back
+  await page.locator('#ws-player button.next').click();
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__; return v.beatInfo().k === 1 && v.fpEnv.k === 1; }, null, { timeout: 30_000 }).catch(() => assert.fail('the next front played with the room still faded out'));
+  // a hand on the camera: the step waits at the shot, and goes on once it lets go
+  await toHandle();
+  await drag();
+  await page.evaluate(() => window.__GEN2_VIEWER__.setPaused(false));
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.tweenCount === 0, null, { timeout: 30_000 });   // the handle is on
+  await sleep(1200);
+  assert.equal(await screwsIn(), false, 'the screws wait while the visitor holds the camera');
+  await page.mouse.up();
+  await atScrews('once the visitor let go, the camera did not go round to the screws');
+  // Mark all done from the close-up: the room back, and the camera back in front of the finished fronts
+  await page.locator('#ws-player .markall:has-text("Mark all done")').click();
+  await page.waitForFunction(() => { const v = window.__GEN2_VIEWER__, c = v.camera.position, t = v.controls.target; return v.beatInfo().k === 1 && v.fpEnv.k === 1 && v.tweenCount === 0 && c.z > t.z + 100; }, null, { timeout: 30_000 }).catch(() => assert.fail('Mark all done left the camera behind the build or the room faded out'));
+  // Replay leaves a taken camera alone until a shot of the step's own: this beat has none
+  await drag(); await page.mouse.up();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.camFree === true, null, { timeout: 15_000 });
+  await page.evaluate(() => window.__GEN2_VIEWER__.replay());
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.tweenCount === 0, null, { timeout: 30_000 });
+  assert.equal(await free(), true, 'a replay keeps the visitor\'s own angle');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* THE OUTLINE DRAWS THE RIM, NOT THE MESH (Joey, 2026-12-23: thin lines across the Essential's flat front, from its corners to the
+   screw holes). The push that makes the rim turned over the long thin triangles round each hole and drew them (main.js
+   hlHullMat). The front as it lands, from far enough to turn them: the flat face either side of the handle has no white on it. */
+test('Assemble with ?highlight=1: no outline is drawn across a front\'s flat face, and its rim is', async () => {
+  const { ctx, page, errors } = await open('assemble', { stages: true, query: `&done=off#build=${essentialPair('e2eflatface')}` });
+  const got = await page.evaluate(async () => {
+    const v = window.__GEN2_VIEWER__, V3 = v.camera.position.constructor;
+    v.goTo(v.manifest.steps.findIndex((s) => /^Faceplates/.test(s.title)) + 1, { animate: false });   // its last front, landed and outlined
+    const id = v.manifest.steps[v.cur - 1].beats.at(-1).phases.flatMap((ph) => ph.fade || []).find((f) => /^fp/.test(f.id)).id;
+    const inst = v.instances.get(id), at = inst.cfg.pos;
+    v.setCamFree(true);
+    v.controls.target.set(at[0], at[1] + 27, at[2]); v.camera.position.set(at[0] + 150, at[1] + 360, at[2] + 860); v.controls.update(); v.invalidateFrame();
+    // the view at rest first: the picture's pan clear of the panels eases over frames, and a slow machine is still easing a second later
+    const view = () => v.camera.projectionMatrix.elements.concat(v.camera.position.toArray()).map((n) => n.toFixed(4)).join();
+    for (let last = '', same = 0, t = 0; same < 4 && t < 30_000; t += 250) { await new Promise((ok) => setTimeout(ok, 250)); const now = view(); same = now === last ? same + 1 : 0; last = now; }
+    const box = document.getElementById('stage'), r = box.getBoundingClientRect();
+    v.camera.updateMatrixWorld();
+    const px = (x, y) => { const p = new V3(at[0] + x, at[1] + y, at[2] + 2.6).project(v.camera); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; };
+    const blob = await new Promise((ok) => box.toBlob(ok, 'image/png')), img = await createImageBitmap(blob), cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+    const k = img.width / r.width, data = g.getImageData(0, 0, img.width, img.height).data;
+    const white = (x, y) => { const [sx, sy] = px(x, y), i = (Math.round((sy - r.top) * k) * img.width + Math.round((sx - r.left) * k)) * 4; return Math.min(data[i], data[i + 1], data[i + 2]) > 172; };   // the tinted face is about 100, 145, 160
+    let face = 0, rim = 0, n = 0;
+    for (let y = 6; y <= 49; y += 0.5) for (const [a, b] of [[-80, -44], [44, 80]]) for (let x = a; x <= b; x += 0.5) { n++; if (white(x, y)) face++; }   // the plate is 175 x 55, its handle about 70 wide in the middle
+    for (let x = -84; x <= 84; x += 0.5) if ([-1.5, -1, -0.5, 0, 0.5].some((y) => white(x, y))) rim++;   // along its bottom edge
+    return { face, rim, n };
+  });
+  assert.ok(got.rim > 150, `the control: the front is outlined along its edge (${JSON.stringify(got)})`);
+  assert.equal(got.face, 0, `no line crosses its flat face (${JSON.stringify(got)})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* THE DONE SCENE (5b's first slice, 2026-10-23, behind ?done=room): the end of the instructions puts the build in the Home
    office. Flag off, Done is what it was. Flag on: the room loads, the stage's holds are on (no background, the room's
    environment, controls off, the callouts off, grid and table hidden), a theme flip and a tier change leave the room in

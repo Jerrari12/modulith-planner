@@ -343,3 +343,39 @@ test('the QuickLocks up close: the build\'s first pair goes in one at a time, L 
     assert.deepEqual(beats(P.assemblyPlan({ ...m, steps: q }, rec)), beats(P.assemblyPlan(m, rec)), `${rec.mount}: the plan reads it as the same step`);
   }
 });
+
+/* ---------- 2026-12-23: the first front up close ---------- */
+test('the first front up close: the plate, round the back to its screws, then the back cover, and home with the build still away; nothing the step brings in or moves changes (Joey 2026-12-23)', () => {
+  const cases = [['essential', false, true], ['chevron', true, true], ['edgelabel', true, false], ['classic', false, false]];   // family, back cover, screws
+  for (const [faceStyle, backCover, screws] of cases) for (const mount of ['tabletop', 'wall', 'under-table']) {
+    const what = `${faceStyle}${backCover ? ' + back cover' : ''}, ${mount}`;
+    const rec = record({ faceStyle, backCover, mount, placed: square() }), m = generateManifest(rec).manifest, q = P.frontClose(m);
+    const changed = q.map((s, i) => (s !== m.steps[i] ? i : -1)).filter((i) => i >= 0);
+    assert.equal(changed.length, 1, `${what}: one step changes`);
+    const s = q[changed[0]], o = m.steps[changed[0]];
+    // the parts: every enter, move, fade and tag of the generator's, in its order, and nothing else
+    const acts = (phs) => phs.flatMap((ph) => ['enter', 'move', 'fade'].flatMap((k) => (ph[k] || []).map((e) => [k, e])));
+    assert.deepEqual(acts(s.phases), acts(o.phases), `${what}: the same parts come in and move the same way`);
+    assert.equal(s.camera.tight, true, `${what}: the step's own shot is fitted close round the front`);
+    assert.equal(o.camera.tight, undefined, 'the manifest it was given is not touched');
+    const at = (fn) => s.phases.findIndex(fn), plate = o.phases.find((ph) => ph.enter).enter[0].id, i = plate.slice(2);
+    const away = at((ph) => ph.vanish), back = at((ph) => ph.appear);
+    assert.deepEqual(s.phases[away].camera.fitParts, [plate], `${what}: the stage clears onto the plate`);
+    const shots = s.phases.slice(away, back + 1).filter((ph) => ph.camera).map((ph) => (ph.camera === 'step' ? 'step' : ph.camera.fitParts.join()));
+    assert.deepEqual(shots, [plate, ...(screws ? [`hs${i}_0,hs${i}_1`] : []), ...(backCover ? [plate] : []), 'step'], `${what}: the shots in order`);
+    if (screws) {
+      const drive = at((ph) => (ph.enter || []).some((e) => e.id === `hs${i}_0`)), shot = s.phases[drive - 1];
+      assert.ok(shot.arc && shot.camera.t > 90, `${what}: the camera has gone round behind before the screws go in`);
+      assert.ok(s.phases[drive].pace > 1 && s.phases[drive + 1].wait > 0, `${what}: they go in slowly, and the shot rests on them`);
+    }
+    if (screws || backCover) assert.ok(s.phases[back - 1].camera === 'step' && s.phases[back - 1].arc && !s.phases[back].camera, `${what}: back round to the front before the build returns`);
+    const beats = (plan) => plan.steps.map((st) => st.beats.map((b) => b.parts.join()).join('|'));
+    assert.deepEqual(beats(P.assemblyPlan({ ...m, steps: q }, rec)), beats(P.assemblyPlan(m, rec)), `${what}: the plan reads it as the same step`);
+    // folded, the first front keeps its shots and every later one its step's close camera
+    const fronts = P.foldSteps({ ...m, steps: q }, P.assemblyPlan({ ...m, steps: q }, rec)).filter((x) => x.fold && x.fold.unit === 'faceplate');
+    assert.equal(fronts[0].beats[0].phases.filter((ph) => ph.camera).length, shots.length, `${what}: the first front's beat keeps every shot`);
+    assert.ok(fronts.every((x) => x.beats.every((b) => b.camera.tight)), `${what}: every front's beat is framed close`);
+  }
+  const shelf = generateManifest(record({ placed: [unit(1, 0, 2, 2, 2, 'shelf')] })).manifest;
+  assert.equal(P.frontClose(shelf), shelf.steps, 'a build with no fronts is left as it is');
+});

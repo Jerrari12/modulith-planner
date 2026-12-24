@@ -8442,3 +8442,31 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
   over the 3D view; Build and Labels ask once more as they open.
 - **Seen, left as it was:** with nothing failing, an Undo in Colors of a change made in Build changes the record and not the 3D
   view, until the next edit in Build.
+
+## 2026-12-23 · Assemble: the camera comes back at every step and shot, the front is shot up close, and the outline stops drawing the mesh
+
+- **Asked:** Joey, 2026-12-23, on a 240 Tabletop with a glass top, step "Faceplates & handles · 2W-1H" (Essential, Deco Handle):
+  "after I move the camera a little, the guided camera never comes back"; the handle went on "very zoomed out" and the camera
+  never went round to the screws. And thin white lines ran across the Essential's flat front, from its corners to the M3 holes.
+- **Cause, camera:** one orbit or zoom set `camOverride`, and nothing but the camera button cleared it: not Next, not the step
+  list, not coming in from Build with a camera taken there.
+- **The rule (`guideBack`, `newShot` in main.js), only while Assemble is open:** a taken camera lasts until the instructions have
+  something new to show - the next step or beat, or the next shot inside one. A hand still on the camera is not pulled off it:
+  the step waits at the shot until it lets go. Replay keeps the visitor's angle for the step's opening (as it always did); the
+  step's close-ups still come. Build, Colors, Labels and Parts keep a taken camera, as before, and so does the old viewer.
+  This takes away holding one angle of your own through several steps; Pause, then orbit, still studies any moment.
+- **Untouched, the front was too far away as well.** At 1440 x 900 a 2W plate filled about a quarter of the picture. Its shots
+  were fitted to a sphere round the plate, the step's own to the whole 240 mm drawer being pulled out, padded to a 180 mm cube.
+  `frontClose` (rules/assembly-plan.js, planner only, off with `?frame=0`) re-shoots the generator's demo at its own angles: the
+  plate fills the free view; round to the back, close on the two screws, which go in at half speed with a half-second rest; a
+  back cover gets the whole plate; back round to the front before the build returns. The camera goes round the part (`arc`)
+  where it flew straight through the case. The generator, its golden manifests and the kit pages are unchanged.
+- **Leaving the close-up half way** (Next, Mark all done, the stage card) left the room faded to black, and Mark all done left
+  the camera behind the build. Both are put back now.
+- **Cause, lines:** the outline, not the model. It is a copy of the part pushed 1.6 px outward with only back faces drawn. A flat
+  face with a hole is filled with long thin triangles from its corners to the hole's rim; once two rim points are closer on
+  screen than the push, the push turns the triangle over and it was drawn. Every faceplate family and size does it (some 300 to 1,200
+  triangles from 700 mm and further); with the push at 0 the lines are gone, so the meshes have no gap. The shader now
+  drops a triangle the push turned over (`hlHullMat`), for every part, not only faceplates.
+- **The printable Essential files are sound.** All 55 files of v2602 (STL and 3MF): PrusaSlicer reports every mesh manifold.
+  Each plate is two closed volumes on purpose, body and 0.8 mm face, touching at one plane. No print file was changed.

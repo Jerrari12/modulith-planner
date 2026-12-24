@@ -59,7 +59,7 @@ const firstSentence = (t) => { const m = /^(.+?[.!?])\s+(?=[A-Z(])/.exec(t || ''
 /* the camera button's hover hint (js/ui/hint.js; the clip img/hints/assemble-camera.mp4 from tools/hint-clips.mjs). Joey's own
    question of 2026-10-20 ("how do i get it to snap back to the cinematic camera?") is what the clip answers; it sits under
    the toolbar, since beside the chip it would cover the next ones (2026-10-23) */
-const CAM_HINT = { title: 'Back to the step’s camera', text: 'After you orbit or zoom, this returns to the guided view. It lights orange while the camera is yours.', video: 'img/hints/assemble-camera.mp4', below: true };
+const CAM_HINT = { title: 'Back to the step’s camera', text: 'After you orbit or zoom, this returns to the guided view. It lights orange while the camera is yours. The next step or close-up takes it back too.', video: 'img/hints/assemble-camera.mp4', below: true };
 
 export function mountAssemble(stage, ctx) {
   const ac = new AbortController();

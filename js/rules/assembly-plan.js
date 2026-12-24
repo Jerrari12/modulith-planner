@@ -540,6 +540,51 @@ export function quickLockClose(manifest) {
   return steps;
 }
 
+/* ---------- the first front up close ---------- */
+/* THE FIRST FRONT IS SHOT ON THE PART GOING ON (Joey, 2026-12-23: the handle went on "while the view was very zoomed out", and
+   the camera has to go round to the back for the M3 screws). The generator's demo has the shots, sized for the old viewer by a
+   sphere round the plate: beside the planner's panels a 2W front filled a quarter of the picture, the two screws were specks on
+   screen for under a second, and the way home was the step's whole-build shot, flown in a straight line through the case. In
+   the planner the same demo, at the generator's own angles:
+     - the plate (and the handle with it) fills the free view while the front is dressed;
+     - round to the back (`arc`: the camera goes round, not through), close on the two screws; they go in at half speed and the
+       shot rests a moment on them (`wait`); a back cover then gets the whole plate again;
+     - back round to the front with the build still away, onto the shot the step opened on ('step'), and then the build returns.
+   `fitParts` names what a shot is fitted to and `at` where those parts hover (main.js phaseCam); `tight` on the step's camera
+   fits the step's own shot, and each later front's, closer round the front (main.js frameCam). Nothing a phase enters or moves
+   is touched, so the step's after-state is the generator's. */
+export function frontClose(manifest) {
+  const steps = manifest.steps || [];
+  const has = new Set((manifest.instances || []).map((i) => i.id));
+  for (let s = 0; s < steps.length; s++) {
+    const phases = steps[s].phases || [];
+    const k = phases.findIndex((ph, n) => ph.vanish === true && ph.camera && /^fp\d+$/.test(phases[n + 1]?.enter?.[0]?.id || ''));
+    if (k < 0) continue;
+    const plate = phases[k + 1].enter[0], i = plate.id.slice(2), at = plate.at || [0, 0, 0];
+    const end = phases.findIndex((ph, n) => n > k && ph.appear);
+    if (end < 0) return steps;
+    const screws = [0, 1].map((n) => `hs${i}_${n}`).filter((id) => has.has(id));
+    const shot = (cam, fitParts, pad) => ({ ...cam, fitParts, at, pad });
+    const enters = (ph, id) => (ph.enter || []).some((e) => e.id === id);
+    const out = phases.slice(0, k);
+    let behind = null;   // the generator's camera behind the plate, once the demo has gone round
+    for (const ph of phases.slice(k, end)) {
+      if (ph.vanish) out.push({ ...ph, camera: shot(ph.camera, [plate.id], 1.15) });
+      else if (ph.camera) { behind = ph.camera; out.push({ ...ph, camera: shot(ph.camera, screws.length ? screws : [plate.id], screws.length ? 2.4 : 1.15), arc: true }); }
+      else if (screws.length && enters(ph, screws[0])) out.push({ ...ph, pace: 2 }, { wait: 500 });
+      else if (behind && screws.length && enters(ph, `bc${i}`)) out.push({ camera: shot(behind, [plate.id], 1.15) }, ph);
+      else out.push(ph);
+    }
+    const { camera, ...appear } = phases[end];
+    if (behind) out.push({ camera: 'step', arc: true }, appear);
+    else out.push({ ...appear, camera: 'step' });
+    const list = steps.slice();
+    list[s] = { ...steps[s], camera: { ...steps[s].camera, tight: true }, phases: [...out, ...phases.slice(end + 1)] };
+    return list;   // one demo in a build: the first front
+  }
+  return steps;
+}
+
 /* ---------- check-offs on the steps the player shows (stage 3) ---------- */
 /* one state from the plan beats a step or beat checks off: 'flagged' if any is, 'done' if all are, 'open' if none is
    started, else 'partial' (a step with nothing to check off is 'none') */

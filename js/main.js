@@ -11,7 +11,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry, shellWorkspace, entryStore, STORE_PICKED_KEY } from './entry.js';
-import { assemblyPlan, foldSteps, quickLockClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
+import { assemblyPlan, foldSteps, quickLockClose, frontClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
@@ -6222,7 +6222,7 @@ function renderCoverBadges() {
 }
 
 // ---------- step animation ----------
-const DUR = { enter: 750, settle: 850, move: 600, fade: 650, stagger: 130, camera: 750, via: 300, detent: 900 };
+const DUR = { enter: 750, settle: 850, move: 600, fade: 650, stagger: 130, camera: 750, arc: 1100, via: 300, detent: 900 };
 /* Named curves a `move` phase can ask for by name, over RAW progress.
    detent: p(k) = k + (A/2pi)*sin(2pi*k), so p'(k) = 1 + A*cos(2pi*k) —
    fast off the mark (1+A), nearly stalled at mid-travel (1-A), fast again into
@@ -6308,7 +6308,13 @@ function hlTinted(base, color, mix) {
 }
 const hlNearOrange = (c) => { const h = {}; c.getHSL(h); return h.s > 0.45 && h.l > 0.22 && h.l < 0.82 && h.h > 0.02 && h.h < 0.13; };
 /* an outline that keeps a constant width on screen: each vertex pushed out along its (position-averaged) normal by `px`
-   device pixels, back faces only, so only the rim around the part shows */
+   device pixels, back faces only, so only the rim around the part shows.
+   ⚠ A NEAR TRIANGLE THE PUSH TURNS OVER IS NOT RIM (Joey, 2026-12-23: thin lines across the Essential's flat front, corners to
+   screw holes). A flat face with a hole is filled with long needles from its corners to the hole's rim. Once two points of the
+   rim are closer on screen than the push, the push swaps them, the needle lies on its back, and a back-faces-only hull draws
+   it: a white line across the face. Every faceplate family and size has them, some 300 to 1,200 triangles turned over
+   from 700 mm and further; the models are sound (no push, no lines). So the shader keeps the place each point had BEFORE the push (vAt) and
+   reads which way round the triangle was: a back face still turns its back when drawn, one the push turned over does not. */
 function hlSmoothNormals(g) {
   if (g.attributes.smoothNormal) return;
   if (!g.attributes.normal) g.computeVertexNormals();
@@ -6322,8 +6328,8 @@ function hlHullMat(px, color, opacity, additive) {
   const res = renderer.getDrawingBufferSize(new THREE.Vector2());
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uPx: { value: px * renderer.getPixelRatio() }, uRes: { value: res }, uOpacity: { value: opacity } },
-    vertexShader: 'attribute vec3 smoothNormal; uniform float uPx; uniform vec2 uRes;\nvoid main() { vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * smoothNormal); vec2 d = (projectionMatrix * vec4(n, 0.0)).xy; float l = length(d); if (l > 1e-5) clip.xy += d / l * uPx * 2.0 / uRes * clip.w; gl_Position = clip; }',
-    fragmentShader: 'uniform vec3 uColor; uniform float uOpacity;\nvoid main() { gl_FragColor = vec4(uColor, uOpacity);\n#include <colorspace_fragment>\n}',
+    vertexShader: 'attribute vec3 smoothNormal; uniform float uPx; uniform vec2 uRes; varying vec3 vAt;\nvoid main() { vAt = (modelViewMatrix * vec4(position, 1.0)).xyz; vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * smoothNormal); vec2 d = (projectionMatrix * vec4(n, 0.0)).xy; float l = length(d); if (l > 1e-5) clip.xy += d / l * uPx * 2.0 / uRes * clip.w; gl_Position = clip; }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uOpacity; varying vec3 vAt;\nvoid main() { if (dot(cross(dFdx(vAt), dFdy(vAt)), vAt) > 0.0) discard; gl_FragColor = vec4(uColor, uOpacity);\n#include <colorspace_fragment>\n}',
     side: THREE.BackSide, transparent: opacity < 1, depthWrite: opacity >= 1, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
 }
@@ -6502,6 +6508,10 @@ function actionOf(phases, st) {
   const all = new THREE.Box3(), home = new THREE.Box3(), list = [];
   const settled = new Set(st && st.settled ? st.settled : []);   // grows as a phase settles a group, so a part of it entering later lands home (Sol 01a2671c)
   const staged = (inst) => !!inst.cfg.stage && !settled.has(inst.cfg.stage);
+  /* a part the step only moves out of the way is not its action (2026-12-23): the 240 mm drawer pulled out for its front was, and the
+     front's shot was fitted to the whole drawer. The highlight's own split (hlActiveOf): the parts coming in, or the moved ones
+     when none is */
+  const active = hlActiveOf(phases);
   const add = (id, at) => {
     const inst = instances.get(id), lb = partLocalBox.get(id);
     if (!inst || !lb || inst.styleHidden || inst.cfg.prop) return;
@@ -6511,7 +6521,7 @@ function actionOf(phases, st) {
   for (const ph of phases || []) {
     for (const e of ph.enter || []) { const inst = instances.get(e.id); if (!inst) continue; const to = basePos(inst, staged(inst)); add(e.id, to); if (e.at) add(e.id, to.clone().add(new THREE.Vector3(...e.at))); }   // its seat, and the stop beside it it slides home from
     for (const f of ph.fade || []) { const inst = instances.get(f.id); if (inst) add(f.id, basePos(inst, staged(inst))); }
-    for (const m of ph.move || []) { const id = typeof m === 'string' ? m : m.id, inst = instances.get(id); if (inst) add(id, basePos(inst, staged(inst))); }
+    for (const m of ph.move || []) { const id = typeof m === 'string' ? m : m.id, inst = instances.get(id); if (inst && active.has(id)) add(id, basePos(inst, staged(inst))); }
     // a settle moves a group from where it really sits (the bench) to its place: both ends are the action, not an animation offset
     for (const k of ['settle', 'land']) if (ph[k]) { for (const inst of instances.values()) if (inst.cfg.stage === ph[k]) { add(inst.cfg.id, basePos(inst, true)); add(inst.cfg.id, basePos(inst, false)); } settled.add(ph[k]); }
   }
@@ -6519,9 +6529,11 @@ function actionOf(phases, st) {
 }
 /* the step's angle aimed at a box, fitted so the box fills about half the free view (its half-extents x1.8 into fitBox,
    which fills FIT_FILL of it) - or about three quarters (x1.15) for several parts spread along a row (18 feet on their
-   rails read too small at half) - never tighter than minHalf mm a side */
+   rails read too small at half) - never tighter than minHalf mm a side. A front (`tight`, frontClose) is not
+   padded out to a cube that size: a 175 x 55 x 5 mm plate held to 180 mm of height and depth filled a quarter */
 function frameCam(preset, box, minHalf, spread = false) {
-  const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(spread ? 0.575 : 0.9).max(new THREE.Vector3(minHalf, minHalf, minHalf));
+  if (preset.tight) minHalf = 50;
+  const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(spread ? 0.575 : preset.tight ? 0.75 : 0.9).max(new THREE.Vector3(minHalf, minHalf, minHalf));
   return { t: preset.t, p: preset.p, fov: preset.fov, target: c.toArray(), fitBox: new THREE.Box3(c.clone().sub(half), c.clone().add(half)) };
 }
 /* never further out than the step's own camera: the generator's cabinet steps already shoot the hinge and the latch up close */
@@ -6536,10 +6548,11 @@ function frameAction(preset, phases, token, st) {
   const spread = new Set(list.map((x) => x.id)).size >= 3 && all.getSize(V).length() > 2.5 * Math.max(...sizes);
   // a step that moves its own camera (the QuickLocks up close) gets no two-shot of its own: the pull-back would cut into it
   const tiny = spread && Math.max(...sizes) < 70 && !(phases || []).some((ph) => ph.camera);
-  const group = closer(frameCam(preset, all, 90, spread), preset);
+  // a front is framed where it lands: the place it hovers while it is dressed has shots of its own (frontClose)
+  const group = closer(frameCam(preset, preset.tight ? home : all, 90, spread), preset);
   if (!tiny) { tweenCamera(group); return group; }
   tweenCamera(closer(frameCam(preset, list[0].box, 45), preset));   // the first one up close, then where the rest go
-  setTimeout(() => { if (token === animToken) tweenCamera(group, 900); }, 1500);
+  setTimeout(async () => { if (token === animToken && await newShot(token)) tweenCamera(group, 900); }, 1500);
   return group;
 }
 const NO_STATE = { visible: new Set(), settled: new Set() };
@@ -6548,6 +6561,15 @@ const stepCam = (preset, phases, token, st) => (FRAME && asmOpen ? frameAction(p
    way frameCam does, so the close-up keeps clear of the workspace's panels (a bare fitR centres on the canvas, under them) */
 function phaseCam(cam, open) {
   if (cam === 'step') return open;
+  // `fitParts` (frontClose): fitted to those parts where they hover - their seats plus the shot's `at` - with `pad` times their size round them
+  if (cam && cam.fitParts) {
+    const b = new THREE.Box3();
+    for (const id of cam.fitParts) { const inst = instances.get(id), lb = partLocalBox.get(id); if (inst && lb && !inst.styleHidden) b.union(lb.clone().translate(basePos(inst, inst.staged))); }
+    if (!b.isEmpty()) {
+      const c = b.getCenter(new THREE.Vector3()).add(new THREE.Vector3(...cam.at)), h = b.getSize(new THREE.Vector3()).multiplyScalar(cam.pad / 2);
+      return { t: cam.t, p: cam.p, fov: cam.fov, target: c.toArray(), fitBox: new THREE.Box3(c.clone().sub(h), c.clone().add(h)) };
+    }
+  }
   if (cam && cam.fitAround) { const c = new THREE.Vector3(...cam.target), h = new THREE.Vector3(cam.fitAround, cam.fitAround, cam.fitAround); return { t: cam.t, p: cam.p, fov: cam.fov, target: cam.target, fitBox: new THREE.Box3(c.clone().sub(h), c.clone().add(h)) }; }
   return cam;
 }
@@ -6561,6 +6583,7 @@ async function playStep(i) {
   const bt = step.beats ? step.beats[Math.min(beat, step.beats.length - 1)] : null;
   const before = bt ? beatState(i, Math.min(beat, step.beats.length - 1)) : i > 0 ? afterState[i - 1] : NO_STATE;
   if (HIGHLIGHT) hlClear();   // before the snap's material sweep
+  fpEnv.target = 1;   // and the room back: a beat started from inside another's close-up (its room faded out) played in the dark
   applyState(before);
   const openCam = stepCam((bt && bt.camera) || step.camera, bt ? bt.phases : step.phases, my, before);
   if (HIGHLIGHT) { const ph = bt ? bt.phases : step.phases, act = hlActiveOf(ph); hlApply(act, { phases: ph, st: before }, hlContextOf(ph, act)); }
@@ -6572,8 +6595,13 @@ async function playStep(i) {
     if (my !== animToken) return;
     const jobs = [];
     // a phase can retarget the camera mid-step (e.g. zoom in on the pegs, then
-    // zoom back out) — the phase waits for the move like any other job.
-    if (ph.camera) jobs.push(tweenCamera(phaseCam(ph.camera, openCam), DUR.camera));
+    // zoom back out) — the phase waits for the move like any other job. A new
+    // shot takes a taken camera back, once the visitor's hand is off it (newShot).
+    if (ph.camera) {
+      if (!await newShot(my)) return;
+      jobs.push(tweenCamera(phaseCam(ph.camera, openCam), ph.arc ? DUR.arc : DUR.camera, false, !!ph.arc));
+    }
+    if (ph.wait) jobs.push(tween({ duration: ph.wait, onUpdate: () => {} }));   // `wait`: rest on the picture a moment (it pauses and slows with the rest)
     /* a tagged part is the one being fitted: the highlight goes to it alone while it is up close (the case it goes into was
        lit too, and the QuickLock sank into it), and back to the step's parts when the tags go */
     if (ph.untag) { tagsClear(true); if (focusFrom) { hlApply(focusFrom.active, focusFrom.seats, focusFrom.context); focusFrom = null; } }
@@ -7003,12 +7031,30 @@ function camPos(preset) {
 // fighting you (per-phase retargets included). A "resume" button returns to
 // wherever the tour camera last wanted to be (google-maps-style re-center).
 // The cover and outro reset it (they own the camera); replay keeps it, so an
-// installation can be studied up close from any angle.
+// installation can be studied up close from any angle. In the planner's Assemble
+// the next step or shot takes it back (guideBack, below).
 let camOverride = false, interactFrom = null;
 function setCamOverride(on) {
   const was = camOverride; camOverride = on;
   document.getElementById('btn-cam').classList.toggle('hidden', !on);
   if (was !== on && typeof opts !== 'undefined' && opts.onCamFree) opts.onCamFree(on);   // the shell's toolbar lights its camera button (Assemble, 2026-10-20)
+}
+/* A TAKEN CAMERA LASTS UNTIL THE INSTRUCTIONS HAVE SOMETHING NEW TO SHOW (Joey, 2026-12-23: "after I move the camera a little,
+   the guided camera never comes back" - one nudge, in Build even, and every later step played from wherever the camera stood,
+   the screws behind a faceplate never seen). In Assemble the guide has the camera again at
+     - a new step or beat: Next, Back, a step picked in the list, the stage card, arriving from another workspace (guideBack);
+     - a new shot inside a step: a phase with a camera of its own, the faceplate's turn round to its screws (newShot).
+   Between two shots it stays the visitor's. Nobody is pulled off a drag: the step waits at the shot until they let go. Replay
+   keeps their camera for the step's opening, so an installation can still be studied from any angle; its close-ups come.
+   Everywhere else a taken camera stays taken: an edit in Build never moves it. */
+const guided = () => IN_SHELL && asmOpen;
+function guideBack() { if (guided() && camOverride) setCamOverride(false); }
+let letGo = [];   // steps waiting at a shot for the visitor's hand to come off the camera; the controls' 'end' lets them on
+async function newShot(token) {   // false: the step was left while it waited
+  if (guided() && interactFrom) await new Promise((r) => letGo.push(r));
+  if (token !== animToken) return false;
+  guideBack();
+  return true;
 }
 /* ⚠ A TAP NEVER TAKES THE CAMERA (2026-10-22). `moved` below is the camera's own travel between press and release, and
    a guided move (the boot's fly-in, a layout change's re-frame, the camera button's return) travels by itself: a click
@@ -7032,6 +7078,7 @@ controls.addEventListener('start', () => {
   interactFrom = { p: camera.position.clone(), t: controls.target.clone() };
 });
 controls.addEventListener('end', () => {
+  if (letGo.length) { const w = letGo; letGo = []; w.forEach((r) => r()); }   // resolved after this handler: a camera just taken goes back to the shot that waited
   if (!interactFrom || cinema.on) { interactFrom = null; return; }
   const moved = camera.position.distanceTo(interactFrom.p) + controls.target.distanceTo(interactFrom.t);
   const tap = !!press && press.travel <= TAP_PX;
@@ -7040,7 +7087,9 @@ controls.addEventListener('end', () => {
 });
 
 let camTweenToken = 0, curCamPreset = null;
-function tweenCamera(preset, duration = 900, force = false) {
+/* `arc`: round the target instead of straight to the new place - front to back in a straight line goes through the part, and home
+   again through the build */
+function tweenCamera(preset, duration = 900, force = false, arc = false) {
   if (!preset) return Promise.resolve();
   curCamPreset = preset;                 // always record the tour's intent — Resume returns here
   if (camOverride && !force) return Promise.resolve(); // the user owns the camera right now
@@ -7049,12 +7098,15 @@ function tweenCamera(preset, duration = 900, force = false) {
   const { pos, target } = camPos(preset);
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   const fov0 = camera.fov, fov1 = preset.fov || 40; // cover uses a telephoto fov
+  const s0 = arc && new THREE.Spherical().setFromVector3(p0.clone().sub(t0)), s1 = arc && new THREE.Spherical().setFromVector3(pos.clone().sub(target)), s = arc && new THREE.Spherical();
+  if (arc) s1.theta = s0.theta + Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta));   // the short way round
   return tween({
     duration,
     onUpdate: k => {
       if (my !== camTweenToken) return;
-      camera.position.lerpVectors(p0, pos, k);
       controls.target.lerpVectors(t0, target, k);
+      if (arc && k < 1) { s.set(s0.radius + (s1.radius - s0.radius) * k, s0.phi + (s1.phi - s0.phi) * k, s0.theta + (s1.theta - s0.theta) * k); camera.position.setFromSpherical(s).add(controls.target); }
+      else camera.position.lerpVectors(p0, pos, k);
       if (fov0 !== fov1) {
         camera.fov = fov0 + (fov1 - fov0) * k;
         camera.updateProjectionMatrix();
@@ -7959,7 +8011,8 @@ function flashBtn(id, msg) {
 $('bom-copy').onclick = copyBom;
 $('bom-csv').onclick = downloadCsv;
 
-function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: play that beat of a folded step (Assemble's "next up")
+function goTo(i, { animate = true, beat: atBeat = null, keepCam = false } = {}) {   // atBeat: play that beat of a folded step (Assemble's "next up"); keepCam: a replay, which leaves a taken camera alone
+  if (!keepCam) guideBack();
   setSelected(null); // a highlighted part may hide or move between steps
   curAction = null;  // FRAME: the new page's step (if any) sets its own; the cover, the overview and the outro have none
   if (HIGHLIGHT) { hlClear(); hl = null; }   // HIGHLIGHT: a step page puts its own look back below (or playStep does)
@@ -8077,7 +8130,7 @@ function goTo(i, { animate = true, beat: atBeat = null } = {}) {   // atBeat: pl
    previous one; past the first or last beat they page as before */
 function nextBeatOrPage() {
   const bs = beatsOf(cur - 1);
-  if (bs && beat < bs.length - 1) { beat++; playStep(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); return; }
+  if (bs && beat < bs.length - 1) { beat++; guideBack(); playStep(cur - 1); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); return; }
   goTo(cur + 1);
 }
 function prevBeatOrPage() {
@@ -8086,6 +8139,7 @@ function prevBeatOrPage() {
     animToken++;
     if (HIGHLIGHT) hlClear();
     applyState(beatState(cur - 1, beat));   // after beat k-1 is before beat k
+    guideBack(); fpEnv.target = 1;
     beat--;
     if (HIGHLIGHT) hlFor(bs[beat].phases);
     if (FRAME) stepCam(bs[beat].camera || manifest.steps[cur - 1].camera, bs[beat].phases, animToken, beatState(cur - 1, beat));
@@ -8101,7 +8155,7 @@ $('btn-next').onclick = () => nextBeatOrPage();
 // when TURNED ON. These are "is this feature worth its maintenance and its
 // space in the controls row" questions, so a session that used slow-motion
 // once counts the same as one that toggled it five times.
-$('btn-replay').onclick = () => { track('tool:replay'); if (beatsOf(cur - 1)) playStep(cur - 1); else goTo(cur); };   // a folded step replays its beat
+$('btn-replay').onclick = () => { track('tool:replay'); if (beatsOf(cur - 1)) playStep(cur - 1); else goTo(cur, { keepCam: true }); };   // a folded step replays its beat
 // collapse the step text to its number badge (session-sticky across steps) —
 // reclaims the canvas while recoloring/inspecting on small screens
 $('note-collapse').onclick = () => {
@@ -13608,6 +13662,7 @@ async function onPlannerMessage(d) {
 async function mountManifest(m) {
   let folded = null;
   if ((FOLD || OPENING || HELP || PAYOFF || QLCLOSE) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
+    if (FRAME && IN_SHELL) try { m = { ...m, steps: frontClose(m) }; } catch (e) { console.warn('front close-up skipped', e); }
     if (QLCLOSE) try { m = { ...m, steps: quickLockClose(m) }; } catch (e) { console.warn('quicklock close-up skipped', e); }
     try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; folded = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
@@ -14605,7 +14660,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     next() { nextBeatOrPage(); }, prev() { prevBeatOrPage(); }, replay() { $('btn-replay').click(); },
     // a folded step's beat (FOLD): where the page is, and the way to finish the step at once
     beatInfo: () => { const bs = beatsOf(cur - 1); return bs ? { k: beat, n: bs.length, label: bs[beat].label, note: bs[beat].note, unit: manifest.steps[cur - 1].fold?.unit || null } : null; },
-    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; if (HIGHLIGHT) hlClear(); applyState(cur - 1); if (HIGHLIGHT) hlFor(bs[beat].phases); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
+    markAllDone() { const bs = beatsOf(cur - 1); if (!bs) return; animToken++; beat = bs.length - 1; if (HIGHLIGHT) hlClear(); guideBack(); fpEnv.target = 1; applyState(cur - 1); if (HIGHLIGHT) hlFor(bs[beat].phases); if (FRAME) stepCam(bs[beat].camera || manifest.steps[cur - 1].camera, bs[beat].phases, animToken, beatState(cur - 1, beat)); if (typeof opts !== 'undefined' && opts.onPage) opts.onPage(cur); },
     get folded() { return FOLD; },
     // stage 3 (?checks=1): the mounted build's assembly plan, for the workspace's saved check-offs; null without the flag
     get assembly() { return CHECKS ? assembly : null; },
@@ -14645,6 +14700,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     setAssembleOpen(on) {
       if (asmOpen === !!on) return;
       asmOpen = !!on;
+      if (on) guideBack();   // a camera taken in Build is not held through the instructions
       // closed on a step: its own shot again, re-aimed at the build's middle (camPos) - framed on its parts or not (?frame=0:
       // the generator's bottom-row aim), whether or not the next workspace's area differs enough to re-fit (Sol 01a26d5c)
       if (!on) { curAction = null; const s = manifest && manifest.steps[cur - 1]; if (s && s.camera && !s.checklist && !camOverride) tweenCamera(s.camera); }
@@ -14658,6 +14714,7 @@ for (const m of ['toDataURL', 'toBlob']) {
       if (!PAYOFF || !manifest) return;
       const step = manifest.steps[cur - 1]; if (!step) return;
       animToken++;
+      guideBack(); fpEnv.target = 1;
       if (HIGHLIGHT) hlPlain();
       applyState(cur - 1);
       const box = new THREE.Box3(), at = new THREE.Vector3();
