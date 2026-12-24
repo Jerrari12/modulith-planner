@@ -121,7 +121,8 @@ export function resolveEntry(search = '', hash = '') {
  * (#labels-add=, which app.js sends to Labels) or a shared #scheme= - so planner.modulith.systems/ is the planner.
  * Every address that names something without ?ws= keeps the old viewer: the site's part preview (?part=&mode=preview),
  * the benchmarks (?bench=), the old planner's dock (?embed=1 with #build=), a kit or a build by name (?build=, ?kit=,
- * #build=). The smoke test, the golden screenshots and the relief and profile checks open the old viewer by those. */
+ * #build=). The smoke test, the golden screenshots and the relief and profile checks open the old viewer by those.
+ * ⚠ index.html's head script carries the same rule, for the first paint: test/loading-screen.test.mjs holds the two together. */
 export function shellWorkspace(search = '', hash = '') {
   const ws = new URLSearchParams(search).get('ws');
   if (ws) return ws;

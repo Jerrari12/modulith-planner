@@ -328,6 +328,44 @@ test('the first frame waits for its programs: the workspace comes first, the ove
   assert.deepEqual(clean(oldErrors), []);
   await c2.close();
 });
+/* THE LOADING SCREEN (2026-12-23). The page's HTML is the old viewer's, and until app.js had run a planner page showed its menus, in
+   the light theme. The main code is held back here, so what is on the page is what a visitor sees before it: the drawing in their own
+   theme and none of the old menus; an old viewer's link keeps its own page; and a boot that fails still says why on both. */
+test('the loading screen shows before the main code, in the visitor\'s theme, with no old menu; an old viewer link keeps its own; an error still reads', async () => {
+  const seen = (page) => page.evaluate(() => {
+    const on = (s) => { const e = document.querySelector(s); return !!e && e.checkVisibility(); };
+    const old = ['#topbar', '#controls', '#btn-theme', '#btn-quality', '#btn-feedback', '#btn-prev', '#btn-next', '#btn-pause', '#btn-slow', '#btn-replay'];
+    return { old: old.filter(on), art: on('.lc-art'), mark: on('.lc-mark'), ring: getComputedStyle(document.querySelector('.spinner')).animationName === 'spin', bg: getComputedStyle(document.getElementById('loading-overlay')).backgroundColor, moves: document.querySelectorAll('.lc-art i').length && [...document.querySelectorAll('.lc-art i')].every((e) => e.getAnimations().length === 1) };
+  });
+  const before = async (path, theme, o = {}) => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...o }); contexts.add(c);
+    await c.addInitScript((t) => { if (t) localStorage.setItem('gen2-theme', t); }, theme);
+    await c.route(/\/js\/boot\.js/, () => {});   // never answered: the page has its HTML and its styles, and no planner code
+    const page = await c.newPage();
+    await page.goto(`${base}/${path}`, { waitUntil: 'commit', timeout: 90_000 });
+    await page.waitForFunction(() => document.getElementById('controls') && document.styleSheets.length >= 4 && getComputedStyle(document.getElementById('loading-overlay')).position === 'absolute', null, { timeout: 60_000 });
+    const s = await seen(page); await c.close(); return s;
+  };
+  const DARK = 'rgb(13, 14, 33)', LIGHT = 'rgb(238, 240, 243)';
+  for (const [path, theme, bg] of [['', 'dark', DARK], ['', 'light', LIGHT], ['', null, DARK], ['?ws=parts', 'light', LIGHT]]) {
+    assert.deepEqual(await before(path, theme), { old: [], art: true, mark: true, ring: false, bg, moves: true }, `${path || 'the bare address'}, theme ${theme}`);
+  }
+  assert.equal((await before('', 'dark', { reducedMotion: 'reduce' })).moves, false, 'still, for a visitor who asked for less motion');
+  for (const path of ['?build=185-tabletop-2w2h', '?part=185-case-2w-1h&mode=preview']) {
+    const s = await before(path, 'dark');
+    assert.deepEqual([s.old.length > 0, s.art, s.mark, s.ring], [true, false, false, true], `${path} keeps the old viewer's page`);
+  }
+  // no WebGL: the message takes the drawing's place, on both
+  for (const path of ['', '?build=185-tabletop-2w2h']) {
+    const c = await freshContext();
+    await c.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : get.call(this, k, ...a); }; });
+    const page = await c.newPage();
+    await page.goto(`${base}/${path}`, { waitUntil: 'load', timeout: 90_000 });
+    await page.waitForSelector('#loading-text:has-text("This browser can’t show 3D")', { timeout: 60_000 });
+    assert.equal(await page.locator('.spinner, .lc-art').count(), 0, `${path || 'the planner'}: nothing goes on loading beside the message`);
+    await c.close();
+  }
+});
 /* the thing itself, needing a real GPU and a browser with no programs in it: its own launch, since a context in the suite's browser
    shares the GPU process's memory of them. Before: 0.7 to 1.1 s on a program, in each pass, with no interface on the page */
 test('the first load of a browser with no cached programs holds the page on no program once the workspace is up, in Build and in Colors', { skip: ROOM_SOFT_SKIP }, async () => {
