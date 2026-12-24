@@ -359,7 +359,7 @@ const MUG_LIGHT_GLSL = '#if defined( USE_MAP ) && defined( USE_ENVMAP )\n'
   + '\t\tfloat mugX = max( uMugY0 + uMugH - vMugP.y, 0.0 ) / sqrt( uMugR2 );\n'
   + '\t\tmugOpen = clamp( ( mugX * mugX + 2.0 ) / sqrt( mugX * mugX + 4.0 ) - mugX, 0.0, 1.0 );\n'
   + '\t\tfloat mugL = ( 0.55 + 0.9 * max( dot( mugN.xz, uMugSun ), 0.0 ) * mugOpen + 0.25 * max( mugN.y, 0.0 ) ) / ( 0.55 + 0.9 / 3.14159265 );\n'
-  + '\t\tdiffuseColor.rgb = diffuse * textureLod( map, vMapUv, 12.0 ).rgb * uMugGain * mugL * mix( 0.42, 1.0, mugOpen );\n'
+  + '\t\tdiffuseColor.rgb = diffuse * textureLod( map, vMapUv, 12.0 ).rgb * uMugGain * mugL * mix( 0.78, 1.0, mugOpen );\n'
   + '\t}\n#endif\n';
 const MUG_GAIN = 2.0;   // the bake's mean takes in its dark inside and foot: the outer wall's level over it (1.12, 1.4, then 1.6 drew the white mugs grey)
 const MUG_PRINT_GLSL = '\tfloat mugTh = atan( vMugP.x, vMugP.z ) - uMugTurn;\n'
