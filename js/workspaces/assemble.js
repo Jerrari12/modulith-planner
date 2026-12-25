@@ -412,7 +412,7 @@ export function mountAssemble(stage, ctx) {
   const STAGE_OF_SECTION = (r) => (r.section === 'Table Top Kit' ? (/Cover/i.test(r.name) ? 'top' : 'base')
     : r.mountSection ? 'base'   // what it hangs on, whatever the section is called: under a table it is "Mounting"
     : r.section === 'Cases & Extenders' || r.section === 'Hardware' ? 'cases'
-    : r.section === 'Drawers' ? 'drawers'
+    : r.section === 'Drawers' || r.section === 'Drawer inserts' ? 'drawers'
     : r.section === 'Faceplates & Handles' ? 'fronts'
     : r.section === 'Shelves & Cabinets' ? (/Shelf (Insert|Lip)/i.test(r.name) ? 'cases' : 'cabinets') : null);
   const readiness = () => {
