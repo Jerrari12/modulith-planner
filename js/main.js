@@ -17,7 +17,7 @@ import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
 import { FILAMENT_DB } from './filament-db.js';
 import { partMaterialSpec } from './part-material.js';
-import { customOf, carryCustom, entryOf, finishOf, finishKey, flakeTint, materialOf } from './colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
+import { customOf, carryCustom, shopLink, entryOf, finishOf, finishKey, flakeTint, materialOf } from './colors/custom-filament.js';   // a filament of the visitor's own (2026-12-08); stamped in pages.yml
 import { applyLayerDetail, LAYER_DETAIL_DEFAULTS } from './vendor/layer-detail.js';
 import { lensDisk, lensShear, lightStride } from './lens.js';   // Very High's thin lens (the Done scene's bokeh); stamped in pages.yml
 import { PLATE_FINISHES, PLATE_LABELS, HOLO_OPACITY, plateFinishOf, createBedFinishUniforms, setBedFinish,
@@ -10118,7 +10118,7 @@ function loadPresetFile(file) {
       const d = JSON.parse(r.result);
       if (d && d.colors && typeof d.colors === 'object') {
         track('colors:load');
-        customColors = tpuFeet(d.colors); useCustom = true;
+        customColors = tpuFeet(cleanPalette(d.colors)); useCustom = true;   // a file is outside data too: its hex reaches the chips' markup (renderPresets)
         snapshotUserPalette(); // an uploaded file is a hand-authored palette
         saveColors(); applyPalette();
       }
@@ -13375,16 +13375,15 @@ function postColorsToPlanner() {
   if (applyingRemoteColors || !build || !pw) return;
   plannerRelay.post({ gen2: 'colors', t: colorsT, colors: customColors, on: useCustom, user: userPalette });
 }
-// keep only well-formed entries — hex must be a color, urls must be http(s)
-// (palette values end up in material colors and identify-card link hrefs)
+// keep only well-formed entries — hex must be a color, and a shop page is the catalog's for that name, never the entry's own
+// (palette values end up in material colors, in style attributes and in link hrefs)
 function cleanPalette(o) {
   const out = {};
   if (!o || typeof o !== 'object') return out;
   for (const [k, v] of Object.entries(o)) {
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;   // a crafted key must not reach `out`'s prototype
     if (!v || typeof v.hex !== 'string' || !/^#[0-9a-fA-F]{3,8}$/.test(v.hex)) continue;
-    const e = { name: String(v.name || ''), hex: v.hex };
-    if (typeof v.url === 'string' && /^https?:\/\//.test(v.url)) e.url = v.url;
+    const e = shopLink({ name: String(v.name || ''), hex: v.hex }, v);
     out[k] = carryCustom(e, v);   // a filament of the visitor's own keeps its block, and then no link (colors/custom-filament.js)
   }
   return compactStrips(out);   // a link, a look or a saved palette with a gap in its strip colours is closed up (chevron-mix.js)

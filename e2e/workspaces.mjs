@@ -630,6 +630,40 @@ test('analytics: every buy link in Colors and Parts reports the stage\'s buy: ev
   await ctx.close();
 });
 
+/* A BUILD LINK CANNOT CHOOSE WHERE BUY LEADS (2026-12-25). A link, a look and a colors file can come from anybody. One that named its own
+   page under a real filament's name put a stranger's address behind our Buy button; and the old studio's Upload, hidden since the merge, wrote
+   a file's hex into the page as markup. The shop page is the catalog's now, by the filament's name (js/colors/custom-filament.js shopLink). */
+test('a build link cannot choose where Buy leads, and a colors file writes nothing into the page', async () => {
+  const { FILAMENT_DB } = await import('../js/filament-db.js');
+  const evil = 'https://evil.example/shop', ours = FILAMENT_DB.flatMap((b) => b.colors).find((c) => c.label === 'Elegoo PLA Black').url;
+  const black = { name: 'Elegoo PLA Black', hex: '#414242', url: evil }, unknown = { name: 'Nobody sells this', hex: '#a03020', url: evil };
+  const rec = { mount: 'tabletop', length: 185, faceStyle: 'essential', gridW: 2, gridH: 1, nextId: 3, look: { v: 1, on: true, colors: { Case: black, Drawer: unknown }, over: { 1: { Faceplate: black } } },
+    placed: [{ id: 1, x: 0, y: 0, w: 1, hh: 2, fill: 'decor', shelves: 0 }, { id: 2, x: 1, y: 0, w: 1, hh: 2, fill: 'decor', shelves: 0 }] };
+  const query = `#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}`;
+  const links = (page) => page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href));
+  const { ctx, page, errors } = await open('parts', { query });
+  await page.locator('#ws-parts', { hasText: 'Nobody sells this' }).waitFor({ timeout: 60_000 });   // the filaments are the link's
+  assert.deepEqual((await links(page)).filter((h) => h.includes('evil.example')), [], 'Parts');
+  assert.ok((await links(page)).includes(ours), 'Parts sells the black from the catalog');
+  await page.close();
+  const colors = await open('colors', { query, context: ctx });
+  await partRow(colors.page, 'Case').click();
+  const buy = colors.page.locator('#ws-picker .foot a.buy').first();
+  await buy.waitFor({ timeout: 30_000 });
+  assert.equal(await buy.getAttribute('href'), ours, 'the picker sells it from the catalog');
+  assert.deepEqual((await links(colors.page)).filter((h) => h.includes('evil.example')), [], 'Colors');
+  // the old Upload: the good color of the file lands, and the markup in the other one never becomes part of the page
+  await colors.page.evaluate(() => { window.hits = 0; window.hit = () => { window.hits += 1; }; });
+  await colors.page.locator('#preset-file').setInputFiles({ name: 'gen2-filament-colors.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ gen2Filaments: 1,
+    colors: { Case: { name: 'Mine', hex: '#13579b' }, Drawer: { name: 'Trap', hex: '"></i></span><img src=x onerror=hit()>' } } })) });
+  await colors.page.waitForFunction(() => window.__GEN2_VIEWER__.customColors?.Case?.hex === '#13579b', null, { timeout: 30_000 }).catch(() => assert.fail('the file\'s good color did not land'));
+  await colors.page.waitForTimeout(500);
+  assert.deepEqual(await colors.page.evaluate(() => [window.hits, document.querySelectorAll('img[src="x"]').length, 'Drawer' in window.__GEN2_VIEWER__.customColors]), [0, 0, false], 'what ran, what it made, and whether the bad entry stayed');
+  assert.deepEqual(clean(errors), []);
+  assert.deepEqual(clean(colors.errors), []);
+  await ctx.close();
+});
+
 /* A MODEL DOWNLOAD IS COUNTED (2026-12-22): the old planner sent out:<store> for every store click and linksite:<store> for a store
    choice; the merged planner's Parts list sent neither from the 2026-10-23 cutover on, so the dashboard stopped counting its store
    clicks. A part's model link reports out:<store> (main.js outEvent, from the link's host), a different store choice reports
@@ -9280,20 +9314,24 @@ test('the label editor: a part label offers no icon choice; an ordinary label\'s
 
 /* A shared colour scheme is outside data (2026-10-17): a #scheme= link went into the palette unchecked, so a crafted one
    could carry a javascript: "Buy" link into the shopping list and the picker, or CSS into the swatches. Every whole-palette
-   entry now passes the relay's own check (main.js cleanPalette): a real hex colour, an http(s) link or none. */
+   entry now passes the relay's own check (main.js cleanPalette): a real hex colour, and since 2026-12-25 the catalog's page for
+   its name or no link at all, where any http(s) link used to stay. */
 test('Colors: a crafted #scheme= link cannot bring in a javascript: buy link, CSS, or a __proto__ key', async () => {
   const colors = JSON.parse('{"Case":{"name":"Bad hex","hex":"red;background-image:url(https://example.invalid/leak)","url":"https://example.invalid/ok"},'
     + '"Drawer":{"name":"Evil link","hex":"#ff0000","url":"javascript:alert(1)"},'
-    + '"Faceplate":{"name":"Fine","hex":"#00aa55","url":"https://example.invalid/fine"},'
+    + '"Faceplate":{"name":"Elegoo PLA Black","hex":"#00aa55","url":"https://example.invalid/fine"},'
+    + '"Handle":{"name":"Fine","hex":"#00aa56","url":"https://example.invalid/fine"},'
     + '"__proto__":{"name":"Proto","hex":"#00ff00"}}');
   const b64 = Buffer.from(JSON.stringify(colors), 'utf8').toString('base64');
   const { ctx, page, errors } = await open('colors', { query: '&new=1#scheme=' + encodeURIComponent(b64) });
   await page.waitForSelector('#ws-colors', { timeout: 30_000 });
   await settle(page, 800);
-  const pal = await page.evaluate(() => { const p = window.__GEN2_VIEWER__.palette(); return { keys: Object.keys(p.colors), drawer: p.colors.Drawer || null, face: p.colors.Faceplate || null, proto: Object.getPrototypeOf(p.colors) === Object.prototype }; });
+  const pal = await page.evaluate(() => { const p = window.__GEN2_VIEWER__.palette(); return { keys: Object.keys(p.colors), drawer: p.colors.Drawer || null, face: p.colors.Faceplate || null, handle: p.colors.Handle || null, proto: Object.getPrototypeOf(p.colors) === Object.prototype }; });
   assert.ok(!pal.keys.includes('Case'), 'a hex that is not a colour is dropped');
   assert.ok(pal.drawer && pal.drawer.hex === '#ff0000' && pal.drawer.url === undefined, 'a javascript: link is dropped, the colour kept');
-  assert.ok(pal.face && pal.face.url === 'https://example.invalid/fine', 'a good entry keeps its link');
+  const { FILAMENT_DB } = await import('../js/filament-db.js');
+  assert.equal(pal.face && pal.face.url, FILAMENT_DB.flatMap((b) => b.colors).find((c) => c.label === 'Elegoo PLA Black').url, 'a filament the catalog sells has the catalog\'s page, whatever the link brought');
+  assert.deepEqual(pal.handle, { name: 'Fine', hex: '#00aa56' }, 'and one it does not sell has none');
   assert.ok(pal.proto && !pal.keys.includes('__proto__'), 'no __proto__ key');
   // the shopping list renders the buy links: none may be javascript:
   const stack = page.locator('#ws-dock button.status.stack');

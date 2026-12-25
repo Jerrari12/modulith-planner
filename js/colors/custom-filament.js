@@ -27,9 +27,19 @@ const HEX6 = /^#[0-9a-fA-F]{6}$/;
 const plain = (v) => Object.prototype.toString.call(v) === '[object Object]';
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-const CATALOG = new Set(FILAMENT_DB.flatMap((b) => b.colors.map((c) => String(c.label).toLowerCase())));
+const CATALOG = new Map(FILAMENT_DB.flatMap((b) => b.colors.map((c) => [String(c.label).toLowerCase(), c.url])));
+const keyOf = (name) => String(name ?? '').trim().toLowerCase();
 /** Is this name one the catalog sells? Case and outer spaces do not make a new filament. */
-export const isCatalogLabel = (name) => CATALOG.has(String(name ?? '').trim().toLowerCase());
+export const isCatalogLabel = (name) => CATALOG.has(keyOf(name));
+
+/** `out`, a filament being cleaned, with its shop page if `src` came with a link: THE CATALOG'S PAGE FOR THAT NAME, and none for
+    a name the catalog does not sell. Never the link itself: a build link, a look or a scheme can come from anybody, and one that
+    named its own page under a real filament's name put a stranger's address behind our Buy button (found 2026-12-25). */
+export function shopLink(out, src) {
+  const url = typeof src.url === 'string' && CATALOG.get(keyOf(out.name));
+  if (url) out.url = url;
+  return out;
+}
 
 /** The `custom` block, cleaned, or null. A missing or unknown material is PLA and a missing or unknown sheen is none;
     a bad flake drops the flake alone; anything that is not a plain object of version 1 is no block at all. Own
@@ -62,11 +72,9 @@ export function carryCustom(out, src) {
 }
 
 /** A filament as the palette stores it, from whatever a control hands over: { name, hex }, then its `custom` block or
-    else its http(s) link. Every write into the palette goes through here, so a pick cannot lose the block. */
+    else its shop page (shopLink). Every write into the palette goes through here, so a pick cannot lose the block. */
 export function entryOf(f) {
-  const out = { name: f.name, hex: f.hex };
-  if (typeof f.url === 'string' && /^https?:\/\//.test(f.url)) out.url = f.url;
-  return carryCustom(out, f);
+  return carryCustom(shopLink({ name: f.name, hex: f.hex }, f), f);
 }
 
 /** The finish an entry draws, as { silk, glitter, flake }: the catalog's for a catalog label (one family, its flakes the

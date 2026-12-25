@@ -9,7 +9,7 @@
  * Parity: test/parity/layout-parity.test.mjs feeds the planner's applyBuild and this sanitizeBuild the same
  * records (official kits, random builds, corrupted variants) and compares what each keeps.
  */
-import { carryCustom } from '../colors/custom-filament.js';   // a filament of the visitor's own keeps its `custom` block (2026-12-08); stamped in pages.yml
+import { carryCustom, shopLink } from '../colors/custom-filament.js';   // a filament of the visitor's own keeps its `custom` block (2026-12-08); stamped in pages.yml
 export const BUILD_PLATES = ["powder", "smooth", "holographic"];
 export const GRID_LIMITS = { wMin: 1, wMax: 12, hMin: 1, hMax: 12 };
 export const BUILD_ID_RE = /^[a-z0-9]{8,32}$/;
@@ -165,8 +165,8 @@ export function cleanLabelPalette(v) {
   return Object.keys(spools).length ? { v: 1, spools } : null;
 }
 /* the look, cleaned (2026-10-28, the planner's own field): outside data, so as strict as the stage's own cleaner and
-   stricter - a filament is { name: a string of at most 80 characters, hex: #rgb, #rgba, #rrggbb or #rrggbbaa, url?: an
-   http(s) link of at most 500 characters }; `colors` maps a key (a part type or a zone of one, 1-60 characters) to one;
+   stricter - a filament is { name: a string of at most 80 characters, hex: #rgb, #rgba, #rrggbb or #rrggbbaa, url?: the
+   catalog's page for that name, whatever link the record carried (custom-filament.js shopLink) }; `colors` maps a key (a part type or a zone of one, 1-60 characters) to one;
    `over` maps a unit id to such a map; plain objects only, never a prototype key. Past LOOK_MAX bytes of UTF-8 JSON the
    per-unit layer goes and the build-wide colours stay; `v` must be 1; nothing usable is null. */
 export const LOOK_MAX = 256 * 1024;
@@ -175,9 +175,7 @@ const BAD_KEY = (k) => k === "__proto__" || k === "constructor" || k === "protot
 const utf8Bytes = (o) => new TextEncoder().encode(JSON.stringify(o)).length;   // bytes, not UTF-16 units (Sol 01a183df)
 export function cleanFilament(f) {
   if (!plainObj(f) || typeof f.name !== "string" || f.name.length > 80 || typeof f.hex !== "string" || !/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(f.hex)) return null;
-  const out = { name: f.name, hex: f.hex };
-  if (typeof f.url === "string" && f.url.length <= 500 && /^https?:\/\//.test(f.url)) out.url = f.url;
-  return carryCustom(out, f);
+  return carryCustom(shopLink({ name: f.name, hex: f.hex }, f), f);   // the shop page is the catalog's, never the record's own
 }
 function cleanLookMap(m) {
   const out = {};

@@ -2,6 +2,7 @@
    and material it resolves to, the flake's tint, and that every cleaner that can import it keeps the block the same way. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { cleanCustom, customOf, carryCustom, entryOf, finishOf, materialOf, finishKey, sameFilament, flakeRgb, flakeTint, flakeCss, isCatalogLabel, CUSTOM_MATERIALS } from '../js/colors/custom-filament.js';
 import { cleanFilament, cleanSpool, cleanLook, cleanLabelPalette } from '../js/rules/schema.js';
 import { cleanDefaults, spoolFor } from '../js/label-palette.js';
@@ -9,6 +10,9 @@ import { partMaterialSpec } from '../js/part-material.js';
 import { glitterTintOf } from '../js/glitter.js';
 import { finishClass, glitterClass, swatchStyle } from '../js/colors/swatch.js';
 import { stripPalette } from '../js/chevron-mix.js';
+import { FILAMENT_DB } from '../js/filament-db.js';
+
+const pageOf = (label) => FILAMENT_DB.flatMap((b) => b.colors).find((c) => c.label === label).url;
 
 const SILK = { v: 1, material: 'PLA', sheen: 'silk' };
 const GOLD = { v: 1, material: 'PETG', sheen: 'none', flake: 'gold' };
@@ -58,9 +62,30 @@ test('finishOf: the block\'s two fields are independent, and a plain entry or a 
 
 test('entryOf and carryCustom: a filament of the visitor\'s own keeps its block and carries no link', () => {
   assert.deepEqual(entryOf({ name: 'Mine', hex: '#102030', url: 'https://x.example/a', custom: SILK, id: 'abc' }), { name: 'Mine', hex: '#102030', custom: SILK });
-  assert.deepEqual(entryOf({ name: 'Elegoo PLA Black', hex: '#414242', url: 'https://x.example/a', custom: SILK }), { name: 'Elegoo PLA Black', hex: '#414242', url: 'https://x.example/a' });
+  assert.deepEqual(entryOf({ name: 'Elegoo PLA Black', hex: '#414242', url: 'https://x.example/a', custom: SILK }), { name: 'Elegoo PLA Black', hex: '#414242', url: pageOf('Elegoo PLA Black') });
   assert.deepEqual(entryOf({ name: 'Plain', hex: '#102030', url: 'javascript:alert(1)' }), { name: 'Plain', hex: '#102030' });
   assert.deepEqual(carryCustom({ name: 'Mine', hex: '#102030' }, { custom: { v: 3 } }), { name: 'Mine', hex: '#102030' });
+});
+
+/* A build link, a look and a scheme can come from anybody. One that named its own page under a real filament's name put a stranger's address
+   behind the Buy button of the Parts list and the picker (found 2026-12-25). */
+test('a filament\'s shop page is the catalog\'s for its name, never the one a link brings', () => {
+  const evil = 'https://evil.example/shop';
+  const lookOf = (f) => cleanLook({ v: 1, on: true, colors: { Case: f }, over: { 3: { Drawer: f } } });
+  const cleaners = { entryOf, cleanFilament, look: (f) => lookOf(f).colors.Case, 'a unit\'s own look': (f) => lookOf(f).over[3].Drawer };
+  for (const [who, clean] of Object.entries(cleaners)) {
+    for (const b of FILAMENT_DB) for (const c of b.colors) assert.equal(clean({ name: c.label, hex: c.hex, url: evil }).url, c.url, `${who}: ${c.label}`);
+    for (const name of [' elegoo pla black', 'ELEGOO PLA BLACK ']) assert.equal(clean({ name, hex: '#414242', url: evil }).url, pageOf('Elegoo PLA Black'), `${who}: ${name}`);
+    for (const name of ['Elegoo PLA Black\u200b', 'Elegoo  PLA Black', 'My own', '', 'constructor', '__proto__']) assert.equal('url' in clean({ name, hex: '#414242', url: evil }), false, `${who}: ${JSON.stringify(name)}`);
+    assert.equal('url' in clean({ name: 'Elegoo PLA Black', hex: '#414242' }), false, `${who}: no link stays no link`);
+    assert.equal('url' in clean({ name: 'Elegoo PLA Black', hex: '#414242', url: 7 }), false, `${who}: a link is a string`);
+  }
+  // the stage's own cleaner is in main.js, which needs a browser: it goes the same way, and so does a colors file of the old studio
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const body = (name) => main.slice(main.indexOf(`\nfunction ${name}(`)).match(/^\n[^]*?\n}\n/)[0];
+  assert.match(body('cleanPalette'), /= shopLink\(\{ name: [^}]+\}, v\);/);
+  assert.doesNotMatch(body('cleanPalette'), /\.url = /);
+  assert.match(body('loadPresetFile'), /customColors = tpuFeet\(cleanPalette\(d\.colors\)\);/);
 });
 
 test('every cleaner keeps the same block: the look, a stripe\'s spool, the label palette and the label defaults', () => {

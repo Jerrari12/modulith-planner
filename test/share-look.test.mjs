@@ -8,6 +8,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { cleanLook, LOOK_MAX, BUILD_FIELDS, sanitizeBuild, serializeBuild } from '../js/rules/schema.js';
+import { FILAMENT_DB } from '../js/filament-db.js';
+
+const pageOf = (label) => FILAMENT_DB.flatMap((b) => b.colors).find((c) => c.label === label).url;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -32,8 +35,8 @@ test('look is a record field, always written, null when absent or unusable', () 
 
 test('cleanLook keeps good filaments and drops everything else (outside data)', () => {
   const out = cleanLook({ v: 1, on: true, colors: {
-    Label: F('Panchroma Cream', '#f1e7cf', 'https://us.polymaker.com/x'),
-    'Label:TEXT': F('Panchroma Navy', '#1f2a44', 'javascript:alert(1)'),   // the link goes, the filament stays
+    Label: F('Panchroma Cold White', '#eef1f4', 'https://us.polymaker.com/x'),   // no link of the record's own stays: a catalog filament has the catalog's page (custom-filament.js shopLink)
+    'Label:TEXT': F('Panchroma Navy', '#1f2a44', 'javascript:alert(1)'),   // and a name the catalog does not sell has none
     Case: { name: { toString: null }, hex: '#000000' },                      // a name that is not a string
     Drawer: F('A', '#12345'),                                                // five hex digits
     Faceplate: F('x'.repeat(81), '#123456'),                                 // a name too long
@@ -42,7 +45,7 @@ test('cleanLook keeps good filaments and drops everything else (outside data)', 
     Foot: [F('C', '#123')],                                                  // not a plain object
   }, over: { 3: { Case: F('Polar Seafoam', '#00A37A') }, __proto__x: {}, abc: { Case: F('D', '#123') }, 7: { Case: F('E', 'red') } } });
   assert.deepEqual(out, { v: 1, on: true, colors: {
-    Label: F('Panchroma Cream', '#f1e7cf', 'https://us.polymaker.com/x'), 'Label:TEXT': F('Panchroma Navy', '#1f2a44'), Handle: F('Rose · 玫瑰 · 🌹', '#cc3366') },
+    Label: F('Panchroma Cold White', '#eef1f4', pageOf('Panchroma Cold White')), 'Label:TEXT': F('Panchroma Navy', '#1f2a44'), Handle: F('Rose · 玫瑰 · 🌹', '#cc3366') },
     over: { 3: { Case: F('Polar Seafoam', '#00A37A') } } });
   // a crafted prototype key never lands on the output's prototype
   const evil = JSON.parse('{"v":1,"on":true,"colors":{"__proto__":{"name":"x","hex":"#000"}},"over":{"__proto__":{"Case":{"name":"x","hex":"#000"}}}}');
