@@ -3492,6 +3492,35 @@ test('Assemble with ?opening=1: the finished build, a slider that pulls its stag
   await ut.ctx.close();
 });
 
+/* WHAT THE OPENING SAYS THERE IS TO BUILD TODAY (2026-12-24): under a table the rails are the first stage, and their section in the Parts
+   list is called "Mounting", which the line did not know: with no rail printed it said "Everything is in hand." The screws are a row of the
+   same section, so with only those missing it asks for hardware and not for a print. */
+test('Assemble\'s opening asks for the rails of an under-table build before it says everything is in hand, and for the screws once they are printed', async () => {
+  for (const [mount, title, name] of [['under-table', 'Mounting', 'rails'], ['wall', 'Wall Mount', 'brackets']]) {
+    const buildId = 'e2einhand-' + mount, rec = { mount, length: 185, printer: 'any', faceStyle: 'classic', doorStyle: 'essential', handleStyle: 'deco', feet: 'tpu', buildPlate: 'powder', removedStoppers: [], gridW: 6, gridH: 1, sideCovers: false, plateParts: {}, nextId: 3, labelStyle: null, buildId,
+      placed: [0, 1].map((k) => ({ id: k + 1, x: k, y: 0, w: 1, hh: 2, fill: 'classic', shelves: 0 })) };
+    const query = `&opening=1#build=${Buffer.from(JSON.stringify(rec), 'utf8').toString('base64')}`;
+    const { ctx, page, errors } = await open('parts', { query });
+    const rows = await page.$$eval('#ws-parts .prow[data-key]', (l) => l.map((r) => ({ key: r.dataset.key, bought: !!r.querySelector('.chip.buy') }))), here = rows.filter((r) => r.key.startsWith(title + '|'));
+    assert.ok(here.some((r) => r.bought) && here.some((r) => !r.bought), `the section has parts to print and screws to buy: ${JSON.stringify(rows)}`);
+    const a = await open('assemble', { context: ctx, query });
+    const says = async (inHand) => {   // the opening is drawn afresh each time it is come back to
+      await a.page.evaluate(([id, keys]) => localStorage.setItem('gen2-parts-progress:' + id, JSON.stringify({ tracking: true, rows: Object.fromEntries(keys.map((k) => [k, { had: 0, made: 99 }])) })), [buildId, rows.filter(inHand).map((r) => r.key)]);
+      await a.page.evaluate(() => window.__GEN2_VIEWER__.goTo(2)); await a.page.waitForSelector('#ws-player .ready', { state: 'detached', timeout: 30_000 });
+      await a.page.evaluate(() => window.__GEN2_VIEWER__.goTo(1)); await a.page.waitForSelector('#ws-player .ready span', { timeout: 30_000 });
+      return [await text(a.page, '#ws-player .ready span'), await a.page.locator('#ws-player .ready button').allTextContents()];
+    };
+    const [none, link] = await says((r) => !here.includes(r));
+    assert.match(none, new RegExp(`^\\d+ of \\d+ parts in hand\\. Print the ${name} first\\.$`), `${mount}, everything but what it hangs on`); assert.deepEqual(link, ['Print next']);
+    const [printed, buy] = await says((r) => !here.includes(r) || !r.bought);
+    assert.match(printed, new RegExp(`parts in hand\\. You still need hardware for the ${name}\\.$`), `${mount}, all of it printed and the screws not bought`); assert.deepEqual(buy, ['See what is left']);
+    const [all, no] = await says(() => true);
+    assert.match(all, /^(\d+) of \1 parts in hand\. Everything is in hand\.$/, `${mount}, all of it`); assert.deepEqual(no, []);
+    assert.deepEqual(clean([...errors, ...a.errors]), []);
+    await ctx.close();
+  }
+});
+
 /* NEED A HAND? (stage 7 of the Assemble redesign, 2026-12-11, behind ?help=1): the card shows the step's first sentence and a
    "Need a hand?" link; the panel holds the rest, counts its opening per kind of step, and its question carries the step, the
    kind and the build link - which the visitor can take out - in what Copy message copies; Escape closes it. */

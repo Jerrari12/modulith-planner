@@ -410,7 +410,7 @@ export function mountAssemble(stage, ctx) {
   };
   /* what can be built today, from the Parts list's "Track my build" (its own rows, by section: the rows carry no part model) */
   const STAGE_OF_SECTION = (r) => (r.section === 'Table Top Kit' ? (/Cover/i.test(r.name) ? 'top' : 'base')
-    : /Wall|Under.?Table|Rail|Bracket/i.test(r.section) ? 'base'
+    : r.mountSection ? 'base'   // what it hangs on, whatever the section is called: under a table it is "Mounting"
     : r.section === 'Cases & Extenders' || r.section === 'Hardware' ? 'cases'
     : r.section === 'Drawers' ? 'drawers'
     : r.section === 'Faceplates & Handles' ? 'fronts'
@@ -423,10 +423,11 @@ export function mountAssemble(stage, ctx) {
     const key = (r) => `${r.section}|${r.name}${r.variant ? `|${r.variant}` : ''}`;
     const have = (r) => { const q = (rec.rows || {})[key(r)]; return Math.min(r.qty, q ? (q.had || 0) + (q.made || 0) : 0); };
     const total = rows.reduce((n, r) => n + r.qty, 0), got = rows.reduce((n, r) => n + have(r), 0);
-    let ready = 0;
-    for (const st of info.stages) { const rs = rows.filter((r) => STAGE_OF_SECTION(r) === st.stage); if (rs.every((r) => have(r) >= r.qty)) ready++; else break; }
-    const what = ready === info.stages.length ? 'Everything is in hand.' : ready === 0 ? `Print the ${info.stages[0].name.toLowerCase()} first.` : `You can build stage${ready > 1 ? `s 1 to ${ready}` : ' 1'} today.`;
-    return { text: `${got} of ${total} parts in hand. ${what}`, link: ready === info.stages.length ? null : 'Print next' };
+    let ready = 0, short = [];
+    for (const st of info.stages) { short = rows.filter((r) => STAGE_OF_SECTION(r) === st.stage && have(r) < r.qty); if (!short.length) ready++; else break; }
+    const buy = short.length > 0 && short.every((r) => r.hardware);   // printed, and only its screws or nuts are missing
+    const what = ready === info.stages.length ? 'Everything is in hand.' : ready === 0 ? (buy ? `You still need hardware for the ${info.stages[0].name.toLowerCase()}.` : `Print the ${info.stages[0].name.toLowerCase()} first.`) : `You can build stage${ready > 1 ? `s 1 to ${ready}` : ' 1'} today.`;
+    return { text: `${got} of ${total} parts in hand. ${what}`, link: ready === info.stages.length ? null : buy ? 'See what is left' : 'Print next' };
   };
 
   /* ---------------- need a hand? (stage 7, ?help=1) ----------------
