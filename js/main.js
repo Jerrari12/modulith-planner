@@ -11432,6 +11432,22 @@ function plusMark(w, h, d, opacity = 0.85) {
    the build) plus a full-size translucent ghost of the unit that shows only for the hovered or chosen spot. The marker
    is drawn through everything (no depth test) so it is never lost behind a drawer; the ghost is the volume. */
 const SPOT_MARK = 26;   // mm, the marker's world size (it always faces the camera)
+/* A MARKER IS A BUTTON (the UI review, 2026-12-25): 26 mm is 14 to 18 px on a phone with a whole build in the picture, and
+   it shrinks as the build grows. So it keeps a least size on SCREEN (32 px for a finger, 24 for a mouse), taken as each
+   frame is drawn, so it holds while the camera moves. `room` (mm) is what its nearest neighbour leaves it: at that size it
+   stops growing, so two markers never meet. SPOT_REACH is how far beside a marker a press still counts as on it. */
+const SPOT_PX = { touch: 32, mouse: 24 }, SPOT_REACH = { touch: 22, mouse: 12 };
+const fingers = () => document.documentElement.classList.contains('ws-phone') || matchMedia('(pointer: coarse)').matches;
+const _spotV = new THREE.Vector3();
+function sizeMarker(renderer, scene, cam) {
+  if (!cam.isPerspectiveCamera) return;
+  const z = -_spotV.setFromMatrixPosition(this.matrixWorld).applyMatrix4(cam.matrixWorldInverse).z; if (!(z > 0)) return;
+  const mmPerPx = 2 * z / (cam.projectionMatrix.elements[5] * (canvas.clientHeight || 1));
+  const room = this.parent && this.parent.userData.room || Infinity;
+  const mm = Math.max(SPOT_MARK, Math.min((fingers() ? SPOT_PX.touch : SPOT_PX.mouse) * mmPerPx, room));
+  if (Math.abs(mm - this.scale.x) < 0.05) return;
+  this.scale.set(mm, mm, 1); this.updateMatrixWorld(true);   // this frame's own size: the matrix is read right after this
+}
 const spotTextures = {};
 function spotTexture(hex, glyph = 'plus') {   // a round control with a white plus (or a bar, for a refused cell), drawn once per colour and glyph
   const key = hex + ':' + glyph;
@@ -11456,6 +11472,7 @@ function spotBox(w, hh, world, color, glyph = 'plus') {
   spot.position.set(world.x, world.y, world.z);
   const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: spotTexture(color, glyph), transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
   marker.scale.set(SPOT_MARK, SPOT_MARK, 1); marker.renderOrder = 998; marker.userData.ghost = true; marker.userData.marker = true;
+  marker.onBeforeRender = sizeMarker;
   const ghost = new THREE.Mesh(new THREE.BoxGeometry(w * 88 - 6, hh * 28 - 6, d), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: glyph === 'bar' ? 0.18 : 0.3, depthWrite: false }));
   ghost.renderOrder = 997; ghost.userData.ghost = true; ghost.visible = false;
   ghost.add(new THREE.LineSegments(new THREE.EdgesGeometry(ghost.geometry), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false })));
@@ -11481,6 +11498,9 @@ function setSpots(spec) {
     if (sp.kind === 'swap') { g.userData.ghost.material.depthTest = false; g.userData.ghost.material.opacity = 0.38; }
     g.userData.spot = sp; editGroup.add(g);
   }
+  // the room each marker has: most of the way to the nearest other one (markers on the same point keep the plain size)
+  const marked = editGroup.children.filter(o => o.userData.spot);
+  for (const g of marked) g.userData.room = 0.86 * marked.reduce((d, o) => { const q = o === g ? 0 : o.position.distanceTo(g.position); return q > 1 ? Math.min(d, q) : d; }, Infinity);
   // the armed size's spots, ghosts included, in the picture (makeRoom, re-test N7) - never while a drag shows its drop spots
   const spotsBox = new THREE.Box3();
   if (spec && !carry) for (const o of editGroup.children) if (o.userData.spot) spotsBox.expandByObject(o);
@@ -11510,7 +11530,20 @@ function castAt(e) {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
 }
-function spotAt(e) {
+/* the spot whose centre is nearest the pointer on screen, within `reach` px of it. Every spot counts, the hovered one too:
+   its own marker is hidden while its ghost shows, and leaving it out would drop the hover it had just taken */
+function nearSpot(e, reach) {
+  const r = canvas.getBoundingClientRect(); let best = null, at = reach;
+  for (const g of editGroup.children) {
+    if (!g.userData.spot) continue;
+    const c = g.userData.marker.getWorldPosition(_spotV).project(camera); if (c.z > 1) continue;
+    const d = Math.hypot(r.left + (c.x + 1) / 2 * r.width - e.clientX, r.top + (1 - c.y) / 2 * r.height - e.clientY);
+    if (d <= at) { at = d; best = g; }
+  }
+  return best;
+}
+/* `exact`: only what is under the pointer itself (a press that might be the start of a drag of the unit behind it) */
+function spotAt(e, exact = false) {
   if (!spotSpec) return null;
   castAt(e);
   editGroup.updateMatrixWorld(true);   // markers added since the last frame have no world matrix yet (the loop idles while hidden)
@@ -11522,8 +11555,13 @@ function spotAt(e) {
   for (const g of editGroup.children) if (g.userData.spot) (g.userData.ghost.visible ? ghosts.push(g.userData.ghost) : markers.push(g.userData.marker));
   const hm = ray.intersectObjects(markers, false);
   if (hm.length) return hm[0].object.parent;
+  // beside a marker counts as on it. A finger is asked first, before the ghost: a chosen spot's ghost covers its neighbours
+  // and there is no hover to clear it. A mouse is asked last: while it is on the ghost, the ghost keeps it
+  const touch = e.pointerType === 'touch' || fingers();
+  const near = exact ? null : nearSpot(e, touch ? SPOT_REACH.touch : SPOT_REACH.mouse);
+  if (touch && near) return near;
   const hg = ray.intersectObjects(ghosts, false);
-  return hg.length ? hg[0].object.parent : null;
+  return hg.length ? hg[0].object.parent : near;
 }
 /* a short orange pulse around units, for what gravity just moved (Astra: show which units moved) */
 let pulseHelpers = [], pulseTimer = 0;
@@ -11629,7 +11667,7 @@ function setEraser(cb) { eraser = cb || null; eraseBox(null); canvas.style.curso
 function setDrag(spec) { dragSpec = spec || null; }
 canvas.addEventListener('pointerdown', e => {
   if (!dragSpec || e.button !== 0 || carry || eraser || grab) return;   // not while a tap target holds the gesture (a second finger on a wall drag)
-  if (spotSpec && spotAt(e)) return;   // a "+" under the pointer is a placement, not a unit to pick up (they sit on units)
+  if (spotSpec && spotAt(e, true)) return;   // a "+" under the pointer is a placement, not a unit to pick up (they sit on units)
   const id = unitAtEvent(e); if (id == null) return;
   if (id !== dragSpec.unitId && !(dragSpec.any && e.pointerType !== 'touch')) return;
   const box = unitBox(id); if (box.isEmpty()) return;
