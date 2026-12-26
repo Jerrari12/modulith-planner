@@ -739,6 +739,9 @@ export function mountAssemble(stage, ctx) {
   const at = atQ && /^\d+(\.\d+)?$/.test(atQ) ? atQ.split('.').map(Number) : null;
   if (atQ != null) { const u = new URL(location.href); u.searchParams.delete('at'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
   const up = prog && prog.record.done.some((e) => !e[9]) ? nextUp(steps, prog.states) : null;   // with check-offs saved, a first arrival resumes at the first unchecked beat
+  /* the highlight starts from what THIS visit shows (2026-12-25): a Showcase from Colors ends on the finished build held plain
+     (finish()), and leaving it never let go, so every step after it drew without its highlight until a reload */
+  stage.setFinished?.(back != null && !!ctx.memo.assembleDone);
   if (at && at[0] >= pageOf.overview && at[0] <= pageOf.finished) { stage.goTo(at[0], at[1] != null ? { beat: at[1] } : {}); stage.track?.('qr:arrive'); }   // counted only when it lands (Sol 01a2682a)
   else if (back != null) { done = !!ctx.memo.assembleDone; stage.goTo(back, { animate: false }); }   // a remembered Done comes back as the End page, not the scene
   else if (up) stage.goTo(up.step + 1, up.beat != null ? { beat: up.beat } : {});
