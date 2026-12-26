@@ -6829,6 +6829,30 @@ const showcaseKit = () => {
   return { opened, inColors, inScene, stays, rests, startClock, pointerAt, dockNow, openRow };
 };
 
+/* the UI review, 2026-12-25: leaving a Showcase left the finished build's plain look held, so every Assembly step after it drew with no
+   highlight until a reload. And the magnet clip in a case's back wall, out of reach once the drawer is in, is said on the card of
+   every case step and on no other */
+test('Assemble after a Showcase from Colors draws its step highlight; a case step says its magnet clip goes in now, a drawer step does not', async () => {
+  const placed = [[1, 0, 2, 4], [2, 0, 0, 2], [3, 2, 0, 2]].map(([id, x, y, w]) => ({ id, x, y, w, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }));
+  const { ctx, page, errors } = await open('colors', { stages: true, query: `&done=room&mugs=home&spools=off&variety=off#build=${b64rec(lookRec('e2ehlaftershow', { faceStyle: 'classic', gridW: 4, gridH: 2, nextId: 9, labelList: null, labelAssign: {}, placed }))}` });
+  await page.locator('#ws-dock .showcase').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('cinema') && window.__GEN2_DONE__, null, { timeout: 120_000 }).catch(() => assert.fail('the Showcase did not start'));
+  await settle(page, 2500);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.documentElement.dataset.ws === 'colors' && !document.documentElement.classList.contains('cinema'), null, { timeout: 60_000 }).catch(() => assert.fail('Esc did not come back to Colors'));
+  await page.locator('#ws-tabs button', { hasText: 'Assemble' }).click();
+  await page.waitForSelector('#ws-player .title', { timeout: 60_000 });
+  const at = (re) => page.evaluate((src) => { const v = window.__GEN2_VIEWER__, i = v.manifest.steps.findIndex((s) => new RegExp(src).test(s.title)); v.goTo(i + 1); return i; }, re.source);
+  assert.ok(await at(/bottom case/) >= 0, 'the kit has a bottom case step');
+  await page.waitForFunction(() => { const h = window.__GEN2_VIEWER__.highlightDrawn; return h && h.tinted > 0; }, null, { timeout: 60_000 })
+    .catch(async () => assert.fail(`no highlight on a step after the Showcase (${JSON.stringify(await page.evaluate(() => window.__GEN2_VIEWER__.highlightDrawn))})`));
+  assert.match(await text(page, '#ws-player .must'), /^Do this now: Snap the magnet clip into this case’s back wall/, 'the case step says it on its card');
+  assert.ok(await at(/^Drawers/) >= 0, 'and a drawers step');
+  await page.waitForFunction(() => !document.querySelector('#ws-player .must'), null, { timeout: 30_000 }).catch(() => assert.fail('the drawers step still says it'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('Colors: the Showcase is orange in the dock with no Parts list button, watched or not, the Parts tab stays, and it hints once after two picks', async () => {
   const { opened, inColors, inScene, stays, dockNow, openRow } = showcaseKit();
   const a = await opened({ hinted: false });
