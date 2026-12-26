@@ -32,6 +32,15 @@ test('a cabinet door row is a Faceplate to the palette; its hinge and latch keep
   assert.ok(gen.includes('export function paletteKeyOf'), 'generate.js still maps the material of a door to the key of the faceplate');
 });
 
+// A 1H CABINET DOOR'S KNOB PRINTS IN THE HANDLES' FILAMENT (Joey, 2026-12-25). The stage bills and colors it as a handle
+// (generate.js, type 'Handle'); its row's name had no rule here and read "No filament picked yet" whatever was picked.
+test('a cabinet knob row is a Handle to the palette, as the stage has it', () => {
+  assert.equal(typeOf('GEN2 Deco Knob'), 'Handle');
+  assert.equal(typeOf('GEN2 BlockBar Knob'), 'Handle');
+  assert.equal(typeOf('GEN2 Decor Handles - Deco Series'), 'Handle');
+  assert.ok(gen.includes("add(knob.node, knob.label, 'Handle'"), 'generate.js still bills a knob as a Handle');
+});
+
 // ONE UNIT IN ITS OWN COLOR (Joey, 2026-12-09: "What if you make just one cabinet door a different color?"): a row keeps the
 // filaments its own node wears. The stage's filament records say which nodes wear them under which key.
 test('a row keeps the filaments its own parts wear: a red door beside a blue faceplate are two rows in two colors', () => {

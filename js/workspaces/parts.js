@@ -139,7 +139,7 @@ export function typeOf(name) {
      "Not picked" spool in the flow (Joey, 2026-12-09: "should be the same as the faceplates"). The hinge and the latch,
      whose names also say Door, are matched above */
   if (/^GEN2 (Essential|Chevron) Door - /.test(name)) return 'Faceplate';
-  if (/Handle/.test(name)) return 'Handle';
+  if (/Handle|Knob\b/.test(name)) return 'Handle';   // a 1H cabinet door's knob is billed and painted as one (generate.js), and read as "No filament picked yet" here
   if (/Drawer/.test(name)) return 'Drawer';
   if (/Case Extender/.test(name)) return 'CaseExtender';
   if (/Case/.test(name)) return 'Case';
