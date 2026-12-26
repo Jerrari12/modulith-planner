@@ -482,6 +482,8 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-player .title { font-family: var(--font-display); font-weight: 800; font-size: 18px; font-stretch: 108%; }
 #ws-player .text { margin-top: 3px; font-size: 14px; line-height: 1.5; color: var(--ink); }
 /* a folded step's beat line (?fold=1): "Case 2 of 4 · 1W-1H", with "Mark all done" at its end */
+/* the closure that goes in the case's back wall now or never (assemble.js CLOSURE_LINE, 2026-12-25): the notice's own colours */
+#ws-player .must { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; line-height: 1.4; }
 #ws-player .beat { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 #ws-player .beat .count { font-family: var(--font-mono); font-weight: 700; color: var(--orange); }
 #ws-player .beat .markall { margin-left: auto; flex: none; white-space: nowrap; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

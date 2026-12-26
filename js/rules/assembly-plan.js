@@ -540,6 +540,69 @@ export function quickLockClose(manifest) {
   return steps;
 }
 
+/* ---------- the case's closure: said on the card, seen up close ---------- */
+/* WHAT GOES IN THE CASE'S BACK WALL NOW (2026-12-25, the UI review). A case whose drawer closes on a magnet or a Push-Click
+   latch takes a clip, or the latch, inside its back wall before the next case covers it. The generator says so in the note's
+   later sentences ("unreachable after assembly, so now is the time"), which the card keeps behind "Need a hand?", and only on
+   the build's first such case. This names it for whichever case a step (or a beat) brings in: 'magnet', 'pushclick' or null.
+   The case-side parts are named by the case's index (generate.js: case3, mc3, pr3); a case that only MOVES here (a wall's
+   "Hang the top case") had its closure fitted on the bench, a step earlier. */
+export function closureDue(manifest, phases) {
+  const has = new Set((manifest?.instances || []).map((i) => i.id));
+  for (const ph of phases || []) for (const e of ph.enter || []) {
+    const m = /^case(\d+)$/.exec(e.id); if (!m) continue;
+    if (has.has(`mc${m[1]}`)) return 'magnet';
+    if (has.has(`pr${m[1]}`)) return 'pushclick';
+  }
+  return null;
+}
+/* THE FIRST MAGNET CLIP GOES IN UP CLOSE (2026-12-25; Joey, December: "zoomed way too far out, so small actions like putting
+   magnet clips in the back of a case are tiny"). The QuickLocks' treatment (quickLockClose): the camera comes in on the back
+   wall's slot, from the front and above so the slot shows over the case's floor, the clip wears its name while it and its
+   magnet go in, and then the camera goes back to the shot the step had. Only the build's first, and nothing a phase enters or moves is
+   touched, so the step's after-state is the generator's. Push-Click has a close-up of its own (generate.js latchFit). */
+const CLIP_H = 24;   // mm, about the clip's height: the shot aims at its middle
+export function clipClose(manifest) {
+  const steps = manifest.steps || [];
+  const insts = new Map((manifest.instances || []).map((i) => [i.id, i]));
+  const settled = new Set();
+  for (let s = 0; s < steps.length; s++) {
+    const phases = steps[s].phases || [];
+    let lastCam = null;
+    for (let k = 0; k < phases.length; k++) {
+      const ph = phases[k];
+      const e = !ph.sync && Array.isArray(ph.enter) ? ph.enter.find((x) => /^mc\d+$/.test(x.id)) : null;
+      if (e) {
+        const n = e.id.slice(2), own = new RegExp(`^m[cg]${n}$`);
+        const touches = (q) => ['enter', 'move'].some((key) => (q[key] || []).some((x) => own.test(typeof x === 'string' ? x : x.id)));
+        let end = k; while (end + 1 < phases.length && touches(phases[end + 1])) end++;
+        const i = insts.get(e.id), at = e.at || [0, 0, 0];
+        const off = i.stage && !settled.has(i.stage) && manifest.stages && manifest.stages[i.stage] ? manifest.stages[i.stage] : [0, 0, 0];
+        // its seat: an `at` that a later move of its own takes back (35 above the slot) is a stop on the way, not where it lands
+        const back = phases.slice(k, end + 1).flatMap((q) => q.move || []).filter((m) => m.id === e.id).reduce((v, m) => v.map((x, a) => x + (m.by ? m.by[a] : 0)), [0, 0, 0]);
+        const seat = [0, 1, 2].map((a) => i.pos[a] + off[a] + at[a] + back[a]);
+        const demo = [
+          { camera: { t: 20, p: 46, target: [seat[0], seat[1] + CLIP_H / 2 + 8, seat[2]], fitAround: 40 } },
+          { ...ph, tag: [{ id: e.id, text: 'Magnet clip', side: 'R' }] },   // one tag for the pair: the magnet goes into the clip, which keeps the highlight
+          ...phases.slice(k + 1, end + 1),
+          // back to the step's shot, unless the generator's next phase sets a shot of its own
+          { wait: 500 },   // a moment on the clip in its slot: most mounts bring it in seated, with no travel to watch
+          phases[end + 1] && phases[end + 1].camera ? { untag: true } : { camera: lastCam || 'step', untag: true },
+        ];
+        const out = steps.slice();
+        // straight on from the QuickLocks' close-up: their pull-back just before this would swing out only to come back in
+        const before = phases.slice(0, k), last = before[before.length - 1];
+        if (last && last.untag && last.camera && Object.keys(last).length === 2) before[before.length - 1] = { untag: true };
+        out[s] = { ...steps[s], phases: [...before, ...demo, ...phases.slice(end + 1)] };
+        return out;   // the build's first clip only
+      }
+      if (ph.camera) lastCam = ph.camera;
+      for (const key of ['settle', 'land']) if (typeof ph[key] === 'string') settled.add(ph[key]);
+    }
+  }
+  return steps;
+}
+
 /* ---------- the first front up close ---------- */
 /* THE FIRST FRONT IS SHOT ON THE PART GOING ON (Joey, 2026-12-23: the handle went on "while the view was very zoomed out", and
    the camera has to go round to the back for the M3 screws). The generator's demo has the shots, sized for the old viewer by a

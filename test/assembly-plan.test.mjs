@@ -379,3 +379,51 @@ test('the first front up close: the plate, round the back to its screws, then th
   const shelf = generateManifest(record({ placed: [unit(1, 0, 2, 2, 2, 'shelf')] })).manifest;
   assert.equal(P.frontClose(shelf), shelf.steps, 'a build with no fronts is left as it is');
 });
+
+/* ---------- 2026-12-25: the case's closure, on the card and up close ---------- */
+const closing = (placed, closure) => placed.map((p) => ({ ...p, closure }));
+const kits = [
+  ['tabletop', record({ placed: square() })],
+  ['tabletop, one 4W case', record({ gridW: 4, gridH: 2, placed: [unit(1, 0, 2, 4), unit(2, 0, 0), unit(3, 2, 0)] })],
+  ['wall', record({ mount: 'wall', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2), unit(6, 4, 2)] })],
+  ['under-table', record({ mount: 'under-table', length: 240, printer: 'coreone', gridW: 6, gridH: 2, placed: [unit(1, 0, 0), unit(2, 2, 0), unit(3, 4, 0), unit(4, 0, 2), unit(5, 2, 2)] })],
+];
+
+test('the closure is due on every step (or beat) that brings a case in, on every mount, and on no other', () => {
+  for (const [what, base] of kits) for (const [closure, want] of [['magnet', 'magnet'], ['pushclick', 'pushclick'], ['none', null]]) {
+    if (closure === 'pushclick' && base.mount === 'wall') continue;   // not for wall builds
+    const rec = { ...base, placed: closing(base.placed, closure) }, m = generateManifest(rec).manifest;
+    const shown = P.foldSteps(m, P.assemblyPlan(m, rec)).flatMap((s) => (s.beats ? s.beats.map((b) => b.phases) : [s.phases]));
+    const due = shown.map((ph) => P.closureDue(m, ph)).filter(Boolean);
+    assert.deepEqual([...new Set(due)], want ? [want] : [], `${what}, ${closure}: the kind`);
+    assert.equal(due.length, want ? rec.placed.length : 0, `${what}, ${closure}: once for each case (${due.length})`);
+  }
+  assert.equal(P.closureDue(null, null), null, 'nothing to read: nothing due');
+});
+
+test('the first magnet clip up close: one step changes, the camera comes in on its slot, one tag, and nothing the step brings in or moves changes', () => {
+  for (const [what, base] of kits) {
+    const rec = { ...base, placed: closing(base.placed, 'magnet') }, m = generateManifest(rec).manifest;
+    const from = { ...m, steps: P.quickLockClose(m) }, q = P.clipClose(from);
+    const changed = q.map((s, i) => (s !== from.steps[i] ? i : -1)).filter((i) => i >= 0);
+    assert.equal(changed.length, 1, `${what}: one step changes`);
+    const s = q[changed[0]], o = from.steps[changed[0]];
+    const acts = (phs) => phs.flatMap((ph) => ['enter', 'move', 'fade'].flatMap((k) => (ph[k] || []).map((e) => [k, e])));
+    assert.deepEqual(acts(s.phases), acts(o.phases), `${what}: the same parts come in and move the same way`);
+    const k = s.phases.findIndex((ph) => ph.tag && ph.tag[0].text === 'Magnet clip');
+    assert.ok(k > 0, `${what}: the clip wears its name`);
+    assert.equal(s.phases.filter((ph) => ph.tag && !/^[LR]$/.test(ph.tag[0].text)).length, 1, `${what}: one tag for the clip and its magnet`);
+    const inst = m.instances.find((x) => x.id === s.phases[k].tag[0].id), cam = s.phases[k - 1].camera;
+    assert.match(inst.node, /^MagnetClip/, `${what}: on the clip itself`);
+    assert.ok(cam && cam.fitAround <= 45 && Math.abs(cam.target[0] - inst.pos[0]) < 1, `${what}: the camera comes in on its slot first (${JSON.stringify(cam)})`);
+    const back = s.phases.slice(k).find((ph) => ph.untag);
+    assert.ok(back, `${what}: the tag goes`);
+    const after = s.phases[s.phases.indexOf(back) + 1];
+    assert.ok(back.camera || (after && after.camera), `${what}: and the camera leaves the slot`);
+    assert.equal(s.phases.filter((ph) => ph.untag && ph.camera && s.phases[s.phases.indexOf(ph) + 1]?.camera).length, 0, `${what}: it never swings out only to come back in`);
+    const beats = (plan) => plan.steps.map((st) => st.beats.map((b) => b.parts.join()).join('|'));
+    assert.deepEqual(beats(P.assemblyPlan({ ...m, steps: q }, rec)), beats(P.assemblyPlan(m, rec)), `${what}: the plan reads it as the same step`);
+  }
+  const none = { ...kits[0][1], placed: closing(square(), 'none') }, m = generateManifest(none).manifest;
+  assert.equal(P.clipClose(m), m.steps, 'a build with no clip is left as it is');
+});

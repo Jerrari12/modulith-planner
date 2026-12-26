@@ -11,7 +11,7 @@ import { generateManifest, migrateOfficialBuild, resolvePartPreview, REQUIREMENT
 import { chipFillGroups, chipFillLayout, buildChipFill, titleTexture } from './chip-fill.js';   // the chips in a chip drawer (2026-11-09); stamped in pages.yml
 import { LID_SIZE, LID_LOGOS, LID_FONTS, lidDesignAt, lidTurnAt, drawLid, sizedSvg, lidWrinkles, lidNormals } from './kcup-lid.js';   // the K-cups' foil lids (2026-12-08); stamped in pages.yml
 import { resolveEntry, shellWorkspace, entryStore, STORE_PICKED_KEY } from './entry.js';
-import { assemblyPlan, foldSteps, quickLockClose, frontClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
+import { assemblyPlan, foldSteps, quickLockClose, clipClose, frontClose } from './rules/assembly-plan.js';   // the Assemble redesign's step data (2026-12-11); stamped in pages.yml
 import { tabTitle, buildName } from './ui/names.js';   // the tab title's shape, shared with app.js (stamped in pages.yml like every main.js import)
 import { createPlannerRelay } from './relay-auth.js';
 import { faceplateRule, stripIdOf, rollPart, hashSeed, stripSlots, stripPalette, compactStrips, slotKey, filamentId, STRIP_KEY, BACKER_KEY, MAX_STRIPS, MIX_BANDS, MIX_ROWS } from './chevron-mix.js';   // Chevron strip colours (2026-11-23); stamped in pages.yml
@@ -6401,16 +6401,18 @@ function tagsClear(fade) {
   stepTags = [];
 }
 function tagAdd(inst, tg, token) {
-  const light = stageTheme === 'light', W = 112, H = 44, dpr = 3;
+  const light = stageTheme === 'light', H = 44, dpr = 3;
   const accent = hlNearOrange(materialFor(inst, false, '').color) ? (light ? '#0e7f93' : '#22d3ee') : (light ? '#d4500a' : '#ff6a13');
-  const c = document.createElement('canvas'); c.width = W * dpr; c.height = H * dpr;
-  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const c = document.createElement('canvas'), g = c.getContext('2d');
   const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  const head = `800 ${tg.text.length > 1 ? 20 : 28}px ${font}`;   // a letter (L, R) stands large; a word ("Clip", "Magnet") at a word's size
+  g.font = head; const W = tg.text.length > 1 ? Math.ceil(g.measureText(tg.text).width) + 28 : 112;   // the box fits its word
+  c.width = W * dpr; c.height = H * dpr; g.scale(dpr, dpr);
   g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, 10);
   g.fillStyle = light ? 'rgba(255,255,255,0.96)' : 'rgba(21,23,43,0.94)'; g.fill();
   g.lineWidth = 1; g.strokeStyle = light ? 'rgba(29,30,32,0.22)' : 'rgba(255,255,255,0.22)'; g.stroke();
   g.textBaseline = 'middle';
-  g.fillStyle = accent; g.font = `800 28px ${font}`; g.fillText(tg.text, 14, H / 2 + 1);
+  g.fillStyle = accent; g.font = head; g.fillText(tg.text, 14, H / 2 + 1);
   const lw = g.measureText(tg.text).width;
   if (tg.sub) { g.fillStyle = light ? '#1d1e20' : '#e8eaf2'; g.font = `600 15px ${font}`; g.fillText(tg.sub, 14 + lw + 9, H / 2 + 1); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -13663,6 +13665,7 @@ async function mountManifest(m) {
   if ((FOLD || OPENING || HELP || PAYOFF || QLCLOSE) && build && Array.isArray(build.placed) && build.placed.length && !m.incomplete) {
     if (FRAME && IN_SHELL) try { m = { ...m, steps: frontClose(m) }; } catch (e) { console.warn('front close-up skipped', e); }
     if (QLCLOSE) try { m = { ...m, steps: quickLockClose(m) }; } catch (e) { console.warn('quicklock close-up skipped', e); }
+    if (QLCLOSE) try { m = { ...m, steps: clipClose(m) }; } catch (e) { console.warn('clip close-up skipped', e); }   // the same switch: the small parts of the first case
     try { const plan = assemblyPlan(m, build); if (FOLD) m = { ...m, steps: foldSteps(m, plan) }; folded = { plan }; } catch (e) { console.warn('fold skipped', e); }
   }
   // a label's raised text is its own colour zone (label-text.js), dark like the generator's until a filament is picked

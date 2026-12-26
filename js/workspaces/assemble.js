@@ -14,7 +14,7 @@ import { topbar } from '../ui/topbar.js';
 import { toolbar } from '../ui/toolbar.js';
 import { attachHint } from '../ui/hint.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
-import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
+import { reconcile, beatStates, checkState, nextUp, checkOff, takeBack, stillFine, progressKey, closureDue } from '../rules/assembly-plan.js';   // stage 3's check-offs (2026-12-11); stamped in pages.yml
 import { computeBom, bomRows } from '../rules/bom.js';   // stage 6: the opening's readiness reads the Parts list's own rows; stamped in pages.yml
 import { filamentUse } from '../rules/filament-use.js';
 import { packedLink, codeFor, codeSvg, fitCode, MAILTO_LINK_MAX } from '../ui/send-panel.js';   // stage 9's link and code, shared with the build menu's Send (F4, 2026-12-13); stamped in pages.yml
@@ -55,6 +55,13 @@ const HELP_TO = ['support', 'jerrari3d.com'].join('@');   // the Feedback dialog
 const MAILTO_MAX = 1800, LINK_MAX = 1200;                    // the same limits as that dialog: mail apps cut long mailto: links
 /* a note's first sentence (the card shows one; the rest is the panel's): a full stop that ends a sentence, not a decimal */
 const firstSentence = (t) => { const m = /^(.+?[.!?])\s+(?=[A-Z(])/.exec(t || ''); return m ? { one: m[1], rest: t.slice(m[0].length).trim() } : { one: t || '', rest: '' }; };
+
+/* THE ONE THING A CASE STEP CANNOT LEAVE FOR LATER (2026-12-25, the UI review; rules/assembly-plan.js closureDue): the clip or the
+   latch inside the case's back wall. The how-to stays in the panel; that it is now or never goes on the card, on every case
+   that takes one - unless the card's own sentence already names it (the first under-table case's does) */
+const CLOSURE_LINE = { magnet: 'Snap the magnet clip into this case\u2019s back wall. You can\u2019t reach it later.',
+  pushclick: 'Fit the latch and its retainer in this case\u2019s back wall. You can\u2019t reach them later.' };
+const CLOSURE_SAID = /magnet clip|latch and retainer/i;
 
 /* the camera button's hover hint (js/ui/hint.js; the clip img/hints/assemble-camera.mp4 from tools/hint-clips.mjs). Joey's own
    question of 2026-10-20 ("how do i get it to snap back to the cinematic camera?") is what the clip answers; it sits under
@@ -648,6 +655,7 @@ export function mountAssemble(stage, ctx) {
     const isOpening = !!info && !isDone && cur === pageOf.overview;
     const helpOn = !!stage.helped && !isDone && !onCover && cur >= pageOf.first && cur <= pageOf.finished;   // ?help=1: one sentence here, the rest in the panel
     const firstJob = isOpening && info.stages.length ? info.stages[0] : null;
+    const due = helpOn ? closureDue(stage.manifest, bi ? step.beats?.[bi.k]?.phases : step?.phases) : null;
     const text = isOpening ? `${info.stages.length} stage${info.stages.length > 1 ? 's' : ''} \u00b7 ${info.parts} parts \u00b7 ${toolsLine()}` : bi && bi.note ? bi.note : isDone ? (canScene ? 'The whole assembly, finished. Watch the final scene, share the link, or go back to any step.' : 'The whole assembly, finished. Share the link, or go back to any step.') : onCover ? 'Press Next to begin the step-by-step, or skip to the finished build.' : (step?.note || '');
     player.replaceChildren(
       el('div.row1', {}, [
@@ -662,6 +670,7 @@ export function mountAssemble(stage, ctx) {
             stage.markAllDone();
           } }) : null,
         ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', {}, helpOn ? [firstSentence(text).one, ' ', el('button.markall.help', { text: 'Need a hand?', onclick: () => openHelp() })] : [text]),
+        due && !CLOSURE_SAID.test(firstSentence(text).one) ? el('div.must', {}, [el('b', { text: 'Do this now: ' }), CLOSURE_LINE[due]]) : null,
         isOpening ? (() => { const rd = readiness(); return el('div.ready', {}, [el('span', { text: rd.text }), rd.link ? el('button.markall', { text: rd.link, onclick: () => ctx.switchTo('parts') }) : null]); })() : null]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),
