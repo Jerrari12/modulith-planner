@@ -11985,7 +11985,7 @@ test('Build: two 1W on a 2W of a tabletop build badge the load check; turned on 
   await o3.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
   assert.equal(await o3.page.locator('#ws-tools .icon-btn.flex .flex-badge.likely:not([hidden])').count(), 1, 'the amber badge');
   await o3.page.locator('#ws-tools .icon-btn.flex').click();
-  await o3.page.waitForFunction(() => /^Layout valid\s*· 1 likely to bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
+  await o3.page.waitForFunction(() => /^1 case likely to bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the 3W build’s pill: ' + await o3.page.locator('#ws-dock .status').textContent()));
   await o3.ctx.close();
   // a 1W and a 3W on a 4W: SEVERE, the red level (Joey 2026-12-04: "under a 4w would be red")
@@ -11994,9 +11994,12 @@ test('Build: two 1W on a 2W of a tabletop build badge the load check; turned on 
   await o4.page.waitForFunction(() => window.__GEN2_VIEWER__?.manifest?.instances?.length, null, { timeout: 90_000 });
   assert.equal(await o4.page.locator('#ws-tools .icon-btn.flex .flex-badge.severe:not([hidden])').count(), 1, 'the red badge');
   await o4.page.locator('#ws-tools .icon-btn.flex').click();
-  await o4.page.waitForFunction(() => /^Layout valid\s*· 1 will bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
+  await o4.page.waitForFunction(() => /^1 case will bow$/.test(document.querySelector('#ws-dock .status')?.textContent || ''), null, { timeout: 30_000 })
     .catch(async () => assert.fail('the 4W build’s pill: ' + await o4.page.locator('#ws-dock .status').textContent()));
-  assert.equal(await o4.page.locator('#ws-dock .status .caut.severe').count(), 1, 'the pill wears the severe colour');
+  assert.equal(await o4.page.locator('#ws-dock .status.issue .caut.severe').count(), 1, 'the pill is amber, its words in the severe colour (2026-12-25: not "Layout valid" in green beside them)');
+  // the card says it is worth fixing, and only the button that fixes it is a main one
+  assert.equal(await o4.page.locator('#ws-issues .ihead b').textContent(), 'Worth fixing before you print');
+  assert.deepEqual(await o4.page.locator('#ws-issues .iact button.strong').allTextContents(), ['Put the 4W on top']);
   await o4.ctx.close();
   // a phone: no room in the tool row (780 px on its side holds seven tools), so the dock's pill wears the badge and the
   // card's Show where turns the check on

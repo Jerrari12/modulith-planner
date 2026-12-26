@@ -1811,11 +1811,15 @@ export function mountBuild(stage, ctx) {
     // the pill names the worst level and its count, in that level's colour (the card lists the rest)
     const fx = cautions.find((i) => i.kind === 'flex'), fxOff = cautions.find((i) => i.kind === 'flex-off'), FLEX_PILL = { severe: 'will bow', likely: 'likely to bow', slight: 'may flex' };
     const gl = cautions.find((i) => i.kind === 'glass');   // glass chosen, covers used (2026-12-08): the flex caution's place when there is none
+    // a wide case that will bow, or likely will, leads the pill, in amber (the UI review, 2026-12-25): "Layout valid" in green
+    // beside "1 will bow" read as all clear. It is still a caution: nothing is refused, and a slight one stays beside the words
+    const bend = !k && [fx, fxOff].find((i) => i && (i.worst === 'severe' || i.worst === 'likely'));
+    const bendWord = bend ? `${isPhone() ? bend.worstCount : n(bend.worstCount, 'case')} ${FLEX_PILL[bend.worst]}` : '';
     const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : gl ? `· ${gl.pill}` : `· ${c} may flex`;
     dock.replaceChildren(...[
-      el('button.status' + (k ? '.issue' : (c || gl) ? '.caution' : ''), { title: k ? 'Open the issue card' : (c || gl) ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : 'Layout valid', !k && (c || gl) && !isPhone() ? el('span.caut.' + (fx ? fx.worst : gl ? 'note' : 'slight'), { text: cautWord }) : null,
+      el('button.status' + (k ? '.issue' : bend ? '.issue.bend' : (c || gl) ? '.caution' : ''), { title: k ? 'Open the issue card' : (c || gl) ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : bend ? el('span.caut.' + bend.worst, { text: bendWord }) : 'Layout valid', !k && !bend && (c || gl) && !isPhone() ? el('span.caut.' + (fx ? fx.worst : gl ? 'note' : 'slight'), { text: cautWord }) : null,
         // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
-        (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
+        !bend && (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: S().placed.length === 1 ? 'unit' : 'units' })]),   // "1 unit" (the full pass, T3)
       el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims())), el('span.unit-lbl', { text: 'mm' })]),
       secs > 1 ? el('div.group.sections', { title: `A gap splits the build into ${secs} separate sections · each gets ${SECTION_WHY[S().mount] || 'its own mounting parts'} (the parts list counts them)` }, [el('span.big', { text: String(secs) }), el('span.unit-lbl', { text: 'sections' })]) : null,
@@ -1835,9 +1839,9 @@ export function mountBuild(stage, ctx) {
     card.hidden = false;
     const hard = list.filter((i) => i.sev !== 'guide' && i.sev !== 'caution').length;
     // Fill all (the empty slots) takes the hover hint; the other fixes keep their one-line text
-    const fixBtn = (i) => i.kind === 'gaps' ? attachHint(el('button.key.sm.strong', { text: i.fix.label, title: 'A 1W case in every red slot at once · one Undo takes them out again', onclick: i.fix.run }), HINTS.fill, card) : el('button.key.sm.strong', { text: i.fix.label, onclick: i.fix.run });
+    const fixBtn = (i) => i.kind === 'gaps' ? attachHint(el('button.key.sm.strong', { text: i.fix.label, title: 'A 1W case in every red slot at once · one Undo takes them out again', onclick: i.fix.run }), HINTS.fill, card) : el('button.key.sm' + (i.kind === 'flex' ? '' : '.strong'), { text: i.fix.label, onclick: i.fix.run });   // Hide marks fixes nothing: the rearranging button beside it is the main one
     card.replaceChildren(
-      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? 'Layout valid · worth knowing' : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
+      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? (list.some((i) => i.worst === 'severe' || i.worst === 'likely') ? 'Worth fixing before you print' : 'Layout valid · worth knowing') : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
       ...list.map((i) => el('div.issue.' + i.sev, {}, [el('div.itext', {}, [el('b', { text: i.title + ' ' }), i.text]), el('div.iact', {}, [
         i.ids.length ? el('button.key.sm', { text: 'Show me', onclick: () => { const id = i.ids[showIdx++ % i.ids.length]; select(id); } }) : null,
         i.alt ? el('button.key.sm.strong', { text: i.alt.label, title: 'Rearrange it: the narrower units nearer the mount, the wider one past them · one Undo puts it back', onclick: i.alt.run }) : null,
