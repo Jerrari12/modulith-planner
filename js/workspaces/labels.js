@@ -664,15 +664,31 @@ export function mountLabels(stage, ctx) {
       const name = FACE_LABEL[style.key] || style.label, cur = s.faceStyle === style.key;
       const pic = el('div.pv.face', {}, [glyphEl(FACEK[style.key] || 'edgelabel', 40, 26)]);
       if (stage.thumb) stage.thumb({ fill: 'decor', w: 1, hh: 2, faceStyle: style.key, view: 'front' }).then((url) => { if (url) pic.replaceChildren(el('img', { src: url, alt: '' })); }).catch(() => {});
-      return el('button.face.key' + (cur ? '.on' : ''), { title: cur ? `Your drawers use ${name} faceplates` : `Switch every Decor drawer to ${name} faceplates · ✦ Club`, 'aria-label': cur ? `${name}, in use` : `Switch to ${name}`, 'aria-pressed': String(cur), disabled: cur || !!st.switching, onclick: switchTo(style) },
-        [pic, name, el('span.what', { text: cur ? 'In use' : WHAT[style.key] || '' }), el('span.club', { text: '✦', title: 'Club' })]);
+      return el('button.face.key' + (cur ? '.on' : ''), { title: cur ? `Your drawers use ${name} faceplates` : `Switch every Decor drawer to ${name} faceplates · a Club design, paid`, 'aria-label': cur ? `${name}, in use` : `Switch to ${name}`, 'aria-pressed': String(cur), disabled: cur || !!st.switching, onclick: switchTo(style) },
+        [pic, name, el('span.what', { text: cur ? 'In use' : WHAT[style.key] || '' }), el('span.clubtag', { text: 'CLUB', title: 'A Club design · paid' })]);
     };
     box.appendChild(el('p.sub', { text: faceOk ? `Your faceplates are ${FACE_LABEL[s.faceStyle]}. Both of these take labels:` : `${FACE_LABEL[s.faceStyle] ? FACE_LABEL[s.faceStyle] + ' faceplates take' : 'These faceplates take'} no labels. These two do:` }));
     if (styles.length) box.appendChild(el('div.faces.two', {}, styles.map(tile)));
-    if (decor) box.appendChild(el('p.dim', { text: `Switching changes ${decor === 1 ? 'the Decor drawer' : `all ${decor} Decor drawers`}. Undo in the toolbar takes it back.` }));
+    // what the switch costs and brings, before it is pressed (the UI review, 2026-12-25): the mark was a bare ✦ here and CLUB in
+    // Build, and the two parts it adds arrived in colors nobody had picked
+    if (styles.length) box.appendChild(el('p.dim', {}, [el('span.clubtag', { text: 'CLUB' }), ' designs are paid.']));
+    if (decor) box.appendChild(el('p.dim', { text: `Switching changes ${decor === 1 ? 'the Decor drawer' : `all ${decor} Decor drawers`}${faceOk ? '' : `, and adds a label and an accent piece to ${decor === 1 ? 'it' : 'each'}, in colors of their own`}. Undo in the toolbar takes it back.` }));
     if (!faceOk) box.appendChild(el('button.linkish', { onclick: () => { st.listOnly = true; st.step = 'drawers'; renderAll(); } }, ['Make a label list without changing faceplates']));
     else box.appendChild(el('div.row', {}, [el('button.key.sm', { onclick: () => goStep('drawers') }, ['Next: Drawers', icon('arrow-right', { size: 16 })])]));
     return box;
+  }
+  /* THE ROOM LEFT IN A LABEL'S WORDS (the UI review, 2026-12-25): the fields stop at the 40 characters a label holds, and did it
+     without a word, so a long name lost its end. A line under the field counts the last ten and says when it is full; it
+     takes no room before that */
+  function roomLeft(inp) {
+    const line = el('p.qlimit', { role: 'status', hidden: true });
+    const upd = () => {
+      const left = L.MIRROR_MAX - inp.value.length;
+      line.hidden = left > 10; line.classList.toggle('full', left <= 0);
+      line.textContent = left > 10 ? '' : left > 0 ? `${n(left, 'character')} left` : `Full: a label holds ${L.MIRROR_MAX} characters.`;
+    };
+    inp.addEventListener('input', upd); upd();
+    return line;
   }
   /* THE DRAWER MAP: the build's units where they stand (top row first, as on the model); a Decor drawer is a button that
      selects it (or, while a label is armed, places it), anything else a plain block for orientation */
@@ -801,7 +817,7 @@ export function mountLabels(stage, ctx) {
     const typed = drafting() ? st.draft.text : (cur || pre);
     const offered = () => !!pre && !drafting() && inp.value === pre;   // the name as offered, untouched (Terra 01a26706)
     const inp = el('input.words.qwords', { type: 'text', maxlength: '40', value: typed, placeholder: l ? 'What’s in this drawer?' : 'e.g. M3 screws, batteries, tape', autocomplete: 'off', spellcheck: 'false', 'aria-label': `What’s in ${name}`, 'data-focus': 'quick', ...(pre && !drafting() && typed === pre ? { 'data-prefill': '' } : {}) });
-    const hintLine = el('p.qhint');
+    const hintLine = el('p.qhint'), limitLine = roomLeft(inp);
     const sugg = el('div.qsugg', { role: 'group', 'aria-label': 'Labels waiting for a drawer' });
     /* ?labelread=1: the chips say what the words read as - each part the reader offers, then Just the words - with the picked
        part's label drawn beside them; Enter places the picked one. A chip keeps the keyboard in the field, so Enter still places */
@@ -834,7 +850,9 @@ export function mountLabels(stage, ctx) {
         : `A part label: ${p0.item.fields.join(' ')} · ${p0.item.attributes[0].text}. Enter places it.`;
       if (l && t === cur) return detail(l);
       const p = t ? predicted(t) : null;
-      return t ? (p ? `Icon: ${iconName(p).toLowerCase()} (guessed from the words)` : 'No icon matched; More adds one') : (l ? detail(l) : 'The icon is guessed from the words.');
+      // the icons arrive with the first words typed: until then nothing has been looked up, so nothing "didn't match"
+      if (t && !labelIcons()) { loadLabelFont().then(() => { if (hintLine.isConnected) hintLine.textContent = iconLine(); }).catch(() => {}); return 'The icon is guessed from the words.'; }
+      return t ? (p ? `Guessed icon: ${iconName(p).toLowerCase()}` : l ? 'No icon matched; More adds one' : 'No icon matched. Place it, then More adds one.') : (l ? detail(l) : 'The icon is guessed from the words.');
     };
     const fillSugg = () => {
       const t = offered() ? '' : inp.value.trim().toLowerCase();   // the offered name filters nothing: only typing does
@@ -857,6 +875,7 @@ export function mountLabels(stage, ctx) {
       if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y') && !st.draft && (inp.value === cur || offered())) { ev.preventDefault(); if (k === 'y' || ev.shiftKey) store.redo(); else store.undo(); }
     });
     box.appendChild(el('label.frow.qrow', {}, [el('span.sr', { text: `What’s in ${name}` }), inp]));
+    box.appendChild(limitLine);
     if (readRow) { fillRead(); box.appendChild(readRow); }
     hintLine.textContent = iconLine();
     box.appendChild(hintLine);
@@ -958,7 +977,7 @@ export function mountLabels(stage, ctx) {
         const inp = el('input.words.qwords', { type: 'text', maxlength: '40', placeholder: 'A label for the list', autocomplete: 'off', 'aria-label': 'A label for the list', 'data-focus': 'listadd' });
         const add = () => { const r = R.add(L, S(), { text: inp.value }); if (!r.ok) { status(r.msg, true); renderAll(); return; } labelCommit(r); };
         inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
-        scroll.appendChild(el('div.drawer.quick', {}, [inp, el('div.acts', {}, [el('button.key.sm.on', { onclick: add }, ['Add', el('span.kbd', { text: 'Enter' })])])]));
+        scroll.appendChild(el('div.drawer.quick', {}, [inp, roomLeft(inp), el('div.acts', {}, [el('button.key.sm.on', { onclick: add }, ['Add', el('span.kbd', { text: 'Enter' })])])]));
       }
       // THE TRAY: labels not on a drawer yet (a Part Picker batch, a file, a link, a label taken off): their own placing
       if (waitingAll.length) {
@@ -1312,6 +1331,7 @@ export function mountLabels(stage, ctx) {
     words.addEventListener('change', commitWords);
     words.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); commitWords(); } });
     editor.appendChild(el('label.frow', {}, [el('span', { text: 'Words' }), words]));
+    editor.appendChild(roomLeft(words));
     const long = R.labelWords(l).length;
     if (long > L.MIRROR_MAX) editor.appendChild(el('p.note', { text: `These words are ${long} characters long. Labels made here hold ${L.MIRROR_MAX}, so a change keeps the first ${L.MIRROR_MAX}.` }));
     const place = e.unitId == null && !shared.length ? el('div.row', {}, [el('button.key.sm', { onclick: () => { const id = st.edit.id; closeEdit(); chooseLabel(id); } }, [icon('hand-pointing', { size: 16 }), 'Place this label'])]) : null;

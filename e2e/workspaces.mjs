@@ -8604,6 +8604,30 @@ test('Edit part details: the Part Picker opens that part (open/1), or just opens
   await ctx.close();
 });
 
+/* the UI review, 2026-12-25: the words field stopped at 40 characters without saying so, and the first words typed said "No icon
+   matched" before the icons had loaded */
+test('Labels: the words field counts its last ten characters and says when it is full; the icon line waits for the icons', async () => {
+  const { ctx, page, errors } = await open('labels', { query: `#build=${Buffer.from(JSON.stringify(lookRec('e2eroomleft1')), 'utf8').toString('base64')}` });
+  await page.waitForSelector('#ws-labels .dcell.empty', { timeout: 60_000 });
+  await page.locator('#ws-labels .dcell.empty').first().click();
+  const inp = page.locator('#ws-labels .qwords'); await inp.waitFor({ timeout: 30_000 });
+  const said = () => page.evaluate(() => ({ hint: document.querySelector('#ws-labels .qhint').textContent, room: document.querySelector('#ws-labels .qlimit:not([hidden])')?.textContent || null }));
+  await inp.focus(); await page.keyboard.type('M3x8 socket head');
+  const first = await said();
+  assert.doesNotMatch(first.hint, /No icon matched/, 'the icons have not been looked through yet');
+  assert.equal(first.room, null, 'nothing about room while there is plenty');
+  await page.waitForFunction(() => /^Guessed icon: /.test(document.querySelector('#ws-labels .qhint').textContent), null, { timeout: 60_000 }).catch(async () => assert.fail(`the icon never showed (${JSON.stringify(await said())})`));
+  await page.keyboard.type(' cap screws, zinc');
+  assert.equal((await said()).room, '7 characters left');
+  await page.keyboard.type(' plated and washers');
+  assert.equal((await said()).room, 'Full: a label holds 40 characters.');
+  assert.equal((await inp.inputValue()).length, 40);
+  await inp.fill('qqzx');
+  assert.deepEqual(await said(), { hint: 'No icon matched. Place it, then More adds one.', room: null }, 'More is offered only once the label is on the drawer');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* LONGER WORDS THAN THE PLANNER HOLDS (the stress test, 2026-10-15, P-F6). The label format allows 200 characters, and
    a file can bring them. Enter in the editor cut such a label to 40 without a word, even with nothing changed. Now
    nothing changed commits nothing, the editor says what a change will keep, and a change says it cut */
@@ -12828,9 +12852,9 @@ test('Labels: the Style step offers EdgeLabel and Classic Pro as faceplate tiles
   assert.match(st0.lead, /printed strips that slide into the drawer front/, 'it says what a label is');
   await page.waitForFunction(() => document.querySelectorAll('#ws-labels .stylestep .faces button img').length === 2, null, { timeout: 30_000 })
     .catch(() => assert.fail('the two tiles did not get the stage\'s pictures'));
-  const c = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('#ws-labels .stylestep .faces button.face')].map((b) => [b.getAttribute('aria-label'), !!b.querySelector('.pv img'), !!b.querySelector('.club')]),
+  const c = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('#ws-labels .stylestep .faces button.face')].map((b) => [b.getAttribute('aria-label'), !!b.querySelector('.pv img'), b.querySelector('.clubtag')?.textContent || null]),
     text: document.querySelector('#ws-labels .stylestep').textContent }));
-  assert.deepEqual(c.tiles, [['Switch to EdgeLabel', true, true], ['Switch to Classic Pro', true, true]], `both label families, EdgeLabel first, each a picture and the Club ✦ (${JSON.stringify(c)})`);
+  assert.deepEqual(c.tiles, [['Switch to EdgeLabel', true, 'CLUB'], ['Switch to Classic Pro', true, 'CLUB']], `both label families, EdgeLabel first, each a picture and Build's own CLUB tag (${JSON.stringify(c)})`);
   assert.ok(!/coming later|paper|label-maker/i.test(c.text), `the step promises nothing (${c.text})`);
   assert.match(c.text, /Switching changes (all \d+ Decor drawers|the Decor drawer)/, 'it says what a switch changes');
   await page.locator('#ws-labels .stylestep button[aria-label="Switch to Classic Pro"]').click({ timeout: 30_000 });
