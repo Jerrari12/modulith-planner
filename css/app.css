@@ -481,9 +481,9 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 #ws-player .num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--orange); color: var(--on-orange); font-family: var(--font-mono); font-weight: 700; }
 #ws-player .title { font-family: var(--font-display); font-weight: 800; font-size: 18px; font-stretch: 108%; }
 #ws-player .text { margin-top: 3px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+/* the closure that goes in the case's back wall now or never (assemble.js CLOSURE_LINE, 2026-12-25), in the card's own text */
+#ws-player .must { color: var(--warn-fg); font-weight: 700; }
 /* a folded step's beat line (?fold=1): "Case 2 of 4 · 1W-1H", with "Mark all done" at its end */
-/* the closure that goes in the case's back wall now or never (assemble.js CLOSURE_LINE, 2026-12-25): the notice's own colours */
-#ws-player .must { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; line-height: 1.4; }
 #ws-player .beat { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 #ws-player .beat .count { font-family: var(--font-mono); font-weight: 700; color: var(--orange); }
 #ws-player .beat .markall { margin-left: auto; flex: none; white-space: nowrap; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -854,7 +854,7 @@ html.ws-2d #ws-tools .measure { visibility: hidden; }
 /* ---- Astra's phase-3 corrections: the touch choice chip, the gravity flash, the wide Parts table ---- */
 #ws-choice { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 600; white-space: nowrap; z-index: 6; }
 #ws-choice[hidden] { display: none; }
-#ws-choice.tight { box-sizing: border-box; flex-wrap: wrap; justify-content: center; }   /* between two open panels: build.js clearOfPanels */
+#ws-choice.tight { box-sizing: border-box; flex-wrap: wrap; justify-content: center; white-space: normal; text-align: center; }   /* between two open panels: build.js clearOfPanels */
 #ws-choice .where, #ws-choice .keys { font-size: 12px; font-weight: 500; color: var(--ink-2); }   /* placing by keyboard: which spot, and the keys */
 /* THE ADD UNITS REVIEW (2026-12-11): the type's line under its tiles, the next-drawer label, W and H on the Size heading, how
    to place above the sizes, and the placing bar on the stage */
@@ -2206,6 +2206,7 @@ html[data-ws="assemble"] #ws-toast { bottom: calc(22px + var(--player-h, 126px) 
 #ws-labels .scroll > .lead, #ws-labels .lead { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
 #ws-labels .lead strong { color: var(--ink); }
 #ws-labels .stylestep, #ws-labels .printstep { display: flex; flex-direction: column; gap: 10px; }
+#ws-labels .stylestep { gap: 8px; }   /* the panel's own gap: with 10 the note's last line was cut at 1280 x 800 (2026-12-26) */
 #ws-labels .stylestep .art { border-radius: 10px; background: var(--track); line-height: 0; }
 #ws-labels .stylestep .sub, #ws-labels .tray h4, #ws-labels .filaments h4 { margin: 0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 #ws-labels .faces.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

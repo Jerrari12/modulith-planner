@@ -58,10 +58,14 @@ const firstSentence = (t) => { const m = /^(.+?[.!?])\s+(?=[A-Z(])/.exec(t || ''
 
 /* THE ONE THING A CASE STEP CANNOT LEAVE FOR LATER (2026-12-25, the UI review; rules/assembly-plan.js closureDue): the clip or the
    latch inside the case's back wall. The how-to stays in the panel; that it is now or never goes on the card, on every case
-   that takes one - unless the card's own sentence already names it (the first under-table case's does) */
-const CLOSURE_LINE = { magnet: 'Snap the magnet clip into this case\u2019s back wall. You can\u2019t reach it later.',
-  pushclick: 'Fit the latch and its retainer in this case\u2019s back wall. You can\u2019t reach them later.' };
+   that takes one - unless the card's own sentence already names it (the first under-table case's does). It opens the card's own
+   sentence: after it, the card said to slide the case home and only then to fit what cannot be reached there; as a box of its
+   own it took 77 px of a phone's model and lay behind the buttons of a phone on its side (2026-12-26) */
+const CLOSURE_LINE = { magnet: 'Fit the magnet clip now: you can\u2019t reach it later.', pushclick: 'Fit the latch and retainer now: you can\u2019t reach them later.' };
 const CLOSURE_SAID = /magnet clip|latch and retainer/i;
+/* and how, for the panel: the generator's note carries it on one case only, and on a wall that is the last one */
+const CLOSURE_HOW = { magnet: 'The magnet clip: press the magnet into the clip from the back, then lower the clip into the slot in the case\u2019s back wall until it snaps.',
+  pushclick: 'The latch: from inside the case, push it body first through the back hole until its barbs click, then press the retainer down into the back-wall slot over its flange.' };
 
 /* the camera button's hover hint (js/ui/hint.js; the clip img/hints/assemble-camera.mp4 from tools/hint-clips.mjs). Joey's own
    question of 2026-10-20 ("how do i get it to snap back to the cinematic camera?") is what the clip answers; it sits under
@@ -454,6 +458,7 @@ export function mountAssemble(stage, ctx) {
     stage.track?.(`help:open:${k}`);
     const full = (bi && bi.note) || step.note || '';
     const rest = firstSentence(full).rest, note = HELP_NOTES[k];
+    const due = closureDue(stage.manifest, bi ? step.beats?.[bi.k]?.phases : step.phases), how = due && !/closure:/.test(rest) ? CLOSURE_HOW[due] : null;
     const where = `Step ${cur - 1} of ${steps.length - 1}: ${step.title}`, part = bi ? bi.label : null;
     let withBuild = true;
     const q = el('textarea', { rows: '3', placeholder: 'What is going wrong?', 'aria-label': 'Your question' });
@@ -473,7 +478,8 @@ export function mountAssemble(stage, ctx) {
     help.replaceChildren(
       el('div.head', {}, [el('h3', { text: 'Need a hand?' }), el('button.x', { 'aria-label': 'Close', text: '\u00d7', onclick: closeHelp })]),
       el('div.sec', {}, [el('div.lbl', { text: 'More on this step' }),
-        el('p', { text: (note && note.more) || rest || 'Nothing more on this step yet. Ask MODULITH below if something is not clear.' }),
+        how ? el('p', { text: how }) : null,
+        how && !rest && !(note && note.more) ? null : el('p', { text: (note && note.more) || rest || 'Nothing more on this step yet. Ask MODULITH below if something is not clear.' }),
         note && (note.right || note.wrong) ? el('div.cards', {}, [
           note.right ? el('div.card.right', {}, [el('b', { text: '\u2713 Right' }), note.right]) : null,
           note.wrong ? el('div.card.wrong', {}, [el('b', { text: '\u2717 The usual mistake' }), note.wrong]) : null]) : null]),
@@ -669,8 +675,7 @@ export function mountAssemble(stage, ctx) {
             if (prog) { const rest = steps[cur - 1].beats.filter((b) => stateOf(b.checks) !== 'done').flatMap((b) => b.checks || []); changeProg((r) => checkOff(asm.plan, r, rest, Date.now())); renderList(); }
             stage.markAllDone();
           } }) : null,
-        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', {}, helpOn ? [firstSentence(text).one, ' ', el('button.markall.help', { text: 'Need a hand?', onclick: () => openHelp() })] : [text]),
-        due && !CLOSURE_SAID.test(firstSentence(text).one) ? el('div.must', {}, [el('b', { text: 'Do this now: ' }), CLOSURE_LINE[due]]) : null,
+        ]) : null, status ? el('div.beat', {}, [status]) : null, el('div.text', {}, helpOn ? [due && !CLOSURE_SAID.test(firstSentence(text).one) ? el('b.must', { text: CLOSURE_LINE[due] + ' ' }) : null, firstSentence(text).one, ' ', el('button.markall.help', { text: 'Need a hand?', onclick: () => openHelp() })] : [text]),
         isOpening ? (() => { const rd = readiness(); return el('div.ready', {}, [el('span', { text: rd.text }), rd.link ? el('button.markall', { text: rd.link, onclick: () => ctx.switchTo('parts') }) : null]); })() : null]),
         el('div.colors', { role: 'group', 'aria-label': 'Model colors', title: 'Part colors give every part type its own color, like LEGO instructions' }, [
           el('button.seg' + (!mine ? '.on' : ''), { text: 'Part colors', 'aria-pressed': String(!mine), onclick: () => setColors(false) }),

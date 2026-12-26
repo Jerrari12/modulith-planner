@@ -1400,6 +1400,81 @@ test('3D on a phone: every "+" is a finger\'s size on screen, none meets its nei
   await ctx.close();
 });
 
+/* 2026-12-26: the room a marker has was a distance in mm in the scene, so a wide build turned to the side, whose row closes up on the
+   screen, drew its markers over each other: the hover flipped between two and a click filled the column beside the green box */
+test('3D: twelve columns turned to the side: no two "+" overlap, a resting mouse holds one spot, and a click fills the green box it showed', async () => {
+  const { ctx, page, errors } = await open('build');
+  await page.setViewportSize({ width: 1280, height: 655 });
+  const y = (await S(page)).gridH * 2 - 2;
+  await startBuild(page, [...Array.from({ length: 12 }, (_, i) => ({ id: i + 1, x: i, w: 1 })), ...Array.from({ length: 5 }, (_, i) => ({ id: 21 + i, x: 2 * i, y: y - 2, w: 2 }))]);
+  await armSize(page, '1W·1H'); await settle(page, 1200);
+  const turn = async () => { await page.evaluate(() => { const v = window.__GEN2_VIEWER__, c = v.camera, t = v.controls.target, d = c.position.distanceTo(t) / 0.7, yaw = 70 * Math.PI / 180, p = 24 * Math.PI / 180;
+    v.controls.dispatchEvent({ type: 'start' }); c.position.set(t.x + d * Math.sin(yaw) * Math.cos(p), t.y + d * Math.sin(p), t.z + d * Math.cos(yaw) * Math.cos(p)); v.controls.update(); v.controls.dispatchEvent({ type: 'end' }); v.invalidate && v.invalidate(); }); await settle(page, 900); };
+  const marks = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__, cam = v.camera, H = v.renderer.domElement.clientHeight, at = v.spotScreens(); let i = 0; const out = [];
+    v.scene.traverse((o) => { if (!o.userData.spot || !o.userData.marker) return; const m = o.userData.marker, z = -m.getWorldPosition(new v.THREE.Vector3()).applyMatrix4(cam.matrixWorldInverse).z;
+      out.push({ ...at[i++], kind: o.userData.spot.kind || 'add', px: m.scale.x * cam.projectionMatrix.elements[5] * H / 2 / z }); }); return out.filter((o) => o.kind === 'add'); });
+  const hovered = () => page.evaluate(() => { const s = window.__GEN2_VIEWER__.spotScreens().find((q) => q.hovered); return s ? s.x + ',' + s.y : null; });
+  await turn();
+  const ms = await marks();
+  assert.ok(ms.length >= 12, `the row's spots (${ms.length})`);
+  const over = ms.flatMap((a, i) => ms.slice(i + 1).filter((b) => Math.hypot(a.sx - b.sx, a.sy - b.sy) < (a.px + b.px) / 2 * 0.95));
+  assert.equal(over.length, 0, `${over.length} pairs of markers overlap`);
+  // each marker's face and its corners (what a press hits is its square, and two squares can share a corner), then a hair further: the same
+  // spot. The stage's own pointer events, sent in one go: a mouse move a time took minutes on a slow machine
+  const { flips, tried } = await page.evaluate((ms) => { const v = window.__GEN2_VIEWER__, cv = v.renderer.domElement; let flips = 0, tried = 0;
+    const move = (x, y) => cv.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, bubbles: true }));
+    const on = () => { const s = v.spotScreens().find((q) => q.hovered); return s ? s.x + ',' + s.y : null; };
+    for (const m of ms) for (const [dx, dy] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const x = m.sx + dx * m.px * 0.45, y = m.sy + dy * m.px * 0.45;
+      move(5, 330); move(x, y); const a = on(); if (a) tried++; for (let i = 0; i < 3; i++) { move(x + 0.05 * (i % 2), y); if (on() !== a) { flips++; break; } } }
+    move(5, 330); return { flips, tried }; }, ms);
+  assert.ok(tried >= ms.length * 4, `the control: the pointer was on a spot (${tried} of ${ms.length * 5})`);
+  assert.equal(flips, 0, `the hover flipped ${flips} times`);
+  for (const k of [1, 4]) {
+    const m = (await marks())[k]; await page.mouse.move(5, 330); await page.mouse.move(m.sx + 4, m.sy); await settle(page, 120);
+    const box = await hovered(), had = (await S(page)).placed.map((p) => p.id);
+    await page.mouse.down(); await page.mouse.up();
+    await page.waitForFunction((n) => window.__GEN2_STORE__.state.placed.length === n, had.length + 1, { timeout: 30_000 }).catch(() => assert.fail('the click placed nothing'));
+    const got = (await S(page)).placed.find((p) => !had.includes(p.id));
+    assert.equal(String(got.x), box?.split(',')[0], 'the click filled the green box\'s column');   // its row number moves when the grid grows for it
+    await page.evaluate(() => { window.__GEN2_STORE__.flush(); window.__GEN2_STORE__.undo(); }); await settle(page, 1200); await turn();
+  }
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* 2026-12-26: a red slot shows with nothing armed, right against the units it is about, so it takes presses on itself alone. With a "+"'s
+   reach around it, a click on the case above it added a case */
+test('a red slot takes presses on itself only while nothing is armed: beside it, a mouse in a narrow window and a finger get the unit', async () => {
+  for (const finger of [false, true]) {
+    const { ctx, page, errors } = await open('build', finger ? { phone: true, viewport: { width: 360, height: 675 } } : {});
+    if (!finger) await page.setViewportSize({ width: 480, height: 800 });
+    const y = (await S(page)).gridH * 2 - 2;
+    await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 4, w: 2 }, { id: 3, x: 0, y: y - 2, w: 3 }, { id: 4, x: 3, y: y - 2, w: 3 }, ...(finger ? [{ id: 5, x: 6, w: 4 }, { id: 6, x: 6, y: y - 2, w: 4 }] : [])]);   // ten wide for the finger: there a slot is smaller than its marker
+    const n = await units(page);
+    await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().length === 2, null, { timeout: 30_000 }).catch(() => assert.fail('the two red slots'));
+    await camRest(page); await settle(page, 1500);
+    const sizes = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, cam = v.camera, out = []; v.scene.traverse((o) => { if (!o.userData.spot || !o.userData.marker) return; const m = o.userData.marker, z = -m.getWorldPosition(new v.THREE.Vector3()).applyMatrix4(cam.matrixWorldInverse).z;
+      out.push({ mm: +m.scale.x.toFixed(1), px: +(m.scale.x * cam.projectionMatrix.elements[5] * v.renderer.domElement.clientHeight / 2 / z).toFixed(1) }); }); return out; });
+    assert.ok(sizes.every((m) => m.mm <= 56.1), `a slot's marker is no taller than its slot, 56 mm (${JSON.stringify(sizes)})`);
+    if (!finger) assert.ok(sizes.every((m) => m.px <= 25), `a mouse gets a mouse's marker in a narrow window too (${JSON.stringify(sizes)})`);
+    const slotAt = (i) => page.evaluate((i) => window.__GEN2_VIEWER__.spotScreens()[i], i);   // read before each press: the unit's card moves the picture
+    for (const i of [0, 1]) {
+      const s = await slotAt(i);
+      if (finger) await page.touchscreen.tap(s.sx, s.sy - 20); else await page.mouse.click(s.sx, s.sy - 20);
+      await settle(page, 900); await camRest(page);
+      assert.equal(await units(page), n, `${finger ? 'a tap' : 'a click'} on the case above a slot adds nothing`);
+      assert.equal(await page.evaluate(() => document.querySelector('#ws-choice').hidden), true, 'and asks nothing');
+    }
+    // the slot itself still works
+    const s0 = await slotAt(0);
+    if (finger) await page.touchscreen.tap(s0.sx, s0.sy); else await page.mouse.click(s0.sx, s0.sy);
+    if (finger) await page.waitForFunction(() => /^Add the 1W·1H support case here\?/.test(document.querySelector('#ws-choice:not([hidden])')?.innerText || ''), null, { timeout: 15_000 }).catch(() => assert.fail('a tap on the slot did not ask'));
+    else await page.waitForFunction((n) => window.__GEN2_STORE__.state.placed.length === n + 1, n, { timeout: 15_000 }).catch(() => assert.fail('a click on the slot added nothing'));
+    assert.deepEqual(clean(errors), []);
+    await ctx.close();
+  }
+});
+
 test('the arrow keys turn pages in Assemble only: on the other tabs a stray arrow leaves the stage on the build, no credits party', async () => {
   const { ctx, page, errors } = await open('build');
   const now = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { cur: v.cur, party: !!v.cinema.on }; });
@@ -1413,6 +1488,13 @@ test('the arrow keys turn pages in Assemble only: on the other tabs a stray arro
   const at = (await now()).cur;
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction((c) => window.__GEN2_VIEWER__.cur === c + 1, at, { timeout: 15_000 }).catch(() => assert.fail('Assemble: the right arrow did not go to the next step'));
+  // and it stops at the finished build: the page after that is the old viewer's credits (2026-12-26)
+  await page.evaluate(() => window.__GEN2_VIEWER__.skipToEnd()); await settle(page, 800);
+  const last = await now();
+  await page.keyboard.press('ArrowRight'); await settle(page, 800);
+  assert.deepEqual(await now(), { cur: last.cur, party: false }, 'the right arrow on the finished build');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction((c) => window.__GEN2_VIEWER__.cur === c - 1, last.cur, { timeout: 15_000 }).catch(() => assert.fail('the left arrow still goes back from it'));
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -6846,6 +6928,103 @@ const showcaseKit = () => {
   return { opened, inColors, inScene, stays, rests, startClock, pointerAt, dockNow, openRow };
 };
 
+/* 2026-12-26: what the keyboard was last on decides what Enter does. A press on another control used to end on the chosen spot (a case
+   nobody asked for) or on a different control with the same label, and the chip stayed after its spots were gone */
+test('placing by keyboard keeps to its own spots: an orbit or Stop placing ends the chip, the arrows never move the placed unit, Enter for another control places nothing, and a button keeps the focus it had', async () => {
+  const { ctx, page, errors } = await open('build');
+  await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 2 }]);
+  const chip = () => page.evaluate(() => (document.querySelector('#ws-choice:not([hidden])')?.innerText || '').replace(/\s+/g, ' ').trim() || null);
+  const at = async () => (await S(page)).placed.map((p) => [p.id, p.x, p.y, p.hh].join()).join(' ');
+  const press = async (k, ms = 700) => { await page.keyboard.press(k); await settle(page, ms); };
+  const arm = async () => { await page.locator('#ws-lib button.size', { hasText: '1W·1H' }).first().focus(); await press('Enter', 900); assert.match(await chip() || '', /^Place the 1W·1H here\? Spot 1 of/, 'the size starts on its first spot'); };
+  // the arrows step the spot from wherever the keyboard is, and leave the unit just placed where it stands
+  await arm(); await press('Enter', 1500);
+  assert.equal(await units(page), 3, 'the control: Enter placed one');
+  const placed = await at(), before = await chip();
+  await press('Tab'); await press('ArrowRight', 1200);
+  assert.equal(await at(), placed, 'an arrow after a Tab moves no unit');
+  assert.notEqual(await chip(), before, 'it steps to the next spot');
+  // an orbit with the mouse ends it
+  await page.mouse.move(1150, 250); await page.mouse.down(); await page.mouse.move(1100, 262, { steps: 6 }); await page.mouse.up(); await settle(page, 900);
+  assert.equal(await chip(), null, 'a mouse on the stage ends placing by keyboard, chip and all');
+  // the card's Height + is rebuilt by its own press: the second Enter is for it, not for the spot
+  await press('Escape'); await arm();
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(100)); await settle(page, 900);
+  const plus = page.locator('#ws-insp button[aria-label="Height larger"]');
+  assert.equal(await plus.count(), 1, 'the unit card\'s Height +');
+  const n0 = await units(page);
+  await plus.focus(); await press('Enter', 1500); await press('Enter', 1500);
+  assert.equal(await units(page), n0, 'Enter twice on the card\'s Height + adds no unit');
+  await press('ArrowRight'); await press('Enter', 1500);
+  assert.equal(await units(page), n0 + 1, 'an arrow takes the keyboard back to placing');
+  await press('Escape');
+  // the 2D board: the chip goes with its spots
+  await view(page, '2D'); await arm();
+  await page.locator('#ws-placebar button', { hasText: 'Stop placing' }).focus(); await press('Enter', 900);
+  assert.equal(await chip(), null, '2D: Stop placing takes the chip away');
+  await view(page, '3D');
+  // Build style: "None" is in Closures and in Stoppers, and the keyboard stays on the one it pressed
+  await page.locator('#ws-lib .tabs button.seg', { hasText: 'Build style' }).click(); await settle(page, 500);
+  const inSec = (head, label) => page.locator('#ws-lib section', { has: page.locator(`h2:has-text("${head}")`) }).last().locator('button', { hasText: label }).first();
+  await inSec('Closures', 'Magnets').click(); await settle(page, 900);
+  await page.keyboard.press('Shift'); await inSec('Stoppers', 'None').focus(); await press('Enter', 1500);
+  assert.equal(await page.evaluate(() => document.activeElement.closest('section')?.querySelector('h2')?.firstChild?.textContent || null), 'Stoppers', 'the focus is still in Stoppers');
+  await press('Enter', 1500);
+  assert.equal((await S(page)).closure, 'magnet', 'and a second Enter leaves the closures alone');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('placing by keyboard: a mouse left resting on a "+" keeps no green box of its own, and Enter after Enter never lands on units to replace', async () => {
+  const { ctx, page, errors } = await open('build');
+  await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 2 }]);
+  const arm = async (t) => { await page.locator('#ws-lib button.size', { hasText: t }).first().focus(); await page.keyboard.press('Enter'); await page.waitForSelector('#ws-choice:not([hidden])', { timeout: 15_000 }); await settle(page, 600); };
+  const boxes = () => page.evaluate(() => { const out = []; window.__GEN2_VIEWER__.scene.traverse((o) => { if (o.userData.spot && o.userData.ghost && o.userData.ghost.visible) out.push(o.userData.spot.x + ',' + o.userData.spot.y); }); return out; });
+  await arm('1W·1H'); await camRest(page);
+  const end = await page.evaluate(() => window.__GEN2_VIEWER__.spotScreens().sort((a, b) => a.sx - b.sx).at(-1));
+  await page.mouse.move(end.sx, end.sy, { steps: 4 }); await settle(page, 500);
+  await page.keyboard.press('ArrowRight'); await settle(page, 500);
+  const shown = await boxes();
+  assert.equal(shown.length, 1, `one green box on the model (${shown.join(' ')})`);
+  assert.notEqual(shown[0], `${end.x},${end.y}`, 'the keyboard\'s, not the mouse\'s');
+  await page.keyboard.press('Escape'); await settle(page, 400);
+  await view(page, '2D'); await arm('1W·1H');
+  const last = await page.evaluate(() => { const n = [...document.querySelectorAll('#ws-board .b-spot[data-kind="add"]')].at(-1), r = n.querySelector('circle').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: n.dataset.x + ',' + n.dataset.y }; });
+  await page.mouse.move(last.x, last.y, { steps: 3 }); await settle(page, 300);
+  await page.keyboard.press('ArrowRight'); await settle(page, 300);
+  assert.notEqual(await page.evaluate(() => { const n = document.querySelector('#ws-board .b-spot.on'); return n && n.dataset.x + ',' + n.dataset.y; }), last.id, 'the board lights the keyboard\'s spot too');
+  await page.keyboard.press('Escape'); await page.mouse.move(1270, 20); await view(page, '3D');
+  // the last free spot taken: the list is shorter, and what follows in it takes units away
+  const y = (await S(page)).gridH * 2 - 2;
+  await startBuild(page, [{ id: 1, x: 3, y, w: 1 }, { id: 2, x: 4, y, w: 1 }, { id: 3, x: 5, y: y - 2, w: 4, hh: 4 }, { id: 4, x: 0, y: y - 2, w: 3, hh: 4 }, { id: 5, x: 0, y: y - 3, w: 2, hh: 1 }]);
+  await settle(page, 800); await arm('2W·1H');
+  const chip = () => page.evaluate(() => (document.querySelector('#ws-choice:not([hidden])')?.innerText || '').replace(/\s+/g, ' ').trim());
+  for (let i = 0; i < 12 && !/right end/.test(await chip()); i++) { await page.keyboard.press('ArrowRight'); await settle(page, 250); }
+  assert.match(await chip(), /^Place the 2W·1H here\?.*right end/, 'the control: the last free spot');
+  await page.keyboard.press('Enter'); await settle(page, 1500);
+  assert.equal(await units(page), 6, 'it is placed');
+  assert.doesNotMatch(await chip(), /^Replace/, 'and the next Enter is not one that takes units away');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('placing by keyboard: a sentence longer than the room between two open panels wraps inside its chip', async () => {
+  const { ctx, page, errors } = await open('build');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await startBuild(page, [{ id: 1, x: 0, w: 3 }, { id: 2, x: 3, w: 1 }]);
+  await page.evaluate(() => window.__GEN2_VIEWER__.selectUnit(1)); await settle(page, 900);
+  const open2 = page.locator('#ws-lib button.expand'); if (await open2.count()) { await open2.click(); await settle(page, 600); }
+  await page.locator('#ws-lib .size:not(.dis)', { hasText: '4W·1H' }).first().click(); await camRest(page); await settle(page, 1200);
+  const m = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, kinds = []; v.scene.traverse((o) => { if (o.userData.spot && o.userData.marker) kinds.push(o.userData.spot.kind); }); return v.spotScreens()[kinds.indexOf('swap')]; });
+  assert.ok(m, 'a replace spot over the two units');
+  await page.mouse.move(m.sx, m.sy, { steps: 4 });
+  await page.waitForFunction(() => /^Replaces 2 units/.test(document.querySelector('#ws-choice:not([hidden])')?.innerText || ''), null, { timeout: 15_000 }).catch(() => assert.fail('resting on it says nothing'));
+  const box = await page.evaluate(() => { const c = document.querySelector('#ws-choice'), r = c.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(c); const w = g.getBoundingClientRect(); return { chip: [r.left, r.right], words: [w.left, w.right] }; });
+  assert.ok(box.words[0] >= box.chip[0] - 1 && box.words[1] <= box.chip[1] + 1, `the words stay inside the chip (${JSON.stringify(box)})`);
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the UI review, 2026-12-25: leaving a Showcase left the finished build's plain look held, so every Assembly step after it drew with no
    highlight until a reload. And the magnet clip in a case's back wall, out of reach once the drawer is in, is said on the card of
    every case step and on no other */
@@ -6863,7 +7042,7 @@ test('Assemble after a Showcase from Colors draws its step highlight; a case ste
   assert.ok(await at(/bottom case/) >= 0, 'the kit has a bottom case step');
   await page.waitForFunction(() => { const h = window.__GEN2_VIEWER__.highlightDrawn; return h && h.tinted > 0; }, null, { timeout: 60_000 })
     .catch(async () => assert.fail(`no highlight on a step after the Showcase (${JSON.stringify(await page.evaluate(() => window.__GEN2_VIEWER__.highlightDrawn))})`));
-  assert.match(await text(page, '#ws-player .must'), /^Do this now: Snap the magnet clip into this case’s back wall/, 'the case step says it on its card');
+  assert.match(await text(page, '#ws-player .must'), /^Fit the magnet clip now: you can’t reach it later\./, 'the case step says it on its card');
   assert.ok(await at(/^Drawers/) >= 0, 'and a drawers step');
   await page.waitForFunction(() => !document.querySelector('#ws-player .must'), null, { timeout: 30_000 }).catch(() => assert.fail('the drawers step still says it'));
   assert.deepEqual(clean(errors), []);
@@ -8645,6 +8824,45 @@ test('Edit part details: the Part Picker opens that part (open/1), or just opens
   await ctx.close();
 });
 
+/* 2026-12-26: on a wall the case slides home with its clip already in, so the card says the clip before it says to slide; and a phone on its
+   side, whose card shows a few lines above its buttons, shows it too */
+test('Assemble on a wall: the card says the magnet clip before it says to slide the case home, in view on a phone on its side, and Need a hand? says how', async () => {
+  const placed = [[1, 0, 0, 2], [2, 2, 0, 2], [3, 0, 2, 2], [4, 2, 2, 2]].map(([id, x, y, w]) => ({ id, x, y, w, hh: 2, fill: 'decor', shelves: 0, closure: 'magnet' }));
+  const { ctx, page, errors } = await open('assemble', { stages: true, phone: true, viewport: { width: 780, height: 260 }, query: `#build=${b64rec(lookRec('e2eclipwall1', { mount: 'wall', faceStyle: 'classic', gridW: 4, gridH: 2, nextId: 9, labelList: null, labelAssign: {}, placed }))}` });
+  await page.waitForSelector('#ws-player .title', { timeout: 60_000 });
+  const i = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, k = v.manifest.steps.findIndex((s) => /^Slide the case straight back/.test((s.beats?.[0]?.note) || s.note || '')); if (k >= 0) v.goTo(k + 1); return k; });
+  assert.ok(i >= 0, 'the control: a step slides a case back');
+  await page.waitForFunction(() => /Slide the case straight back/.test(document.querySelector('#ws-player .text')?.textContent || ''), null, { timeout: 30_000 }).catch(async () => assert.fail(`the card (${await text(page, '#ws-player .text')})`));
+  assert.match(await text(page, '#ws-player .text'), /^Fit the magnet clip now: you can’t reach it later\. Slide the case straight back/, 'the clip, then the slide');
+  assert.ok(await page.evaluate(() => { const m = document.querySelector('#ws-player .must'), r = m.getClientRects()[0]; return m.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); }), 'its line is in view, not behind the buttons');
+  await page.evaluate(() => document.querySelector('#ws-player .text .help').click());
+  await page.waitForSelector('#ws-help:not([hidden])', { timeout: 15_000 });
+  assert.match(await page.evaluate(() => document.querySelector('#ws-help').textContent), /press the magnet into the clip from the back/, 'the panel says how');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+/* 2026-12-26: what switching to a label faceplate says it adds is what the stage then holds: no accent piece on a half-height front, and the
+   bolt-on handles gone */
+test('Labels: the Style step says what a switch adds and takes away, half-height fronts and handles included, and its Club link opens the Club card', async () => {
+  const rec = lookRec('e2eswitchsays', { faceStyle: 'essential', gridW: 2, gridH: 3, nextId: 9, labelList: null, labelAssign: {}, placed: [[1, 0, 4, 2], [2, 0, 3, 1], [3, 0, 2, 1]].map(([id, x, y, hh]) => ({ id, x, y, w: 2, hh, fill: 'decor', shelves: 0 })) });
+  const { ctx, page, errors } = await open('labels', { query: `#build=${b64rec(rec)}` });
+  await page.waitForSelector('#ws-labels .stylestep .faces button.face', { timeout: 60_000 });
+  assert.match(await text(page, '#ws-labels .stylestep'), /Switching changes all 3 Decor drawers: a label on each, an accent piece on the taller ones, in their own colors\. Bolt-on handles come off\. Undo takes it back\./);
+  const link = await page.evaluate(() => { const b = [...document.querySelectorAll('#ws-labels .linkish')].find((x) => /without changing faceplates/.test(x.textContent)).getBoundingClientRect(), t = [...document.querySelectorAll('#ws-labels .stylestep p.dim')].at(-1).getBoundingClientRect(), p = document.querySelector('#ws-labels .stylestep').closest('.scroll').getBoundingClientRect(); return [b.bottom, t.bottom, p.bottom]; });
+  assert.ok(link[0] <= link[2] && link[1] <= link[2], `the free way on and the whole note are inside the panel at 1280 x 800 (${link})`);
+  const kinds = () => page.evaluate(() => { const c = {}; for (const i of window.__GEN2_VIEWER__.manifest.instances) { const k = /^(fl|fa|h)\d+$/.exec(i.id)?.[1]; if (k) c[k] = (c[k] || 0) + 1; } return c; });
+  assert.deepEqual(await kinds(), { h: 3 }, 'before: three handles');
+  await page.locator('#ws-labels .stylestep .lnk', { hasText: 'How to get them' }).click();
+  await page.waitForFunction(() => { const c = document.querySelector('#ws-lib .clubcard a.join, #ws-lib .clubcard a'); if (!c) return false; const r = c.getBoundingClientRect(), l = document.querySelector('#ws-lib').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; }, null, { timeout: 30_000 }).catch(() => assert.fail('the Club card is not in view in Build style'));
+  await page.locator('#ws-tabs button', { hasText: 'Labels' }).click();
+  await page.locator('#ws-labels .stylestep button[aria-label="Switch to EdgeLabel"]').click({ timeout: 60_000 });
+  await page.waitForFunction(() => window.__GEN2_STORE__.state.faceStyle === 'edgelabel' && !window.__GEN2_VIEWER__.regenBusy, null, { timeout: 60_000 });
+  assert.deepEqual(await kinds(), { fl: 3, fa: 1 }, 'after: a label on each, an accent on the taller one, no handles');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 /* the UI review, 2026-12-25: the words field stopped at 40 characters without saying so, and the first words typed said "No icon
    matched" before the icons had loaded */
 test('Labels: the words field counts its last ten characters and says when it is full; the icon line waits for the icons', async () => {
@@ -8664,7 +8882,12 @@ test('Labels: the words field counts its last ten characters and says when it is
   assert.equal((await said()).room, 'Full: a label holds 40 characters.');
   assert.equal((await inp.inputValue()).length, 40);
   await inp.fill('qqzx');
-  assert.deepEqual(await said(), { hint: 'No icon matched. Place it, then More adds one.', room: null }, 'More is offered only once the label is on the drawer');
+  assert.deepEqual(await said(), { hint: 'No icon matched. Add one after placing it.', room: null }, 'an icon can be added only once the label is on the drawer');
+  // the count takes the icon line's place, so the buttons under it stay where they are (2026-12-26)
+  const rowAt = () => page.evaluate(() => Math.round([...document.querySelectorAll('#ws-labels button')].find((b) => /^Place/.test(b.textContent.trim())).getBoundingClientRect().top));
+  await inp.fill('socket head cap screw'); await settle(page, 200); const at29 = await rowAt();
+  await inp.fill('socket head cap screws, zinc plated'); await settle(page, 200);
+  assert.deepEqual([(await said()).room, await rowAt()], ['5 characters left', at29], 'the count shows and Place has not moved');
   assert.deepEqual(clean(errors), []);
   await ctx.close();
 });
@@ -12078,6 +12301,21 @@ test('Build: two 1W on a 2W of a tabletop build badge the load check; turned on 
   // the phone's pill keeps to its badge (the words would push the dock past the screen) and the dock stays on screen
   assert.equal(await o5.page.locator('#ws-dock .status').textContent(), 'Layout valid!');
   assert.ok(await o5.page.evaluate(() => document.querySelector('#ws-dock').getBoundingClientRect().right <= innerWidth), 'the dock fits the screen');
+  // a phone with a case that WILL bow (2026-12-26): hidden by default (Joey 2026-12-07) - the badge alone, "Layout valid" - and in words once
+  // Show where turns the check on; Hide marks puts it back
+  const o6 = await open('build', { query: `#build=${b64({ ...four, buildId: 'e2eflex00006' })}`, phone: true, viewport: { width: 360, height: 675 } });
+  const pill = (want, why) => o6.page.waitForFunction((t) => document.querySelector('#ws-dock .status')?.textContent === t, want, { timeout: 30_000 }).catch(async () => assert.fail(`${why} (${await o6.page.locator('#ws-dock .status').textContent()})`));
+  const head = () => o6.page.locator('#ws-issues .ihead b').textContent();
+  await pill('Layout valid!', 'the check off: the badge alone');
+  await o6.page.locator('#ws-dock .status').click();
+  assert.equal(await head(), 'Layout valid · worth knowing');
+  await o6.page.locator('#ws-issues button', { hasText: 'Show where' }).click();
+  await pill('1 will bow', 'the check on: in words');
+  assert.equal(await head(), 'Worth fixing before you print');
+  assert.ok(await o6.page.evaluate(() => document.querySelector('#ws-dock').getBoundingClientRect().right <= innerWidth), 'the dock still fits a 360 px screen');
+  await o6.page.locator('#ws-issues button', { hasText: 'Hide marks' }).click();
+  await pill('Layout valid!', 'Hide marks puts it back');
+  errors.push(...o6.errors); await o6.ctx.close();
   assert.equal(await o5.page.locator('#ws-issues button', { hasText: 'Hide marks' }).count(), 1, 'the card offers Hide marks');
   assert.deepEqual(clean([...errors, ...o2.errors, ...o3.errors, ...o4.errors, ...o5.errors]), []);
   await o5.ctx.close();

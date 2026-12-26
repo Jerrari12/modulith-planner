@@ -125,7 +125,8 @@ export function spotWords(sp, placed, w, hh) {
   const W = sp.w || w, H = sp.hh || hh;
   const cols = placed.filter((p) => p.x < sp.x + W && sp.x < p.x + p.w);
   const above = cols.some((p) => p.y + p.hh <= sp.y), below = cols.some((p) => p.y >= sp.y + H);
-  const column = ` · column ${sp.x - Math.min(...placed.map((p) => p.x)) + 1}`;
+  const at = sp.x - Math.min(...placed.map((p) => p.x)) + 1, column = at > 0 ? ` · column ${at}` : " · past the left end";   // a wide one may start left of the build
+  if (sp.kind === "swap") return column.slice(3);   // it stands where units are, not beside or on them
   if (below && !above) return "on top" + column;
   if (above && !below) return "underneath" + column;
   if (above && below) return "between units" + column;

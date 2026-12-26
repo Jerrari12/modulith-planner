@@ -6298,7 +6298,7 @@ function hlActiveOf(phases) {
    part - the usual case and cover filament - came out darker than the floor it stands on: the build so far disappeared under
    the part being placed. So the darker a part's own color, the more it fades toward a slate that shows against the floor.
    Gradual, so two near blacks never land apart; a lighter part, and the light stage, fade as before. */
-const HL_SLATE = new THREE.Color(0x7d86a6);
+const HL_SLATE = new THREE.Color(0x4a5170);
 function hlFadeTo(base, bg, light) {
   if (light) return bg;
   const c = base.color, lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;   // linear, as three.js holds it
@@ -8317,7 +8317,7 @@ addEventListener('keydown', e => {
   // in the planner only Assemble has pages to turn (the UI review, 2026-12-25): on every other tab the stage waits on the finished
   // build, so a → there (a unit nudged in Build, a stray press in Colors) turned to the old viewer's credits, party lights and all
   const ws = document.documentElement.dataset.ws;
-  if (e.defaultPrevented || (ws && ws !== 'assemble')) return;
+  if (e.defaultPrevented || (ws && (ws !== 'assemble' || (e.key === 'ArrowRight' && cur >= PAGES.length - 2)))) return;   // nor past the finished build in Assemble: the page after it is those credits
   if (e.key === 'ArrowRight') goTo(cur + 1);
   if (e.key === 'ArrowLeft') goTo(cur - 1, { animate: false });
 });
@@ -11448,17 +11448,19 @@ function plusMark(w, h, d, opacity = 0.85) {
 const SPOT_MARK = 26;   // mm, the marker's world size (it always faces the camera)
 /* A MARKER IS A BUTTON (the UI review, 2026-12-25): 26 mm is 14 to 18 px on a phone with a whole build in the picture, and
    it shrinks as the build grows. So it keeps a least size on SCREEN (32 px for a finger, 24 for a mouse), taken as each
-   frame is drawn, so it holds while the camera moves. `room` (mm) is what its nearest neighbour leaves it: at that size it
-   stops growing, so two markers never meet. SPOT_REACH is how far beside a marker a press still counts as on it. */
+   frame is drawn, so it holds while the camera moves. It stops growing at what its nearest neighbour leaves it AS SEEN NOW: a row
+   turned away from the camera closes up on screen, and there it goes back toward 26 mm. `cap` (mm) is a slot's own size. SPOT_REACH is how far beside a marker a press still counts as on it. */
 const SPOT_PX = { touch: 32, mouse: 24 }, SPOT_REACH = { touch: 22, mouse: 12 };
-const fingers = () => document.documentElement.classList.contains('ws-phone') || matchMedia('(pointer: coarse)').matches;
+const fingers = () => matchMedia('(pointer: coarse)').matches;   // the pointer, not the layout: a mouse in a narrow window keeps the mouse's size
 const _spotV = new THREE.Vector3();
 function sizeMarker(renderer, scene, cam) {
   if (!cam.isPerspectiveCamera) return;
-  const z = -_spotV.setFromMatrixPosition(this.matrixWorld).applyMatrix4(cam.matrixWorldInverse).z; if (!(z > 0)) return;
+  const seen = (o) => _spotV.setFromMatrixPosition(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+  const p = seen(this), z = -p.z, x = p.x / z, y = p.y / z; if (!(z > 0)) return;
+  let room = Infinity;   // mm at this marker's depth, to the nearest other one as the camera sees them
+  for (const g of editGroup.children) { const o = g.userData.spot && g.userData.marker; if (!o || o === this) continue; const q = seen(o); if (q.z < 0) room = Math.min(room, Math.hypot(q.x / -q.z - x, q.y / -q.z - y) * z); }
   const mmPerPx = 2 * z / (cam.projectionMatrix.elements[5] * (canvas.clientHeight || 1));
-  const room = this.parent && this.parent.userData.room || Infinity;
-  const mm = Math.max(SPOT_MARK, Math.min((fingers() ? SPOT_PX.touch : SPOT_PX.mouse) * mmPerPx, room));
+  const mm = Math.max(SPOT_MARK, Math.min((fingers() ? SPOT_PX.touch : SPOT_PX.mouse) * mmPerPx, 0.95 * room, this.parent.userData.cap || Infinity));
   if (Math.abs(mm - this.scale.x) < 0.05) return;
   this.scale.set(mm, mm, 1); this.updateMatrixWorld(true);   // this frame's own size: the matrix is read right after this
 }
@@ -11510,11 +11512,8 @@ function setSpots(spec) {
     const g = spotBox(w, hh, world, SPOT_COLORS[sp.kind || 'add'], spotGlyph(sp));
     // a replace spot's ghost stands where units are: drawn over them, or the units would hide it (2026-12-03)
     if (sp.kind === 'swap') { g.userData.ghost.material.depthTest = false; g.userData.ghost.material.opacity = 0.38; }
-    g.userData.spot = sp; editGroup.add(g);
+    g.userData.spot = sp; if (spec.quiet) g.userData.cap = Math.min(w * 88, hh * 28); editGroup.add(g);   // nothing armed: a red slot's marker stays inside its slot, off the units beside it
   }
-  // the room each marker has: most of the way to the nearest other one (markers on the same point keep the plain size)
-  const marked = editGroup.children.filter(o => o.userData.spot);
-  for (const g of marked) g.userData.room = 0.86 * marked.reduce((d, o) => { const q = o === g ? 0 : o.position.distanceTo(g.position); return q > 1 ? Math.min(d, q) : d; }, Infinity);
   // the armed size's spots, ghosts included, in the picture (makeRoom, re-test N7) - never while a drag shows its drop spots
   const spotsBox = new THREE.Box3();
   if (spec && !carry) for (const o of editGroup.children) if (o.userData.spot) spotsBox.expandByObject(o);
@@ -11542,7 +11541,7 @@ function chooseSpot(g) {
 /* the marker of the spot `sp` ({ x, y, kind }), chosen as a first tap does (Build's placing by keyboard); false when the stage does not show it (a rebuild) */
 function chooseSpotAt(sp) {
   const g = editGroup.children.find((o) => { const q = o.userData.spot; return q && q.x === sp.x && q.y === sp.y && q.kind === sp.kind; });
-  if (g) chooseSpot(g);
+  if (g) { spotHover = null; chooseSpot(g); }   // one ghost: a mouse left resting on another marker does not keep its own
   return !!g;
 }
 function confirmSpot() { const g = spotChosen; if (!g || !spotSpec) return false; const sp = g.userData.spot; if (sp.kind === 'no') return false; chooseSpot(null); if (spotSpec.onPick) spotSpec.onPick(sp); return true; }
@@ -11574,11 +11573,13 @@ function spotAt(e, exact = false) {
   const markers = [], ghosts = [];
   for (const g of editGroup.children) if (g.userData.spot) (g.userData.ghost.visible ? ghosts.push(g.userData.ghost) : markers.push(g.userData.marker));
   const hm = ray.intersectObjects(markers, false);
-  if (hm.length) return hm[0].object.parent;
   // beside a marker counts as on it. A finger is asked first, before the ghost: a chosen spot's ghost covers its neighbours
   // and there is no hover to clear it. A mouse is asked last: while it is on the ghost, the ghost keeps it
   const touch = e.pointerType === 'touch' || fingers();
-  const near = exact ? null : nearSpot(e, touch ? SPOT_REACH.touch : SPOT_REACH.mouse);
+  const near = exact || spotSpec.quiet ? null : nearSpot(e, touch ? SPOT_REACH.touch : SPOT_REACH.mouse);
+  // on a marker, the nearest centre has the pointer, the hovered one's included (its own marker is hidden). Two squares can share a
+  // corner (a row seen from the side), and there the hover went back and forth between them
+  if (hm.length) return nearSpot(e, Infinity) || hm[0].object.parent;
   if (touch && near) return near;
   const hg = ray.intersectObjects(ghosts, false);
   return hg.length ? hg[0].object.parent : near;

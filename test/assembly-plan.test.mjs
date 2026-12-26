@@ -418,6 +418,10 @@ test('the first magnet clip up close: one step changes, the camera comes in on i
     assert.ok(cam && cam.fitAround <= 45 && Math.abs(cam.target[0] - inst.pos[0]) < 1, `${what}: the camera comes in on its slot first (${JSON.stringify(cam)})`);
     const back = s.phases.slice(k).find((ph) => ph.untag);
     assert.ok(back, `${what}: the tag goes`);
+    // under a table a 240 or 270 case still has its back wall under the rail out front: the rails are seen through while the clip goes in (2026-12-26)
+    const rails = m.instances.filter((x) => /^UnderTableRail_/.test(x.node)).map((x) => x.id);
+    assert.equal(rails.length > 0, base.mount === 'under-table', `${what}: rails under a table only`);
+    assert.deepEqual([(s.phases[k].ghost || []).map((x) => x.id), (back.solid || []).map((x) => x.id)], [rails, rails], `${what}: the rails go see-through with the tag and come back solid with it`);
     const after = s.phases[s.phases.indexOf(back) + 1];
     assert.ok(back.camera || (after && after.camera), `${what}: and the camera leaves the slot`);
     assert.equal(s.phases.filter((ph) => ph.untag && ph.camera && s.phases[s.phases.indexOf(ph) + 1]?.camera).length, 0, `${what}: it never swings out only to come back in`);

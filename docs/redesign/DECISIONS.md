@@ -8481,3 +8481,34 @@ Joey's Colors mockup, its left panel only (the right-hand editor, the scope map,
 - **Done (done.js, done-fit.js):** an empty mug's inside is lit in the glaze, as its outside already was, and dims with depth
   by how much of the opening a point sees (`uMugEmpty`); its handle is cut half way through the wall (`outsideRadius`). The
   coffee mug keeps its bake and its ring. No bake was redone and `room.glb` is unchanged.
+
+## 2026-12-26 · A UI review: placing by keyboard, bigger "+" markers, the bow warning, the magnet clip, Labels
+
+- **Asked:** Joey, 2026-12-25: a chat session scanned the planner's interface and code and wrote ten changes; "I had my chat
+  session run a thorough UI scan and inspect all the code for the planner". They were tried against the live planner, by
+  hand-written browser cases, before anything went out.
+- **In the ten:** Assembly keeps its step highlight after a Showcase; the magnet clip is named on every case card and the
+  first one shown up close; finished dark parts stay visible on the dark stage; a "+" is at least 32 px for a finger and 24
+  for a mouse, and a press beside one counts; a size picked by keyboard can be placed by keyboard, in 3D and 2D; a case that
+  will bow leads Build's pill; Labels counts the last ten characters and says what a faceplate switch does; tile captions are
+  12 px; the arrow keys turn pages in Assemble only.
+- **Changed before it went in:**
+  - *The clip line opens the card's sentence* ("Fit the magnet clip now: you can't reach it later. Slide the case ...").
+    It stood after "slide the case home", in a box that took 77 px of a phone's model and lay behind the buttons of a phone
+    on its side. Need a hand? now says how on every such case.
+  - *A marker's room is measured on the screen, not in the scene.* A wide build turned to the side drew its markers over each
+    other, and the click filled the column beside the green box. On a marker, the nearest center wins.
+  - *A red slot has no reach while nothing is armed,* and its marker stays inside the slot: it was taking presses meant for the
+    case beside it. The size follows the pointer, not the phone layout.
+  - *Enter for another control places nothing.* A press on the card's Height + or on Undo leaves the focus on the page, and the next
+    Enter placed a unit. An orbit, Stop placing or a change of size takes the chip away with its spots; the arrows never move
+    the unit just placed; Enter never lands on a replace spot by itself; a rebuilt panel gives the focus back to the same button,
+    its heading included ("None" is in Closures and in Stoppers).
+  - *A black part fades to a darker slate* (0x4a5170, was 0x7d86a6), which had made it the palest part of the build.
+  - *Labels says what the switch does:* no accent piece on a half-height front, and the bolt-on handles come off. The free
+    way on stands above the notes, and "How to get them" opens Build's Club card.
+- **The bow warning keeps Joey's rule of 2026-12-07** (hidden by default): with the load check off a phone shows the badge
+  alone, as before; the review's change had put it in words there. Build's pill therefore says more than "structural validity"
+  while the check is on; Parts still says "Layout valid", which is still true.
+- **Known, not changed:** the clip's close-up plays only where the clip goes in by itself (not when every case slides in with it
+  fitted, as on many wall and under-table builds). Columns count from the front, so from behind the model left and right swap.

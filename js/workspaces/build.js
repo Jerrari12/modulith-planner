@@ -90,7 +90,7 @@ function openClip(spec, signal) {
   x.focus();
 }
 const HINTS = {
-  place: { title: 'Place a unit', text: 'Click a size, then a + on the model puts one there. Stop placing or Esc ends it.', video: 'img/hints/build-place.mp4' },
+  place: { title: 'Place a unit', text: 'Click a size, then a yellow + on the model puts one there. Stop placing or Esc ends it.', video: 'img/hints/build-place.mp4' },
   fill: { title: 'Fill all', text: 'A 1W case in every red slot at once, so the build can stand or hang. One Undo takes them out again.', video: 'img/hints/build-fill.mp4' },
   sidecovers: { title: 'Side covers', text: 'The panels on the build’s outer walls. Off leaves the case sides open and takes them off the parts list; On brings them back.', video: 'img/hints/build-sidecovers.mp4' },
 };
@@ -1004,7 +1004,7 @@ export function mountBuild(stage, ctx) {
   root.appendChild(lib);
   /* the panel is rebuilt whole on every change, which dropped the keyboard's place in it: the control that had the focus ring
      gets it back (the UI review, 2026-12-25). Only a focus the browser shows a ring for; a mouse press leaves none */
-  const sameAs = (b) => `${b.className.split(' ')[0]}|${b.getAttribute('aria-label') || b.textContent}`;
+  const sameAs = (b) => `${b.closest('section')?.querySelector('h2')?.firstChild?.textContent || ''}|${b.className.split(' ')[0]}|${b.getAttribute('aria-label') || b.textContent}`;   // with its heading: "None" is in Closures and in Stoppers, "Off" in Back cover and in Side covers
   function renderLib() {
     const at = lib.contains(document.activeElement) && document.activeElement.matches('button:focus-visible') ? sameAs(document.activeElement) : null;
     drawLib();
@@ -1102,7 +1102,7 @@ export function mountBuild(stage, ctx) {
       // model (Joey 2026-10-16: "no '+' are shown unless i select a different size")
       const why = sizeWhy(w, h); const id = `${w}x${h}`; const dis = !!why, on = st.armed && st.addSize === id; if (dis) anyGray = true;
       const tile = el('button.size.key' + (dis ? '.dis' : on ? '.on' : ''), {
-        title: why || `${w * 88} × ${h * 56} mm · click it, then a + on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
+        title: why || `${w * 88} × ${h * 56} mm · click it, then a yellow + on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
         // a greyed size says why when pressed too: its title is a hover tooltip, which a phone never shows (the UX
         // plugins trial, 2026-11-17: on a phone with a printer chosen, a tap on a greyed size did nothing)
         onclick: dis ? () => say(`${w}W·${h}H: ${why.replace(/\.$/, '')}.`) : (e) => {
@@ -1813,12 +1813,12 @@ export function mountBuild(stage, ctx) {
     const gl = cautions.find((i) => i.kind === 'glass');   // glass chosen, covers used (2026-12-08): the flex caution's place when there is none
     // a wide case that will bow, or likely will, leads the pill, in amber (the UI review, 2026-12-25): "Layout valid" in green
     // beside "1 will bow" read as all clear. It is still a caution: nothing is refused, and a slight one stays beside the words
-    const bend = !k && [fx, fxOff].find((i) => i && (i.worst === 'severe' || i.worst === 'likely'));
+    const bend = !k && fx && (fx.worst === 'severe' || fx.worst === 'likely') ? fx : null;   // the load check on: off, a phone keeps the badge alone (Joey 2026-12-07, hidden by default)
     const bendWord = bend ? `${isPhone() ? bend.worstCount : n(bend.worstCount, 'case')} ${FLEX_PILL[bend.worst]}` : '';
     const cautWord = fx ? `· ${fx.worstCount} ${FLEX_PILL[fx.worst]}` : gl ? `· ${gl.pill}` : `· ${c} may flex`;
     dock.replaceChildren(...[
       el('button.status' + (k ? '.issue' : bend ? '.issue.bend' : (c || gl) ? '.caution' : ''), { title: k ? 'Open the issue card' : (c || gl) ? cautions.map((i) => i.title).join(' ') + ' Open the card for why and what helps.' : 'Every unit is supported and in the collection', 'aria-expanded': String(st.issuesOpen), onclick: () => { st.issuesOpen = !st.issuesOpen; if (st.issuesOpen && phone) phone.collapse(); renderIssues(); renderDock(); } }, [el('span.dot'), k ? n(k, 'issue') : bend ? el('span.caut.' + bend.worst, { text: bendWord }) : 'Layout valid', !k && !bend && (c || gl) && !isPhone() ? el('span.caut.' + (fx ? fx.worst : gl ? 'note' : 'slight'), { text: cautWord }) : null,
-        // a phone's pill keeps to the badge, on or off: the words widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
+        // a phone's pill keeps to the badge beside "Layout valid": words after it widened the dock past a 360 px screen (the S23 shot, 2026-12-07)
         !bend && (fxOff || (fx && isPhone())) ? el('span.flex-badge.' + (fxOff || fx).worst, { text: '!', 'aria-hidden': 'true' }) : null].filter(Boolean)),   // on a phone the card shows over the sheets' handles: an open sheet would cover it
       el('div.group', {}, [el('span.big', { text: String(S().placed.length) }), el('span.unit-lbl', { text: S().placed.length === 1 ? 'unit' : 'units' })]),   // "1 unit" (the full pass, T3)
       el('div.group', { title: 'Width × height × depth' }, [el('span.big', {}, sizeParts(dims())), el('span.unit-lbl', { text: 'mm' })]),
@@ -1832,6 +1832,7 @@ export function mountBuild(stage, ctx) {
   const card = el('div.glass', { id: 'ws-issues', role: 'dialog', 'aria-label': 'Build issues', hidden: true });
   root.appendChild(card);
   let showIdx = 0;
+  const bowed = (list) => list.some((i) => i.kind === 'flex' && i.worst !== 'slight');
   function renderIssues() {
     const list = issues();
     hideHint();   // its Fill all may be under the bubble and is about to be rebuilt
@@ -1841,7 +1842,7 @@ export function mountBuild(stage, ctx) {
     // Fill all (the empty slots) takes the hover hint; the other fixes keep their one-line text
     const fixBtn = (i) => i.kind === 'gaps' ? attachHint(el('button.key.sm.strong', { text: i.fix.label, title: 'A 1W case in every red slot at once · one Undo takes them out again', onclick: i.fix.run }), HINTS.fill, card) : el('button.key.sm' + (i.kind === 'flex' ? '' : '.strong'), { text: i.fix.label, onclick: i.fix.run });   // Hide marks fixes nothing: the rearranging button beside it is the main one
     card.replaceChildren(
-      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? (list.some((i) => i.worst === 'severe' || i.worst === 'likely') ? 'Worth fixing before you print' : 'Layout valid · worth knowing') : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
+      el('div.ihead', {}, [el('b', { text: hard ? `${n(hard, 'issue')} to fix before printing` : list.every((i) => i.sev === 'caution') ? (list.some((i) => i.alt && (i.worst === 'severe' || i.worst === 'likely')) ? 'Worth fixing before you print' : bowed(list) ? 'Worth knowing before you print' : 'Layout valid · worth knowing') : list[0].title }), el('button.x', { 'aria-label': 'Close', onclick: () => { st.issuesOpen = false; renderIssues(); renderDock(); } }, [icon('x', { size: 16 })])]),
       ...list.map((i) => el('div.issue.' + i.sev, {}, [el('div.itext', {}, [el('b', { text: i.title + ' ' }), i.text]), el('div.iact', {}, [
         i.ids.length ? el('button.key.sm', { text: 'Show me', onclick: () => { const id = i.ids[showIdx++ % i.ids.length]; select(id); } }) : null,
         i.alt ? el('button.key.sm.strong', { text: i.alt.label, title: 'Rearrange it: the narrower units nearer the mount, the wider one past them · one Undo puts it back', onclick: i.alt.run }) : null,
@@ -1913,7 +1914,7 @@ export function mountBuild(stage, ctx) {
     bar.style.marginLeft = ''; if (bar === choice) { bar.style.width = ''; bar.classList.remove('tight'); }
     if (bar.hidden || isPhone()) return;
     const b = bar.getBoundingClientRect();
-    const beside = (p) => { const q = p.isConnected && !p.hidden ? p.getBoundingClientRect() : null; return q && q.width && q.bottom >= b.top && q.top <= b.bottom ? q : null; };
+    const beside = (p) => { const q = p.isConnected && !p.hidden ? p.getBoundingClientRect() : null; return q && q.width && q.bottom >= b.top && q.top <= b.bottom ? { left: p.offsetLeft, right: p.offsetLeft + p.offsetWidth } : null; };   // where it rests: the card slides in
     const l = beside(lib), r = bar === choice ? beside(insp) : null;
     const from = l ? l.right + 12 : 12, to = r ? r.left - 12 : innerWidth - 12;
     if (bar === choice && b.width > to - from) { bar.classList.add('tight'); bar.style.width = `${to - from}px`; bar.style.marginLeft = `${from - (b.left + b.width / 2) + (to - from) / 2}px`; return; }
@@ -1968,6 +1969,8 @@ export function mountBuild(stage, ctx) {
     if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; }
     if (sp.kind === 'swap') { replaceAt(sp); return; }
     if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y);
+    // only the arrows step onto a spot that takes units away: the next Enter after a placement must not replace anything
+    if (st.key != null && st.chosen?.kind === 'swap') { const free = keySpots().filter((q) => q.kind !== 'swap').length; if (free) keyShow(free - 1); else { stage.clearSpotChoice(); st.chosen = null; renderChoice(); } }
   }
   /* PLACING BY KEYBOARD (the UI review, 2026-12-25): the "+" spots are drawn on the stage, so Tab never reached them and a size
      picked by keyboard could not be placed. Now a size picked by keyboard starts on the first spot, with the same ghost and
@@ -1986,7 +1989,11 @@ export function mountBuild(stage, ctx) {
   }
   function confirmChoice() { const sp = st.chosen; if (!sp) return; if (st.view === '2d') pickSpot(sp); else stage.confirmSpot(); }
   function stopPlacing() { st.key = null; st.armed = false; stage.clearSpotChoice(); st.chosen = null; renderChoice(); renderAll(); focusTile(); }
-  document.addEventListener('pointerdown', (e) => { if (st.key != null && !choice.contains(e.target)) { st.key = null; if (st.view === '2d') { brd.showSpot(null); st.chosen = null; renderChoice(); } } }, { signal, capture: true });
+  document.addEventListener('pointerdown', (e) => { if (st.key != null && !choice.contains(e.target)) { st.key = null; brd.showSpot(null); stage.clearSpotChoice(); st.chosen = null; renderChoice(); } }, { signal, capture: true });
+  /* where the keyboard was last: a press on another control (the card's Height +, Undo) can rebuild or disable it, which leaves the
+     focus on the page, and the next Enter was meant for that control. It places a unit only once an arrow has stepped again */
+  let keyAway = false;
+  document.addEventListener('focusin', (e) => { keyAway = !choice.contains(e.target) && !e.target.closest('#ws-lib .size'); }, { signal });
   const menu = el('div.glass', { id: 'ws-menu', role: 'menu', hidden: true });
   root.appendChild(menu);
   function openMenu(info) {
@@ -2008,6 +2015,7 @@ export function mountBuild(stage, ctx) {
   /* ---------------- the overlays on the stage ---------------- */
   function renderOverlays() {
     const s = S();
+    if (st.chosen) { st.chosen = null; st.hoverNo = false; renderChoice(); }   // a choice belongs to the spots being replaced (the board has no setSpots to end it)
     if (editing()) { renderPlacebar(null); stage.setFlags([]); stage.setFlexMarks([]); stage.watchHover(false); stage.setEraser(null); stage.setSpots(null); stage.setDrag(null); return; }   // the editor owns the stage (M2)
     const show3d = st.view !== '2d';
     const iss = issues(), marks = show3d ? flexMarks(iss) : [];
@@ -2031,7 +2039,7 @@ export function mountBuild(stage, ctx) {
     const a = armedSize();
     const spots = st.armed ? [...armedSpots(neededSpots(), placementSpots(), refusedSpots(), a.w, a.hh), ...swapSpots()] : neededSpots();
     renderPlacebar(st.armed ? spots : null);
-    stage.setSpots(spots.length ? { spots, w: a.w, hh: a.hh, rows: s.gridH * 2,
+    stage.setSpots(spots.length ? { spots, quiet: !st.armed, w: a.w, hh: a.hh, rows: s.gridH * 2,
       onPick: pickSpot,
       onChoose: (sp) => { st.chosen = sp; renderChoice(); },
       // a mouse resting on a refused cell shows its reason without a click; leaving hides it. A pinned chip (clicked or
@@ -2115,10 +2123,11 @@ export function mountBuild(stage, ctx) {
     // placing by keyboard: from the size being placed (or from nothing), never from another control
     if (st.key != null && st.armed && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.key === 'Escape') { e.preventDefault(); stopPlacing(); return; }
+      // the arrows step from any control (the chip says so), never move the unit just placed; a menu with arrows of its own keeps them
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (step) { if (!e.defaultPrevented) { e.preventDefault(); keyAway = false; keyShow(st.chosen ? st.key + step : st.key); } return; }   // after Cancel, the first arrow brings the same spot back
       if (e.target === document.body || e.target.closest?.('#ws-lib .size.on')) {
-        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-        if (step) { e.preventDefault(); keyShow(st.chosen ? st.key + step : st.key); return; }   // after Cancel, the first arrow brings the same spot back
-        if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) confirmChoice(); return; }   // a held Enter places one, not a row of them
+        if (e.key === 'Enter' && !(keyAway && e.target === document.body)) { e.preventDefault(); if (!e.repeat) confirmChoice(); return; }   // a held Enter places one, not a row of them
       }
     }
     if (e.key === 'Escape') { closeMenu(); stage.cancelDrag(); brd.cancel(); if (st.chosen) { stage.clearSpotChoice(); st.chosen = null; renderChoice(); return; } if (st.armed || st.eraser || st.issuesOpen) { st.armed = false; st.eraser = false; st.issuesOpen = false; } else select(null); renderAll(); return; }
@@ -2147,7 +2156,7 @@ export function mountBuild(stage, ctx) {
         target: () => lib.querySelector('.units'), done: () => coachDid.type || st.armed, enter: () => { if (phone) phone.open(lib); } },
       { title: 'Pick a size', text: 'W is the width and H the height: 2W·1H is two wide and one high. Grayed sizes say why.',
         target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
-      { title: `${tap} the + to place it`, text: 'The + is where your first unit goes.',
+      { get title() { return st.key != null ? 'Press Enter to place it' : `${tap} the + to place it`; }, get text() { return st.key != null ? 'The green box is where your first unit goes.' : 'The + is where your first unit goes.'; },   // placing by keyboard: the box stands where the + was
         target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },
       { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length are up here: ${isPhone() ? 'tap' : 'click'} either to change it. When the build looks right, Pick colors is at the bottom.`, button: 'Got it', side: 'below',
         target: () => top.querySelector('.chip-btn.mount') },
@@ -2155,6 +2164,7 @@ export function mountBuild(stage, ctx) {
     coach.sync();
   }
   if (st.selId != null) stage.selectUnit(st.selId);
+  if (ctx.memo.openClub) { ctx.memo.openClub = false; st.clubOpen = true; openStyleAt('faceplates'); requestAnimationFrame(() => requestAnimationFrame(() => lib.querySelector('section.faceplates .clubcard')?.scrollIntoView({ block: 'start' }))); }   // from Labels' "How to get them"
   if (new URLSearchParams(location.search).get('debug')) window.__GEN2_BUILD__ = { addSpots, placeAt, moveTo, moveCheck, placementSpots, refusedSpots, removeUnit, issues };   // the e2e suite reads the spots and places through them
 
   return {

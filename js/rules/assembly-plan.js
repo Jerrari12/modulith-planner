@@ -581,13 +581,15 @@ export function clipClose(manifest) {
         // its seat: an `at` that a later move of its own takes back (35 above the slot) is a stop on the way, not where it lands
         const back = phases.slice(k, end + 1).flatMap((q) => q.move || []).filter((m) => m.id === e.id).reduce((v, m) => v.map((x, a) => x + (m.by ? m.by[a] : 0)), [0, 0, 0]);
         const seat = [0, 1, 2].map((a) => i.pos[a] + off[a] + at[a] + back[a]);
+        // under a table the case stands out front, but a 240 or 270 is longer than that gap: its back wall is still under the rail
+        const rails = [...insts.values()].filter((x) => /^UnderTableRail_/.test(x.node)).map((x) => ({ id: x.id }));
         const demo = [
           { camera: { t: 20, p: 46, target: [seat[0], seat[1] + CLIP_H / 2 + 8, seat[2]], fitAround: 40 } },
-          { ...ph, tag: [{ id: e.id, text: 'Magnet clip', side: 'R' }] },   // one tag for the pair: the magnet goes into the clip, which keeps the highlight
+          { ...ph, tag: [{ id: e.id, text: 'Magnet clip', side: 'R' }], ...(rails.length ? { ghost: rails } : {}) },   // one tag for the pair: the magnet goes into the clip, which keeps the highlight
           ...phases.slice(k + 1, end + 1),
           // back to the step's shot, unless the generator's next phase sets a shot of its own
           { wait: 500 },   // a moment on the clip in its slot: most mounts bring it in seated, with no travel to watch
-          phases[end + 1] && phases[end + 1].camera ? { untag: true } : { camera: lastCam || 'step', untag: true },
+          phases[end + 1] && phases[end + 1].camera ? { untag: true, ...(rails.length ? { solid: rails } : {}) } : { camera: lastCam || 'step', untag: true, ...(rails.length ? { solid: rails } : {}) },
         ];
         const out = steps.slice();
         // straight on from the QuickLocks' close-up: their pull-back just before this would swing out only to come back in

@@ -242,4 +242,8 @@ test('a spot in words: on top, underneath, at an end or between units, with its 
   assert.equal(spotWords({ x: 4, y: 2 }, [{ x: 4, y: 0, w: 1, hh: 2 }, { x: 4, y: 4, w: 1, hh: 2 }], 1, 2), 'between units · column 1', 'a gap in a column');
   assert.equal(spotWords({ x: 2, y: 4, w: 2, hh: 2 }, [{ x: 0, y: 4, w: 2, hh: 2 }], 1, 1), 'right end', 'the spot\'s own size wins over the armed one');
   assert.equal(spotWords({ x: 0, y: 0 }, [], 1, 2), '', 'an empty build has nothing to say it against');
+  // 2026-12-26: a replace spot stands where units are, so it is not beside, on or under them; and a wide unit may start left of the build
+  assert.equal(spotWords({ x: 0, y: 4, w: 4, hh: 2, kind: 'swap' }, [{ x: 0, y: 4, w: 4, hh: 2 }], 1, 2), 'column 1', 'replacing the whole build');
+  assert.equal(spotWords({ x: 2, y: 4, w: 2, hh: 2, kind: 'swap' }, placed, 1, 2), 'column 3', 'replacing part of a row');
+  assert.equal(spotWords({ x: -1, y: 6 }, placed, 2, 2), 'underneath · past the left end', 'no "column 0"');
 });

@@ -233,5 +233,5 @@ export function board(opts) {
   svg.addEventListener('pointerleave', () => { hover = null; if (drag) { drag = null; render(); } else renderGhost(); });
   let flashing = new Set();
   function flash(ids) { flashing = new Set(ids); render(); setTimeout(() => { flashing = new Set(); render(); }, 1500); }
-  return { el: host, render, layout, flash, showSpot(sp) { keySpot = sp || null; renderGhost(); }, cancel() { drag = null; press = null; hover = null; hoverSpot = null; } };
+  return { el: host, render, layout, flash, showSpot(sp) { keySpot = sp || null; if (sp) hover = null; renderGhost(); }, cancel() { drag = null; press = null; hover = null; hoverSpot = null; } };
 }
