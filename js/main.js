@@ -8314,6 +8314,10 @@ addEventListener('keydown', e => {
   // and close the card mid-word (the planner's own arrow handler has the same guard)
   const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+  // in the planner only Assemble has pages to turn (the UI review, 2026-12-25): on every other tab the stage waits on the finished
+  // build, so a → there (a unit nudged in Build, a stray press in Colors) turned to the old viewer's credits, party lights and all
+  const ws = document.documentElement.dataset.ws;
+  if (e.defaultPrevented || (ws && ws !== 'assemble')) return;
   if (e.key === 'ArrowRight') goTo(cur + 1);
   if (e.key === 'ArrowLeft') goTo(cur - 1, { animate: false });
 });

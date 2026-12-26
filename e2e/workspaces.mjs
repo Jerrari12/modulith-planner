@@ -1400,6 +1400,23 @@ test('3D on a phone: every "+" is a finger\'s size on screen, none meets its nei
   await ctx.close();
 });
 
+test('the arrow keys turn pages in Assemble only: on the other tabs a stray arrow leaves the stage on the build, no credits party', async () => {
+  const { ctx, page, errors } = await open('build');
+  const now = () => page.evaluate(() => { const v = window.__GEN2_VIEWER__; return { cur: v.cur, party: !!v.cinema.on }; });
+  for (const ws of ['Build', 'Colors', 'Labels', 'Parts']) {
+    await page.locator('#ws-tabs button', { hasText: ws }).click(); await settle(page, 1200);
+    const before = await now();
+    await page.keyboard.press('ArrowRight'); await settle(page, 400);
+    assert.deepEqual(await now(), { cur: before.cur, party: false }, `${ws}: the right arrow`);
+  }
+  await page.locator('#ws-tabs button', { hasText: 'Assemble' }).click(); await page.waitForSelector('#ws-player', { timeout: 60_000 }); await settle(page, 1200);
+  const at = (await now()).cur;
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction((c) => window.__GEN2_VIEWER__.cur === c + 1, at, { timeout: 15_000 }).catch(() => assert.fail('Assemble: the right arrow did not go to the next step'));
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('placing by keyboard: a size picked with Enter starts on the first "+", the arrows step, Enter places one, Esc stops, in 3D and 2D', async () => {
   const { ctx, page, errors } = await open('build');
   await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 2 }]);
