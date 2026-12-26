@@ -8607,7 +8607,7 @@ test('Edit part details: the Part Picker opens that part (open/1), or just opens
 /* the UI review, 2026-12-25: the words field stopped at 40 characters without saying so, and the first words typed said "No icon
    matched" before the icons had loaded */
 test('Labels: the words field counts its last ten characters and says when it is full; the icon line waits for the icons', async () => {
-  const { ctx, page, errors } = await open('labels', { query: `#build=${Buffer.from(JSON.stringify(lookRec('e2eroomleft1')), 'utf8').toString('base64')}` });
+  const { ctx, page, errors } = await open('labels', { query: `#build=${Buffer.from(JSON.stringify(lookRec('e2eroomleft1', { placed: [{ id: 1, x: 0, y: 2, w: 2, hh: 2, fill: 'decor', shelves: 0 }], labelList: null, labelAssign: {} })), 'utf8').toString('base64')}` });
   await page.waitForSelector('#ws-labels .dcell.empty', { timeout: 60_000 });
   await page.locator('#ws-labels .dcell.empty').first().click();
   const inp = page.locator('#ws-labels .qwords'); await inp.waitFor({ timeout: 30_000 });

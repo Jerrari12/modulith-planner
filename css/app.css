@@ -217,19 +217,19 @@ html.ws-mode-flip #ws *, html.ws-mode-flip #ws *::before, html.ws-mode-flip #ws 
 /* the Build library's unit tiles (button.unit.key). Not a bare .unit: that also matched the Label settings' and the setup
    sheet's "mm" wrappers (span.unit) and made each settings row 78 px tall (the stress test, 2026-10-15: "Printing part
    labels" fell out of the panel) */
-#ws .unit.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 78px; border-radius: 12px; padding: 0 2px; font-size: 11px; font-weight: 600; line-height: 1.15; text-align: center; }
+#ws .unit.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 78px; border-radius: 12px; padding: 0 2px; font-size: 12px; font-weight: 600; line-height: 1.15; text-align: center; }
 #ws .unit.key .soon { position: absolute; top: 4px; right: 4px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); }
 #ws .gf { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 8px; }
 #ws .gf .seg { height: 34px; font-size: 12px; }
 #ws .sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-ctl); }
 #ws .size { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 58px; padding: 0 0 7px; border-radius: 10px; }
 #ws .size .holder { display: flex; align-items: flex-end; justify-content: center; height: 28px; }
-#ws .size .cap { font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+#ws .size .cap { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
 #ws .intro { margin: -4px 2px 0; font-size: 12px; color: var(--ink-2); }
 #ws .types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-ctl); }
 #ws .type { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
 #ws .faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-ctl); }
-#ws .face { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 66px; padding: 0; border-radius: 12px; font-size: 11px; font-weight: 600; }
+#ws .face { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 66px; padding: 0; border-radius: 12px; font-size: 12px; font-weight: 600; }
 #ws .face .club { position: absolute; top: 3px; right: 6px; font-size: 11px; color: var(--club); }
 /* Build style in groups (2026-11-23): Drawers, Cabinets, Whole build; a heading that sets every unit says so, or Mixed; its
    "?" opens the same words the hover bubble shows; a door style still being designed carries Soon */
@@ -861,7 +861,7 @@ html.ws-2d #ws-tools .measure { visibility: hidden; }
 #ws-lib .typeline { margin: 8px 2px 0; min-height: 17px; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #ws-lib .nextlbl { margin: 10px 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 #ws-lib .sizehead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-#ws-lib .sizehead small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+#ws-lib .sizehead small { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 #ws-lib .sizehead small b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
 #ws-lib .howto { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: -2px 0 8px; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 #ws-lib .howto .seehow { flex: none; min-height: 32px; margin: -8px 0; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }

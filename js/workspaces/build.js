@@ -90,7 +90,7 @@ function openClip(spec, signal) {
   x.focus();
 }
 const HINTS = {
-  place: { title: 'Place a unit', text: 'Click a size, then an amber spot on the model puts one there. Stop placing or Esc ends it.', video: 'img/hints/build-place.mp4' },
+  place: { title: 'Place a unit', text: 'Click a size, then a + on the model puts one there. Stop placing or Esc ends it.', video: 'img/hints/build-place.mp4' },
   fill: { title: 'Fill all', text: 'A 1W case in every red slot at once, so the build can stand or hang. One Undo takes them out again.', video: 'img/hints/build-fill.mp4' },
   sidecovers: { title: 'Side covers', text: 'The panels on the build’s outer walls. Off leaves the case sides open and takes them off the parts list; On brings them back.', video: 'img/hints/build-sidecovers.mp4' },
 };
@@ -1102,7 +1102,7 @@ export function mountBuild(stage, ctx) {
       // model (Joey 2026-10-16: "no '+' are shown unless i select a different size")
       const why = sizeWhy(w, h); const id = `${w}x${h}`; const dis = !!why, on = st.armed && st.addSize === id; if (dis) anyGray = true;
       const tile = el('button.size.key' + (dis ? '.dis' : on ? '.on' : ''), {
-        title: why || `${w * 88} × ${h * 56} mm · click it, then an amber spot on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
+        title: why || `${w * 88} × ${h * 56} mm · click it, then a + on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
         // a greyed size says why when pressed too: its title is a hover tooltip, which a phone never shows (the UX
         // plugins trial, 2026-11-17: on a phone with a printer chosen, a tap on a greyed size did nothing)
         onclick: dis ? () => say(`${w}W·${h}H: ${why.replace(/\.$/, '')}.`) : (e) => {
@@ -2147,7 +2147,7 @@ export function mountBuild(stage, ctx) {
         target: () => lib.querySelector('.units'), done: () => coachDid.type || st.armed, enter: () => { if (phone) phone.open(lib); } },
       { title: 'Pick a size', text: 'W is the width and H the height: 2W·1H is two wide and one high. Grayed sizes say why.',
         target: () => lib.querySelector('.sizes'), done: () => st.armed || S().placed.length > 0, enter: () => { if (phone) phone.open(lib); } },
-      { title: `${tap} the + to place it`, text: 'The amber + is where your first unit goes.',
+      { title: `${tap} the + to place it`, text: 'The + is where your first unit goes.',
         target: () => { const m = st.view === '2d' ? null : stage.spotScreens()[0]; return m ? { x: m.sx, y: m.sy } : null; }, done: () => S().placed.length > 0 },
       { closing: true, title: 'That’s your first unit', text: `Each + adds another, and ${isPhone() ? 'Stop placing' : 'Esc'} ends placing. Mount and length are up here: ${isPhone() ? 'tap' : 'click'} either to change it. When the build looks right, Pick colors is at the bottom.`, button: 'Got it', side: 'below',
         target: () => top.querySelector('.chip-btn.mount') },
