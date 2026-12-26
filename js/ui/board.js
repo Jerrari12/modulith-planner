@@ -28,6 +28,7 @@ export function board(opts) {
   const half = () => cell * 28 / 88;
   const PAD = 18;
   let hover = null, drag = null, press = null, hoverSpot = null;
+  let keySpot = null;   // the spot the keyboard is on (Build's placing by keyboard): shown like a hovered one, until the pointer is over a spot
   // the drawn columns: the build's extent [x0, x1) and the margin [vL, vR) around it, in the grid's x
   let x0 = 0, x1 = 0, vL = 0, vR = 1, topR = 0, botR = 0;   // botR: half-rows drawn under the grid for the spots that grow a hanging build down
   let curSpots = [];   // the armed size's spots as last rendered (the pointer handlers read these, not a fresh list)
@@ -188,7 +189,7 @@ export function board(opts) {
       return;
     }
     const a = opts.armed();
-    hoverSpot = a && hover && !drag ? spotAt(hover) : null;
+    hoverSpot = !a || drag ? null : (hover && spotAt(hover)) || (keySpot && curSpots.find((sp) => sp.x === keySpot.x && sp.y === keySpot.y && sp.kind === keySpot.kind)) || null;
     if (!hoverSpot) return;
     ghost = svgEl('rect', { x: px(hoverSpot.x) + 1.5, y: py(hoverSpot.y) + 1.5, width: a.w * cell - 3, height: a.hh * half() - 3, rx: 5, class: 'b-ghost ' + (hoverSpot.kind === 'no' ? 'no' : hoverSpot.kind === 'swap' ? 'swap' : 'ok') }, svg);   // a refused cell's ghost is the red one, never the green
     svg.insertBefore(ghost, svg.querySelector('.b-spot'));   // the ghost under the "+" discs
@@ -232,5 +233,5 @@ export function board(opts) {
   svg.addEventListener('pointerleave', () => { hover = null; if (drag) { drag = null; render(); } else renderGhost(); });
   let flashing = new Set();
   function flash(ids) { flashing = new Set(ids); render(); setTimeout(() => { flashing = new Set(); render(); }, 1500); }
-  return { el: host, render, layout, flash, cancel() { drag = null; press = null; hover = null; hoverSpot = null; } };
+  return { el: host, render, layout, flash, showSpot(sp) { keySpot = sp || null; renderGhost(); }, cancel() { drag = null; press = null; hover = null; hoverSpot = null; } };
 }

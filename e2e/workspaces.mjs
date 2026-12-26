@@ -1379,6 +1379,61 @@ test('the redesign follow-up: on a phone a "+" takes a tap near it, and a touch 
   await ctx.close();
 });
 
+/* the UI review, 2026-12-25: a "+" was 14 to 18 px on a phone, and a size picked by keyboard had no way onto the model */
+test('3D on a phone: every "+" is a finger\'s size on screen, none meets its neighbour, and a tap beside one chooses it', async () => {
+  const { ctx, page, errors } = await open('build', { phone: true });
+  await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 2 }, { id: 3, x: 4, w: 2 }]);
+  const handle = page.locator('#ws-lib .sheet-handle').first(); if (await handle.count()) await handle.tap();
+  await page.locator('#ws-lib .size:not(.dis)', { hasText: '1W·1H' }).first().tap();
+  await page.waitForFunction(() => window.__GEN2_VIEWER__.spotScreens().length >= 6, null, { timeout: 30_000 }).catch(() => assert.fail('no "+" spots within 30 s'));
+  await settle(page, 2500);
+  const marks = await page.evaluate(() => { const v = window.__GEN2_VIEWER__, cam = v.camera, H = v.renderer.domElement.clientHeight, at = v.spotScreens(); let i = 0; const out = [];
+    v.scene.traverse((o) => { if (!o.userData.spot || !o.userData.marker) return; const m = o.userData.marker, z = -m.getWorldPosition(new v.THREE.Vector3()).applyMatrix4(cam.matrixWorldInverse).z;
+      out.push({ ...at[i++], px: m.scale.x * cam.projectionMatrix.elements[5] * H / 2 / z }); }); return out; });
+  assert.ok(marks.every((m) => m.px >= 31 && m.px <= 50), `each marker's size on screen (${marks.map((m) => m.px.toFixed(1)).join(' ')})`);
+  for (const a of marks) for (const b of marks) if (a !== b) assert.ok(Math.hypot(a.sx - b.sx, a.sy - b.sy) >= (a.px + b.px) / 2 - 1, 'two markers never meet');
+  const m = marks.sort((a, b) => a.sx - b.sx).at(-1);   // the one past the right end: nothing of the build beside it
+  await page.touchscreen.tap(m.sx + 20, m.sy);
+  await page.waitForFunction(() => /^Place the 1W·1H here\?/.test(document.querySelector('#ws-choice:not([hidden])')?.innerText || ''), null, { timeout: 15_000 }).catch(() => assert.fail('a tap 20 px beside the "+" chose nothing'));
+  assert.ok(!/Arrows/.test(await text(page, '#ws-choice')), 'no keyboard words for a finger');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
+test('placing by keyboard: a size picked with Enter starts on the first "+", the arrows step, Enter places one, Esc stops, in 3D and 2D', async () => {
+  const { ctx, page, errors } = await open('build');
+  await startBuild(page, [{ id: 1, x: 0, w: 2 }, { id: 2, x: 2, w: 2 }]);
+  const chip = (re, why) => page.waitForFunction((src) => new RegExp(src).test((document.querySelector('#ws-choice:not([hidden])')?.innerText || '').replace(/\s+/g, ' ')), re.source, { timeout: 30_000 })
+    .catch(async () => assert.fail(`${why} (${await page.evaluate(() => document.querySelector('#ws-choice').innerText)})`));
+  const onSize = () => page.evaluate(() => document.activeElement?.className.split(' ')[0] || null);
+  const placed = (n) => page.waitForFunction((n) => window.__GEN2_STORE__.state.placed.length === n, n, { timeout: 30_000 }).catch(() => assert.fail(`not ${n} units`));
+  await page.locator('#ws-lib button.size', { hasText: '1W·1H' }).first().focus();
+  await page.keyboard.press('Enter');
+  await chip(/Place the 1W·1H here\? Spot 1 of 6 · on top · column 1/, 'Enter on a size did not start on the first spot');
+  assert.equal(await onSize(), 'size', 'the keyboard is still on the size it pressed');
+  assert.ok(await page.evaluate(() => { const c = document.querySelector('#ws-choice').getBoundingClientRect(), l = document.querySelector('#ws-lib').getBoundingClientRect(); return c.left >= l.right || c.top >= l.bottom; }), 'the chip keeps clear of the Add units panel');
+  await page.keyboard.press('ArrowRight'); await chip(/Spot 2 of 6 · on top · column 2/, 'the right arrow');
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await chip(/Spot 6 of 6 · right end/, 'back past the first is the last');
+  assert.equal(await units(page), 2, 'the arrows place and move nothing');
+  await page.keyboard.press('Enter'); await placed(3);
+  await chip(/Spot \d of \d/, 'the next spot is ready after one is placed');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ws-choice').hidden && !document.querySelector('#ws-lib .size.on'), null, { timeout: 15_000 }).catch(() => assert.fail('Esc did not stop placing'));
+  assert.equal(await onSize(), 'size', 'and the keyboard is back on the size');
+  // the 2D board
+  await view(page, '2D');
+  await page.locator('#ws-lib button.size', { hasText: '1W·1H' }).first().focus();
+  await page.keyboard.press('Enter'); await chip(/Spot 1 of/, '2D: Enter on a size');
+  await page.waitForSelector('#ws-board .b-spot.on', { timeout: 15_000 }).catch(() => assert.fail('the board does not show the keyboard\'s spot'));
+  await page.keyboard.press('Enter'); await placed(4);
+  // a mouse press on a size is as before: no spot chosen for it
+  await page.keyboard.press('Escape'); await view(page, '3D'); await armSize(page, '2W·1H');
+  await settle(page, 800);
+  assert.equal(await page.evaluate(() => document.querySelector('#ws-choice').hidden), true, 'a mouse picks a size with no chip');
+  assert.deepEqual(clean(errors), []);
+  await ctx.close();
+});
+
 test('3D: with a wide ghost showing, moving onto the neighbouring "+" moves the ghost there', async () => {
   // Joey 2026-10-16: hovering one 2W spot on top of the build showed its green box, and moving straight onto the next "+"
   // did not move it - the box covered the neighbour's marker and caught the ray

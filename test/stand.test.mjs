@@ -19,7 +19,7 @@ const { GEN2, GEN2_TABLETOP } = vm.runInContext(read('js/catalog/data.js') + '\n
 const mod = (...p) => import(pathToFileURL(join(root, ...p)).href);
 const { layoutRules } = await mod('js', 'rules', 'layout.js');
 const { serializeBuild } = await mod('js', 'rules', 'schema.js');
-const { standUp, standRecord, slotWords, openCells, armedSpots } = await mod('js', 'rules', 'stand.js');
+const { standUp, standRecord, slotWords, openCells, armedSpots, spotWords } = await mod('js', 'rules', 'stand.js');
 const { generateManifest } = await mod('js', 'generate.js');
 const deps = { tabletop: GEN2_TABLETOP };
 const errorsOf = (b) => generateManifest(serializeBuild(b)).errors;
@@ -226,4 +226,20 @@ test('a void armed with a size that fills it: its red slots give way to the offe
   const lone = { x: 0, y: 0, w: 1, hh: 2, kind: 'need' }, onIt = { x: 0, y: 0, kind: 'no' };
   assert.deepEqual(armedSpots([lone], [{ x: 4, y: 0 }], [onIt], 1, 2), [lone, { x: 4, y: 0 }]);
   assert.deepEqual(armedSpots([lone], [], [{ x: 3, y: 0, kind: 'no' }], 1, 2), [lone, { x: 3, y: 0, kind: 'no' }], 'a refused cell elsewhere stays');
+});
+
+/* where a "+" spot is, in words, for the choice chip while placing by keyboard (the UI review, 2026-12-25) */
+test('a spot in words: on top, underneath, at an end or between units, with its column from the left', () => {
+  // y and hh in half-rows, from the top: a 4W at the bottom, a 2W on its left half
+  const placed = [{ x: 0, y: 4, w: 4, hh: 2 }, { x: 0, y: 2, w: 2, hh: 2 }];
+  const at = (x, y, w = 1, hh = 2) => spotWords({ x, y }, placed, w, hh);
+  assert.equal(at(0, 0), 'on top · column 1');
+  assert.equal(at(2, 2), 'on top · column 3', 'on the 4W, beside the 2W');
+  assert.equal(at(-1, 4), 'left end');
+  assert.equal(at(4, 4), 'right end');
+  assert.equal(at(1, 6), 'underneath · column 2', 'below a hanging build');
+  assert.equal(spotWords({ x: 5, y: 4 }, [{ x: 4, y: 4, w: 1, hh: 2 }, { x: 7, y: 4, w: 1, hh: 2 }], 1, 2), 'between units · column 2', 'a gap in a row');
+  assert.equal(spotWords({ x: 4, y: 2 }, [{ x: 4, y: 0, w: 1, hh: 2 }, { x: 4, y: 4, w: 1, hh: 2 }], 1, 2), 'between units · column 1', 'a gap in a column');
+  assert.equal(spotWords({ x: 2, y: 4, w: 2, hh: 2 }, [{ x: 0, y: 4, w: 2, hh: 2 }], 1, 1), 'right end', 'the spot\'s own size wins over the armed one');
+  assert.equal(spotWords({ x: 0, y: 0 }, [], 1, 2), '', 'an empty build has nothing to say it against');
 });

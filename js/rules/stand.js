@@ -116,3 +116,21 @@ export function armedSpots(need, offered, refused, w, hh) {
   const shownNo = refused.filter((r) => !shownNeed.some((n) => centre(n) === centre(r)));
   return [...shownNeed, ...offered, ...shownNo];
 }
+
+/* WHERE A SPOT IS, IN WORDS (placing by keyboard, the UI review 2026-12-25): the choice chip says it beside "Spot 2 of 7", so
+   stepping through the "+" spots makes sense without watching the model. Columns count from the build's left, from 1.
+   sp: { x, y, w?, hh? }; placed: the build's units; w, hh: the armed size, for a spot that carries none. */
+export function spotWords(sp, placed, w, hh) {
+  if (!placed.length) return "";
+  const W = sp.w || w, H = sp.hh || hh;
+  const cols = placed.filter((p) => p.x < sp.x + W && sp.x < p.x + p.w);
+  const above = cols.some((p) => p.y + p.hh <= sp.y), below = cols.some((p) => p.y >= sp.y + H);
+  const column = ` · column ${sp.x - Math.min(...placed.map((p) => p.x)) + 1}`;
+  if (below && !above) return "on top" + column;
+  if (above && !below) return "underneath" + column;
+  if (above && below) return "between units" + column;
+  const rows = placed.filter((p) => p.y < sp.y + H && sp.y < p.y + p.hh);
+  const left = rows.some((p) => p.x + p.w <= sp.x), right = rows.some((p) => p.x >= sp.x + W);
+  if (left && right) return "between units" + column;
+  return left ? "right end" : right ? "left end" : "beside the build";
+}

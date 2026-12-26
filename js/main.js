@@ -11525,6 +11525,12 @@ function chooseSpot(g) {
   spotChosen = g; spotStyle();
   if (spotSpec && spotSpec.onChoose) spotSpec.onChoose(g ? g.userData.spot : null);
 }
+/* the marker of the spot `sp` ({ x, y, kind }), chosen as a first tap does (Build's placing by keyboard); false when the stage does not show it (a rebuild) */
+function chooseSpotAt(sp) {
+  const g = editGroup.children.find((o) => { const q = o.userData.spot; return q && q.x === sp.x && q.y === sp.y && q.kind === sp.kind; });
+  if (g) chooseSpot(g);
+  return !!g;
+}
 function confirmSpot() { const g = spotChosen; if (!g || !spotSpec) return false; const sp = g.userData.spot; if (sp.kind === 'no') return false; chooseSpot(null); if (spotSpec.onPick) spotSpec.onPick(sp); return true; }
 function castAt(e) {
   const r = canvas.getBoundingClientRect();
@@ -14822,7 +14828,7 @@ for (const m of ['toDataURL', 'toBlob']) {
     update: updateBuild, setLabels, selectUnit, peekUnit, unpeek, unitHasDrawer, slideUnitDrawer, setInteriorHidden, interiorState, setMotionFull, motionFull: () => motionFull, setReliefOverride, reliefOverride: () => reliefOverride, warmRelief, reliefLive: () => reliefApplied, setLens, lens: () => (lens ? { ...lens } : null), accTotal, accumulates: () => !!QUALITY[quality].accum, unitPartBox, reliefBand: { pitchMm: LAYER_PITCH_MM, cutoffPx: LAYER_DETAIL_DEFAULTS.cutoffPxPerLayer }, unitOf: (instId) => unitOf(instances.get(instId)), unitBox, unitScreen, spotScreens, idleStats: () => ({ skipped: idle.skipped, drawn: idle.drawn, woken: idle.woken }), spotWorld,
     get undrawn() { return ownVeil; },   // the last edit is not drawn, its part files not having come (showBlocked)
     setBlank, get blank() { return blankState.on; },   // the blank slate: a record with no units (2026-12-07)
-    setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover, setRegionPick, setSelRegion, regionMarks: () => ({ sel: selRegion, hover: hoverRegion && { ...hoverRegion } }),
+    setSpots, setFlags, setFlexMarks, setDrag, cancelDrag: () => endCarry(false), setEraser, confirmSpot, chooseSpotAt, clearSpotChoice: () => chooseSpot(null), pulseUnits, watchHover, setRegionPick, setSelRegion, regionMarks: () => ({ sel: selRegion, hover: hoverRegion && { ...hoverRegion } }),
     // the parts drawer (M2, 2026-11-05): a generated body in a drawer's place, the rest ghosted, the camera on the open drawer, outlines on the editor's own objects
     setDrawerBody, drawerGroupOf, isolateUnit, frameUnit, endFrameUnit, setOutlineObjects, partMaterial: (type, zone = '') => baseMatFor(type, zone), selLayer: SEL_LAYER, markShadowDirty,
     unitAt: (clientX, clientY) => (build ? unitAtEvent({ clientX, clientY }) : null),   // the unit under a page point (a drag from a panel ends over the canvas)

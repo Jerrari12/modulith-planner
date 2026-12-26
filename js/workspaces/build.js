@@ -35,7 +35,7 @@ import { board } from '../ui/board.js';
 import { isPhone, phoneChrome } from '../ui/phone.js';
 import { buildName } from '../ui/names.js';   // the chip shows the name without GEN2, like the top bar
 import { layoutRules } from '../rules/layout.js';
-import { refusalReason, standUp, openCells, armedSpots } from '../rules/stand.js';   // hand-written: layout.js is generated from the old planner
+import { refusalReason, standUp, openCells, armedSpots, spotWords } from '../rules/stand.js';   // hand-written: layout.js is generated from the old planner
 import { settleToward, settleWord } from '../rules/settle.js';
 import { planRetype, applyRetype, describeRetype, isDrawerFill, plural } from '../rules/retype.js';   // the Type row's four units (2026-12-03)
 import { flexRisks, flexAdvice } from '../rules/flex.js';   // where a build may flex under load (2026-12-03)
@@ -169,7 +169,7 @@ export function mountBuild(stage, ctx) {
   const length = Number(S().length || stage.manifest?.collection || 185);
   const st = {
     tab: 'add', collapsed: false,
-    unit: S().fill || 'decor', gf: 'standard', addSize: `${S().selected?.w || 1}x${S().selected?.h || 1}`, armed: false,
+    unit: S().fill || 'decor', gf: 'standard', addSize: `${S().selected?.w || 1}x${S().selected?.h || 1}`, armed: false, key: null,   // key: which spot the keyboard is on while placing (keyShow)
     view: '3d', eraser: false, sel: null, selId: ctx.memo.buildSel ?? null, issuesOpen: false, stageErrors: null, peeking: null, menu: null, chosen: null, pulse: null,
     flexOn: flexPref(),   // the load check (2026-12-07): off by default, remembered per browser
     explained: new Set(),   // the Build style headings whose "?" note is open, kept across re-renders
@@ -1002,7 +1002,15 @@ export function mountBuild(stage, ctx) {
   let coach = null; const coachDid = { type: false };   // the first-run tips (started once the workspace is up, below)
   const lib = el('aside.glass', { id: 'ws-lib', 'aria-label': 'Library' });
   root.appendChild(lib);
+  /* the panel is rebuilt whole on every change, which dropped the keyboard's place in it: the control that had the focus ring
+     gets it back (the UI review, 2026-12-25). Only a focus the browser shows a ring for; a mouse press leaves none */
+  const sameAs = (b) => `${b.className.split(' ')[0]}|${b.getAttribute('aria-label') || b.textContent}`;
   function renderLib() {
+    const at = lib.contains(document.activeElement) && document.activeElement.matches('button:focus-visible') ? sameAs(document.activeElement) : null;
+    drawLib();
+    if (at && document.activeElement === document.body) { const b = [...lib.querySelectorAll('button')].find((q) => sameAs(q) === at); if (b && b.getClientRects().length) { b.focus({ preventScroll: true }); hideHint(); } }   // (no bubble for a focus that never moved)
+  }
+  function drawLib() {
     hideHint();   // a control under a bubble is about to be rebuilt; a removed button never fires mouseleave
     lib.replaceChildren();
     if (editing()) { lib.classList.remove('rail'); pd.renderLib(lib); return; }   // the drawer tools (M2)
@@ -1097,7 +1105,12 @@ export function mountBuild(stage, ctx) {
         title: why || `${w * 88} × ${h * 56} mm · click it, then an amber spot on the model to place one there`, 'aria-disabled': dis ? 'true' : null, 'aria-pressed': String(on),
         // a greyed size says why when pressed too: its title is a hover tooltip, which a phone never shows (the UX
         // plugins trial, 2026-11-17: on a phone with a printer chosen, a tap on a greyed size did nothing)
-        onclick: dis ? () => say(`${w}W·${h}H: ${why.replace(/\.$/, '')}.`) : () => { setPalette(st.unit, id); st.armed = true; st.eraser = false; renderAll(); if (phone) phone.collapse(lib); },
+        onclick: dis ? () => say(`${w}W·${h}H: ${why.replace(/\.$/, '')}.`) : (e) => {
+          // a press by keyboard (no pointer: detail 0) starts on the first spot, and the arrows and Enter take it from there (keyShow)
+          const byKey = e.isTrusted && e.detail === 0;
+          if (byKey && on && st.key != null && st.chosen) { confirmChoice(); return; }   // Space on the size being placed: place it, as Enter does
+          setPalette(st.unit, id); st.key = byKey ? 0 : null; st.armed = true; st.eraser = false; renderAll(); if (phone) phone.collapse(lib);
+        },
       }, [el('div.holder', {}, [sizeGlyph(kindOf(st.unit), w, h, colors)]), el('span.cap', { text: `${w}W·${h}H` })]);
       sizes.appendChild(dis ? tile : attachHint(tile, HINTS.place, lib));   // a greyed size says why in its title instead
     }
@@ -1844,9 +1857,10 @@ export function mountBuild(stage, ctx) {
   /* one Stop placing for the bar's life: a redraw of its words keeps the keyboard on it, and stopping puts the keyboard on the
      size tile it stopped (Sol 01a267a0) */
   const stopBtn = el('button.key.sm', { type: 'button', text: 'Stop placing', onclick: () => {
-    const had = document.activeElement === stopBtn, size = st.addSize; st.armed = false; renderAll();
-    if (had) { const [w, h] = size.split('x'); const t = [...lib.querySelectorAll('button.size')].find((b) => b.querySelector('.cap')?.textContent === `${w}W·${h}H`); try { t?.focus({ preventScroll: true }); } catch { /* gone */ } }
+    const had = document.activeElement === stopBtn; st.armed = false; renderAll();
+    if (had) focusTile();
   } });
+  function focusTile() { const { w, h } = armedSize(); const t = [...lib.querySelectorAll('button.size')].find((b) => b.querySelector('.cap')?.textContent === `${w}W·${h}H`); try { t?.focus({ preventScroll: true }); hideHint(); } catch { /* gone */ } }
   /* REMOVING UNITS (the top bar review, Joey 2026-12-11): the eraser said it was on only by its toolbar button's color, and
      visitors could not find how to remove a unit; the bar says so, how, and ends it */
   const doneBtn = el('button.key.sm', { type: 'button', text: 'Done', title: 'Stop removing units · Esc', onclick: () => {
@@ -1887,14 +1901,20 @@ export function mountBuild(stage, ctx) {
     placeBar();
   }
   /* centered on the stage's dock, but never over the Add units panel: shifted right of it when they would meet (at 1280 x 655
-     the panel reaches down beside the bar) */
-  function placeBar() {
-    if (placebar.hidden || isPhone()) { placebar.style.marginLeft = ''; return; }
-    placebar.style.marginLeft = '';
-    const b = placebar.getBoundingClientRect(), l = lib.isConnected && !lib.hidden ? lib.getBoundingClientRect() : null;
-    if (!l || !l.width || l.bottom < b.top || l.top > b.bottom) return;
-    const over = l.right + 12 - b.left;
-    if (over > 0) placebar.style.marginLeft = `${Math.min(over, Math.max(0, innerWidth - 12 - b.right))}px`;
+     the panel reaches down beside the bar). The choice chip over the bar keeps clear the same way (2026-12-25: with the keyboard's
+     words in it, it covered the size tiles from 1024 to 1280), and of the unit's card on the right: with less room than it
+     needs, its buttons go under its words */
+  function placeBar() { clearOfPanels(placebar); clearOfPanels(choice); }
+  function clearOfPanels(bar) {
+    bar.style.marginLeft = ''; if (bar === choice) { bar.style.width = ''; bar.classList.remove('tight'); }
+    if (bar.hidden || isPhone()) return;
+    const b = bar.getBoundingClientRect();
+    const beside = (p) => { const q = p.isConnected && !p.hidden ? p.getBoundingClientRect() : null; return q && q.width && q.bottom >= b.top && q.top <= b.bottom ? q : null; };
+    const l = beside(lib), r = bar === choice ? beside(insp) : null;
+    const from = l ? l.right + 12 : 12, to = r ? r.left - 12 : innerWidth - 12;
+    if (bar === choice && b.width > to - from) { bar.classList.add('tight'); bar.style.width = `${to - from}px`; bar.style.marginLeft = `${from - (b.left + b.width / 2) + (to - from) / 2}px`; return; }
+    const over = b.left < from ? Math.min(from - b.left, Math.max(0, to - b.right)) : b.right > to ? to - b.right : 0;
+    if (over) bar.style.marginLeft = `${over}px`;
   }
   window.addEventListener('resize', () => { placeBar(); document.querySelector('#ws-insp .ibody')?._updMore?.(); }, { signal: ac.signal });   // and the card's More below
   /* the flex note (2026-12-03): the pointer on a case the flex caution marks shows why and what helps; a touch gets the
@@ -1910,7 +1930,8 @@ export function mountBuild(stage, ctx) {
     flexNote.replaceChildren(el('b', { text: head }), flexAdvice(S(), lv));
     flexNote.hidden = false;
   }
-  function renderChoice() {
+  function renderChoice() { drawChoice(); placeBar(); }
+  function drawChoice() {
     const sp = st.chosen;
     if (!sp) { choice.hidden = true; choice.classList.remove('no'); return; }
     const a = armedSize(); const w = sp.w || a.w, hh = sp.hh || a.hh;
@@ -1932,10 +1953,36 @@ export function mountBuild(stage, ctx) {
     if (sp.kind === 'swap' && st.hoverNo) { choice.replaceChildren(el('span', { text: `Replaces ${n(sp.covers.length, 'unit')} with the ${w}W·${hh / 2}H ${G.fills.find((f) => f.id === st.unit)?.label || st.unit} · click to swap, Undo puts them back` })); return; }
     choice.replaceChildren(
       el('span', { text: sp.kind === 'need' ? `Add the ${w}W·${hh / 2}H support case here?` : sp.kind === 'swap' ? `Replace ${n(sp.covers.length, 'unit')} with the ${w}W·${hh / 2}H here?` : `Place the ${w}W·${hh / 2}H here?` }),
-      el('button.key.sm.strong', { text: sp.kind === 'swap' ? 'Replace' : 'Place', onclick: () => stage.confirmSpot() }),
+      ...(st.key != null ? [el('span.where', { text: [`Spot ${st.key + 1} of ${keySpots().length}`, spotWords(sp, S().placed, a.w, a.hh)].filter(Boolean).join(' · ') }), el('span.keys', { text: 'Arrows, then Enter' })] : []),
+      el('button.key.sm.strong', { text: sp.kind === 'swap' ? 'Replace' : 'Place', onclick: () => confirmChoice() }),
       el('button.key.sm', { text: 'Cancel', onclick: () => { stage.clearSpotChoice(); st.chosen = null; renderChoice(); } }),
     );
   }
+  /* what a picked spot does, whichever way it was picked */
+  function pickSpot(sp) {
+    st.chosen = null; renderChoice();
+    if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; }
+    if (sp.kind === 'swap') { replaceAt(sp); return; }
+    if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y);
+  }
+  /* PLACING BY KEYBOARD (the UI review, 2026-12-25): the "+" spots are drawn on the stage, so Tab never reached them and a size
+     picked by keyboard could not be placed. Now a size picked by keyboard starts on the first spot, with the same ghost and
+     Place / Cancel chip a finger's first tap gets: the arrows step through the spots, Enter places, Esc stops. The next spot
+     is ready after each one placed. A press with a pointer ends it. `st.key` is the index into keySpots(). */
+  function keySpots() {
+    const a = armedSize(), byRow = (p, q) => p.y - q.y || p.x - q.x;
+    const add = st.view === '2d' ? placementSpots() : armedSpots(neededSpots(), placementSpots(), [], a.w, a.hh);
+    return [...add.slice().sort(byRow), ...swapSpots().slice().sort(byRow)];   // the ones that take units away come last
+  }
+  function keyShow(i) {
+    const list = keySpots(); if (!list.length) { st.key = null; return; }
+    st.key = ((i % list.length) + list.length) % list.length;
+    const sp = list[st.key];
+    if (st.view === '2d') { brd.showSpot(sp); st.chosen = sp; renderChoice(); } else stage.chooseSpotAt(sp);
+  }
+  function confirmChoice() { const sp = st.chosen; if (!sp) return; if (st.view === '2d') pickSpot(sp); else stage.confirmSpot(); }
+  function stopPlacing() { st.key = null; st.armed = false; stage.clearSpotChoice(); st.chosen = null; renderChoice(); renderAll(); focusTile(); }
+  document.addEventListener('pointerdown', (e) => { if (st.key != null && !choice.contains(e.target)) { st.key = null; if (st.view === '2d') { brd.showSpot(null); st.chosen = null; renderChoice(); } } }, { signal, capture: true });
   const menu = el('div.glass', { id: 'ws-menu', role: 'menu', hidden: true });
   root.appendChild(menu);
   function openMenu(info) {
@@ -1965,7 +2012,12 @@ export function mountBuild(stage, ctx) {
     stage.watchHover(marks.length > 0);   // the flex note follows the pointer onto a marked case (onHover below)
     if (!marks.length) showFlexNote(null);
     stage.setEraser(show3d && st.eraser ? (id) => removeUnit(id) : null);
-    if (!show3d || st.eraser) { renderPlacebar(null); stage.setSpots(null); stage.setDrag(null); return; }
+    if (!st.armed) { st.key = null; brd.showSpot(null); }
+    if (!show3d || st.eraser) {
+      renderPlacebar(null); stage.setSpots(null); stage.setDrag(null);
+      if (st.key != null) keyShow(st.key);
+      return;
+    }
     // a reason chip belongs to the spots being replaced: a rebuild closes it (a touch choice is closed by setSpots itself)
     if (st.chosen && st.chosen.kind === 'no') { st.hoverNo = false; st.chosen = null; renderChoice(); }
     // the red slots; armed, the shared "+" list (placementSpots: the 2D board shows exactly these - every mount: a gap along
@@ -1976,7 +2028,7 @@ export function mountBuild(stage, ctx) {
     const spots = st.armed ? [...armedSpots(neededSpots(), placementSpots(), refusedSpots(), a.w, a.hh), ...swapSpots()] : neededSpots();
     renderPlacebar(st.armed ? spots : null);
     stage.setSpots(spots.length ? { spots, w: a.w, hh: a.hh, rows: s.gridH * 2,
-      onPick: (sp) => { st.chosen = null; renderChoice(); if (sp.kind === 'no') { st.hoverNo = false; st.chosen = sp; renderChoice(); return; } if (sp.kind === 'swap') { replaceAt(sp); return; } if (sp.kind === 'need') placeAt(sp.x, sp.y, { w: sp.w, h: sp.hh / 2, hh: sp.hh }, majorityFill()); else placeAt(sp.x, sp.y); },
+      onPick: pickSpot,
       onChoose: (sp) => { st.chosen = sp; renderChoice(); },
       // a mouse resting on a refused cell shows its reason without a click; leaving hides it. A pinned chip (clicked or
       // tapped: st.chosen without st.hoverNo) is left alone by hovering (Sol 01a15b70)
@@ -1985,6 +2037,7 @@ export function mountBuild(stage, ctx) {
         if (sp && (sp.kind === 'no' || sp.kind === 'swap')) { if (pinned) return; st.hoverNo = true; st.chosen = sp; renderChoice(); }   // a replace spot says what goes (2026-12-03)
         else if (st.hoverNo) { st.hoverNo = false; st.chosen = null; renderChoice(); }
       } } : null);
+    if (st.key != null) keyShow(st.key);   // the keyboard's spot, on the markers just drawn
     const u = st.selId != null ? s.placed.find((p) => p.id === st.selId) : null;
     // any unit can be dragged with a mouse or pen, selected or not, even while a size is armed (picking one up stops
     // placing); a finger drags the selected unit (Joey 2026-10-16). The targets are moveSpots: the shared moveCheck.
@@ -2055,6 +2108,15 @@ export function mountBuild(stage, ctx) {
     const tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === '\\') { root.hidden = !root.hidden; return; }
     if (pd && pd.key(e)) { e.preventDefault(); return; }   // the editor's keys while a drawer is being edited (M2)
+    // placing by keyboard: from the size being placed (or from nothing), never from another control
+    if (st.key != null && st.armed && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape') { e.preventDefault(); stopPlacing(); return; }
+      if (e.target === document.body || e.target.closest?.('#ws-lib .size.on')) {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        if (step) { e.preventDefault(); keyShow(st.chosen ? st.key + step : st.key); return; }   // after Cancel, the first arrow brings the same spot back
+        if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) confirmChoice(); return; }   // a held Enter places one, not a row of them
+      }
+    }
     if (e.key === 'Escape') { closeMenu(); stage.cancelDrag(); brd.cancel(); if (st.chosen) { stage.clearSpotChoice(); st.chosen = null; renderChoice(); return; } if (st.armed || st.eraser || st.issuesOpen) { st.armed = false; st.eraser = false; st.issuesOpen = false; } else select(null); renderAll(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && st.selId != null) { e.preventDefault(); removeUnit(st.selId); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }

@@ -854,6 +854,8 @@ html.ws-2d #ws-tools .measure { visibility: hidden; }
 /* ---- Astra's phase-3 corrections: the touch choice chip, the gravity flash, the wide Parts table ---- */
 #ws-choice { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 600; white-space: nowrap; z-index: 6; }
 #ws-choice[hidden] { display: none; }
+#ws-choice.tight { box-sizing: border-box; flex-wrap: wrap; justify-content: center; }   /* between two open panels: build.js clearOfPanels */
+#ws-choice .where, #ws-choice .keys { font-size: 12px; font-weight: 500; color: var(--ink-2); }   /* placing by keyboard: which spot, and the keys */
 /* THE ADD UNITS REVIEW (2026-12-11): the type's line under its tiles, the next-drawer label, W and H on the Size heading, how
    to place above the sizes, and the placing bar on the stage */
 #ws-lib .typeline { margin: 8px 2px 0; min-height: 17px; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1877,6 +1879,7 @@ select option, select optgroup { background: var(--menu-bg); color: var(--ink); 
   #ws-placebar .legend { flex-wrap: wrap; gap: 6px 12px; }
   #ws-placebar .what .lead { display: none; }
   #ws-placebar .what .short { display: inline; }
+  #ws-choice { flex-wrap: wrap; justify-content: center; }
   #ws:has(#ws-placebar:not([hidden])) #ws-choice { bottom: calc(var(--sheet-stack, 126px) + 92px); }
   /* the part card, shorter (it sits over the model, which is framed above it, colors.js phoneBottom): the region chips and
      the actions (Open the drawer, the download) flow in one wrapping row under the title - 193 px was three rows */
