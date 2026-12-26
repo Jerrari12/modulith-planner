@@ -6294,6 +6294,16 @@ function hlActiveOf(phases) {
   }
   return s;
 }
+/* what the parts already in fade toward (2026-12-25, the UI review). On the dark stage that is the stage's own navy, and a black
+   part - the usual case and cover filament - came out darker than the floor it stands on: the build so far disappeared under
+   the part being placed. So the darker a part's own color, the more it fades toward a slate that shows against the floor.
+   Gradual, so two near blacks never land apart; a lighter part, and the light stage, fade as before. */
+const HL_SLATE = new THREE.Color(0x7d86a6);
+function hlFadeTo(base, bg, light) {
+  if (light) return bg;
+  const c = base.color, lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;   // linear, as three.js holds it
+  return bg.clone().lerp(HL_SLATE, Math.min(1, Math.max(0, (0.1 - lum) / 0.08)));
+}
 function hlTinted(base, color, mix) {
   const key = base.uuid + '|' + base.color.getHexString() + '|' + color.getHexString() + '|' + mix;
   let m = hlTints.get(key);
@@ -6491,7 +6501,7 @@ function hlApply(active, seats, context = new Set()) {
       if (!o.isMesh || o.userData.hlExtra) return;
       const base = materialFor(inst, false, o.userData.zone);
       // the active part keeps its own shading, tinted most of the way to the highlight (a flat fill read as neon)
-      if (hybrid) o.material = on ? hlTinted(base, hc, 0.72) : ctx ? hlTinted(base, ctxc, 0.7) : hlTinted(base, bg, 0.55);
+      if (hybrid) o.material = on ? hlTinted(base, hc, 0.72) : ctx ? hlTinted(base, ctxc, 0.7) : hlTinted(base, hlFadeTo(base, bg, light), 0.55);
       else o.material = base;   // Part colors: every part its own colour; the outline marks the active one
       if (on) hlHulls(o, light);
     });
